@@ -739,7 +739,8 @@ function Get-AccessToken {
 $TikTokFile   = Join-Path $AppDir 'tiktok.json'
 $InstaFile    = Join-Path $AppDir 'instagram.json'
 $KoppelPoort  = 53682
-$TikTokRedirect = 'http://127.0.0.1:53682/tiktok/'
+# In de TikTok-app staat het adres met * als poort: dan mag Kliplab zelf een vrije poort kiezen.
+$TikTokRedirect = 'http://127.0.0.1:*/tiktok/'
 # Meta staat alleen https toe. Deze pagina stuurt het antwoord door naar http://localhost:53682/instagram/.
 $InstaRedirect  = 'https://freddydenhaan.com/clip-poster/terug/instagram.html'
 $MetaVersie   = 'v23.0'
@@ -868,12 +869,13 @@ function Connect-TikTok([string]$clientKey, [string]$clientSecret) {
     if (-not $clientKey -or -not $clientSecret) { throw 'Vul de Client key en Client secret van je TikTok-app in.' }
     $verifier = New-TikTokVerifier
     $state = New-RandomString 16
+    $koppel = New-KoppelListener $false
+    $redirect = 'http://127.0.0.1:' + $koppel.Poort + '/tiktok/'
     $q = [ordered]@{
-        client_key = $clientKey; scope = $TikTokScopes; response_type = 'code'; redirect_uri = $TikTokRedirect
+        client_key = $clientKey; scope = $TikTokScopes; response_type = 'code'; redirect_uri = $redirect
         state = $state; code_challenge = (Get-TikTokChallenge $verifier); code_challenge_method = 'S256'
     }
     $qs = ($q.GetEnumerator() | ForEach-Object { '{0}={1}' -f $_.Key, [Uri]::EscapeDataString([string]$_.Value) }) -join '&'
-    $koppel = New-KoppelListener $true
     Start-Process ('https://www.tiktok.com/v2/auth/authorize/?' + $qs)
     $query = Receive-OAuthCode 'TikTok' $koppel
     if ($query['error']) { throw ('TikTok gaf geen toestemming: ' + $query['error'] + ' ' + $query['error_description']) }
@@ -881,7 +883,7 @@ function Connect-TikTok([string]$clientKey, [string]$clientSecret) {
     try {
         $tok = Invoke-RestMethod -Method Post -Uri 'https://open.tiktokapis.com/v2/oauth/token/' -ContentType 'application/x-www-form-urlencoded' -Body @{
             client_key = $clientKey; client_secret = $clientSecret; code = $query['code']; grant_type = 'authorization_code'
-            redirect_uri = $TikTokRedirect; code_verifier = $verifier
+            redirect_uri = $redirect; code_verifier = $verifier
         }
     } catch { throw ('TikTok-inlog mislukt: ' + (Get-ApiFout $_)) }
     if ($tok.error) { throw ('TikTok-inlog mislukt: ' + $tok.error + ' ' + $tok.error_description) }
