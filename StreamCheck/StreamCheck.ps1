@@ -1,4 +1,4 @@
-﻿# Stream-check voor playingparentsnl
+﻿# Stream-check: controleert voor het streamen of OBS, geluid, beeld en internet klaar zijn
 # Controleert voor het streamen of Windows, OBS en het geluid goed staan.
 # Werkt met Windows PowerShell 5.1 (standaard in Windows) en de OBS WebSocket (OBS 28 of nieuwer).
 
@@ -220,7 +220,10 @@ function Measure-Levels([int]$seconds) {
 
 # ---------------------------------------------------------------- venster
 $form = New-Object System.Windows.Forms.Form
-$form.Text = 'Stream-check - playingparentsnl'
+# Titel met de kanaalnaam uit de Kliplab-instellingen (als die er is).
+$kanaalTitel = ''
+try { $kanaalTitel = [string](Get-Content -LiteralPath (Join-Path $env:APPDATA 'Kliplab\instellingen.json') -Raw -Encoding UTF8 | ConvertFrom-Json).Kanaal } catch { }
+$form.Text = $(if ($kanaalTitel) { 'Stream-check - ' + $kanaalTitel } else { 'Stream-check' })
 $form.Size = New-Object System.Drawing.Size(620, 760)
 $form.StartPosition = 'CenterScreen'
 $form.BackColor = [System.Drawing.Color]::FromArgb(24, 24, 28)

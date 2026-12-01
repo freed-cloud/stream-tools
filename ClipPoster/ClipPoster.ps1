@@ -1,4 +1,4 @@
-﻿# Clip-poster (versie 5) - gratis en open source, door Freddy den Haan
+﻿# Clip-poster (versie 6, onderdeel van Kliplab) - gratis en open source, door Freddy den Haan
 # https://github.com/freed-cloud/stream-tools
 #
 # Wat hij doet:
@@ -8,12 +8,14 @@
 #   De titel komt uit de .txt, anders uit de naam in Videos\AI-clips\<game>, anders uit de tekst.
 # - Herkent de game aan de hashtags (instelbaar) en post games om en om, oud naar nieuw.
 # - Controleert de volgorde, dubbele clips, ontbrekende teksten en clips die nog muziek nodig hebben.
-# - Eén knop "Post volgende": uploadt naar YouTube en zet TikTok klaar.
+# - Eén knop "Post volgende": uploadt naar YouTube en daarna naar TikTok en Instagram.
 # - Automatisch posten: een Windows-taak die op vaste tijden de volgende clip op YouTube zet,
-#   ook als dit venster dicht is. TikTok blijft handwerk (TikTok laat geen automatisch posten toe
-#   zonder goedgekeurde app); de clips die nog naar TikTok moeten staan in een eigen lijst.
+#   ook als dit venster dicht is, en als je dat aanzet ook op Instagram.
+# - TikTok (met een eigen TikTok-app): posten vanuit een eigen venster, volgens de regels van TikTok.
+#   TikTok staat geen posten zonder dat jij het ziet toe, dus TikTok gaat nooit vanzelf. Zonder koppeling:
+#   video klaarzetten en zelf uploaden. De clips die nog naar TikTok moeten staan in een eigen lijst.
+# - Instagram (met een eigen Meta-app, via de officiële Instagram Graph API): posten als Reel.
 # - Klaar op YouTube en TikTok: video en tekst gaan naar de map "Gepost". Er wordt niets verwijderd.
-# Instagram zit er bewust niet in: Instagram blokkeert accounts die automatisch posten.
 # Werkt met Windows PowerShell 5.1 (standaard in Windows 10 en 11).
 #
 # Opstarten zonder venster (voor de Windows-taak):  ClipPoster.ps1 -Auto
@@ -265,7 +267,7 @@ function Save-Status {
 function Get-State([string]$key) {
     if (-not $script:Done.ContainsKey($key)) { $script:Done[$key] = [pscustomobject]@{ youtube = ''; kanaal = ''; tiktok = $false; datum = ''; verkeerd = ''; fouten = 0 } }
     $s = $script:Done[$key]
-    foreach ($n in 'youtube', 'kanaal', 'tiktok', 'datum', 'verkeerd', 'fouten', 'muziekFouten') {
+    foreach ($n in 'youtube', 'kanaal', 'tiktok', 'datum', 'verkeerd', 'fouten', 'muziekFouten', 'instagram') {
         if (-not ($s.PSObject.Properties.Name -contains $n)) { Set-Prop $s $n $(if ($n -eq 'tiktok') { $false } elseif ($n -like '*outen') { 0 } else { '' }) }
     }
     return $s
@@ -460,7 +462,7 @@ function Get-AiTitleIndex {
 function New-Clip {
     return [pscustomobject]@{
         Key = ''; Game = ''; Title = ''; Text = ''; Mp4 = ''; Txt = ''; Bron = ''; Nr = 0
-        Probleem = ''; MuziekNodig = $false; Gepost = $false; TikTok = $false; YouTubeId = ''
+        Probleem = ''; MuziekNodig = $false; Gepost = $false; TikTok = $false; YouTubeId = ''; Instagram = $false
     }
 }
 
@@ -531,6 +533,7 @@ function Get-AllClips {
         $c.Gepost = [bool]([string]$s.youtube)
         if ([int]$s.fouten -ge 3 -and -not $c.Probleem -and -not $c.Gepost) { $c.Probleem = 'upload 3 keer mislukt' }
         $c.TikTok = [bool]$s.tiktok
+        $c.Instagram = [bool]([string]$s.instagram)
         if ($c.Title.Length -gt 100) { $c.Title = $c.Title.Substring(0, 100).Trim() }
     }
     return $list.ToArray()
@@ -729,6 +732,355 @@ function Get-AccessToken {
     return (Invoke-Login $client)
 }
 
+# ---------------------------------------------------------------- TikTok en Instagram (koppelen en posten)
+# Beide gebruiken een eigen app van de gebruiker (TikTok for Developers en Meta for Developers), net als
+# YouTube een eigen Google-project gebruikt. Sleutels en inlogcodes staan alleen op deze pc, versleuteld (DPAPI).
+$TikTokFile   = Join-Path $AppDir 'tiktok.json'
+$InstaFile    = Join-Path $AppDir 'instagram.json'
+$KoppelPoort  = 53682
+$TikTokRedirect = 'http://127.0.0.1:53682/tiktok/'
+$InstaRedirect  = 'http://localhost:53682/instagram/'
+$MetaVersie   = 'v23.0'
+$TikTokScopes = 'user.info.basic,video.publish'
+$InstaScopes  = 'instagram_basic,instagram_content_publish,pages_show_list,pages_read_engagement,business_management'
+$TikTokPrivacyNaam = [ordered]@{
+    'PUBLIC_TO_EVERYONE'    = 'Iedereen'
+    'MUTUAL_FOLLOW_FRIENDS' = 'Vrienden (volgers die jij ook volgt)'
+    'FOLLOWER_OF_CREATOR'   = 'Volgers'
+    'SELF_ONLY'             = 'Alleen ik'
+}
+
+# PowerShell 5.1 leest antwoorden soms als Latin-1; dan staan er rare tekens in namen. Terugzetten naar UTF-8.
+function Repair-Utf8([string]$t) {
+    if ($t -and ($t.IndexOf([char]0x00C3) -ge 0 -or $t.IndexOf([char]0x00F0) -ge 0)) { return [Text.Encoding]::UTF8.GetString([Text.Encoding]::GetEncoding(28591).GetBytes($t)) }
+    return $t
+}
+# Foutmelding uit een API-antwoord halen (TikTok: error.code/message, Meta: error.message).
+function Get-ApiFout($err) {
+    $m = ''
+    try { $m = [string]$err.ErrorDetails.Message } catch { }
+    if ($m) {
+        try {
+            $j = $m | ConvertFrom-Json
+            if ($j.error -and $j.error.message) { return ('{0} ({1})' -f $j.error.message, $j.error.code) }
+            if ($j.error -and $j.error.code) { return [string]$j.error.code }
+            if ($j.error_description) { return [string]$j.error_description }
+            if ($j.message) { return [string]$j.message }
+        } catch { }
+        return $m
+    }
+    return $err.Exception.Message
+}
+function Get-Koppeling([string]$path) { return (Load-Json $path $null) }
+function Save-Koppeling([string]$path, $obj) { Save-Json $path $obj }
+function Get-Geheim($obj, [string]$naam) {
+    if (-not $obj -or -not ($obj.PSObject.Properties.Name -contains $naam) -or -not [string]$obj.$naam) { return '' }
+    try { return (Unprotect-Text ([string]$obj.$naam)) } catch { return '' }
+}
+function Test-TikTokGekoppeld { $k = Get-Koppeling $TikTokFile; return [bool]($k -and (Get-Geheim $k 'Refresh')) }
+function Test-InstaGekoppeld { $k = Get-Koppeling $InstaFile; return [bool]($k -and $k.IgId -and (Get-Geheim $k 'Token')) }
+
+# Wacht tot de browser terugkomt met ?code=... op http://127.0.0.1:53682/... of http://localhost:53682/...
+function Receive-OAuthCode([string]$wie) {
+    $listeners = @()
+    try { $l4 = New-Object Net.Sockets.TcpListener([Net.IPAddress]::Loopback, $KoppelPoort); $l4.Start(); $listeners += $l4 }
+    catch { throw ('Poort {0} op deze pc is bezet. Sluit andere programma''s die inloggen en probeer het opnieuw.' -f $KoppelPoort) }
+    try { $l6 = New-Object Net.Sockets.TcpListener([Net.IPAddress]::IPv6Loopback, $KoppelPoort); $l6.Start(); $listeners += $l6 } catch { }
+    $gevonden = $null
+    $end = [DateTime]::UtcNow.AddMinutes(5)
+    try {
+        $wacht = @{}
+        while (-not $gevonden) {
+            foreach ($l in $listeners) { if (-not $wacht.ContainsKey($l)) { $wacht[$l] = $l.AcceptTcpClientAsync() } }
+            $klaar = $null
+            while (-not $klaar) {
+                foreach ($l in $listeners) { if ($wacht[$l].IsCompleted) { $klaar = $l; break } }
+                if (-not $klaar) {
+                    Start-Sleep -Milliseconds 150
+                    if ($script:HasGui) { [System.Windows.Forms.Application]::DoEvents() }
+                    if ([DateTime]::UtcNow -gt $end) { throw ('Inloggen bij {0} duurde te lang (5 minuten). Probeer het opnieuw.' -f $wie) }
+                }
+            }
+            $cl = $null
+            try { $cl = $wacht[$klaar].Result } catch { }
+            $wacht.Remove($klaar)
+            if (-not $cl) { continue }
+            $cl.ReceiveTimeout = 3000
+            try {
+                $stream = $cl.GetStream()
+                $line = (New-Object IO.StreamReader($stream)).ReadLine()
+                if ($line -and ($line -match '[?&](code|error)=')) {
+                    $gevonden = $line
+                    $html = '<html><body style="font-family:Segoe UI;background:#0f1117;color:#e8eaf0;padding:40px"><h2>Gekoppeld met ' + $wie + '.</h2><p>Je kunt dit tabblad sluiten en teruggaan naar Kliplab.</p></body></html>'
+                } else {
+                    $html = '<html><body></body></html>'
+                }
+                $bytes = [Text.Encoding]::UTF8.GetBytes("HTTP/1.1 200 OK`r`nContent-Type: text/html; charset=utf-8`r`nConnection: close`r`n`r`n" + $html)
+                $stream.Write($bytes, 0, $bytes.Length); $stream.Flush()
+            } catch { } finally { $cl.Close() }
+        }
+    } finally { foreach ($l in $listeners) { try { $l.Stop() } catch { } } }
+    $path = ($gevonden -split ' ')[1]
+    # Met een komma ervoor: anders geeft PowerShell alleen de namen terug in plaats van de hele lijst.
+    return , ([Web.HttpUtility]::ParseQueryString(($path -split '\?', 2)[1]))
+}
+
+# ---------- TikTok (Login Kit voor desktop + Content Posting API, Direct Post)
+# PKCE voor TikTok-desktop: code_challenge = SHA256 van de verifier, als hex (niet base64).
+function New-TikTokVerifier {
+    $tekens = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~'.ToCharArray()
+    $buf = New-Object byte[] 64; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($buf)
+    return (-join ($buf | ForEach-Object { $tekens[$_ % $tekens.Length] }))
+}
+function Get-TikTokChallenge([string]$verifier) {
+    $h = [Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::ASCII.GetBytes($verifier))
+    return (-join ($h | ForEach-Object { $_.ToString('x2') }))
+}
+function Save-TikTokToken($k, $tok) {
+    Set-Prop $k 'Access' (Protect-Text ([string]$tok.access_token))
+    Set-Prop $k 'AccessTot' ((Get-Date).ToUniversalTime().AddSeconds([int]$tok.expires_in).ToString('o'))
+    if ($tok.refresh_token) {
+        Set-Prop $k 'Refresh' (Protect-Text ([string]$tok.refresh_token))
+        Set-Prop $k 'RefreshTot' ((Get-Date).ToUniversalTime().AddSeconds([int]$tok.refresh_expires_in).ToString('o'))
+    }
+    if ($tok.open_id) { Set-Prop $k 'OpenId' ([string]$tok.open_id) }
+    Save-Koppeling $TikTokFile $k
+}
+function Connect-TikTok([string]$clientKey, [string]$clientSecret) {
+    if (-not $script:HasGui) { throw 'TikTok koppelen kan alleen vanuit het venster.' }
+    $clientKey = $clientKey.Trim(); $clientSecret = $clientSecret.Trim()
+    if (-not $clientKey -or -not $clientSecret) { throw 'Vul de Client key en Client secret van je TikTok-app in.' }
+    $verifier = New-TikTokVerifier
+    $state = New-RandomString 16
+    $q = [ordered]@{
+        client_key = $clientKey; scope = $TikTokScopes; response_type = 'code'; redirect_uri = $TikTokRedirect
+        state = $state; code_challenge = (Get-TikTokChallenge $verifier); code_challenge_method = 'S256'
+    }
+    $qs = ($q.GetEnumerator() | ForEach-Object { '{0}={1}' -f $_.Key, [Uri]::EscapeDataString([string]$_.Value) }) -join '&'
+    Start-Process ('https://www.tiktok.com/v2/auth/authorize/?' + $qs)
+    $query = Receive-OAuthCode 'TikTok'
+    if ($query['error']) { throw ('TikTok gaf geen toestemming: ' + $query['error'] + ' ' + $query['error_description']) }
+    if ($query['state'] -ne $state) { throw 'Onverwacht antwoord van TikTok (state klopt niet).' }
+    try {
+        $tok = Invoke-RestMethod -Method Post -Uri 'https://open.tiktokapis.com/v2/oauth/token/' -ContentType 'application/x-www-form-urlencoded' -Body @{
+            client_key = $clientKey; client_secret = $clientSecret; code = $query['code']; grant_type = 'authorization_code'
+            redirect_uri = $TikTokRedirect; code_verifier = $verifier
+        }
+    } catch { throw ('TikTok-inlog mislukt: ' + (Get-ApiFout $_)) }
+    if ($tok.error) { throw ('TikTok-inlog mislukt: ' + $tok.error + ' ' + $tok.error_description) }
+    if ([string]$tok.scope -notmatch 'video\.publish') { throw 'Je hebt bij TikTok geen toestemming gegeven om video''s te posten. Koppel opnieuw en laat alle vinkjes aan staan.' }
+    $oud = Get-Koppeling $TikTokFile
+    $k = [pscustomobject]@{ ClientKey = $clientKey; Secret = (Protect-Text $clientSecret); Goedgekeurd = [bool]($oud -and $oud.Goedgekeurd); Naam = '' }
+    Save-TikTokToken $k $tok
+    try {
+        $info = Get-TikTokCreator
+        $k.Naam = ('{0} (@{1})' -f (Repair-Utf8 ([string]$info.creator_nickname)), [string]$info.creator_username)
+        Save-Koppeling $TikTokFile $k
+    } catch { }
+    Write-Log ('TikTok gekoppeld: ' + $k.Naam)
+    return $k
+}
+function Get-TikTokToken {
+    $k = Get-Koppeling $TikTokFile
+    if (-not $k) { throw 'TikTok is nog niet gekoppeld (knop "Socials koppelen").' }
+    $tot = [datetime]::MinValue
+    if ($k.AccessTot) { [void][datetime]::TryParse([string]$k.AccessTot, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::RoundtripKind, [ref]$tot) }
+    $acc = Get-Geheim $k 'Access'
+    if ($acc -and $tot.ToUniversalTime() -gt (Get-Date).ToUniversalTime().AddMinutes(5)) { return $acc }
+    $refresh = Get-Geheim $k 'Refresh'
+    if (-not $refresh) { throw 'TikTok moet opnieuw gekoppeld worden (knop "Socials koppelen").' }
+    try {
+        $tok = Invoke-RestMethod -Method Post -Uri 'https://open.tiktokapis.com/v2/oauth/token/' -ContentType 'application/x-www-form-urlencoded' -Body @{
+            client_key = [string]$k.ClientKey; client_secret = (Get-Geheim $k 'Secret'); grant_type = 'refresh_token'; refresh_token = $refresh
+        }
+    } catch {
+        $f = Get-ApiFout $_
+        if ($f -match 'invalid_grant|invalid_client|access_token_invalid') { Set-Prop $k 'Refresh' ''; Save-Koppeling $TikTokFile $k; throw 'TikTok moet opnieuw gekoppeld worden (knop "Socials koppelen").' }
+        throw ('Geen verbinding met TikTok: ' + $f)
+    }
+    if ($tok.error) {
+        Set-Prop $k 'Refresh' ''; Save-Koppeling $TikTokFile $k
+        throw ('TikTok moet opnieuw gekoppeld worden: ' + $tok.error_description)
+    }
+    Save-TikTokToken $k $tok
+    return [string]$tok.access_token
+}
+function Invoke-TikTokApi([string]$url, $body) {
+    $token = Get-TikTokToken
+    $p = @{ Method = 'Post'; Uri = $url; Headers = @{ Authorization = "Bearer $token" }; ContentType = 'application/json; charset=UTF-8' }
+    if ($null -ne $body) { $p.Body = [Text.Encoding]::UTF8.GetBytes(($body | ConvertTo-Json -Depth 5 -Compress)) }
+    try { $r = Invoke-RestMethod @p } catch { throw ('TikTok: ' + (Get-ApiFout $_)) }
+    if ($r.error -and [string]$r.error.code -ne 'ok') { throw ('TikTok: ' + [string]$r.error.code + ' ' + [string]$r.error.message) }
+    return $r.data
+}
+# Wie is ingelogd en wat mag hij nu? (Moet elke keer vers opgehaald worden als het postvenster opent.)
+function Get-TikTokCreator { return (Invoke-TikTokApi 'https://open.tiktokapis.com/v2/post/publish/creator_info/query/' $null) }
+function Get-TikTokStatus([string]$publishId) { return (Invoke-TikTokApi 'https://open.tiktokapis.com/v2/post/publish/status/fetch/' @{ publish_id = $publishId }) }
+# Uitleg in gewone taal bij foutcodes van TikTok.
+function Get-TikTokUitleg([string]$code) {
+    switch -Regex ($code) {
+        'spam_risk_too_many_posts'           { return 'Je hebt vandaag het maximum aantal posts via apps bereikt. Probeer het morgen opnieuw.' }
+        'spam_risk_user_banned_from_posting' { return 'TikTok laat dit account nu niet posten.' }
+        'reached_active_user_cap'            { return 'De app heeft vandaag het maximum aantal gebruikers bereikt. Probeer het later opnieuw.' }
+        'unaudited_client_can_only_post_to_private_accounts' { return 'Je TikTok-app is nog niet goedgekeurd: dan moet je TikTok-account op privé staan en kun je alleen posten met "Alleen ik".' }
+        'privacy_level_option_mismatch'      { return 'Deze zichtbaarheid mag niet voor dit account. Kies een andere.' }
+        'duration_check_failed'              { return 'De video is te lang voor dit account.' }
+        'file_format_check_failed'           { return 'TikTok accepteert dit videobestand niet (gebruik mp4 met H.264).' }
+        'frame_rate_check_failed|picture_size_check_failed' { return 'De beeldgrootte of beeldsnelheid van de video wordt niet geaccepteerd.' }
+        'spam_risk'                          { return 'TikTok heeft de post tegengehouden (te veel dezelfde posts of tekst).' }
+        default                              { return '' }
+    }
+}
+
+# Upload naar TikTok (draait als achtergrondtaak, zodat het venster blijft reageren).
+$TikTokJob = {
+    param($token, $path, $postInfoJson)
+    $ProgressPreference = 'SilentlyContinue'
+    try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 } catch { }
+    Add-Type -AssemblyName System.Net.Http
+    $hc = $null; $fs = $null
+    try {
+        $size = (Get-Item -LiteralPath $path).Length
+        $mb = 1024 * 1024
+        if ($size -le 64 * $mb) { $chunk = $size; $count = 1 } else { $chunk = 10 * $mb; $count = [int][math]::Floor($size / $chunk) }
+        $post = $postInfoJson | ConvertFrom-Json
+        $body = @{ post_info = $post; source_info = @{ source = 'FILE_UPLOAD'; video_size = $size; chunk_size = $chunk; total_chunk_count = $count } } | ConvertTo-Json -Depth 5 -Compress
+        try {
+            $init = Invoke-RestMethod -Method Post -Uri 'https://open.tiktokapis.com/v2/post/publish/video/init/' -Headers @{ Authorization = "Bearer $token" } `
+                -ContentType 'application/json; charset=UTF-8' -Body ([Text.Encoding]::UTF8.GetBytes($body))
+        } catch {
+            $d = if ($_.ErrorDetails -and $_.ErrorDetails.Message) { $_.ErrorDetails.Message } else { $_.Exception.Message }
+            try { $j = $d | ConvertFrom-Json; if ($j.error.code) { $d = [string]$j.error.code + ' ' + [string]$j.error.message } } catch { }
+            throw $d
+        }
+        if ($init.error -and [string]$init.error.code -ne 'ok') { throw ([string]$init.error.code + ' ' + [string]$init.error.message) }
+        $url = [string]$init.data.upload_url
+        $type = switch ([IO.Path]::GetExtension($path).ToLower()) { '.mov' { 'video/quicktime' } '.webm' { 'video/webm' } default { 'video/mp4' } }
+        $hc = New-Object System.Net.Http.HttpClient
+        $hc.Timeout = [TimeSpan]::FromMinutes(30)
+        $fs = [IO.File]::OpenRead($path)
+        for ($i = 0; $i -lt $count; $i++) {
+            $first = [int64]$i * $chunk
+            $len = if ($i -eq $count - 1) { $size - $first } else { $chunk }
+            $buf = New-Object byte[] $len
+            $read = 0
+            while ($read -lt $len) { $n = $fs.Read($buf, $read, [int]($len - $read)); if ($n -le 0) { break }; $read += $n }
+            $content = New-Object System.Net.Http.ByteArrayContent(, $buf)
+            $content.Headers.ContentType = New-Object System.Net.Http.Headers.MediaTypeHeaderValue($type)
+            $content.Headers.ContentRange = New-Object System.Net.Http.Headers.ContentRangeHeaderValue($first, ($first + $len - 1), $size)
+            $resp = $hc.PutAsync($url, $content).GetAwaiter().GetResult()
+            if (-not $resp.IsSuccessStatusCode) { throw ('upload deel {0} gaf {1}: {2}' -f ($i + 1), [int]$resp.StatusCode, $resp.Content.ReadAsStringAsync().GetAwaiter().GetResult()) }
+        }
+        "OK|$([string]$init.data.publish_id)"
+    } catch {
+        "FOUT|$(([string]$_.Exception.Message) -replace '[\r\n|]+', ' ')"
+    } finally { if ($fs) { $fs.Dispose() }; if ($hc) { $hc.Dispose() } }
+}
+
+# ---------- Instagram (Instagram Graph API via Facebook-login; Reels uploaden vanaf deze pc)
+# Nodig: een professioneel Instagram-account (Creator of Bedrijf), gekoppeld aan een Facebook-pagina,
+# en een eigen Meta-app. Voor je eigen account is geen app review nodig.
+function Connect-Instagram([string]$appId, [string]$appSecret) {
+    if (-not $script:HasGui) { throw 'Instagram koppelen kan alleen vanuit het venster.' }
+    $appId = $appId.Trim(); $appSecret = $appSecret.Trim()
+    if (-not $appId -or -not $appSecret) { throw 'Vul de App-ID en het App-geheim van je Meta-app in.' }
+    $state = New-RandomString 16
+    $q = [ordered]@{ client_id = $appId; redirect_uri = $InstaRedirect; state = $state; response_type = 'code'; scope = $InstaScopes }
+    $qs = ($q.GetEnumerator() | ForEach-Object { '{0}={1}' -f $_.Key, [Uri]::EscapeDataString([string]$_.Value) }) -join '&'
+    Start-Process ('https://www.facebook.com/' + $MetaVersie + '/dialog/oauth?' + $qs)
+    $query = Receive-OAuthCode 'Instagram'
+    if ($query['error']) { throw ('Geen toestemming gegeven: ' + $query['error_description']) }
+    if ($query['state'] -ne $state) { throw 'Onverwacht antwoord van Facebook (state klopt niet).' }
+    $g = 'https://graph.facebook.com/' + $MetaVersie
+    try {
+        $kort = Invoke-RestMethod -Uri ($g + '/oauth/access_token') -Body @{ client_id = $appId; client_secret = $appSecret; redirect_uri = $InstaRedirect; code = $query['code'] }
+        $lang = Invoke-RestMethod -Uri ($g + '/oauth/access_token') -Body @{ grant_type = 'fb_exchange_token'; client_id = $appId; client_secret = $appSecret; fb_exchange_token = $kort.access_token }
+        $pages = Invoke-RestMethod -Uri ($g + '/me/accounts') -Body @{ fields = 'name,access_token,instagram_business_account{id,username}'; limit = 100; access_token = $lang.access_token }
+    } catch { throw ('Koppelen met Instagram mislukt: ' + (Get-ApiFout $_)) }
+    $metIg = @(@($pages.data) | Where-Object { $_.instagram_business_account -and $_.instagram_business_account.id })
+    if (-not $metIg.Count) { throw 'Geen Instagram-account gevonden. Je Instagram moet een professioneel account zijn (Creator of Bedrijf), gekoppeld aan een Facebook-pagina, en je moet die pagina aanvinken bij het inloggen.' }
+    $keuze = $metIg[0]
+    if ($metIg.Count -gt 1) {
+        foreach ($p in $metIg) {
+            $a = [System.Windows.Forms.MessageBox]::Show(('Posten naar Instagram-account @{0} (pagina "{1}")?' -f $p.instagram_business_account.username, (Repair-Utf8 ([string]$p.name))), 'Instagram-account kiezen', 'YesNo')
+            if ($a -eq 'Yes') { $keuze = $p; break }
+        }
+    }
+    $oud = Get-Koppeling $InstaFile
+    $k = [pscustomobject]@{
+        AppId = $appId; Secret = (Protect-Text $appSecret); Token = (Protect-Text ([string]$keuze.access_token))
+        IgId = [string]$keuze.instagram_business_account.id; IgNaam = [string]$keuze.instagram_business_account.username
+        Pagina = (Repair-Utf8 ([string]$keuze.name)); Auto = [bool]($oud -and $oud.Auto)
+    }
+    Save-Koppeling $InstaFile $k
+    Write-Log ('Instagram gekoppeld: @' + $k.IgNaam)
+    return $k
+}
+
+# Upload naar Instagram als Reel (achtergrondtaak): container maken, bestand uploaden, wachten tot Instagram
+# klaar is met verwerken, publiceren. Geeft OK|media-id|link of FOUT|melding.
+$InstaJob = {
+    param($token, $igId, $path, $caption, [bool]$feed, $versie)
+    $ProgressPreference = 'SilentlyContinue'
+    try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 } catch { }
+    Add-Type -AssemblyName System.Net.Http
+    function Fout($e) {
+        $d = if ($e.ErrorDetails -and $e.ErrorDetails.Message) { $e.ErrorDetails.Message } else { $e.Exception.Message }
+        try { $j = $d | ConvertFrom-Json; if ($j.error.message) { $d = [string]$j.error.message } } catch { }
+        return $d
+    }
+    $g = 'https://graph.facebook.com/' + $versie
+    $hc = $null; $fs = $null
+    try {
+        try {
+            $c = Invoke-RestMethod -Method Post -Uri ($g + '/' + $igId + '/media') -ContentType 'application/x-www-form-urlencoded; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes(
+                ('media_type=REELS&upload_type=resumable&share_to_feed={0}&caption={1}&access_token={2}' -f $(if ($feed) { 'true' } else { 'false' }), [Uri]::EscapeDataString($caption), [Uri]::EscapeDataString($token))))
+        } catch { throw ('container maken: ' + (Fout $_)) }
+        $id = [string]$c.id
+        $uri = if ($c.uri) { [string]$c.uri } else { 'https://rupload.facebook.com/ig-api-upload/' + $versie + '/' + $id }
+        $size = (Get-Item -LiteralPath $path).Length
+        $hc = New-Object System.Net.Http.HttpClient
+        $hc.Timeout = [TimeSpan]::FromMinutes(30)
+        $fs = [IO.File]::OpenRead($path)
+        $req = New-Object System.Net.Http.HttpRequestMessage([System.Net.Http.HttpMethod]::Post, $uri)
+        [void]$req.Headers.TryAddWithoutValidation('Authorization', 'OAuth ' + $token)
+        [void]$req.Headers.TryAddWithoutValidation('offset', '0')
+        [void]$req.Headers.TryAddWithoutValidation('file_size', [string]$size)
+        $req.Content = New-Object System.Net.Http.StreamContent($fs)
+        $resp = $hc.SendAsync($req).GetAwaiter().GetResult()
+        if (-not $resp.IsSuccessStatusCode) { throw ('uploaden gaf {0}: {1}' -f [int]$resp.StatusCode, $resp.Content.ReadAsStringAsync().GetAwaiter().GetResult()) }
+        $fs.Dispose(); $fs = $null
+        $eind = (Get-Date).AddMinutes(15)
+        while ($true) {
+            Start-Sleep -Seconds 5
+            try { $st = Invoke-RestMethod -Uri ($g + '/' + $id) -Body @{ fields = 'status_code,status'; access_token = $token } } catch { throw ('status: ' + (Fout $_)) }
+            if ($st.status_code -eq 'FINISHED') { break }
+            if ($st.status_code -in 'ERROR', 'EXPIRED') { throw ('Instagram kon de video niet verwerken: ' + [string]$st.status) }
+            if ((Get-Date) -gt $eind) { throw 'Instagram is na 15 minuten nog niet klaar met verwerken.' }
+        }
+        try { $pub = Invoke-RestMethod -Method Post -Uri ($g + '/' + $igId + '/media_publish') -Body @{ creation_id = $id; access_token = $token } } catch { throw ('publiceren: ' + (Fout $_)) }
+        $link = ''
+        try { $link = [string](Invoke-RestMethod -Uri ($g + '/' + $pub.id) -Body @{ fields = 'permalink'; access_token = $token }).permalink } catch { }
+        "OK|$([string]$pub.id)|$link"
+    } catch {
+        "FOUT|$(([string]$_.Exception.Message) -replace '[\r\n|]+', ' ')"
+    } finally { if ($fs) { $fs.Dispose() }; if ($hc) { $hc.Dispose() } }
+}
+function Complete-Insta($c, [string]$out) {
+    if ($out -notlike 'OK|*') {
+        $msg = 'Instagram mislukt: ' + ($out -replace '^FOUT\|', '')
+        Write-Log $msg; Send-Phone 'Kliplab: Instagram mislukt' $msg 'high'
+        return $msg
+    }
+    $parts = $out.Split('|')
+    Reload-State; $s = Get-State $c.Key; $s.instagram = $parts[1]; Save-Status
+    $c.Instagram = $true
+    $msg = 'Op Instagram gezet: ' + $(if ($parts[2]) { $parts[2] } else { 'Reel ' + $parts[1] })
+    Write-Log $msg; Send-Phone 'Kliplab: op Instagram' ('[{0}] {1}' -f $c.Game, $msg) 'low'
+    return $msg
+}
+function Get-InstaCaption($c) { return (Add-TwitchLine ([string]$c.Text)) }
+
 # ---------------------------------------------------------------- uploaden
 $UploadJob = {
     param($token, $path, $metaJson)
@@ -864,6 +1216,13 @@ function Invoke-AutoPost {
         Write-Log ('Uploaden: [{0}] {1}' -f $c.Game, $c.Title)
         $out = [string](& $UploadJob $token $c.Mp4 $meta | Select-Object -Last 1)
         [void](Complete-Upload $c.Key $c.Game $out $priv)
+        # Ook naar Instagram (als dat aan staat en YouTube gelukt is).
+        $ki = Get-Koppeling $InstaFile
+        if ($out -like 'OK|*' -and -not $script:Cfg.AutoGepauzeerd -and $ki -and $ki.Auto -and (Test-InstaGekoppeld) -and -not [string](Get-State $c.Key).instagram) {
+            Write-Log ('Instagram: uploaden [{0}] {1}' -f $c.Game, $c.Title)
+            $iout = [string](& $InstaJob (Get-Geheim $ki 'Token') ([string]$ki.IgId) $c.Mp4 (Get-InstaCaption $c) $true $MetaVersie | Select-Object -Last 1)
+            [void](Complete-Insta $c $iout)
+        }
     } finally { Exit-UploadLock }
 }
 
@@ -1328,8 +1687,8 @@ $lst.Add_DrawItem({
     $g.FillPath((Get-Brush (Get-GameColor ([string]$c.Game))), (New-RoundPath $br 9))
     [System.Windows.Forms.TextRenderer]::DrawText($g, $gname, $Letter.Badge, $br, [System.Drawing.Color]::White, [System.Windows.Forms.TextFormatFlags]'HorizontalCenter,VerticalCenter,NoPrefix,SingleLine')
     # YT / TT
-    $chipX = $r.Right - 84
-    foreach ($ch in @(@('YT', $c.Gepost, $Kleur.Red), @('TT', $c.TikTok, $Kleur.Black))) {
+    $chipX = $r.Right - 122
+    foreach ($ch in @(@('YT', $c.Gepost, $Kleur.Red), @('TT', $c.TikTok, $Kleur.Black), @('IG', $c.Instagram, $Kleur.Accent2))) {
         $cr = New-Object System.Drawing.Rectangle($chipX, ($r.Y + 18), 32, 22)
         $fill = if ($ch[1]) { $ch[2] } else { $Kleur.Input }
         $g.FillPath((Get-Brush $fill), (New-RoundPath $cr 6))
@@ -1339,12 +1698,12 @@ $lst.Add_DrawItem({
     }
     # titel en tweede regel
     $tx = $x + $gw + 8
-    $titleRect = New-Object System.Drawing.Rectangle($tx, ($r.Y + 7), ($chipX - 76 - $tx - 8), 22)
+    $titleRect = New-Object System.Drawing.Rectangle($tx, ($r.Y + 7), ($chipX - 114 - $tx - 8), 22)
     [System.Windows.Forms.TextRenderer]::DrawText($g, [string]$c.Title, $Letter.Head, $titleRect, $Kleur.Text, [System.Windows.Forms.TextFormatFlags]'EndEllipsis,NoPrefix,SingleLine,VerticalCenter')
     $sub = Split-Path $c.Mp4 -Leaf; $subColor = $Kleur.Muted
     if ($c.MuziekNodig) { $sub = 'Muziek nodig  -  ' + $sub; $subColor = $Kleur.Amber }
     elseif ($c.Probleem) { $sub = $c.Probleem; $subColor = $Kleur.Amber }
-    $subRect = New-Object System.Drawing.Rectangle($x, ($r.Y + 32), ($chipX - 76 - $x - 8), 18)
+    $subRect = New-Object System.Drawing.Rectangle($x, ($r.Y + 32), ($chipX - 114 - $x - 8), 18)
     [System.Windows.Forms.TextRenderer]::DrawText($g, $sub, $Letter.Small, $subRect, $subColor, [System.Windows.Forms.TextFormatFlags]'EndEllipsis,NoPrefix,SingleLine')
     $g.FillRectangle((Get-Brush $Kleur.Line), ($r.X + 12), ($r.Bottom - 1), ($r.Width - 24), 1)
 })
@@ -1390,6 +1749,7 @@ $btnYt     = New-Btn $cardR 'Alleen YouTube' 20 348 272 40 $Kleur.Red
 $btnTt     = New-Btn $cardR 'TikTok klaarzetten' 300 348 272 40 $Kleur.Black
 $btnTtDone = New-Btn $cardR 'Staat op TikTok' 20 394 272 40 $Kleur.Green
 $btnRonde  = New-Btn $cardR 'TikTok-ronde' 300 394 272 40 $Kleur.Black
+$btnIg     = New-Btn $cardR 'Post op Instagram' 20 440 272 40 $Kleur.Accent2
 $btnAuto   = New-Btn $cardR '' 20 440 552 44 $Kleur.Blue
 $btnAuto.Anchor = 'Top,Left,Right'
 # Knoppen rechts schalen mee met de breedte van het venster.
@@ -1397,14 +1757,15 @@ function Set-RightLayout {
     $w = $cardR.ClientSize.Width - 40
     $half = [int](($w - 8) / 2)
     # Het tekstvak krimpt op kleine schermen, zodat de statusregel onderaan altijd zichtbaar blijft.
-    $h = [math]::Max(50, [math]::Min(150, $cardR.ClientSize.Height - 462))
+    $h = [math]::Max(50, [math]::Min(150, $cardR.ClientSize.Height - 508))
     $txt.Height = $h
     $y = 94 + $h + 12
     $lblPriv.Top = $y; $cmbPrivacy.Top = $y - 4
     $y += 38; $btnNext.Top = $y
     $y += 62; $lblNext.Top = $y; $lblNext.Width = $w
     $y += 24
-    foreach ($row in @(@($btnYt, $btnTt), @($btnTtDone, $btnRonde))) {
+    foreach ($row in @(@($btnYt, $btnTt), @($btnIg, $btnTtDone), @($btnRonde, $null))) {
+        if (-not $row[1]) { $row[0].SetBounds(20, $y, $w, 40); $y += 46; continue }
         $row[0].SetBounds(20, $y, $half, 40); $row[1].SetBounds((28 + $half), $y, ($w - $half - 8), 40); $y += 46
     }
     $btnAuto.Top = $y; $y += 56
@@ -1429,7 +1790,7 @@ $form.Controls.Add($bar)
 $bx = 16
 $tools = @{}
 $tip = New-Object System.Windows.Forms.ToolTip
-foreach ($t in @('Instellingen', 'YouTube koppelen', 'Clipsmap', 'Controle', 'Muziek', 'Cijfers', 'Telefoon', 'Opruimen', 'Logboek')) {
+foreach ($t in @('Instellingen', 'YouTube koppelen', 'Socials koppelen', 'Clipsmap', 'Controle', 'Muziek', 'Cijfers', 'Telefoon', 'Opruimen', 'Logboek')) {
     $w = [System.Windows.Forms.TextRenderer]::MeasureText($t, $Letter.Btn).Width + 24
     $tools[$t] = New-Btn $bar $t $bx 14 $w 36 $Kleur.Card $Letter.Btn
     $bx += $w + 6
@@ -1437,6 +1798,8 @@ foreach ($t in @('Instellingen', 'YouTube koppelen', 'Clipsmap', 'Controle', 'Mu
 $btnSettings = $tools['Instellingen']; $btnSetup = $tools['YouTube koppelen']; $btnFolder = $tools['Clipsmap']
 $btnCheck = $tools['Controle']; $btnMusic = $tools['Muziek']; $btnStats = $tools['Cijfers']
 $tip.SetToolTip($btnFolder, 'De map met je clips openen in Verkenner')
+$btnSocials = $tools['Socials koppelen']
+$tip.SetToolTip($btnSocials, 'TikTok en Instagram koppelen')
 $btnPhone = $tools['Telefoon']; $btnClean = $tools['Opruimen']; $btnLog = $tools['Logboek']
 $tip.SetToolTip($btnClean, 'Clips die op YouTube en TikTok staan naar de map Gepost verplaatsen')
 $tip.SetToolTip($btnMusic, 'Muziek onder clips zetten die dat nodig hebben (mp3-bestanden in de map Muziek)')
@@ -1504,6 +1867,8 @@ function Refresh-List {
     $kanaal = if ($script:Cfg.KanaalNaam) { [string]$script:Cfg.KanaalNaam + '   ' } else { '' }
     $lblSub.Text = ('{0}{1} in de wachtrij   {2} nog naar TikTok   {3} overgeslagen' -f $kanaal, $script:Queue.Count, $tiktok, $skip)
     $lblNext.Text = $(if ($script:Queue.Count) { 'Volgende: ' + $script:Queue[0].Title } else { 'De wachtrij is leeg.' })
+    $btnTt.Text = $(if (Test-TikTokGekoppeld) { 'Post op TikTok' } else { 'TikTok klaarzetten' })
+    $btnIg.Enabled = (Test-InstaGekoppeld)
     $viewBtns[1].Text = $(if ($tiktok) { 'Nog naar TikTok (' + $tiktok + ')' } else { 'Nog naar TikTok' })
     $viewBtns[2].Text = $(if ($skip) { 'Overgeslagen (' + $skip + ')' } else { 'Overgeslagen' })
     Update-AutoButton; Update-ViewButtons
@@ -1636,6 +2001,446 @@ function Show-Settings([bool]$eerste) {
     return ($d.ShowDialog($form) -eq 'OK')
 }
 
+# ---------------------------------------------------------------- TikTok en Instagram (vensters)
+# Voorbeeldbeeld van een clip (eerste seconde), als ffmpeg er is. Anders $null.
+function Get-Voorbeeld([string]$path) {
+    $ff = Find-Ffmpeg
+    if (-not $ff) { return $null }
+    $jpg = Join-Path $env:TEMP ('kliplab-voorbeeld-{0}.jpg' -f [guid]::NewGuid().ToString('N'))
+    try {
+        [void](Invoke-Native $ff @('-v', 'error', '-y', '-ss', '1', '-i', $path, '-frames:v', '1', '-vf', 'scale=432:-2', '-q:v', '4', $jpg))
+        if (-not (Test-Path -LiteralPath $jpg)) { return $null }
+        $ms = New-Object IO.MemoryStream(, [IO.File]::ReadAllBytes($jpg))
+        return [System.Drawing.Image]::FromStream($ms)
+    } catch { return $null } finally { Remove-Item -LiteralPath $jpg -ErrorAction SilentlyContinue }
+}
+# Lengte van een video in seconden (ffprobe, anders de gegevens die Windows zelf bijhoudt). 0 = onbekend.
+function Get-VideoSeconden([string]$path) {
+    $ff = Find-Ffmpeg
+    if ($ff) { try { $d = Get-MediaDuration $ff $path; if ($d -gt 0) { return $d } } catch { } }
+    try {
+        $sh = New-Object -ComObject Shell.Application
+        $it = $sh.Namespace((Split-Path -Parent $path)).ParseName((Split-Path -Leaf $path))
+        $v = $it.ExtendedProperty('System.Media.Duration')
+        if ($v) { return ([double]$v / 10000000) }
+    } catch { }
+    return 0
+}
+function New-Voorbeeld($parent, [string]$path, [int]$x, [int]$y) {
+    $pb = New-Object System.Windows.Forms.PictureBox
+    $pb.Location = New-Object System.Drawing.Point($x, $y); $pb.Size = New-Object System.Drawing.Size(216, 384)
+    $pb.SizeMode = 'Zoom'; $pb.BackColor = $Kleur.Input
+    $parent.Controls.Add($pb)
+    $img = Get-Voorbeeld $path
+    if ($img) { $pb.Image = $img } else {
+        $l = New-Lbl $pb "Geen voorbeeldbeeld`n(ffmpeg ontbreekt).`nKlik op Video bekijken." 12 160 $Letter.Small $Kleur.Muted
+    }
+    $b = New-Btn $parent 'Video bekijken' $x ($y + 392) 216 36 $Kleur.Input $null
+    $b.Tag = $path
+    $b.Add_Click({ param($s, $e) Start-Process ([string]$s.Tag) })
+    return $pb
+}
+function New-Vink($parent, [string]$text, [int]$x, [int]$y) {
+    $c = New-Object System.Windows.Forms.CheckBox
+    $c.Text = $text; $c.Location = New-Object System.Drawing.Point($x, $y); $c.AutoSize = $true; $c.ForeColor = $Kleur.Text; $c.BackColor = [System.Drawing.Color]::Transparent
+    $parent.Controls.Add($c); return $c
+}
+
+# Postvenster voor TikTok. Volgt de eisen van TikTok voor Direct Post (Content Sharing Guidelines):
+# vers opgehaalde accountgegevens, zichtbaarheid zonder standaardkeuze, interacties standaard uit,
+# bekendmaking van reclame, toestemmingstekst met links, voorbeeld, pas uploaden na de klik op Posten.
+function Show-TikTokPost($c) {
+    try { $info = Get-TikTokCreator }
+    catch {
+        $f = [string]$_.Exception.Message; $u = Get-TikTokUitleg $f
+        [System.Windows.Forms.MessageBox]::Show(('Posten naar TikTok kan nu niet.' + "`n`n" + $(if ($u) { $u } else { $f })), 'TikTok') | Out-Null
+        return $false
+    }
+    $k = Get-Koppeling $TikTokFile
+    $goedgekeurd = [bool]$k.Goedgekeurd
+    $script:ttGepost = $false; $script:ttJob = $null; $script:ttPublish = ''; $script:ttStart = $null; $script:ttLaatst = $null
+    $opties = @(@($info.privacy_level_options) | ForEach-Object { [string]$_ })
+    $maxSec = [int]$info.max_video_post_duration_sec
+    $lengte = Get-VideoSeconden $c.Mp4
+
+    $d = New-Object System.Windows.Forms.Form
+    $d.Text = 'Posten naar TikTok - Kliplab'
+    $d.ClientSize = New-Object System.Drawing.Size(830, 720)
+    $d.StartPosition = 'CenterParent'; $d.FormBorderStyle = 'FixedDialog'; $d.MaximizeBox = $false; $d.MinimizeBox = $false
+    $d.BackColor = $Kleur.Bg; $d.ForeColor = $Kleur.Text; $d.Font = $Letter.Body
+    $tipD = New-Object System.Windows.Forms.ToolTip
+    $card = New-Card $d 16 16 798 628
+    [void](New-Voorbeeld $card $c.Mp4 20 20)
+    $x = 256; $w = 522
+    $null = New-Lbl $card 'Posten naar TikTok' $x 16 $Letter.App $Kleur.Text
+    $av = New-Object System.Windows.Forms.PictureBox
+    $av.Location = New-Object System.Drawing.Point($x, 58); $av.Size = New-Object System.Drawing.Size(28, 28); $av.SizeMode = 'Zoom'
+    $card.Controls.Add($av)
+    try { if ($info.creator_avatar_url) { $av.LoadAsync([string]$info.creator_avatar_url) } } catch { }
+    $null = New-Lbl $card ('Account:  {0}  (@{1})' -f (Repair-Utf8 ([string]$info.creator_nickname)), [string]$info.creator_username) ($x + 36) 62 $Letter.Head $Kleur.Text
+    $y = 96
+    if (-not $goedgekeurd) {
+        $n = New-Lbl $card 'Je TikTok-app is nog niet goedgekeurd door TikTok. Tot dan kun je alleen posten met "Alleen ik" en moet je account op privé staan.' $x $y $Letter.Small $Kleur.Amber
+        $n.AutoSize = $false; $n.Size = New-Object System.Drawing.Size($w, 34); $y += 38
+    }
+    $null = New-Lbl $card 'TITEL EN HASHTAGS  (je kunt alles aanpassen)' $x $y $Letter.Badge $Kleur.Muted
+    $tbT = New-Object System.Windows.Forms.TextBox
+    $tbT.Multiline = $true; $tbT.ScrollBars = 'Vertical'; $tbT.MaxLength = 2200
+    $tbT.Location = New-Object System.Drawing.Point($x, ($y + 20)); $tbT.Size = New-Object System.Drawing.Size($w, 96)
+    Set-Input $tbT; $tbT.Text = [string]$c.Text; $card.Controls.Add($tbT)
+    $y += 126
+    $null = New-Lbl $card 'WIE MAG DEZE VIDEO ZIEN?' $x $y $Letter.Badge $Kleur.Muted
+    $cmb = New-Object System.Windows.Forms.ComboBox
+    $cmb.DropDownStyle = 'DropDownList'; $cmb.FlatStyle = 'Flat'; $cmb.BackColor = $Kleur.Input; $cmb.ForeColor = $Kleur.Text
+    $cmb.DrawMode = 'OwnerDrawFixed'; $cmb.ItemHeight = 22
+    $cmb.Location = New-Object System.Drawing.Point($x, ($y + 20)); $cmb.Size = New-Object System.Drawing.Size(320, 28)
+    foreach ($o in $opties) { [void]$cmb.Items.Add($o) }
+    $card.Controls.Add($cmb)
+    $y += 58
+    $null = New-Lbl $card 'TOESTAAN  (staat standaard uit)' $x $y $Letter.Badge $Kleur.Muted
+    $chkR = New-Vink $card 'Reacties' $x ($y + 20)
+    $chkD = New-Vink $card 'Duet' ($x + 120) ($y + 20)
+    $chkS = New-Vink $card 'Stitch' ($x + 220) ($y + 20)
+    foreach ($p in @(@($chkR, [bool]$info.comment_disabled, 'Reacties'), @($chkD, [bool]$info.duet_disabled, 'Duet'), @($chkS, [bool]$info.stitch_disabled, 'Stitch'))) {
+        if ($p[1]) { $p[0].Enabled = $false; $p[0].ForeColor = $Kleur.Muted; $tipD.SetToolTip($p[0], ('{0} staat uit in je TikTok-instellingen.' -f $p[2])) }
+    }
+    $y += 56
+    $chkB = New-Vink $card 'Inhoud bekendmaken: deze video promoot een merk, product of dienst' $x $y
+    $pnlB = New-Object System.Windows.Forms.Panel
+    $pnlB.Location = New-Object System.Drawing.Point(($x + 20), ($y + 26)); $pnlB.Size = New-Object System.Drawing.Size(($w - 20), 108); $pnlB.BackColor = $Kleur.Card; $pnlB.Visible = $false
+    $card.Controls.Add($pnlB)
+    $chkEigen = New-Vink $pnlB 'Je eigen merk' 0 0
+    $null = New-Lbl $pnlB 'Je promoot jezelf of je eigen bedrijf.' 18 22 $Letter.Small $Kleur.Muted
+    $chkMerk = New-Vink $pnlB 'Merkcontent' 0 44
+    $lblMerk = New-Lbl $pnlB 'Je promoot een ander merk of een derde partij.' 18 66 $Letter.Small $Kleur.Muted
+    $lblLabel = New-Lbl $pnlB '' 0 88 $Letter.Small $Kleur.Amber
+    $y += 140
+    $lnk = New-Object System.Windows.Forms.LinkLabel
+    $lnk.Location = New-Object System.Drawing.Point($x, $y); $lnk.Size = New-Object System.Drawing.Size($w, 40)
+    $lnk.LinkColor = $Kleur.Accent; $lnk.ActiveLinkColor = $Kleur.Accent2; $lnk.ForeColor = $Kleur.Text; $lnk.BackColor = $Kleur.Card
+    $lnk.Add_LinkClicked({ param($s, $e) Start-Process ([string]$e.Link.LinkData) })
+    $card.Controls.Add($lnk)
+    $y += 42
+    $null = New-Lbl $card 'Na het posten kan het een paar minuten duren voordat de video op je profiel staat.' $x $y $Letter.Small $Kleur.Muted
+    $lblVoort = New-Lbl $card '' $x ($y + 26) $Letter.Head $Kleur.Text
+    $lblVoort.AutoSize = $false; $lblVoort.Size = New-Object System.Drawing.Size($w, 44)
+
+    $lblReden = New-Lbl $d '' 16 662 $Letter.Small $Kleur.Amber
+    $lblReden.AutoSize = $false; $lblReden.Size = New-Object System.Drawing.Size(360, 40)
+    $btnPost = New-Btn $d 'Posten naar TikTok' 574 656 240 48 $Kleur.Black $Letter.Head
+    $btnAnn = New-Btn $d 'Annuleren' 400 656 160 48 $Kleur.Card $null
+
+    $script:ttVorige = -1
+    $cmb.Add_DrawItem({
+        param($s, $e)
+        if ($e.Index -lt 0) { return }
+        $code = [string]$s.Items[$e.Index]
+        $naam = if ($TikTokPrivacyNaam.Contains($code)) { $TikTokPrivacyNaam[$code] } else { $code }
+        $uit = ($code -eq 'SELF_ONLY' -and $chkMerk.Checked)
+        if ($uit) { $naam += '  (kan niet bij merkcontent)' }
+        $sel = ($e.State -band [System.Windows.Forms.DrawItemState]::Selected) -ne 0
+        $e.Graphics.FillRectangle((Get-Brush $(if ($sel -and -not $uit) { $Kleur.Accent2 } else { $Kleur.Input })), $e.Bounds)
+        [System.Windows.Forms.TextRenderer]::DrawText($e.Graphics, $naam, $Letter.Body, $e.Bounds, $(if ($uit) { $Kleur.Muted } else { $Kleur.Text }), [System.Windows.Forms.TextFormatFlags]'VerticalCenter,Left')
+    })
+    $update = {
+        $code = if ($cmb.SelectedIndex -ge 0) { [string]$cmb.SelectedItem } else { '' }
+        $pnlB.Visible = $chkB.Checked
+        if (-not $chkB.Checked) { $chkEigen.Checked = $false; $chkMerk.Checked = $false }
+        # Merkcontent kan niet privé: bij "Alleen ik" gaat Merkcontent uit, met uitleg.
+        if ($code -eq 'SELF_ONLY') {
+            $chkMerk.Checked = $false; $chkMerk.Enabled = $false
+            $lblMerk.Text = 'Kan niet bij "Alleen ik": merkcontent moet zichtbaar zijn voor anderen.'
+        } else { $chkMerk.Enabled = $true; $lblMerk.Text = 'Je promoot een ander merk of een derde partij.' }
+        $lblLabel.Text = $(if ($chkMerk.Checked) { 'Je video krijgt het label "Paid partnership" (betaalde samenwerking).' } elseif ($chkEigen.Checked) { 'Je video krijgt het label "Promotional content" (promotie).' } else { '' })
+        $lnk.Links.Clear()
+        if ($chkMerk.Checked) {
+            $lnk.Text = 'Door te posten ga je akkoord met de Branded Content Policy en de Music Usage Confirmation van TikTok.'
+            $i1 = $lnk.Text.IndexOf('Branded Content Policy'); [void]$lnk.Links.Add($i1, 22, 'https://www.tiktok.com/legal/page/global/bc-policy/en')
+        } else {
+            $lnk.Text = 'Door te posten ga je akkoord met de Music Usage Confirmation van TikTok.'
+        }
+        $i2 = $lnk.Text.IndexOf('Music Usage Confirmation'); [void]$lnk.Links.Add($i2, 24, 'https://www.tiktok.com/legal/page/global/music-usage-confirmation/en')
+        $reden = ''
+        if ($maxSec -gt 0 -and $lengte -gt $maxSec) { $reden = ('Deze video duurt {0} seconden; jouw account mag maximaal {1} seconden posten.' -f [int][math]::Ceiling($lengte), $maxSec) }
+        elseif (-not $code) { $reden = 'Kies eerst wie de video mag zien.' }
+        elseif ($chkB.Checked -and -not ($chkEigen.Checked -or $chkMerk.Checked)) { $reden = 'Kies "Je eigen merk", "Merkcontent" of allebei (of zet bekendmaken uit).' }
+        elseif (-not $goedgekeurd -and $code -ne 'SELF_ONLY') { $reden = 'Zolang je TikTok-app niet is goedgekeurd, kan alleen "Alleen ik".' }
+        $lblReden.Text = $reden
+        $btnPost.Enabled = (-not $reden) -and (-not $script:ttJob) -and (-not $script:ttGepost)
+        $tipD.SetToolTip($lblReden, $reden)
+        $cmb.Invalidate()
+    }
+    $cmb.Add_SelectedIndexChanged({
+        if ($cmb.SelectedIndex -ge 0 -and [string]$cmb.SelectedItem -eq 'SELF_ONLY' -and $chkMerk.Checked) {
+            $cmb.SelectedIndex = $script:ttVorige
+            $lblReden.Text = 'Merkcontent kan niet op "Alleen ik" staan. Kies een andere zichtbaarheid.'
+            return
+        }
+        $script:ttVorige = $cmb.SelectedIndex
+        & $update
+    })
+    foreach ($ch in @($chkB, $chkEigen, $chkMerk)) { $ch.Add_CheckedChanged({ & $update }) }
+    $tbT.Add_TextChanged({ & $update })
+
+    $ttTimer = New-Object System.Windows.Forms.Timer; $ttTimer.Interval = 1000
+    $ttTimer.Add_Tick({
+        if ($script:ttJob) {
+            if ($script:ttJob.State -in 'Running', 'NotStarted') { $lblVoort.Text = ('Uploaden naar TikTok... ({0} sec)' -f [int]((Get-Date) - $script:ttStart).TotalSeconds); return }
+            $out = [string](Receive-Job $script:ttJob | Select-Object -Last 1)
+            Remove-Job $script:ttJob -Force; $script:ttJob = $null
+            if ($out -notlike 'OK|*') {
+                $ttTimer.Stop()
+                $f = $out -replace '^FOUT\|', ''; $u = Get-TikTokUitleg $f
+                $lblVoort.ForeColor = $Kleur.Amber; $lblVoort.Text = 'Mislukt: ' + $(if ($u) { $u } else { $f })
+                Write-Log ('TikTok mislukt: ' + $f)
+                foreach ($ctl in @(@($tbT, $cmb, $chkB, $pnlB) + $script:ttVinken)) { $ctl.Enabled = $true }
+                & $update; return
+            }
+            $script:ttPublish = $out.Split('|')[1]
+            Write-Log ('TikTok: geüpload, publish_id ' + $script:ttPublish)
+            $script:ttLaatst = [datetime]::MinValue
+        }
+        if (-not $script:ttPublish) { $ttTimer.Stop(); return }
+        if (((Get-Date) - $script:ttLaatst).TotalSeconds -lt 4) { return }
+        $script:ttLaatst = Get-Date
+        try { $st = Get-TikTokStatus $script:ttPublish } catch { $lblVoort.Text = 'Status ophalen lukte even niet, opnieuw...'; return }
+        switch ([string]$st.status) {
+            'PUBLISH_COMPLETE' {
+                $ttTimer.Stop(); $script:ttPublish = ''
+                Reload-State; $s = Get-State $c.Key; $s.tiktok = $true; Save-Status; $c.TikTok = $true
+                $script:ttGepost = $true
+                $lblVoort.ForeColor = $Kleur.Green; $lblVoort.Text = 'Gepost op TikTok! Het kan een paar minuten duren voordat hij op je profiel staat.'
+                Write-Log ('Op TikTok gezet: ' + $c.Title)
+                Send-Phone 'Kliplab: op TikTok' ('[{0}] {1}' -f $c.Game, $c.Title) 'low'
+                $btnAnn.Text = 'Sluiten'; $btnPost.Enabled = $false
+            }
+            'FAILED' {
+                $ttTimer.Stop(); $script:ttPublish = ''
+                $u = Get-TikTokUitleg ([string]$st.fail_reason)
+                $lblVoort.ForeColor = $Kleur.Amber; $lblVoort.Text = 'TikTok heeft de post niet geplaatst: ' + $(if ($u) { $u } else { [string]$st.fail_reason })
+                Write-Log ('TikTok mislukt: ' + [string]$st.fail_reason)
+                foreach ($ctl in @(@($tbT, $cmb, $chkB, $pnlB) + $script:ttVinken)) { $ctl.Enabled = $true }
+                & $update
+            }
+            default {
+                $lblVoort.Text = ('TikTok verwerkt je video... ({0} sec)' -f [int]((Get-Date) - $script:ttStart).TotalSeconds)
+                if (((Get-Date) - $script:ttStart).TotalMinutes -gt 15) {
+                    $ttTimer.Stop(); $script:ttPublish = ''
+                    $lblVoort.Text = 'TikTok is nog bezig met verwerken. Kijk over een tijdje in je TikTok-profiel.'
+                }
+            }
+        }
+    })
+    $btnPost.Add_Click({
+        & $update
+        if (-not $btnPost.Enabled) { return }
+        try { $token = Get-TikTokToken } catch { $lblVoort.ForeColor = $Kleur.Amber; $lblVoort.Text = $_.Exception.Message; return }
+        $post = @{
+            title = $tbT.Text.Trim(); privacy_level = [string]$cmb.SelectedItem
+            disable_comment = (-not $chkR.Checked); disable_duet = (-not $chkD.Checked); disable_stitch = (-not $chkS.Checked)
+            brand_content_toggle = [bool]$chkMerk.Checked; brand_organic_toggle = [bool]$chkEigen.Checked
+            video_cover_timestamp_ms = 1000; is_aigc = $false
+        }
+        $script:ttVinken = @(@($chkR, $chkD, $chkS) | Where-Object { $_.Enabled })
+        foreach ($ctl in @($tbT, $cmb, $chkB, $pnlB, $chkR, $chkD, $chkS)) { $ctl.Enabled = $false }
+        $btnPost.Enabled = $false; $lblVoort.ForeColor = $Kleur.Text
+        $script:ttStart = Get-Date
+        Write-Log ('TikTok: uploaden ' + (Split-Path $c.Mp4 -Leaf) + ' (' + $post.privacy_level + ')')
+        $script:ttJob = Start-Job -ScriptBlock $TikTokJob -ArgumentList $token, $c.Mp4, ($post | ConvertTo-Json -Compress)
+        $ttTimer.Start()
+    })
+    $btnAnn.Add_Click({ $d.Close() })
+    $d.Add_FormClosing({
+        param($s, $e)
+        if ($script:ttJob) {
+            [System.Windows.Forms.MessageBox]::Show('De upload naar TikTok loopt nog. Wacht even tot hij klaar is.', 'TikTok') | Out-Null
+            $e.Cancel = $true
+        }
+    })
+    & $update
+    [void]$d.ShowDialog($form)
+    $ttTimer.Stop(); $ttTimer.Dispose()
+    return $script:ttGepost
+}
+
+# Postvenster voor Instagram (Reel).
+function Show-InstaPost($c) {
+    $k = Get-Koppeling $InstaFile
+    if (-not (Test-InstaGekoppeld)) { [System.Windows.Forms.MessageBox]::Show('Koppel eerst Instagram (knop "Socials koppelen").', 'Instagram') | Out-Null; return $false }
+    $script:igGepost = $false; $script:igJob = $null; $script:igStart = $null
+    $d = New-Object System.Windows.Forms.Form
+    $d.Text = 'Posten naar Instagram - Kliplab'
+    $d.ClientSize = New-Object System.Drawing.Size(830, 560)
+    $d.StartPosition = 'CenterParent'; $d.FormBorderStyle = 'FixedDialog'; $d.MaximizeBox = $false; $d.MinimizeBox = $false
+    $d.BackColor = $Kleur.Bg; $d.ForeColor = $Kleur.Text; $d.Font = $Letter.Body
+    $card = New-Card $d 16 16 798 468
+    [void](New-Voorbeeld $card $c.Mp4 20 20)
+    $x = 256; $w = 522
+    $null = New-Lbl $card 'Posten naar Instagram (Reel)' $x 16 $Letter.App $Kleur.Text
+    $null = New-Lbl $card ('Account:  @{0}' -f [string]$k.IgNaam) $x 62 $Letter.Head $Kleur.Text
+    $null = New-Lbl $card 'BIJSCHRIFT MET HASHTAGS  (je kunt alles aanpassen)' $x 100 $Letter.Badge $Kleur.Muted
+    $tb = New-Object System.Windows.Forms.TextBox
+    $tb.Multiline = $true; $tb.ScrollBars = 'Vertical'; $tb.MaxLength = 2200
+    $tb.Location = New-Object System.Drawing.Point($x, 120); $tb.Size = New-Object System.Drawing.Size($w, 150)
+    Set-Input $tb; $tb.Text = Get-InstaCaption $c; $card.Controls.Add($tb)
+    $chkFeed = New-Vink $card 'Ook in je feed tonen (niet alleen bij Reels)' $x 284
+    $chkFeed.Checked = $true
+    $null = New-Lbl $card 'Instagram verwerkt de video na het uploaden. Dat duurt meestal 1 tot 3 minuten.' $x 318 $Letter.Small $Kleur.Muted
+    $lblVoort = New-Lbl $card '' $x 350 $Letter.Head $Kleur.Text
+    $lblVoort.AutoSize = $false; $lblVoort.Size = New-Object System.Drawing.Size($w, 60)
+    $btnPost = New-Btn $d 'Posten naar Instagram' 574 496 240 48 $Kleur.Accent $Letter.Head
+    $btnAnn = New-Btn $d 'Annuleren' 400 496 160 48 $Kleur.Card $null
+    $igTimer = New-Object System.Windows.Forms.Timer; $igTimer.Interval = 1000
+    $igTimer.Add_Tick({
+        if (-not $script:igJob) { $igTimer.Stop(); return }
+        $sec = [int]((Get-Date) - $script:igStart).TotalSeconds
+        if ($script:igJob.State -in 'Running', 'NotStarted') { $lblVoort.Text = ('Uploaden en verwerken bij Instagram... ({0} sec)' -f $sec); return }
+        $igTimer.Stop()
+        $out = [string](Receive-Job $script:igJob | Select-Object -Last 1)
+        Remove-Job $script:igJob -Force; $script:igJob = $null
+        $msg = Complete-Insta $c $out
+        if ($out -like 'OK|*') {
+            $script:igGepost = $true
+            $lblVoort.ForeColor = $Kleur.Green; $lblVoort.Text = $msg
+            $btnAnn.Text = 'Sluiten'
+        } else {
+            $lblVoort.ForeColor = $Kleur.Amber; $lblVoort.Text = $msg
+            $tb.Enabled = $true; $chkFeed.Enabled = $true; $btnPost.Enabled = $true
+        }
+    })
+    $btnPost.Add_Click({
+        $tok = Get-Geheim (Get-Koppeling $InstaFile) 'Token'
+        if (-not $tok) { $lblVoort.Text = 'Instagram moet opnieuw gekoppeld worden.'; return }
+        $tb.Enabled = $false; $chkFeed.Enabled = $false; $btnPost.Enabled = $false
+        $lblVoort.ForeColor = $Kleur.Text
+        $script:igStart = Get-Date
+        Write-Log ('Instagram: uploaden ' + (Split-Path $c.Mp4 -Leaf))
+        $script:igJob = Start-Job -ScriptBlock $InstaJob -ArgumentList $tok, ([string]$k.IgId), $c.Mp4, $tb.Text.Trim(), ([bool]$chkFeed.Checked), $MetaVersie
+        $igTimer.Start()
+    })
+    $btnAnn.Add_Click({ $d.Close() })
+    $d.Add_FormClosing({
+        param($s, $e)
+        if ($script:igJob) { [System.Windows.Forms.MessageBox]::Show('De upload naar Instagram loopt nog. Wacht even tot hij klaar is.', 'Instagram') | Out-Null; $e.Cancel = $true }
+    })
+    [void]$d.ShowDialog($form)
+    $igTimer.Stop(); $igTimer.Dispose()
+    return $script:igGepost
+}
+
+# Venster "Socials koppelen": TikTok en Instagram koppelen, ontkoppelen en instellen.
+function Show-Socials {
+    $d = New-Object System.Windows.Forms.Form
+    $d.Text = 'Socials koppelen - Kliplab'
+    $d.ClientSize = New-Object System.Drawing.Size(700, 720)
+    $d.StartPosition = 'CenterParent'; $d.FormBorderStyle = 'FixedDialog'; $d.MaximizeBox = $false; $d.MinimizeBox = $false
+    $d.BackColor = $Kleur.Bg; $d.ForeColor = $Kleur.Text; $d.Font = $Letter.Body
+
+    function New-Sectie([string]$titel, [int]$y, [int]$h) {
+        $cd = New-Card $d 16 $y 668 $h
+        $null = New-Lbl $cd $titel 20 14 $Letter.Big $Kleur.Text
+        return $cd
+    }
+    function New-Invoer($parent, [string]$label, [int]$x, [int]$y, [int]$w, [bool]$geheim) {
+        $null = New-Lbl $parent $label $x $y $Letter.Badge $Kleur.Muted
+        $t = New-Object System.Windows.Forms.TextBox
+        $t.Location = New-Object System.Drawing.Point($x, ($y + 18)); $t.Size = New-Object System.Drawing.Size($w, 28)
+        Set-Input $t; if ($geheim) { $t.UseSystemPasswordChar = $true }
+        $parent.Controls.Add($t); return $t
+    }
+    function New-Redirect($parent, [string]$tekst, [string]$uri, [int]$y) {
+        $null = New-Lbl $parent $tekst 20 $y $Letter.Small $Kleur.Muted
+        $t = New-Object System.Windows.Forms.TextBox
+        $t.Location = New-Object System.Drawing.Point(20, ($y + 20)); $t.Size = New-Object System.Drawing.Size(500, 28); $t.ReadOnly = $true
+        Set-Input $t; $t.Text = $uri; $parent.Controls.Add($t)
+        $b = New-Btn $parent 'Kopiëren' 528 ($y + 19) 120 30 $Kleur.Input $null
+        $b.Tag = $uri; $b.Add_Click({ param($s, $e) Set-Clipboard -Value ([string]$s.Tag) })
+    }
+
+    # --- TikTok
+    $tt = New-Sectie 'TikTok' 16 330
+    $lblTt = New-Lbl $tt '' 20 50 $Letter.Body $Kleur.Muted
+    $tbKey = New-Invoer $tt 'CLIENT KEY  (uit je app op developers.tiktok.com)' 20 80 300 $false
+    $tbSec = New-Invoer $tt 'CLIENT SECRET' 340 80 308 $true
+    New-Redirect $tt 'Zet deze Redirect URI bij Login Kit > Desktop in je TikTok-app:' $TikTokRedirect 136
+    $chkOk = New-Vink $tt 'Mijn TikTok-app is goedgekeurd door TikTok (audit gehaald): openbaar posten mag' 20 196
+    $btnTtK = New-Btn $tt 'TikTok koppelen' 20 236 200 40 $Kleur.Black $null
+    $btnTtU = New-Btn $tt 'Ontkoppelen' 228 236 140 40 $Kleur.Input $null
+    $lnkTt = New-Object System.Windows.Forms.LinkLabel
+    $lnkTt.Text = 'Uitleg: zo maak je een TikTok-app en vraag je de goedkeuring aan'; $lnkTt.AutoSize = $true
+    $lnkTt.Location = New-Object System.Drawing.Point(20, 290); $lnkTt.LinkColor = $Kleur.Accent; $lnkTt.BackColor = $Kleur.Card
+    $lnkTt.Add_LinkClicked({ Start-Process ($HandleidingUrl + '#tiktok') }); $tt.Controls.Add($lnkTt)
+
+    # --- Instagram
+    $ig = New-Sectie 'Instagram' 362 300
+    $lblIg = New-Lbl $ig '' 20 50 $Letter.Body $Kleur.Muted
+    $tbApp = New-Invoer $ig 'APP-ID  (uit je app op developers.facebook.com)' 20 80 300 $false
+    $tbAppS = New-Invoer $ig 'APP-GEHEIM' 340 80 308 $true
+    New-Redirect $ig 'Zet deze URI bij Facebook Login > Instellingen > Geldige OAuth-omleidings-URI''s:' $InstaRedirect 136
+    $chkAuto = New-Vink $ig 'Automatisch posten zet clips ook op Instagram' 20 196
+    $btnIgK = New-Btn $ig 'Instagram koppelen' 20 230 200 40 $Kleur.Accent $null
+    $btnIgU = New-Btn $ig 'Ontkoppelen' 228 230 140 40 $Kleur.Input $null
+    $lnkIg = New-Object System.Windows.Forms.LinkLabel
+    $lnkIg.Text = 'Uitleg: Instagram koppelen'; $lnkIg.AutoSize = $true
+    $lnkIg.Location = New-Object System.Drawing.Point(20, 278); $lnkIg.LinkColor = $Kleur.Accent; $lnkIg.BackColor = $Kleur.Card
+    $lnkIg.Add_LinkClicked({ Start-Process ($HandleidingUrl + '#instagram') }); $ig.Controls.Add($lnkIg)
+
+    $lblSt = New-Lbl $d '' 16 676 $Letter.Small $Kleur.Text
+    $lblSt.AutoSize = $false; $lblSt.Size = New-Object System.Drawing.Size(500, 36)
+    $btnKlaar = New-Btn $d 'Klaar' 544 672 140 40 $Kleur.Card $null
+    $btnKlaar.Add_Click({ $d.Close() })
+
+    $ververs = {
+        $kt = Get-Koppeling $TikTokFile
+        if (Test-TikTokGekoppeld) {
+            $lblTt.Text = 'Gekoppeld: ' + [string]$kt.Naam; $lblTt.ForeColor = $Kleur.Green
+            $btnTtK.Text = 'Opnieuw koppelen'; $btnTtU.Enabled = $true
+        } else { $lblTt.Text = 'Niet gekoppeld. TikTok gaat dan zoals eerst: video klaarzetten en zelf uploaden.'; $lblTt.ForeColor = $Kleur.Muted; $btnTtK.Text = 'TikTok koppelen'; $btnTtU.Enabled = [bool]$kt }
+        if ($kt) { $tbKey.Text = [string]$kt.ClientKey; $chkOk.Checked = [bool]$kt.Goedgekeurd }
+        $tbSec.Text = ''; $tbSec.Tag = $(if ($kt) { 'bewaard' } else { '' })
+        $ki = Get-Koppeling $InstaFile
+        if (Test-InstaGekoppeld) {
+            $lblIg.Text = ('Gekoppeld: @{0} (pagina "{1}")' -f [string]$ki.IgNaam, [string]$ki.Pagina); $lblIg.ForeColor = $Kleur.Green
+            $btnIgK.Text = 'Opnieuw koppelen'; $btnIgU.Enabled = $true
+        } else { $lblIg.Text = 'Niet gekoppeld.'; $lblIg.ForeColor = $Kleur.Muted; $btnIgK.Text = 'Instagram koppelen'; $btnIgU.Enabled = [bool]$ki }
+        if ($ki) { $tbApp.Text = [string]$ki.AppId; $chkAuto.Checked = [bool]$ki.Auto }
+        $tbAppS.Text = ''
+        $chkAuto.Enabled = (Test-InstaGekoppeld); $chkOk.Enabled = [bool]$kt
+    }
+    $btnTtK.Add_Click({
+        $sec = $tbSec.Text
+        if (-not $sec) { $sec = Get-Geheim (Get-Koppeling $TikTokFile) 'Secret' }
+        try { $lblSt.Text = 'Log in bij TikTok in je browser en geef toestemming...'; [void](Connect-TikTok $tbKey.Text $sec); $lblSt.Text = 'TikTok is gekoppeld.' }
+        catch { $lblSt.ForeColor = $Kleur.Amber; $lblSt.Text = $_.Exception.Message }
+        & $ververs
+    })
+    $btnTtU.Add_Click({
+        if ([System.Windows.Forms.MessageBox]::Show('TikTok ontkoppelen? De sleutels worden van deze pc verwijderd. Toegang intrekken doe je in de TikTok-app bij Instellingen > Beveiliging > Apps en services.', 'TikTok', 'YesNo') -ne 'Yes') { return }
+        Remove-Item -LiteralPath $TikTokFile -ErrorAction SilentlyContinue; Write-Log 'TikTok ontkoppeld.'; & $ververs
+    })
+    $chkOk.Add_Click({
+        $kt = Get-Koppeling $TikTokFile
+        if ($kt) { Set-Prop $kt 'Goedgekeurd' ([bool]$chkOk.Checked); Save-Koppeling $TikTokFile $kt }
+    })
+    $btnIgK.Add_Click({
+        $sec = $tbAppS.Text
+        if (-not $sec) { $sec = Get-Geheim (Get-Koppeling $InstaFile) 'Secret' }
+        try { $lblSt.Text = 'Log in bij Facebook in je browser, kies je pagina en Instagram-account en geef toestemming...'; [void](Connect-Instagram $tbApp.Text $sec); $lblSt.Text = 'Instagram is gekoppeld.' }
+        catch { $lblSt.ForeColor = $Kleur.Amber; $lblSt.Text = $_.Exception.Message }
+        & $ververs
+    })
+    $btnIgU.Add_Click({
+        if ([System.Windows.Forms.MessageBox]::Show('Instagram ontkoppelen? De sleutels worden van deze pc verwijderd. Toegang intrekken doe je op Facebook bij Instellingen > Bedrijfsintegraties.', 'Instagram', 'YesNo') -ne 'Yes') { return }
+        Remove-Item -LiteralPath $InstaFile -ErrorAction SilentlyContinue; Write-Log 'Instagram ontkoppeld.'; & $ververs
+    })
+    $chkAuto.Add_Click({
+        $ki = Get-Koppeling $InstaFile
+        if ($ki) { Set-Prop $ki 'Auto' ([bool]$chkAuto.Checked); Save-Koppeling $InstaFile $ki }
+    })
+    & $ververs
+    [void]$d.ShowDialog($form)
+}
+
 # ---------------------------------------------------------------- uploaden vanuit het venster
 $script:Job = $null; $script:JobClip = $null; $script:JobThenTikTok = $false
 $timer = New-Object System.Windows.Forms.Timer; $timer.Interval = 1000
@@ -1650,7 +2455,14 @@ $timer.Add_Tick({
     $c = $script:JobClip
     $msg = Complete-Upload $c.Key $c.Game $out ([string]$script:Cfg.Privacy)
     Set-Status $msg
-    if ($out -like 'OK|*' -and $msg -notlike 'LET OP*' -and $script:JobThenTikTok) { Prepare-TikTok $c; Set-Status ($msg + "`n`nTikTok staat klaar: sleep de video naar de uploadpagina en plak de tekst (Ctrl+V). Daarna: 'Staat op TikTok: klaar'.") }
+    if ($out -like 'OK|*' -and $msg -notlike 'LET OP*' -and $script:JobThenTikTok) {
+        if (Test-TikTokGekoppeld) { if (Show-TikTokPost $c) { $msg += "`nOok op TikTok gezet." } }
+        else { Prepare-TikTok $c; $msg += "`n`nTikTok staat klaar: sleep de video naar de uploadpagina en plak de tekst (Ctrl+V). Daarna: 'Staat op TikTok'." }
+        Reload-State
+        if ((Test-InstaGekoppeld) -and -not [string](Get-State $c.Key).instagram) { if (Show-InstaPost $c) { $msg += "`nOok op Instagram gezet." } }
+        if ($c.TikTok -and (Test-Path -LiteralPath $c.Mp4)) { try { Move-ToGepost $c } catch { } }
+        Set-Status $msg
+    }
     Refresh-List
 })
 
@@ -1697,7 +2509,18 @@ $btnNext.Add_Click({
     Start-YouTube $script:Queue[0] $true
 })
 $btnYt.Add_Click({ $c = Get-Selected; if ($c) { Start-YouTube $c $false } })
-$btnTt.Add_Click({ $c = Get-Selected; if ($c) { Prepare-TikTok $c; Set-Status 'Tekst staat op je klembord en de video is geselecteerd in Verkenner. Sleep de video naar TikTok en plak de tekst (Ctrl+V).' } })
+$btnTt.Add_Click({
+    $c = Get-Selected; if (-not $c) { return }
+    if (Test-TikTokGekoppeld) {
+        if (Show-TikTokPost $c) {
+            if ($c.Gepost) { try { Move-ToGepost $c; Set-Status ('Op TikTok gezet. Klaar en verplaatst naar ' + $GepostDir) } catch { Set-Status 'Op TikTok gezet.' } } else { Set-Status 'Op TikTok gezet. Nog niet op YouTube, dus hij blijft in de wachtrij.' }
+        }
+        Refresh-List; return
+    }
+    Prepare-TikTok $c; Set-Status 'Tekst staat op je klembord en de video is geselecteerd in Verkenner. Sleep de video naar TikTok en plak de tekst (Ctrl+V).'
+})
+$btnIg.Add_Click({ $c = Get-Selected; if ($c) { [void](Show-InstaPost $c); Refresh-List } })
+$btnSocials.Add_Click({ Show-Socials; Refresh-List })
 $btnTtDone.Add_Click({
     $c = Get-Selected; if (-not $c) { return }
     Reload-State; $s = Get-State $c.Key; $s.tiktok = $true; Save-Status
@@ -1713,6 +2536,11 @@ $btnRonde.Add_Click({
     $i = 0
     foreach ($c in $todo) {
         $i++
+        if (Test-TikTokGekoppeld) {
+            if (Show-TikTokPost $c) { try { Move-ToGepost $c } catch { Set-Status ('Verplaatsen mislukt (bestand in gebruik?): ' + $_.Exception.Message) } }
+            elseif ($i -lt $todo.Count -and [System.Windows.Forms.MessageBox]::Show('Doorgaan met de volgende clip?', 'TikTok-ronde', 'YesNo') -ne 'Yes') { break }
+            continue
+        }
         Prepare-TikTok $c
         $slot = Get-NextTikTokSlot
         $plan = if ($slot) { ("Plan hem in TikTok in op: {0}  (bij 'Inplannen' onderaan de uploadpagina)." -f $slot.ToString('dddd d MMMM HH:mm', [Globalization.CultureInfo]'nl-NL')) } else { 'TikTok kan maar 10 dagen vooruit plannen: post deze gewoon meteen.' }
@@ -1823,7 +2651,7 @@ $form.Add_Shown({
     }
     if ($env:CLIPPOSTER_SCREENSHOT) {
         if ($lst.Items.Count -gt 1) { $lst.SelectedIndex = 1 }
-        Set-Status 'Op YouTube gezet (public) op kanaal "playingparentsnl": https://youtube.com/shorts/...   TikTok staat klaar: sleep de video naar de uploadpagina en plak de tekst (Ctrl+V).'
+        Set-Status 'Op YouTube gezet (public) op kanaal "jouwkanaal": https://youtube.com/shorts/...   Ook op TikTok en Instagram gezet.'
         $script:ShotTimer = New-Object System.Windows.Forms.Timer; $script:ShotTimer.Interval = 1500
         $script:ShotTimer.Add_Tick({
             $script:ShotTimer.Stop()
