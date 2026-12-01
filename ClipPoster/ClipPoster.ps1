@@ -1055,6 +1055,7 @@ function Connect-Instagram([string]$appId, [string]$appSecret) {
     $k = [pscustomobject]@{
         AppId = $appId; Secret = (Protect-Text $appSecret); Token = (Protect-Text ([string]$keuze.access_token))
         IgId = [string]$keuze.instagram_business_account.id; IgNaam = [string]$keuze.instagram_business_account.username
+        UserToken = (Protect-Text ([string]$ut))
         Pagina = (Repair-Utf8 ([string]$keuze.name)); Auto = [bool]($oud -and $oud.Auto)
     }
     Save-Koppeling $InstaFile $k
@@ -1065,9 +1066,11 @@ function Connect-Instagram([string]$appId, [string]$appSecret) {
 # Upload naar Instagram als Reel (achtergrondtaak): container maken, bestand uploaden, wachten tot Instagram
 # klaar is met verwerken, publiceren. Geeft OK|media-id|link of FOUT|melding.
 $InstaJob = {
-    param($token, $igId, $path, $caption, [bool]$feed, $versie)
+    param($token, $igId, $path, $caption, [bool]$feed, $versie, $userToken)
     $ProgressPreference = 'SilentlyContinue'
     try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 } catch { }
+    # Windows PowerShell stuurt anders "Expect: 100-continue" mee; de uploadserver van Meta weigert dat.
+    try { [Net.ServicePointManager]::Expect100Continue = $false } catch { }
     Add-Type -AssemblyName System.Net.Http
     function Fout($e) {
         $d = if ($e.ErrorDetails -and $e.ErrorDetails.Message) { $e.ErrorDetails.Message } else { $e.Exception.Message }
@@ -1075,11 +1078,11 @@ $InstaJob = {
         return $d
     }
     $g = 'https://graph.facebook.com/' + $versie
-    $hc = $null; $fs = $null
-    try {
+    # Container maken en de video erheen sturen. Geeft het container-id terug, of gooit een fout.
+    function Upload-Poging([string]$tok) {
         try {
             $c = Invoke-RestMethod -Method Post -Uri ($g + '/' + $igId + '/media') -ContentType 'application/x-www-form-urlencoded; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes(
-                ('media_type=REELS&upload_type=resumable&share_to_feed={0}&caption={1}&access_token={2}' -f $(if ($feed) { 'true' } else { 'false' }), [Uri]::EscapeDataString($caption), [Uri]::EscapeDataString($token))))
+                ('media_type=REELS&upload_type=resumable&share_to_feed={0}&caption={1}&access_token={2}' -f $(if ($feed) { 'true' } else { 'false' }), [Uri]::EscapeDataString($caption), [Uri]::EscapeDataString($tok))))
         } catch { throw ('container maken: ' + (Fout $_)) }
         $id = [string]$c.id
         $uri = if ($c.uri) { [string]$c.uri } else { 'https://rupload.facebook.com/ig-api-upload/' + $versie + '/' + $id }
@@ -1087,29 +1090,45 @@ $InstaJob = {
         $hc = New-Object System.Net.Http.HttpClient
         $hc.Timeout = [TimeSpan]::FromMinutes(30)
         $fs = [IO.File]::OpenRead($path)
-        $req = New-Object System.Net.Http.HttpRequestMessage([System.Net.Http.HttpMethod]::Post, $uri)
-        [void]$req.Headers.TryAddWithoutValidation('Authorization', 'OAuth ' + $token)
-        [void]$req.Headers.TryAddWithoutValidation('offset', '0')
-        [void]$req.Headers.TryAddWithoutValidation('file_size', [string]$size)
-        $req.Content = New-Object System.Net.Http.StreamContent($fs)
-        $resp = $hc.SendAsync($req).GetAwaiter().GetResult()
-        if (-not $resp.IsSuccessStatusCode) { throw ('uploaden gaf {0}: {1}' -f [int]$resp.StatusCode, $resp.Content.ReadAsStringAsync().GetAwaiter().GetResult()) }
-        $fs.Dispose(); $fs = $null
+        try {
+            $req = New-Object System.Net.Http.HttpRequestMessage([System.Net.Http.HttpMethod]::Post, $uri)
+            $req.Headers.ExpectContinue = $false
+            [void]$req.Headers.TryAddWithoutValidation('Authorization', 'OAuth ' + $tok)
+            [void]$req.Headers.TryAddWithoutValidation('offset', '0')
+            [void]$req.Headers.TryAddWithoutValidation('file_size', [string]$size)
+            $req.Content = New-Object System.Net.Http.StreamContent($fs)
+            $req.Content.Headers.ContentLength = $size
+            $resp = $hc.SendAsync($req).GetAwaiter().GetResult()
+            $tekst = $resp.Content.ReadAsStringAsync().GetAwaiter().GetResult()
+            if (-not $resp.IsSuccessStatusCode) { throw ('uploaden gaf {0}: {1}' -f [int]$resp.StatusCode, $tekst) }
+        } finally { $fs.Dispose(); $hc.Dispose() }
+        return $id
+    }
+    try {
+        $gebruikt = $token
+        try { $id = Upload-Poging $token }
+        catch {
+            # Tweede poging met de gebruikerssleutel (zo staat het in de voorbeelden van Meta).
+            if (-not $userToken -or $userToken -eq $token) { throw }
+            $eerste = $_.Exception.Message
+            try { $id = Upload-Poging $userToken; $gebruikt = $userToken }
+            catch { throw ($eerste + '  |  tweede poging: ' + $_.Exception.Message) }
+        }
         $eind = (Get-Date).AddMinutes(15)
         while ($true) {
             Start-Sleep -Seconds 5
-            try { $st = Invoke-RestMethod -Uri ($g + '/' + $id) -Body @{ fields = 'status_code,status'; access_token = $token } } catch { throw ('status: ' + (Fout $_)) }
+            try { $st = Invoke-RestMethod -Uri ($g + '/' + $id) -Body @{ fields = 'status_code,status'; access_token = $gebruikt } } catch { throw ('status: ' + (Fout $_)) }
             if ($st.status_code -eq 'FINISHED') { break }
             if ($st.status_code -in 'ERROR', 'EXPIRED') { throw ('Instagram kon de video niet verwerken: ' + [string]$st.status) }
             if ((Get-Date) -gt $eind) { throw 'Instagram is na 15 minuten nog niet klaar met verwerken.' }
         }
-        try { $pub = Invoke-RestMethod -Method Post -Uri ($g + '/' + $igId + '/media_publish') -Body @{ creation_id = $id; access_token = $token } } catch { throw ('publiceren: ' + (Fout $_)) }
+        try { $pub = Invoke-RestMethod -Method Post -Uri ($g + '/' + $igId + '/media_publish') -Body @{ creation_id = $id; access_token = $gebruikt } } catch { throw ('publiceren: ' + (Fout $_)) }
         $link = ''
-        try { $link = [string](Invoke-RestMethod -Uri ($g + '/' + $pub.id) -Body @{ fields = 'permalink'; access_token = $token }).permalink } catch { }
+        try { $link = [string](Invoke-RestMethod -Uri ($g + '/' + $pub.id) -Body @{ fields = 'permalink'; access_token = $gebruikt }).permalink } catch { }
         "OK|$([string]$pub.id)|$link"
     } catch {
         "FOUT|$(([string]$_.Exception.Message) -replace '[\r\n|]+', ' ')"
-    } finally { if ($fs) { $fs.Dispose() }; if ($hc) { $hc.Dispose() } }
+    }
 }
 function Complete-Insta($c, [string]$out) {
     if ($out -notlike 'OK|*') {
@@ -1265,7 +1284,7 @@ function Invoke-AutoPost {
         $ki = Get-Koppeling $InstaFile
         if ($out -like 'OK|*' -and -not $script:Cfg.AutoGepauzeerd -and $ki -and $ki.Auto -and (Test-InstaGekoppeld) -and -not [string](Get-State $c.Key).instagram) {
             Write-Log ('Instagram: uploaden [{0}] {1}' -f $c.Game, $c.Title)
-            $iout = [string](& $InstaJob (Get-Geheim $ki 'Token') ([string]$ki.IgId) $c.Mp4 (Get-InstaCaption $c) $true $MetaVersie | Select-Object -Last 1)
+            $iout = [string](& $InstaJob (Get-Geheim $ki 'Token') ([string]$ki.IgId) $c.Mp4 (Get-InstaCaption $c) $true $MetaVersie (Get-Geheim $ki 'UserToken') | Select-Object -Last 1)
             [void](Complete-Insta $c $iout)
         }
     } finally { Exit-UploadLock }
@@ -2090,7 +2109,7 @@ function Show-InstaPost($c) {
         $lblVoort.ForeColor = $Kleur.Text
         $script:igStart = Get-Date
         Write-Log ('Instagram: uploaden ' + (Split-Path $c.Mp4 -Leaf))
-        $script:igJob = Start-Job -ScriptBlock $InstaJob -ArgumentList $tok, ([string]$k.IgId), $c.Mp4, $tb.Text.Trim(), ([bool]$chkFeed.Checked), $MetaVersie
+        $script:igJob = Start-Job -ScriptBlock $InstaJob -ArgumentList $tok, ([string]$k.IgId), $c.Mp4, $tb.Text.Trim(), ([bool]$chkFeed.Checked), $MetaVersie, (Get-Geheim (Get-Koppeling $InstaFile) 'UserToken')
         $igTimer.Start()
     })
     $btnAnn.Add_Click({ $d.Close() })
