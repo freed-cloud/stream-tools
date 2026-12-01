@@ -1004,7 +1004,8 @@ function Connect-Instagram([string]$appId, [string]$appSecret) {
     $koppel = New-KoppelListener $false
     # De poort gaat mee in "state": de doorstuurpagina stuurt het antwoord naar die poort op deze pc.
     $state = (New-RandomString 16) + '.' + $koppel.Poort
-    $q = [ordered]@{ client_id = $appId; redirect_uri = $InstaRedirect; state = $state; response_type = 'code'; scope = $InstaScopes }
+    # extras = het Instagram-keuzescherm van Meta: daar kies je je Instagram-account en de pagina waar het aan hangt.
+    $q = [ordered]@{ client_id = $appId; redirect_uri = $InstaRedirect; state = $state; response_type = 'code'; scope = $InstaScopes; extras = '{"setup":{"channel":"IG_API_ONBOARDING"}}' }
     $qs = ($q.GetEnumerator() | ForEach-Object { '{0}={1}' -f $_.Key, [Uri]::EscapeDataString([string]$_.Value) }) -join '&'
     Start-Process ('https://www.facebook.com/' + $MetaVersie + '/dialog/oauth?' + $qs)
     $query = Receive-OAuthCode 'Instagram' $koppel
@@ -1014,10 +1015,35 @@ function Connect-Instagram([string]$appId, [string]$appSecret) {
     try {
         $kort = Invoke-RestMethod -Uri ($g + '/oauth/access_token') -Body @{ client_id = $appId; client_secret = $appSecret; redirect_uri = $InstaRedirect; code = $query['code'] }
         $lang = Invoke-RestMethod -Uri ($g + '/oauth/access_token') -Body @{ grant_type = 'fb_exchange_token'; client_id = $appId; client_secret = $appSecret; fb_exchange_token = $kort.access_token }
-        $pages = Invoke-RestMethod -Uri ($g + '/me/accounts') -Body @{ fields = 'name,access_token,instagram_business_account{id,username}'; limit = 100; access_token = $lang.access_token }
     } catch { throw ('Koppelen met Instagram mislukt: ' + (Get-ApiFout $_)) }
-    $metIg = @(@($pages.data) | Where-Object { $_.instagram_business_account -and $_.instagram_business_account.id })
-    if (-not $metIg.Count) { throw 'Geen Instagram-account gevonden. Je Instagram moet een professioneel account zijn (Creator of Bedrijf), gekoppeld aan een Facebook-pagina, en je moet die pagina aanvinken bij het inloggen.' }
+    $ut = $lang.access_token
+    $velden = 'name,access_token,instagram_business_account{id,username},connected_instagram_account{id,username}'
+    # Alle pagina's die je beheert: rechtstreeks, en (als je een bedrijfsportfolio hebt) via dat portfolio.
+    $pages = @()
+    try { $pages += @((Invoke-RestMethod -Uri ($g + '/me/accounts') -Body @{ fields = $velden; limit = 100; access_token = $ut }).data) } catch { Write-Log ('Instagram: pagina''s ophalen mislukt: ' + (Get-ApiFout $_)) }
+    try {
+        foreach ($bz in @((Invoke-RestMethod -Uri ($g + '/me/businesses') -Body @{ fields = 'name'; access_token = $ut }).data)) {
+            foreach ($soort in 'owned_pages', 'client_pages') {
+                try { $pages += @((Invoke-RestMethod -Uri ($g + '/' + $bz.id + '/' + $soort) -Body @{ fields = $velden; limit = 100; access_token = $ut }).data) } catch { }
+            }
+        }
+    } catch { }
+    foreach ($p in $pages) {
+        if (-not ($p.instagram_business_account -and $p.instagram_business_account.id) -and $p.connected_instagram_account -and $p.connected_instagram_account.id) {
+            Set-Prop $p 'instagram_business_account' $p.connected_instagram_account
+        }
+    }
+    $metIg = @($pages | Where-Object { $_.instagram_business_account -and $_.instagram_business_account.id -and $_.access_token })
+    if (-not $metIg.Count) {
+        # Precies uitleggen wat er mis is, in plaats van een algemene melding.
+        $geweigerd = @()
+        try { $geweigerd = @((Invoke-RestMethod -Uri ($g + '/me/permissions') -Body @{ access_token = $ut }).data | Where-Object { $_.status -ne 'granted' } | ForEach-Object { $_.permission }) } catch { }
+        $namen = @($pages | ForEach-Object { '"' + (Repair-Utf8 ([string]$_.name)) + '"' } | Select-Object -Unique)
+        Write-Log ('Instagram: pagina''s gevonden: ' + $(if ($namen.Count) { $namen -join ', ' } else { 'geen' }) + '; niet toegestaan: ' + $(if ($geweigerd.Count) { $geweigerd -join ', ' } else { 'niets' }))
+        if ($geweigerd.Count) { throw ('Bij het inloggen is geen toestemming gegeven voor: ' + ($geweigerd -join ', ') + '. Klik opnieuw op Instagram koppelen en laat bij Facebook alle vinkjes aan.') }
+        if (-not $namen.Count) { throw 'Facebook gaf geen enkele Facebook-pagina terug. Vink bij het inloggen je Facebook-pagina aan (bij "Kies de pagina''s"), of maak eerst een Facebook-pagina en koppel je Instagram daaraan.' }
+        throw ('Facebook vond je pagina ' + ($namen -join ', ') + ', maar daar hangt geen Instagram-account aan. Koppel je Instagram aan die pagina: open de pagina op Facebook > Instellingen > Gekoppelde accounts > Instagram > Account koppelen. Klik daarna opnieuw op Instagram koppelen.')
+    }
     $keuze = $metIg[0]
     if ($metIg.Count -gt 1) {
         foreach ($p in $metIg) {
