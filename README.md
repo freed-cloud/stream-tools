@@ -45,9 +45,11 @@ het spelgeluid gaat zachter, de muziek wisselt per clip en loopt aan het eind ui
 Raakt de voorraad GTA-clips op, dan maakt de automatische taak er zelf nieuwe bij.
 
 ### 4. Wat niet automatisch kan, zo makkelijk mogelijk
-TikTok laat automatisch posten alleen toe voor goedgekeurde apps. Daarom zet de **TikTok-ronde** alle clips één voor één klaar
-(tekst op het klembord, video geselecteerd, uploadpagina open) en stelt hij per clip een inplantijd voor, tot 10 dagen vooruit.
-Instagram doen we bewust met de hand: Instagram blokkeert accounts die met hulpprogramma's posten.
+Met een eigen TikTok-app (knop **Socials koppelen**) post de Clip-poster naar TikTok vanuit een postvenster dat de regels van TikTok
+volgt (Content Posting API, Direct Post). TikTok wil dat je elke post ziet, dus TikTok gaat nooit vanzelf. Zonder koppeling zet de
+**TikTok-ronde** alle clips één voor één klaar (tekst op het klembord, video geselecteerd, uploadpagina open) met een voorgestelde inplantijd.
+Instagram gaat via de officiële Instagram Graph API (eigen Meta-app, professioneel account gekoppeld aan een Facebook-pagina),
+met de hand of automatisch samen met YouTube.
 
 ### 5. Leren van de cijfers
 De knop **Cijfers** haalt de weergaven op en laat zien welke game en welk posttijdstip het best werken.

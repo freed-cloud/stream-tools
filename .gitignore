@@ -11,3 +11,5 @@ log.txt
 *.mp3
 __pycache__/
 schermafbeeldingen/
+tiktok.json
+instagram.json

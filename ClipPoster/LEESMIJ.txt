@@ -22,8 +22,9 @@ De game wordt herkend aan de hashtags. De Clip-poster post de games om en om, ou
 GOED OM TE WETEN
 - Werkt op Windows 10 en 11 (Windows PowerShell 5.1 zit er standaard in). Niets te installeren.
 - Je inloggegevens blijven op je eigen pc (versleuteld met Windows). Er gaat niets naar mij.
-- TikTok en Instagram laten geen automatisch posten toe voor deze app. Voor TikTok zet de
-  Clip-poster alles klaar (tekst op het klembord, video geselecteerd, uploadpagina open).
+- TikTok en Instagram koppel je met de knop Socials koppelen (eigen TikTok- en Meta-app, uitleg in
+  de handleiding). TikTok post je met een klik vanuit een eigen venster; Instagram kan ook automatisch.
+  Zonder koppeling zet de Clip-poster TikTok voor je klaar (tekst op het klembord, video geselecteerd).
 - YouTube zet uploads via een eigen, niet door Google gecontroleerde app soms op prive.
   De Clip-poster meldt dat en pauzeert; zet de video dan in YouTube Studio op openbaar.
 - Muziek onder clips zetten gebruikt het gratis programma ffmpeg (de Clip-poster biedt aan het te installeren).
