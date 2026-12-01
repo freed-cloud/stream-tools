@@ -739,7 +739,8 @@ $TikTokFile   = Join-Path $AppDir 'tiktok.json'
 $InstaFile    = Join-Path $AppDir 'instagram.json'
 $KoppelPoort  = 53682
 $TikTokRedirect = 'http://127.0.0.1:53682/tiktok/'
-$InstaRedirect  = 'http://localhost:53682/instagram/'
+# Meta staat alleen https toe. Deze pagina stuurt het antwoord door naar http://localhost:53682/instagram/.
+$InstaRedirect  = 'https://freddydenhaan.com/clip-poster/terug/instagram.html'
 $MetaVersie   = 'v23.0'
 $TikTokScopes = 'user.info.basic,video.publish'
 $InstaScopes  = 'instagram_basic,instagram_content_publish,pages_show_list,pages_read_engagement,business_management'
