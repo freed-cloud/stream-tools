@@ -781,12 +781,26 @@ function Get-Geheim($obj, [string]$naam) {
 function Test-TikTokGekoppeld { $k = Get-Koppeling $TikTokFile; return [bool]($k -and (Get-Geheim $k 'Refresh')) }
 function Test-InstaGekoppeld { $k = Get-Koppeling $InstaFile; return [bool]($k -and $k.IgId -and (Get-Geheim $k 'Token')) }
 
-# Wacht tot de browser terugkomt met ?code=... op http://127.0.0.1:53682/... of http://localhost:53682/...
-function Receive-OAuthCode([string]$wie) {
-    $listeners = @()
-    try { $l4 = New-Object Net.Sockets.TcpListener([Net.IPAddress]::Loopback, $KoppelPoort); $l4.Start(); $listeners += $l4 }
-    catch { throw ('Poort {0} op deze pc is bezet. Sluit andere programma''s die inloggen en probeer het opnieuw.' -f $KoppelPoort) }
-    try { $l6 = New-Object Net.Sockets.TcpListener([Net.IPAddress]::IPv6Loopback, $KoppelPoort); $l6.Start(); $listeners += $l6 } catch { }
+# Luisteren op deze pc (alleen lokaal) voor het antwoord van de browser na het inloggen.
+# Eerst poort 53682. Is die bezet (of door Windows gereserveerd), dan kiest Windows een vrije poort,
+# behalve als de poort vast moet zijn (TikTok: daar staat 53682 in de app-instellingen).
+function New-KoppelListener([bool]$vastePoort) {
+    $l4 = $null
+    try { $l4 = New-Object Net.Sockets.TcpListener([Net.IPAddress]::Loopback, $KoppelPoort); $l4.Start() }
+    catch {
+        $l4 = $null
+        if ($vastePoort) { throw ('Poort {0} op deze pc is bezet of door Windows gereserveerd. Herstart de pc en probeer het opnieuw.' -f $KoppelPoort) }
+        $l4 = New-Object Net.Sockets.TcpListener([Net.IPAddress]::Loopback, 0); $l4.Start()
+    }
+    $poort = $l4.LocalEndpoint.Port
+    $lijst = @($l4)
+    try { $l6 = New-Object Net.Sockets.TcpListener([Net.IPAddress]::IPv6Loopback, $poort); $l6.Start(); $lijst += $l6 } catch { }
+    Write-Log ('Wacht op inloggen via poort ' + $poort)
+    return [pscustomobject]@{ Poort = $poort; Listeners = $lijst }
+}
+# Wacht tot de browser terugkomt met ?code=...
+function Receive-OAuthCode([string]$wie, $koppel) {
+    $listeners = @($koppel.Listeners)
     $gevonden = $null
     $end = [DateTime]::UtcNow.AddMinutes(5)
     try {
@@ -858,8 +872,9 @@ function Connect-TikTok([string]$clientKey, [string]$clientSecret) {
         state = $state; code_challenge = (Get-TikTokChallenge $verifier); code_challenge_method = 'S256'
     }
     $qs = ($q.GetEnumerator() | ForEach-Object { '{0}={1}' -f $_.Key, [Uri]::EscapeDataString([string]$_.Value) }) -join '&'
+    $koppel = New-KoppelListener $true
     Start-Process ('https://www.tiktok.com/v2/auth/authorize/?' + $qs)
-    $query = Receive-OAuthCode 'TikTok'
+    $query = Receive-OAuthCode 'TikTok' $koppel
     if ($query['error']) { throw ('TikTok gaf geen toestemming: ' + $query['error'] + ' ' + $query['error_description']) }
     if ($query['state'] -ne $state) { throw 'Onverwacht antwoord van TikTok (state klopt niet).' }
     try {
@@ -985,11 +1000,13 @@ function Connect-Instagram([string]$appId, [string]$appSecret) {
     if (-not $script:HasGui) { throw 'Instagram koppelen kan alleen vanuit het venster.' }
     $appId = $appId.Trim(); $appSecret = $appSecret.Trim()
     if (-not $appId -or -not $appSecret) { throw 'Vul de App-ID en het App-geheim van je Meta-app in.' }
-    $state = New-RandomString 16
+    $koppel = New-KoppelListener $false
+    # De poort gaat mee in "state": de doorstuurpagina stuurt het antwoord naar die poort op deze pc.
+    $state = (New-RandomString 16) + '.' + $koppel.Poort
     $q = [ordered]@{ client_id = $appId; redirect_uri = $InstaRedirect; state = $state; response_type = 'code'; scope = $InstaScopes }
     $qs = ($q.GetEnumerator() | ForEach-Object { '{0}={1}' -f $_.Key, [Uri]::EscapeDataString([string]$_.Value) }) -join '&'
     Start-Process ('https://www.facebook.com/' + $MetaVersie + '/dialog/oauth?' + $qs)
-    $query = Receive-OAuthCode 'Instagram'
+    $query = Receive-OAuthCode 'Instagram' $koppel
     if ($query['error']) { throw ('Geen toestemming gegeven: ' + $query['error_description']) }
     if ($query['state'] -ne $state) { throw 'Onverwacht antwoord van Facebook (state klopt niet).' }
     $g = 'https://graph.facebook.com/' + $MetaVersie
