@@ -146,17 +146,6 @@ $DefaultCfg = [pscustomobject]@{
     AutoGepauzeerd = $false
     AutoReden     = ''
 }
-# Instellingen van versie 4 (alleen gebruikt door playingparentsnl, waar de Clip-poster mee begon).
-$V4Cfg = @{
-    KanaalNaam = 'playingparentsnl'; Rotatie = @('GTA 6', 'Arma Reforger'); EchoDatums = @('2026-11-19'); MuziekGame = 'GTA 6'
-    KanaalId = 'UC0EU7Am-oiUnpg_yv9FHJkQ'; TwitchRegel = 'Live op Twitch: https://twitch.tv/playingparentsnl'
-    GameVerplicht = $true; OrigineelVerplicht = $true; Ingesteld = $true
-    Games = @(
-        [pscustomobject]@{ Naam = 'Arma Reforger'; Tags = @('armareforger', 'arma') },
-        [pscustomobject]@{ Naam = 'GTA 6'; Tags = @('gta6', 'gtavi') },
-        [pscustomobject]@{ Naam = 'Fall Guys'; Tags = @('fallguys') }
-    )
-}
 $script:Cfg = Load-Json $ConfigFile $null
 if (-not $script:Cfg -and (Test-Path -LiteralPath $ConfigFile)) {
     # config.json bestaat maar is onleesbaar: eerst de reservekopie, en anders stoppen (nooit overschrijven:
@@ -180,11 +169,7 @@ if (-not $script:Cfg -or $cfgVersie -lt 4) {
     if ($old -and ($old.PSObject.Properties.Name -contains 'Privacy') -and $old.Privacy) { $script:Cfg.Privacy = [string]$old.Privacy }
     Save-Json $ConfigFile $script:Cfg
 } elseif ($cfgVersie -eq 4) {
-    # Overstap van versie 4: die werkte alleen voor playingparentsnl. Wat al in config.json stond blijft staan;
-    # de nieuwe instellingen krijgen de waarden die in versie 4 vast in het programma zaten.
-    foreach ($k in $V4Cfg.Keys) {
-        if (-not ($script:Cfg.PSObject.Properties.Name -contains $k) -or $k -in 'Games', 'KanaalNaam', 'GameVerplicht', 'OrigineelVerplicht', 'MuziekGame', 'Ingesteld') { Set-Prop $script:Cfg $k $V4Cfg[$k] }
-    }
+    # Overstap van versie 4: wat al in config.json stond blijft staan, de rest krijgt de standaardwaarde.
     $script:Cfg.Versie = 5
     Save-Json $ConfigFile $script:Cfg
 }
@@ -203,15 +188,24 @@ if (-not $script:Cfg.NtfyTopic) {
 function Get-KanaalTekst { if ([string]$script:Cfg.KanaalNaam) { return [string]$script:Cfg.KanaalNaam } else { return 'je eigen kanaal' } }
 
 # Mappen (de clipsmap is instelbaar).
+# Als onderdeel van Kliplab: dezelfde mappen als in Kliplab > Instellingen (SocialsMap en AiMap).
+function Get-KliplabMap([string]$naam) {
+    if ($env:CLIPPOSTER_TESTROOT -or $Merk -ne 'Kliplab') { return '' }
+    try { return [string](Get-Content -LiteralPath (Join-Path $env:APPDATA 'Kliplab\instellingen.json') -Raw -Encoding UTF8 | ConvertFrom-Json).$naam } catch { return '' }
+}
 function Set-Folders {
     $m = [string]$script:Cfg.ClipsMap
+    if (-not $m) { $m = Get-KliplabMap 'SocialsMap' }
+    if (-not $m -and -not $env:CLIPPOSTER_TESTROOT -and $Merk -eq 'Kliplab' -and -not (Test-Path -LiteralPath (Join-Path $Desktop 'Clips voor socials'))) { $m = Join-Path $VideosDir 'Kliplab\Clips voor socials' }
     if (-not $m -or $env:CLIPPOSTER_TESTROOT) { $m = Join-Path $Desktop 'Clips voor socials' }
     $script:SocialsDir = $m
     $script:VandaagDir = Join-Path $m 'Vandaag posten'
     $script:GepostDir  = Join-Path $m 'Gepost'
     $script:MuziekDir  = Join-Path $m 'Muziek'
     $script:InstaDir   = Join-Path $m 'Instagram posten'
-    $script:AiDir      = Join-Path $VideosDir 'AI-clips'
+    $ai = Get-KliplabMap 'AiMap'
+    if (-not $ai -and -not $env:CLIPPOSTER_TESTROOT -and $Merk -eq 'Kliplab' -and -not (Test-Path -LiteralPath (Join-Path $VideosDir 'AI-clips'))) { $ai = Join-Path $VideosDir 'Kliplab\AI-clips' }
+    $script:AiDir      = $(if ($ai) { $ai } else { Join-Path $VideosDir 'AI-clips' })
 }
 Set-Folders
 
@@ -235,15 +229,6 @@ function Reload-Cfg {
 }
 
 # ---------------------------------------------------------------- wat al gepost is (per moment uit de stream)
-# Momenten die al vóór versie 4 op YouTube stonden (handmatig of met de oude versie gepost).
-$AlEerderGepost = @(
-    '2026-11-08 20-14-16',      # Wachten in de rij... positie 15
-    '2026-11-08 22-14-12',      # Papa verdedigt het veldhospitaal
-    '2026-11-19 16-47-23 m02',  # Roadtrip naar de tolpoort
-    '2026-11-19 16-47-23 m04',  # Kroegavond in GTA 6
-    '2026-11-19 16-47-23 m05',  # Poolen in GTA 6
-    '2026-11-19 16-47-23 m06'   # Nachtwandeling op het strand
-)
 # De status wordt steeds vers uit het bestand gelezen (Reload-State), vlak voordat iets wordt bekeken
 # of veranderd. Zo kunnen het venster en de automatische taak elkaars werk niet overschrijven.
 function Load-Status {
@@ -257,10 +242,6 @@ function Reload-State {
     $script:Done = @{}
     $saved = Load-Status
     if ($saved) { foreach ($p in $saved.PSObject.Properties) { $script:Done[$p.Name] = $p.Value } }
-    # (Alleen voor het kanaal waar de Clip-poster mee begon.)
-    foreach ($k in $(if ($script:Cfg.KanaalId -eq 'UC0EU7Am-oiUnpg_yv9FHJkQ') { $AlEerderGepost } else { @() })) {
-        if (-not $script:Done.ContainsKey($k)) { $script:Done[$k] = [pscustomobject]@{ youtube = 'al eerder gepost'; kanaal = ''; tiktok = $true; datum = ''; verkeerd = '' } }
-    }
 }
 Reload-State
 function Save-Status {
@@ -1324,7 +1305,7 @@ function Move-ToGepost($c) {
 function Find-Ffmpeg {
     foreach ($n in 'ffmpeg.exe', 'ffmpeg') { $cmd = Get-Command $n -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1; if ($cmd) { return $cmd.Source } }
     $roots = @()
-    if ($env:LOCALAPPDATA) { $roots += (Join-Path $env:LOCALAPPDATA 'Microsoft\WinGet\Packages'); $roots += (Join-Path $env:LOCALAPPDATA 'Microsoft\WinGet\Links') }
+    if ($env:LOCALAPPDATA) { $roots += (Join-Path $env:LOCALAPPDATA 'Kliplab\ffmpeg'); $roots += (Join-Path $env:LOCALAPPDATA 'Microsoft\WinGet\Packages'); $roots += (Join-Path $env:LOCALAPPDATA 'Microsoft\WinGet\Links') }
     foreach ($r in $roots) {
         if (Test-Path -LiteralPath $r) {
             $f = Get-ChildItem -LiteralPath $r -Recurse -Filter 'ffmpeg.exe' -File -ErrorAction SilentlyContinue | Select-Object -First 1

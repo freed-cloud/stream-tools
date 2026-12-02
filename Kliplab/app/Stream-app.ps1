@@ -6,7 +6,7 @@ Add-Type -AssemblyName System.Windows.Forms, System.Drawing, Microsoft.VisualBas
 [System.Windows.Forms.Application]::EnableVisualStyles()
 
 # Onverwachte fout: in een logboek zetten en laten zien, in plaats van stil te stoppen.
-$script:foutLog = Join-Path ([Environment]::GetFolderPath('MyVideos')) 'Hele streams\Hulp\kliplab-fout.txt'
+$script:foutLog = Join-Path $env:APPDATA 'Kliplab\kliplab-fout.txt'
 trap {
     $t = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss') + '  ' + $_.Exception.Message + '  (regel ' + $_.InvocationInfo.ScriptLineNumber + ')'
     try { Add-Content -LiteralPath $script:foutLog -Value $t -Encoding UTF8 } catch { }
@@ -24,24 +24,25 @@ try {
 # ---------- paden ----------
 $KliplabVersie = '1.5.0'
 $app     = $PSScriptRoot                                           # programmabestanden
+. (Join-Path $app 'onderdelen.ps1')                                # standaardmappen, ffmpeg en Python zoeken
 
 # ---------- instellingen (per gebruiker, in %APPDATA%\Kliplab) ----------
 $cfgMap = Join-Path $env:APPDATA 'Kliplab'
 $cfgPad = Join-Path $cfgMap 'instellingen.json'
 $zoekerLog = Join-Path $cfgMap 'zoeker-installatie.txt'
 function Standaard-Instellingen {
-    $v = [Environment]::GetFolderPath('MyVideos')
+    $m = Kliplab-Standaardmappen
     return [ordered]@{
         Namen      = ''
         Kanaal     = ''
         Omschrijving = ''
         Hashtags   = ''
         Watermerk  = $true
-        OpnameMap  = $v
-        DataMap    = (Join-Path $v 'Hele streams')
-        AiMap      = (Join-Path $v 'AI-clips')
-        F9Map      = (Join-Path $v 'F9-clips')
-        SocialsMap = (Join-Path ([Environment]::GetFolderPath('Desktop')) 'Clips voor socials')
+        OpnameMap  = $m.OpnameMap
+        DataMap    = $m.DataMap
+        AiMap      = $m.AiMap
+        F9Map      = $m.F9Map
+        SocialsMap = $m.SocialsMap
         Games      = @()
         ObsPad     = 'C:\Program Files\obs-studio\bin\64bit\obs64.exe'
     }
@@ -228,17 +229,12 @@ function Open-Obs {
 
 
 # ---------- momenten-zoeker (Python) ----------
-function Python-Kandidaten {
-    $k = @()
-    $k += @(Get-ChildItem -LiteralPath (Join-Path $env:LOCALAPPDATA 'Python') -Directory -Filter 'pythoncore-3*' -ErrorAction SilentlyContinue | Sort-Object Name -Descending | ForEach-Object { Join-Path $_.FullName 'python.exe' })
-    $k += @(Get-ChildItem -LiteralPath (Join-Path $env:LOCALAPPDATA 'Programs\Python') -Directory -Filter 'Python3*' -ErrorAction SilentlyContinue | Sort-Object Name -Descending | ForEach-Object { Join-Path $_.FullName 'python.exe' })
-    $k += @(Get-Command python.exe -All -ErrorAction SilentlyContinue | ForEach-Object { $_.Source })
-    return @($k | Where-Object { $_ -and (Test-Path -LiteralPath $_) } | Select-Object -Unique)
-}
 $script:zoekerKlaar = $null
 function Zoeker-Klaar([switch]$Opnieuw) {
     if ($script:zoekerKlaar -ne $null -and -not $Opnieuw) { return $script:zoekerKlaar }
     $script:zoekerKlaar = $false; $script:zoekerPython = ''
+    $script:ffmpegPad = Zoek-Ffmpeg
+    if (-not $script:ffmpegPad -or -not (Zoek-Ffprobe $script:ffmpegPad)) { return $false }
     foreach ($p in (Python-Kandidaten)) {
         try {
             $pr = Start-Process -FilePath $p -ArgumentList '-E -P -c "import faster_whisper.vad, numpy"' -WindowStyle Hidden -Wait -PassThru -ErrorAction Stop
@@ -277,7 +273,7 @@ function Status-Tekst {
     if ($wacht.Count -gt 0) { $regels += ('Momenten zoeken voor: ' + (($wacht | ForEach-Object { $_.BaseName }) -join ', ')) }
     if ($teKnippen.Count -gt 0) { $regels += ('Kniplijst klaar, wordt nu geknipt: ' + (($teKnippen | ForEach-Object { $_.BaseName }) -join ', ')) }
     if ($regels.Count -eq 0) { $regels += 'Alles is bij. Kliplab wacht op je volgende stream.' }
-    if (-not (Zoeker-Klaar)) { $regels += 'Let op: de momenten-zoeker is nog niet geinstalleerd. Ga naar Instellingen en klik op Installeren.' }
+    if (-not (Zoeker-Klaar)) { $regels += 'Let op: de onderdelen (ffmpeg en de momenten-zoeker) zijn nog niet geinstalleerd. Ga naar Aan de slag en klik bij Onderdelen op Installeren.' }
     return ($regels -join "`r`n")
 }
 
@@ -498,7 +494,8 @@ function Toon-Pagina([string]$naam) {
     }
     switch ($naam) { 'Aan de slag' { [void](Ververs-AanDeSlag) } 'Overzicht' { Ververs-Start } 'Live-check' { Ververs-Live } 'Clips' { Ververs-Clips } 'Posten' { Ververs-Posten } 'Opslag' { Ververs-Opslag } 'Logboek' { Ververs-Log } 'Instellingen' { Ververs-Instellingen } }
 }
-foreach ($naam in 'Aan de slag', 'Overzicht', 'Live-check', 'Clips', 'Posten', 'Opslag', 'Logboek', 'Instellingen') {
+# Opslag en Logboek staan niet in het menu (knoppen op Overzicht); Aan de slag verdwijnt als alles klaar is.
+foreach ($naam in 'Aan de slag', 'Overzicht', 'Clips', 'Posten', 'Live-check', 'Instellingen') {
     $b = New-Object System.Windows.Forms.Button
     $b.Text = '   ' + $naam; $b.TextAlign = 'MiddleLeft'; $b.FlatStyle = 'Flat'; $b.FlatAppearance.BorderSize = 0
     $b.FlatAppearance.MouseOverBackColor = $cKaart2
@@ -578,6 +575,10 @@ $script:lblOpslagKlein = Regel $kOpslag (Label-Maak '' $fBasis $cZacht)
 # Kaart: status (breed)
 $kStatus = Kaart 'Waar staat het systeem?'
 $script:lblStatus = Regel $kStatus (Label-Maak '' $fBasis $cTekst)
+[void](Regel $kStatus (Knoppenrij @(
+    (Knop 'Logboek bekijken' 'gewoon' { Toon-Pagina 'Logboek' }),
+    (Knop 'Stappenplan' 'gewoon' { Toon-Pagina 'Aan de slag' })
+)))
 [void](Regel $raster $kStatus)
 
 # Kaart: mappen
@@ -588,7 +589,7 @@ $kMappen = Kaart 'Mappen'
     (Knop 'Clips voor socials' 'gewoon' { Open-Map $socials }),
     (Knop 'Vandaag posten' 'gewoon' { Open-Map $posten }),
     (Knop 'Hele opnames' 'gewoon' { Open-Map $videos }),
-    (Knop 'Hele streams' 'gewoon' { Open-Map $root })
+    (Knop 'Werkbestanden' 'gewoon' { Open-Map $root })
 )))
 [void](Regel $raster $kMappen)
 
@@ -1007,8 +1008,8 @@ function Nieuwe-Stap([string]$titel, [string]$uitleg, [string]$knopTekst, [bool]
 }
 Nieuwe-Stap 'Jullie kanaal en mappen' 'Kanaalnaam, waar OBS opneemt en waar Kliplab de clips zet.' 'Instellingen' $false `
     { [bool]$Inst.Kanaal -and (Test-Path -LiteralPath ([string]$Inst.OpnameMap)) } { Toon-Pagina 'Instellingen' }
-Nieuwe-Stap 'Momenten-zoeker' 'Vindt automatisch de leukste momenten in je stream (eenmalig ongeveer 200 MB).' 'Installeren' $false `
-    { [bool](Zoeker-Klaar) } { Toon-Pagina 'Instellingen' }
+Nieuwe-Stap 'Onderdelen installeren' 'ffmpeg (knippen) en de momenten-zoeker. Gaat vanzelf, eenmalig ongeveer 300 MB.' 'Installeren' $false `
+    { [bool](Zoeker-Klaar) } { if (-not $script:zoekerBezig -and -not (Zoeker-Klaar -Opnieuw)) { Start-Zoeker-Installatie }; Toon-Pagina 'Instellingen'; Ververs-Instellingen }
 Nieuwe-Stap 'Clip-hulp met Windows laten starten' 'Dan maakt Kliplab na elke stream vanzelf clips.' 'Aanzetten' $false `
     { Test-Path -LiteralPath $opstartLnk } { Zet-Opstarten $true; Start-ClipHulp; Ververs-AanDeSlag }
 Nieuwe-Stap 'YouTube koppelen' 'Met een eigen gratis Google-project; de uitleg opent vanzelf.' 'Koppelen' $false `
@@ -1031,18 +1032,19 @@ function Ververs-AanDeSlag {
         if (-not $s.Optioneel) { $nodig++; if ($ok) { $nodigKlaar++ } }
     }
     $lStapKop.Text = $(if ($nodigKlaar -eq $nodig) { 'Klaar om te streamen' } else { 'Aan de slag  (' + $klaar + ' van ' + $script:stappen.Count + ')' })
+    $navKnoppen['Aan de slag'].Visible = ($nodigKlaar -ne $nodig)
     return ($nodigKlaar -eq $nodig)
 }
 
 # ===== Instellingen =====
 $pInst = Nieuwe-Pagina 'Instellingen'
-[void](Kopregel $pInst $(if ($eersteKeer) { 'Welkom bij Kliplab! Vul dit een keer in.' } else { 'Jullie gegevens, mappen en de momenten-zoeker' }) 'Instellingen')
+[void](Kopregel $pInst $(if ($eersteKeer) { 'Welkom bij Kliplab! Vul dit een keer in.' } else { 'Jullie gegevens, mappen en onderdelen' }) 'Instellingen')
 # Drie kaarten onder elkaar in een vlak dat als geheel scrolt. Invoervakken rekken mee met het venster.
 $instRol = Scroll-Vlak $pInst 1
 $instRol.Padding = '0,0,8,16'
 $kInstKanaal = Kaart 'Jullie kanaal' -Kolommen 2
 $kInstMappen = Kaart 'Mappen en programma''s' -Kolommen 2
-$kInstZoeker = Kaart 'Momenten-zoeker'
+$kInstZoeker = Kaart 'Onderdelen (ffmpeg en momenten-zoeker)'
 $script:velden = @{}
 function Veld($kaart, [string]$sleutel, [string]$label, [string]$uitleg, [bool]$map) {
     $l = Label-Maak $label $fVet $cTekst; $l.Margin = '0,6,0,2'; [void](Regel $kaart $l)
@@ -1062,10 +1064,10 @@ function Veld($kaart, [string]$sleutel, [string]$label, [string]$uitleg, [bool]$
         [void](Regel $kaart @($t, $b))
     } else { [void](Regel $kaart $t -Los) }
 }
-Veld $kInstKanaal 'Namen' 'Jullie namen' 'Voor de begroeting, bijvoorbeeld "Freddy & Anne".' $false
+Veld $kInstKanaal 'Namen' 'Jullie namen' 'Voor de begroeting, bijvoorbeeld "Sam & Lisa".' $false
 Veld $kInstKanaal 'Kanaal' 'Kanaalnaam' 'Je Twitch-naam, zonder @. Komt als @naam en #naam bij je clips.' $false
-Veld $kInstKanaal 'Omschrijving' 'Over jullie stream' 'Een zin voor de AI die de teksten schrijft, bijvoorbeeld "een gezinsvriendelijke gamestream van een papa en mama".' $false
-Veld $kInstKanaal 'Hashtags' 'Vaste hashtags' 'Komen onder elke clip als de AI geen tekst maakt, bijvoorbeeld #gaming #twitchnl.' $false
+Veld $kInstKanaal 'Omschrijving' 'Over jullie stream' 'Een zin voor de AI die de teksten schrijft, bijvoorbeeld "een gezellige gamestream met vrienden".' $false
+Veld $kInstKanaal 'Hashtags' 'Vaste hashtags' 'Komen onder elke clip als de AI geen tekst maakt, bijvoorbeeld #gaming #twitch.' $false
 Veld $kInstKanaal 'Games' 'Games die je speelt' 'Gescheiden door komma. Hiermee sorteer je clips per game.' $false
 $script:chkWatermerk = Nieuw-Vinkje 'Kanaalnaam in beeld zetten (@kanaal onderin elke staande clip)' $cTekst
 [void](Regel $kInstKanaal $chkWatermerk)
@@ -1119,7 +1121,7 @@ function Ververs-Instellingen {
     }
     $kZoeker.Enabled = $true
     if (Zoeker-Klaar) {
-        $lZoeker.Text = 'Geinstalleerd en klaar. Kliplab zoekt zelf de leukste momenten na elke stream.' + $(if ($script:zoekerPython) { "`r`nPython: " + $script:zoekerPython } else { '' })
+        $lZoeker.Text = 'Geinstalleerd en klaar. Kliplab zoekt zelf de leukste momenten na elke stream.' + "`r`nffmpeg: " + $script:ffmpegPad + $(if ($script:zoekerPython) { "`r`nPython: " + $script:zoekerPython } else { '' })
         $lZoeker.ForeColor = $cAccent; $kZoeker.Text = 'Opnieuw installeren'
         if ($st -like 'KLAAR*' -and $script:hulpNaZoeker -ne $true) {
             $script:hulpNaZoeker = $true
@@ -1127,7 +1129,7 @@ function Ververs-Instellingen {
             Start-ClipHulp
         }
     } else {
-        $tekst = 'Nog niet geinstalleerd. Nodig om zelf momenten te zoeken. Kliplab installeert Python en de onderdelen (internet nodig, ongeveer 200 MB).'
+        $tekst = 'Nog niet geinstalleerd. Nodig om clips te maken. Kliplab installeert ffmpeg, Python en de momenten-zoeker (internet nodig, ongeveer 300 MB).'
         if ($st -like 'MISLUKT*') { $tekst = $st + "`r`nProbeer het opnieuw. Details: " + $zoekerLog }
         $lZoeker.Text = $tekst; $lZoeker.ForeColor = $cRood; $kZoeker.Text = 'Installeren'
     }
