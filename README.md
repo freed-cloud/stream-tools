@@ -23,7 +23,7 @@
 - Een YouTube-kanaal. Instagram (professioneel account) en TikTok zijn optioneel.
 
 ## Installeren
-1. Download `Kliplab-Setup-x.y.z.exe` bij de [nieuwste versie](https://github.com/freed-cloud/stream-tools/releases/latest) en dubbelklik.
+1. Download `Kliplab-Setup-x.y.z.exe` bij de [nieuwste Kliplab-versie](https://github.com/freed-cloud/stream-tools/releases) en dubbelklik.
 2. Windows meldt misschien "Onbekende uitgever". Klik op *Meer informatie* en dan *Toch uitvoeren*.
 3. Kliplab opent met de pagina **Aan de slag**. Loop de stappen een keer door:
    - je kanaal en mappen

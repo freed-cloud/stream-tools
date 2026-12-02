@@ -110,7 +110,7 @@ jobs:
           if ($LASTEXITCODE -eq 0) {
             gh release upload $tag @bestanden --clobber
           } else {
-            gh release create $tag @bestanden --target '${{ github.sha }}' --title "Kliplab $v" --notes-file Kliplab\RELEASE.md --latest=false
+            gh release create $tag @bestanden --target '${{ github.sha }}' --title "Kliplab $v" --notes-file Kliplab\RELEASE.md --latest
           }
           if ($LASTEXITCODE) { throw 'Release publiceren mislukt' }
           Write-Host "Gepubliceerd: https://github.com/${{ github.repository }}/releases/tag/$tag"
