@@ -10,6 +10,11 @@ on:
   pull_request:
     paths: ['Kliplab/**', 'ClipPoster/ClipPoster.ps1', 'StreamCheck/StreamCheck.ps1', '.github/workflows/kliplab.yml', 'LICENSE']
   workflow_dispatch:
+    inputs:
+      publiceren:
+        description: 'Ook publiceren als release (maakt tag kliplab-vX.Y.Z)'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -92,12 +97,21 @@ jobs:
           name: Kliplab-Setup-${{ steps.versie.outputs.versie }}
           path: dist/Kliplab-Setup-*.exe
 
-      - name: Release publiceren (alleen bij tag kliplab-v...)
-        if: github.ref_type == 'tag'
+      - name: Release publiceren (bij tag kliplab-v... of handmatig met 'publiceren')
+        if: github.ref_type == 'tag' || (github.event_name == 'workflow_dispatch' && inputs.publiceren && github.ref_name == 'main')
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           $v = '${{ steps.versie.outputs.versie }}'
           Get-FileHash dist\*.exe -Algorithm SHA256 | ForEach-Object { '{0}  {1}' -f $_.Hash.ToLower(), (Split-Path $_.Path -Leaf) } | Set-Content dist\SHA256.txt
-          gh release create "kliplab-v$v" (Get-ChildItem dist\*.exe).FullName dist\SHA256.txt --title "Kliplab $v" --notes-file Kliplab\RELEASE.md --latest=false
+          $tag = "kliplab-v$v"
+          $bestanden = @((Get-ChildItem dist\*.exe).FullName) + 'dist\SHA256.txt'
+          gh release view $tag 2>$null | Out-Null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag @bestanden --clobber
+          } else {
+            gh release create $tag @bestanden --target '${{ github.sha }}' --title "Kliplab $v" --notes-file Kliplab\RELEASE.md --latest=false
+          }
+          if ($LASTEXITCODE) { throw 'Release publiceren mislukt' }
+          Write-Host "Gepubliceerd: https://github.com/${{ github.repository }}/releases/tag/$tag"
