@@ -1,0 +1,103 @@
+name: Kliplab
+
+# Bouwt de Kliplab-installer (Kliplab-Setup-x.y.z.exe) op een echte Windows-machine:
+# controleert de scripts, maakt Kliplab.exe, bouwt de installer, installeert en verwijdert hem
+# als test, en bewaart hem als download bij de run. Bij een tag kliplab-vX.Y.Z komt hij in een release.
+on:
+  push:
+    paths: ['Kliplab/**', 'ClipPoster/ClipPoster.ps1', 'StreamCheck/StreamCheck.ps1', '.github/workflows/kliplab.yml', 'LICENSE']
+    tags: ['kliplab-v*']
+  pull_request:
+    paths: ['Kliplab/**', 'ClipPoster/ClipPoster.ps1', 'StreamCheck/StreamCheck.ps1', '.github/workflows/kliplab.yml', 'LICENSE']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Versie lezen en controleren
+        id: versie
+        shell: pwsh
+        run: |
+          $v = (Get-Content Kliplab\versie.txt -Raw).Trim()
+          if ($v -notmatch '^\d+\.\d+\.\d+$') { throw "Ongeldige versie in Kliplab/versie.txt: $v" }
+          $inApp = [regex]::Match((Get-Content Kliplab\app\Stream-app.ps1 -Raw), "KliplabVersie = '([\d.]+)'").Groups[1].Value
+          if ($inApp -ne $v) { throw "Versie in Stream-app.ps1 ($inApp) is niet gelijk aan versie.txt ($v)" }
+          if ('${{ github.ref_type }}' -eq 'tag' -and '${{ github.ref_name }}' -ne "kliplab-v$v") { throw "Tag ${{ github.ref_name }} past niet bij versie $v" }
+          "versie=$v" >> $env:GITHUB_OUTPUT
+          Write-Host "Kliplab $v"
+
+      - name: Scripts controleren (Windows PowerShell 5.1)
+        shell: powershell
+        run: |
+          $fout = 0
+          foreach ($f in @(Get-ChildItem Kliplab\app\*.ps1) + @(Get-Item ClipPoster\ClipPoster.ps1, StreamCheck\StreamCheck.ps1)) {
+            $e = $null; [void][System.Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$null, [ref]$e)
+            foreach ($x in @($e)) { Write-Host ("{0}:{1} {2}" -f $f.Name, $x.Extent.StartLineNumber, $x.Message); $fout++ }
+          }
+          if ($fout) { exit 1 }
+          Write-Host 'Alle scripts in orde.'
+
+      - name: Bestanden klaarzetten en Kliplab.exe bouwen
+        shell: pwsh
+        run: |
+          $v = '${{ steps.versie.outputs.versie }}'
+          New-Item -ItemType Directory -Force pak\app, dist | Out-Null
+          Copy-Item Kliplab\app\* pak\app\
+          Copy-Item ClipPoster\ClipPoster.ps1, StreamCheck\StreamCheck.ps1 pak\app\
+          Copy-Item LICENSE pak\LICENSE.txt
+          "static class KliplabVersie { public const string Nummer = `"$v.0`"; }" | Set-Content pak\Versie.cs -Encoding UTF8
+          $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+          & $csc /nologo /optimize+ /target:winexe /platform:anycpu "/win32icon:Kliplab\app\Kliplab.ico" /out:pak\Kliplab.exe /r:System.Windows.Forms.dll Kliplab\launcher\Kliplab.cs pak\Versie.cs
+          if ($LASTEXITCODE) { throw 'Kliplab.exe bouwen mislukt' }
+          Remove-Item pak\Versie.cs
+          (Get-Item pak\Kliplab.exe).VersionInfo | Format-List FileVersion, ProductName, CompanyName
+          Get-ChildItem -Recurse pak | Format-Table Length, FullName
+
+      - name: Installer bouwen (Inno Setup)
+        shell: pwsh
+        run: |
+          choco install innosetup -y --no-progress | Out-Null
+          $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
+          & $iscc /Qp "/DVersie=${{ steps.versie.outputs.versie }}" "/DPak=$PWD\pak" Kliplab\installer\Kliplab.iss
+          if ($LASTEXITCODE) { throw 'Installer bouwen mislukt' }
+          Get-ChildItem dist
+
+      - name: Test - installeren, controleren, verwijderen
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem dist\Kliplab-Setup-*.exe | Select-Object -First 1
+          Start-Process $setup.FullName -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/LOG=installatie.log' -Wait
+          $map = Join-Path $env:LOCALAPPDATA 'Programs\Kliplab'
+          $nodig = 'Kliplab.exe', 'app\Stream-app.ps1', 'app\ClipPoster.ps1', 'app\StreamCheck.ps1', 'app\clip-hulp.ps1', 'app\maak-staand.ps1', 'app\Kliplab.ico', 'unins000.exe'
+          $mist = @($nodig | Where-Object { -not (Test-Path (Join-Path $map $_)) })
+          if ($mist) { Get-Content installatie.log -Tail 40; throw ('Ontbreekt na installatie: ' + ($mist -join ', ')) }
+          if (-not (Test-Path (Join-Path ([Environment]::GetFolderPath('Programs')) 'Kliplab.lnk'))) { throw 'Snelkoppeling in het Startmenu ontbreekt' }
+          Write-Host 'Installatie in orde.'
+          Get-Process powershell -ErrorAction SilentlyContinue | Where-Object { $_.Id -ne $PID } | Stop-Process -Force -ErrorAction SilentlyContinue
+          Start-Process (Join-Path $map 'unins000.exe') -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -Wait
+          Start-Sleep -Seconds 3
+          if (Test-Path (Join-Path $map 'Kliplab.exe')) { throw 'Kliplab.exe staat er nog na verwijderen' }
+          Write-Host 'Verwijderen in orde.'
+
+      - name: Installer bewaren
+        uses: actions/upload-artifact@v4
+        with:
+          name: Kliplab-Setup-${{ steps.versie.outputs.versie }}
+          path: dist/Kliplab-Setup-*.exe
+
+      - name: Release publiceren (alleen bij tag kliplab-v...)
+        if: github.ref_type == 'tag'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $v = '${{ steps.versie.outputs.versie }}'
+          Get-FileHash dist\*.exe -Algorithm SHA256 | ForEach-Object { '{0}  {1}' -f $_.Hash.ToLower(), (Split-Path $_.Path -Leaf) } | Set-Content dist\SHA256.txt
+          gh release create "kliplab-v$v" (Get-ChildItem dist\*.exe).FullName dist\SHA256.txt --title "Kliplab $v" --notes-file Kliplab\RELEASE.md --latest=false

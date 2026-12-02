@@ -43,7 +43,7 @@ if ($script:HasGui) {
         if (-not $script:GetoondeFouten) { $script:GetoondeFouten = @{} }
         if ($script:GetoondeFouten.ContainsKey($m)) { return }
         $script:GetoondeFouten[$m] = $true
-        [System.Windows.Forms.MessageBox]::Show($m + "`n`n(Staat ook in het logboek.)", 'Clip-poster') | Out-Null
+        [System.Windows.Forms.MessageBox]::Show($m + "`n`n(Staat ook in het logboek.)", $Merk) | Out-Null
     }) }
 }
 # Onverwachte fout? Laat hem zien (venster) of schrijf hem in het logboek (automatisch), in plaats van stil te stoppen.
@@ -73,6 +73,9 @@ $TokenFile  = Join-Path $AppDir 'token.dat'
 $StatusFile = Join-Path $AppDir 'gepost-v4.json'
 $LogFile    = Join-Path $AppDir 'log.txt'
 $TaskName   = 'Clip-poster automatisch'
+# Naam in vensters en meldingen: in de Kliplab-map (of als onderdeel van Kliplab) heet het Kliplab.
+$Merk = 'Clip-poster'; $MerkDe = 'de Clip-poster'; $MerkDeH = 'De Clip-poster'
+if ($AlsModule -or (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'Stream-app.ps1'))) { $Merk = 'Kliplab'; $MerkDe = 'Kliplab'; $MerkDeH = 'Kliplab' }
 if (-not (Test-Path -LiteralPath $AppDir)) { New-Item -ItemType Directory -Path $AppDir -Force | Out-Null }
 
 function Write-Log([string]$t) {
@@ -163,7 +166,7 @@ if (-not $script:Cfg -and (Test-Path -LiteralPath $ConfigFile)) {
     else {
         $m = 'De instellingen (config.json in ' + $AppDir + ') zijn onleesbaar en er is geen bruikbare reservekopie. Uit veiligheid wordt er niets gepost. Herstel of verwijder het bestand.'
         Write-Log $m
-        if ($script:HasGui) { [System.Windows.Forms.MessageBox]::Show($m, 'Clip-poster') | Out-Null }
+        if ($script:HasGui) { [System.Windows.Forms.MessageBox]::Show($m, $Merk) | Out-Null }
         if ($AlsModule) { throw $m }
         exit 1
     }
@@ -611,7 +614,7 @@ function Get-Checks($all) {
     for ($i = 1; $i -lt $v.Count; $i++) {
         if ($v[$i].Nr -eq $v[$i - 1].Nr) { $msgs.Add(('Vandaag posten: nummer {0} komt twee keer voor.' -f $v[$i].Nr)) }
         elseif ($v[$i].Game -eq $v[$i - 1].Game -and $v[$i].Key -notlike 'vandaag:*' -and $v[$i - 1].Key -notlike 'vandaag:*' -and $v[$i].Key -lt $v[$i - 1].Key) {
-            $msgs.Add(('Vandaag posten: nummer {0} is eerder opgenomen dan nummer {1}. De Clip-poster post ze in de goede volgorde.' -f $v[$i].Nr, $v[$i - 1].Nr))
+            $msgs.Add((('Vandaag posten: nummer {0} is eerder opgenomen dan nummer {1}. ' + $MerkDeH + ' post ze in de goede volgorde.') -f $v[$i].Nr, $v[$i - 1].Nr))
         }
     }
     foreach ($g in (@($all | Where-Object { $_.Bron -eq 'Vandaag posten' }) | Group-Object Key | Where-Object { $_.Count -gt 1 })) {
@@ -657,7 +660,7 @@ function Get-ClientSecret {
 }
 
 function Invoke-Login($client) {
-    if (-not $script:HasGui) { throw 'Opnieuw inloggen nodig: open de Clip-poster en klik op "YouTube instellen".' }
+    if (-not $script:HasGui) { throw ('Opnieuw inloggen nodig: open ' + $MerkDe + ' en klik op "YouTube instellen".') }
     $verifier  = New-RandomString 48
     $sha       = [Security.Cryptography.SHA256]::Create()
     $challenge = ConvertTo-Base64Url ($sha.ComputeHash([Text.Encoding]::ASCII.GetBytes($verifier)))
@@ -1172,7 +1175,7 @@ function Complete-Upload([string]$key, [string]$game, [string]$out, [string]$wan
             Reload-State; $s = Get-State $key; $s.fouten = [int]$s.fouten + 1; Save-Status
         }
         Write-Log $msg
-        Send-Phone 'Clip-poster: upload mislukt' $msg 'high'
+        Send-Phone ($Merk + ': upload mislukt') $msg 'high'
         return $msg
     }
     $parts = $out.Split('|')
@@ -1186,7 +1189,7 @@ function Complete-Upload([string]$key, [string]$game, [string]$out, [string]$wan
         Save-Cfg
         $msg = 'LET OP: ' + $script:Cfg.AutoReden + ' Posten staat op pauze.'
         Write-Log $msg
-        Send-Phone 'Clip-poster: verkeerd kanaal, op pauze' $msg 'high'
+        Send-Phone ($Merk + ': verkeerd kanaal, op pauze') $msg 'high'
         return $msg
     }
     $s.youtube = $parts[1]; $s.kanaal = $parts[3]; $s.datum = (Get-Date -Format 'yyyy-MM-dd HH:mm')
@@ -1205,9 +1208,9 @@ function Complete-Upload([string]$key, [string]$game, [string]$out, [string]$wan
         $script:Cfg.AutoReden = 'YouTube heeft de video op privé gezet. Dat doet YouTube bij uploads via een Google-project dat nog niet door YouTube is gecontroleerd (audit). Vraag de gratis audit aan; uitleg staat in de handleiding (knop YouTube koppelen).'
         Save-Cfg
         $msg += "`nLET OP: " + $script:Cfg.AutoReden + ' Posten staat op pauze.'
-        Send-Phone 'Clip-poster: video op prive, op pauze' $msg 'high'
+        Send-Phone ($Merk + ': video op prive, op pauze') $msg 'high'
     } else {
-        Send-Phone 'Clip-poster: gepost op YouTube' ('[{0}] https://youtube.com/shorts/{1}  -  zet hem ook op TikTok (TikTok-ronde).' -f $game, $parts[1]) 'low'
+        Send-Phone ($Merk + ': gepost op YouTube') ('[{0}] https://youtube.com/shorts/{1}  -  zet hem ook op TikTok (TikTok-ronde).' -f $game, $parts[1]) 'low'
     }
     Write-Log $msg
     return $msg
@@ -1243,7 +1246,7 @@ function Invoke-AutoPost {
     if (-not $q.Count) {
         Write-Log 'Geen clips meer in de wachtrij. Zet nieuwe clips klaar.'
         $vandaag = Get-Date -Format 'yyyy-MM-dd'
-        if ([string]$script:Cfg.LeegGemeld -ne $vandaag) { Send-Phone 'Clip-poster: wachtrij leeg' 'Er staan geen clips meer klaar om te posten. Zet nieuwe clips klaar.' 'high'; Set-Prop $script:Cfg 'LeegGemeld' $vandaag; Save-Cfg }
+        if ([string]$script:Cfg.LeegGemeld -ne $vandaag) { Send-Phone ($Merk + ': wachtrij leeg') 'Er staan geen clips meer klaar om te posten. Zet nieuwe clips klaar.' 'high'; Set-Prop $script:Cfg 'LeegGemeld' $vandaag; Save-Cfg }
         return
     }
     $c = $q[0]
@@ -1255,7 +1258,7 @@ function Invoke-AutoPost {
         if (-not $q.Count) { Write-Log 'Geen clips meer in de wachtrij.'; return }
         $c = $q[0]
         if (-not (Test-FileReady $c.Mp4)) { Write-Log ('Clip wordt nog gekopieerd of is in gebruik, deze beurt overgeslagen: ' + (Split-Path $c.Mp4 -Leaf)); return }
-        try { $token = Get-AccessToken } catch { Write-Log ('Inloggen mislukt: ' + $_.Exception.Message); Send-Phone 'Clip-poster: inloggen mislukt' ('Automatisch posten lukt niet: ' + $_.Exception.Message) 'high'; return }
+        try { $token = Get-AccessToken } catch { Write-Log ('Inloggen mislukt: ' + $_.Exception.Message); Send-Phone ($Merk + ': inloggen mislukt') ('Automatisch posten lukt niet: ' + $_.Exception.Message) 'high'; return }
         $priv = [string]$script:Cfg.Privacy
         $meta = New-UploadMeta $c.Title $c.Text $priv
         Write-Log ('Uploaden: [{0}] {1}' -f $c.Game, $c.Title)
@@ -1288,7 +1291,7 @@ function Set-AutoTask([bool]$on, [switch]$HoudPauze) {
     }
     $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Hours 1) -MultipleInstances IgnoreNew
     $principal = New-ScheduledTaskPrincipal -UserId ([Security.Principal.WindowsIdentity]::GetCurrent().Name) -LogonType Interactive -RunLevel Limited
-    Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $triggers -Settings $settings -Principal $principal -Description 'Clip-poster: zet op vaste tijden de volgende clip op YouTube.' -Force | Out-Null
+    Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $triggers -Settings $settings -Principal $principal -Description ($Merk + ': zet op vaste tijden de volgende clip op YouTube.') -Force | Out-Null
     if (-not $HoudPauze) { $script:Cfg.AutoGepauzeerd = $false; $script:Cfg.AutoReden = '' }
     Save-Cfg
     Write-Log ('Automatisch posten ingesteld: ' + (@($script:Cfg.Tijden) -join ', '))
@@ -1510,9 +1513,9 @@ function Get-YouTubeStats {
 }
 
 function Format-Stats($rows) {
-    if (-not $rows -or -not @($rows).Count) { return 'Nog geen cijfers: er zijn nog geen clips met deze Clip-poster gepost.' }
+    if (-not $rows -or -not @($rows).Count) { return ('Nog geen cijfers: er zijn nog geen clips met ' + $MerkDe + ' gepost.') }
     $sb = New-Object System.Text.StringBuilder
-    [void]$sb.AppendLine(('Cijfers van {0} clips die met de Clip-poster zijn gepost:' -f @($rows).Count)); [void]$sb.AppendLine()
+    [void]$sb.AppendLine((('Cijfers van {0} clips die met ' + $MerkDe + ' zijn gepost:') -f @($rows).Count)); [void]$sb.AppendLine()
     [void]$sb.AppendLine('Gemiddeld aantal weergaven per game:')
     foreach ($g in ($rows | Group-Object Game | Sort-Object Name)) {
         $avg = [math]::Round((($g.Group | Measure-Object Views -Average).Average), 0)
@@ -1672,7 +1675,7 @@ function Save-Shot($frm, [string]$path) {
 # ---------------------------------------------------------------- instellingen (venster)
 function Show-Settings([bool]$eerste) {
     $d = New-Object System.Windows.Forms.Form
-    $d.Text = 'Instellingen - Clip-poster'
+    $d.Text = ('Instellingen - ' + $Merk + '')
     $extraH = if ($eerste) { 40 } else { 0 }
     $d.ClientSize = New-Object System.Drawing.Size(660, (700 + $extraH))
     $d.StartPosition = 'CenterParent'; $d.FormBorderStyle = 'FixedDialog'; $d.MaximizeBox = $false; $d.MinimizeBox = $false
@@ -1680,7 +1683,7 @@ function Show-Settings([bool]$eerste) {
     $card = New-Card $d 16 16 628 (608 + $extraH)
     $y = 16
     if ($eerste) {
-        $w = New-Lbl $card 'Welkom! Stel de Clip-poster in voor jouw kanaal. Je kunt dit later altijd aanpassen.' 20 $y $Letter.Head $Kleur.Text
+        $w = New-Lbl $card ('Welkom! Stel ' + $MerkDe + ' in voor jouw kanaal. Je kunt dit later altijd aanpassen.') 20 $y $Letter.Head $Kleur.Text
         $y += 34
     }
     function Add-Field([string]$label, [string]$hint, [string]$value, [int]$h) {
@@ -2312,10 +2315,13 @@ function Show-Cijfers {
 }
 function Show-Telefoon {
     $topic = [string]$script:Cfg.NtfyTopic
-    $msg = "Meldingen op je telefoon:`n`n1. Installeer de gratis app 'ntfy' (Play Store / App Store).`n2. Tik op + en abonneer je op dit onderwerp:`n`n      $topic`n`n3. Klik hierna op OK: dan stuurt de Clip-poster een testmelding.`n`nJe krijgt een melding bij elke post, als iets mislukt, als posten op pauze gaat en als de wachtrij leeg is.`n(Het onderwerp staat ook op je klembord. Houd het geheim: iedereen die het kent kan je meldingen lezen.)"
+    $msg = "Meldingen op je telefoon:`n`n1. Installeer de gratis app 'ntfy' (Play Store / App Store).`n2. Tik op + en abonneer je op dit onderwerp:`n`n      $topic`n`n3. Klik hierna op OK: dan stuurt $($MerkDe) een testmelding.`n`nJe krijgt een melding bij elke post, als iets mislukt, als posten op pauze gaat en als de wachtrij leeg is.`n(Het onderwerp staat ook op je klembord. Houd het geheim: iedereen die het kent kan je meldingen lezen.)"
     Set-Clipboard -Value $topic
     [System.Windows.Forms.MessageBox]::Show($msg, 'Telefoon') | Out-Null
-    if (Send-PhoneCore 'Clip-poster: testmelding' 'Het werkt! Vanaf nu krijg je hier meldingen van de Clip-poster.') { Set-Status ('Testmelding verstuurd naar onderwerp ' + $topic) }
+    if (Send-PhoneCore ($Merk + ': testmelding') ('Het werkt! Vanaf nu krijg je hier meldingen van ' + $MerkDe + '.')) {
+        Set-Prop $script:Cfg 'TelefoonIngesteld' $true; Save-Cfg
+        Set-Status ('Testmelding verstuurd naar onderwerp ' + $topic)
+    }
     else { Set-Status 'Testmelding versturen lukte niet. Is er internet?' }
 }
 function Show-Controle { [System.Windows.Forms.MessageBox]::Show(((Get-Checks $script:All) -join "`n`n"), 'Controle') | Out-Null }
@@ -2343,14 +2349,14 @@ function Connect-YouTube {
         if ($kan) {
             $naam = [string]$kan.snippet.title
             if ($script:Cfg.KanaalId -and $script:Cfg.KanaalId -ne $kan.id) {
-                $a = [System.Windows.Forms.MessageBox]::Show(("Je bent ingelogd op het kanaal ""{0}"".`n`nTot nu toe postte de Clip-poster naar ""{1}"".`n`nVoortaan naar ""{0}"" posten?" -f $naam, (Get-KanaalTekst)), 'Ander kanaal', 'YesNo')
+                $a = [System.Windows.Forms.MessageBox]::Show(("Je bent ingelogd op het kanaal ""{0}"".`n`nTot nu toe postte $($MerkDe) naar ""{1}"".`n`nVoortaan naar ""{0}"" posten?" -f $naam, (Get-KanaalTekst)), 'Ander kanaal', 'YesNo')
                 if ($a -ne 'Yes') { Set-Status 'Niets veranderd. Klik opnieuw op YouTube koppelen en kies het goede kanaal.'; Refresh-List; return }
             }
             $script:Cfg.KanaalId = [string]$kan.id; $script:Cfg.KanaalNaam = $naam
         }
         $script:Cfg.AutoGepauzeerd = $false; $script:Cfg.AutoReden = ''; Save-Cfg
         if ($kan) { Set-Status ('YouTube is gekoppeld aan het kanaal "{0}". Uploads naar een ander kanaal worden voortaan tegengehouden.' -f $naam) }
-        else { Set-Status 'YouTube is gekoppeld. Bij de eerste upload onthoudt de Clip-poster op welk kanaal hij komt.' }
+        else { Set-Status ('YouTube is gekoppeld. Bij de eerste upload onthoudt ' + $MerkDe + ' op welk kanaal hij komt.') }
     } catch { Set-Status ('Koppelen mislukt: ' + $_.Exception.Message) }
     Refresh-List
 }
@@ -2359,7 +2365,7 @@ function Connect-YouTube {
 if ($AlsModule) { return }
 
 $form = New-Object System.Windows.Forms.Form
-$form.Text = 'Clip-poster'
+$form.Text = $Merk
 $form.ClientSize = New-Object System.Drawing.Size(1180, 770)
 $form.MinimumSize = New-Object System.Drawing.Size(980, 730)
 $form.StartPosition = 'CenterScreen'
@@ -2379,7 +2385,7 @@ $logo.Add_Paint({
     $pts = [System.Drawing.Point[]]@((New-Object System.Drawing.Point(15, 11)), (New-Object System.Drawing.Point(29, 20)), (New-Object System.Drawing.Point(15, 29)))
     $e.Graphics.FillPolygon((Get-Brush ([System.Drawing.Color]::White)), $pts)
 })
-$lblApp = New-Lbl $head 'Clip-poster' 70 12 $Letter.App $Kleur.Text
+$lblApp = New-Lbl $head $Merk 70 12 $Letter.App $Kleur.Text
 $lblSub = New-Lbl $head '' 73 46 $Letter.Small $Kleur.Muted
 $pill = New-Object System.Windows.Forms.Label
 $pill.AutoSize = $false; $pill.Size = New-Object System.Drawing.Size(270, 34); $pill.TextAlign = 'MiddleCenter'
