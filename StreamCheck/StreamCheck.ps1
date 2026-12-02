@@ -225,6 +225,7 @@ $kanaalTitel = ''
 try { $kanaalTitel = [string](Get-Content -LiteralPath (Join-Path $env:APPDATA 'Kliplab\instellingen.json') -Raw -Encoding UTF8 | ConvertFrom-Json).Kanaal } catch { }
 $form.Text = $(if ($kanaalTitel) { 'Stream-check - ' + $kanaalTitel } else { 'Stream-check' })
 $form.Size = New-Object System.Drawing.Size(620, 760)
+$form.MinimumSize = New-Object System.Drawing.Size(620, 560)
 $form.StartPosition = 'CenterScreen'
 $form.BackColor = [System.Drawing.Color]::FromArgb(24, 24, 28)
 $form.ForeColor = [System.Drawing.Color]::White
@@ -244,12 +245,14 @@ $btnCheck.Size = New-Object System.Drawing.Size(560, 70)
 $btnCheck.Location = New-Object System.Drawing.Point(20, 65)
 $btnCheck.BackColor = [System.Drawing.Color]::FromArgb(232, 85, 28)
 $btnCheck.FlatStyle = 'Flat'
+$btnCheck.Anchor = 'Top,Left,Right'
 $form.Controls.Add($btnCheck)
 
 $status = New-Object System.Windows.Forms.Label
 $status.Text = 'Druk op "Check alles".'
 $status.Size = New-Object System.Drawing.Size(560, 50)
 $status.Location = New-Object System.Drawing.Point(20, 145)
+$status.Anchor = 'Top,Left,Right'
 $form.Controls.Add($status)
 
 $list = New-Object System.Windows.Forms.FlowLayoutPanel
@@ -258,6 +261,7 @@ $list.Size = New-Object System.Drawing.Size(565, 420)
 $list.FlowDirection = 'TopDown'
 $list.WrapContents = $false
 $list.AutoScroll = $true
+$list.Anchor = 'Top,Bottom,Left,Right'
 $form.Controls.Add($list)
 
 $btnObs = New-Object System.Windows.Forms.Button
@@ -265,6 +269,7 @@ $btnObs.Text = 'Open OBS'
 $btnObs.Size = New-Object System.Drawing.Size(270, 50)
 $btnObs.Location = New-Object System.Drawing.Point(20, 635)
 $btnObs.FlatStyle = 'Flat'
+$btnObs.Anchor = 'Bottom,Left'
 $form.Controls.Add($btnObs)
 
 $btnSettings = New-Object System.Windows.Forms.Button
@@ -272,6 +277,7 @@ $btnSettings.Text = 'Instellingen'
 $btnSettings.Size = New-Object System.Drawing.Size(270, 50)
 $btnSettings.Location = New-Object System.Drawing.Point(310, 635)
 $btnSettings.FlatStyle = 'Flat'
+$btnSettings.Anchor = 'Bottom,Right'
 $form.Controls.Add($btnSettings)
 
 $script:Results = @()
