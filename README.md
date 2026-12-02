@@ -45,6 +45,53 @@ Meer details in [SECURITY.md](SECURITY.md).
 
 ---
 
+## Hoe het is gebouwd
+
+Kliplab begon met twee echte problemen op onze eigen stream:
+- Een Windows-update veranderde ongemerkt de headset, en de stream had ruim 7 uur geen geluid. Dat werd de **Live-check**.
+- Clips posten kostte elke dag veel klikken en ging soms mis: verkeerd kanaal, dubbel, verkeerde volgorde. Dat werd de **wachtrij met automatisch posten**.
+
+Daarna groeide het uit tot één app die het hele traject van opname tot post doet.
+
+```mermaid
+flowchart LR
+    A[OBS-opname] --> B[Clip-hulp<br/>geluid en beeld lezen]
+    B --> C[Momenten-zoeker<br/>faster-whisper, lokaal]
+    C --> D[Knippen en staand maken<br/>ffmpeg, hook, ondertitels]
+    D --> E[Viraal-score]
+    E --> F{Wachtrij}
+    F -- Windows-taak, vaste tijden --> Y[YouTube Shorts]
+    F --> I[Instagram Reels]
+    F -- met een klik --> T[TikTok]
+    Y -- cijfers --> E
+```
+
+| Onderdeel | Techniek |
+| --- | --- |
+| Venster | WinForms vanuit Windows PowerShell 5.1 (zit standaard in Windows) |
+| Momenten zoeken, ondertitels | Python met faster-whisper, alles op de eigen pc |
+| Video | ffmpeg: knippen, 9:16 maken, tekst en ondertitels inbranden |
+| Inloggen | OAuth 2.0 met PKCE en state-controle, lokale redirect op 127.0.0.1 |
+| Posten | YouTube Data API v3 (hervatbare upload), Instagram Graph API, TikTok Content Posting API |
+| Sleutels bewaren | Windows DPAPI, alleen leesbaar voor het eigen Windows-account |
+| Automatisch posten | Windows Taakplanner als gewone gebruiker, geen beheerdersrechten |
+| Installer | Inno Setup en een eigen `Kliplab.exe` (C#), gebouwd door GitHub Actions |
+
+**Veiligheidsnetten bij het posten**
+- *Juiste kanaal:* gaat een upload naar een ander kanaal, dan telt hij niet als gepost en stopt het automatisch posten.
+- *Nooit dubbel:* de status wordt vlak voor elke upload opnieuw gelezen, en een slot zorgt dat venster en taak nooit tegelijk uploaden.
+- *Veilig opslaan:* eerst naar een tijdelijk bestand, dan in één keer vervangen. Is het statusbestand toch kapot, dan stopt Kliplab in plaats van alles opnieuw te posten.
+- *Fouten zijn zichtbaar:* in het logboek, in het venster en als melding op de telefoon.
+
+**Testen.** De tests bootsen de echte mappen na, met echte bestandsnamen en teksten. Ze controleren onder andere de volgorde van de wachtrij, dat er nooit dubbel gepost wordt (ook niet als venster en taak tegelijk werken), het gedrag bij een verkeerd kanaal of een kapot statusbestand, en de videobewerking met echte video's. Ze draaien bij elke wijziging automatisch op Windows en Linux.
+
+Gebouwd in november en december 2026 samen met Claude (Anthropic). Ik heb het probleem bepaald, de keuzes gemaakt en alles op de eigen stream-pc getest; de code is mede door AI geschreven en door aparte AI-reviewers nagekeken.
+
+## Over de maker
+Ik ben Freddy den Haan uit Venlo. Ik zoek een plek om te beginnen in de ICT. Kliplab laat zien hoe ik werk: een echt probleem zien, uitzoeken hoe het op te lossen is, het bouwen en het goed testen. Contact: [freddydenhaan.com](https://freddydenhaan.com/).
+
+---
+
 ## Voor ontwikkelaars
 
 | Map | Inhoud |
