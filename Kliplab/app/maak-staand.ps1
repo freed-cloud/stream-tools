@@ -1,0 +1,482 @@
+﻿# Kliplab - staande clips maken (versie 1.0)
+# Maakt van nieuwe OBS-replayclips (F9-clips en AI-clips) een staande 9:16-video voor
+# TikTok, Instagram Reels en YouTube Shorts, met een tekstbestand erbij.
+#
+# Wat hij doet, per clip:
+#  1. Slaat clips over die al op "verwerkt.txt" staan of al een "- staand.mp4" hebben.
+#  2. Saai-check: heel stil geluid, vooral zwart beeld of stilstaand beeld = overslaan.
+#     Met een Claude-sleutel (optioneel) kijkt Claude ook naar 6 beelden: menu's, laadschermen,
+#     kaartscherm, niets aan de hand of niet gezinsvriendelijk = overslaan.
+#  3. Knipt zwart beeld aan het begin en eind eraf.
+#  4. Zoekt zelf de webcam (het oranje kader) en zet die boven, het spel eronder.
+#  5. Brengt het geluid in balans (stemmen beter hoorbaar, harde knallen zachter).
+#  6. Schrijft "<naam> - tekst.txt" met onderschrift en hashtags.
+#  7. Zet de naam op verwerkt.txt (ook overgeslagen clips, met de reden erbij).
+# Originele clips worden nooit veranderd, verplaatst of verwijderd.
+#
+# Gebruik:
+#   maak-staand.ps1                  (normaal, wordt elke minuut door de clip-hulp gestart)
+#   maak-staand.ps1 -Proef           (alleen laten zien wat er zou gebeuren)
+#   maak-staand.ps1 -ZetSleutel      (Claude-sleutel invoeren of vervangen; leeg = sleutel wissen)
+
+param([string]$Ffmpeg, [string]$Ffprobe, [int]$Max = 2, [switch]$Proef, [switch]$ZetSleutel)
+
+$ErrorActionPreference = 'Continue'
+$inv = [System.Globalization.CultureInfo]::InvariantCulture
+try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 } catch { }
+
+# ---------- mappen uit de Kliplab-instellingen ----------
+$v = [Environment]::GetFolderPath('MyVideos')
+$cfgMap = Join-Path $env:APPDATA 'Kliplab'
+$cfg = $null
+try { $cfg = Get-Content -LiteralPath (Join-Path $cfgMap 'instellingen.json') -Raw -Encoding UTF8 | ConvertFrom-Json } catch { }
+function Uit-Cfg([string]$naam, [string]$standaard) { if ($cfg -and [string]$cfg.$naam) { return [string]$cfg.$naam } else { return $standaard } }
+$opnameMap = Uit-Cfg 'OpnameMap' $v
+$dataMap   = Uit-Cfg 'DataMap' (Join-Path $v 'Hele streams')
+$aiMap     = Uit-Cfg 'AiMap' (Join-Path $v 'AI-clips')
+$f9Map     = Uit-Cfg 'F9Map' (Join-Path $v 'F9-clips')
+$socials   = Uit-Cfg 'SocialsMap' (Join-Path ([Environment]::GetFolderPath('Desktop')) 'Clips voor socials')
+$claudeModel = Uit-Cfg 'ClaudeModel' 'claude-sonnet-5-5'
+# Kanaal en stijl uit de Kliplab-instellingen (niets meer vast in het programma).
+$kanaal = (Uit-Cfg 'Kanaal' '').Trim().TrimStart('@', '#')
+$kanaalTag = ''; if ($kanaal) { $kanaalTag = '#' + (($kanaal -replace '[^A-Za-z0-9_]', '').ToLower()) }
+if ($kanaalTag -eq '#') { $kanaalTag = '' }
+$omschrijving = (Uit-Cfg 'Omschrijving' 'een gezinsvriendelijke gamestream').Trim()
+$vasteTags = (Uit-Cfg 'Hashtags' '#gaming #twitchnl #gamingNL').Trim()
+$watermerk = [bool]$kanaal
+if ($cfg -and ($cfg.PSObject.Properties.Name -contains 'Watermerk') -and -not [bool]$cfg.Watermerk) { $watermerk = $false }
+$hulp      = Join-Path $dataMap 'Hulp'
+$werk      = Join-Path $hulp 'staand-bezig'
+$logboek   = Join-Path $hulp 'clip-hulp-logboek.txt'
+$statusPad = Join-Path $hulp 'staand-status.txt'
+$misluktPad = Join-Path $hulp 'staand-mislukt.txt'   # aantal keer achter elkaar mislukt
+$sleutelPad = Join-Path $cfgMap 'claude-sleutel.txt'
+$lijstPad  = Join-Path $socials 'verwerkt.txt'
+
+function Zeg([string]$tekst) {
+    if ($Proef) { $tekst = '[proef] ' + $tekst }
+    Write-Host ((Get-Date).ToString('HH:mm') + '  ' + $tekst)
+    try { Add-Content -LiteralPath $logboek -Value ((Get-Date).ToString('yyyy-MM-dd HH:mm') + '  ' + $tekst) -Encoding UTF8 } catch { }
+}
+# Een melding die elke minuut hetzelfde zou zijn maar 1 keer laten zien.
+function Zeg-Eenmalig([string]$tekst) {
+    $oud = ''
+    try { if (Test-Path -LiteralPath $statusPad) { $oud = [IO.File]::ReadAllText($statusPad) } } catch { }
+    if ($oud -ne $tekst) {
+        Zeg $tekst
+        try { [IO.File]::WriteAllText($statusPad, $tekst) } catch { }
+    }
+}
+
+# ---------- Claude-sleutel (optioneel, versleuteld met Windows, alleen leesbaar voor deze gebruiker) ----------
+if ($ZetSleutel) {
+    New-Item -ItemType Directory -Force -Path $cfgMap | Out-Null
+    Write-Host ''
+    Write-Host 'Plak je Claude API-sleutel (begint met sk-ant-) en druk op Enter.'
+    Write-Host 'Laat leeg en druk op Enter om de sleutel te wissen.'
+    $s = Read-Host -AsSecureString 'Sleutel'
+    if ($s.Length -eq 0) {
+        if (Test-Path -LiteralPath $sleutelPad) { Remove-Item -LiteralPath $sleutelPad }
+        Write-Host 'Sleutel gewist. Kliplab maakt staande clips nu zonder Claude.' -ForegroundColor Yellow
+    } else {
+        $s | ConvertFrom-SecureString | Set-Content -LiteralPath $sleutelPad -Encoding ASCII
+        Write-Host 'Sleutel bewaard. Kliplab gebruikt Claude voor de saai-check en de teksten.' -ForegroundColor Green
+    }
+    return
+}
+function Lees-Sleutel {
+    if (-not (Test-Path -LiteralPath $sleutelPad)) { return $null }
+    try {
+        $s = Get-Content -LiteralPath $sleutelPad -Raw | ForEach-Object { $_.Trim() } | ConvertTo-SecureString
+        $p = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($s)
+        try { return [Runtime.InteropServices.Marshal]::PtrToStringBSTR($p) } finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($p) }
+    } catch { return $null }
+}
+
+# ---------- ffmpeg ----------
+if (-not $Ffmpeg)  { $c = Get-Command ffmpeg.exe -ErrorAction SilentlyContinue | Select-Object -First 1; if ($c) { $Ffmpeg = $c.Source } }
+if (-not $Ffprobe) { if ($Ffmpeg) { $p = Join-Path (Split-Path -Parent $Ffmpeg) 'ffprobe.exe'; if (Test-Path -LiteralPath $p) { $Ffprobe = $p } } }
+if (-not $Ffmpeg -or -not $Ffprobe) { Zeg-Eenmalig 'Staande clips: ffmpeg niet gevonden.'; return }
+
+# Een programma starten en de uitvoer opvangen (zonder de aanhalingsteken-problemen van PowerShell 5.1).
+function Q([string]$a) {
+    if ($a -eq '') { return '""' }
+    if ($a -notmatch '[\s"]') { return $a }
+    return '"' + (($a -replace '(\\*)"', '$1$1\"') -replace '(\\+)$', '$1$1') + '"'
+}
+function Start-Tool([string]$exe, [string[]]$argumenten) {
+    $psi = New-Object System.Diagnostics.ProcessStartInfo
+    $psi.FileName = $exe
+    $psi.Arguments = (($argumenten | ForEach-Object { Q $_ }) -join ' ')
+    $psi.UseShellExecute = $false
+    $psi.RedirectStandardOutput = $true
+    $psi.RedirectStandardError = $true
+    $psi.CreateNoWindow = $true
+    $pr = [System.Diagnostics.Process]::Start($psi)
+    # Lagere prioriteit, zodat streamen en gamen er geen last van hebben.
+    try { $pr.PriorityClass = [System.Diagnostics.ProcessPriorityClass]::BelowNormal } catch { }
+    $fout = $pr.StandardError.ReadToEndAsync()
+    $uit = $pr.StandardOutput.ReadToEnd()
+    $pr.WaitForExit()
+    return [pscustomobject]@{ Code = $pr.ExitCode; Uit = $uit; Fout = $fout.Result }
+}
+# Gaat het maken steeds mis (bijvoorbeeld door een andere ffmpeg-versie)? Dan na 3 keer pauzeren,
+# zodat er niet ongemerkt clips op de lijst komen. Weer starten: verwijder staand-mislukt.txt in Hele streams\Hulp.
+function Lees-Mislukt { try { if (Test-Path -LiteralPath $misluktPad) { return [int]([IO.File]::ReadAllText($misluktPad).Trim()) } } catch { }; return 0 }
+function Zet-Mislukt([int]$x) { if ($Proef) { return }; try { [IO.File]::WriteAllText($misluktPad, [string]$x) } catch { } }
+function Getal([string]$t) { $d = 0.0; [void][double]::TryParse($t, [System.Globalization.NumberStyles]::Float, $inv, [ref]$d); return $d }
+function T([double]$d) { return $d.ToString('0.###', $inv) }
+
+# ---------- webcam zoeken (het oranje kader rechtsonder) ----------
+if (-not ('KliplabCam' -as [type])) {
+    Add-Type -TypeDefinition @'
+using System;
+public static class KliplabCam {
+    // b = rgb24 van het gebied x 960-1920, y 360-1080, verkleind naar 480x360.
+    // Geeft links, boven, rechts, onder (in dat kleine beeld) van het oranje kader, of null.
+    public static int[] Zoek(byte[] b, int W, int H) {
+        if (b == null || b.Length < W * H * 3) return null;
+        bool[] o = new bool[W * H];
+        for (int i = 0; i < W * H; i++) {
+            int r = b[3 * i], g = b[3 * i + 1], bl = b[3 * i + 2];
+            o[i] = r > 190 && g > 50 && g < 140 && bl < 90;
+        }
+        int top = -1;
+        for (int y = 0; y < H && top < 0; y++) {
+            int c = 0; for (int x = 0; x < W; x++) if (o[y * W + x]) c++;
+            if (c >= 100) top = y;
+        }
+        if (top < 0) return null;
+        int span = Math.Min(70, H - top - 1);
+        if (span < 30) return null;
+        int left = -1, right = -1;
+        for (int x = 0; x < W; x++) {
+            int c = 0; for (int y = top; y < top + span; y++) if (o[y * W + x]) c++;
+            if (c >= span * 6 / 10) { if (left < 0) left = x; right = x; }
+        }
+        if (left < 0 || right - left < 100) return null;
+        int bottom = -1;
+        for (int y = top + 30; y < H && bottom < 0; y++) {
+            int c = 0; for (int x = left; x <= right; x++) if (o[y * W + x]) c++;
+            if (c >= (right - left) * 6 / 10) bottom = y;
+        }
+        if (bottom < 0) return null;
+        return new int[] { left, top, right, bottom };
+    }
+}
+'@
+}
+$bekendeStanden = @(
+    @{ X = 1258; Y = 608; W = 658; H = 354 },   # groot (vanaf 15 november 2026)
+    @{ X = 1494; Y = 796; W = 394; H = 218 }    # klein
+)
+function Zoek-Webcam([string]$pad, [double[]]$tijden) {
+    New-Item -ItemType Directory -Force -Path $werk | Out-Null
+    $tmp = Join-Path $werk 'cam.rgb'
+    foreach ($t in $tijden) {
+        if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -ErrorAction SilentlyContinue }
+        $r = Start-Tool $Ffmpeg @('-v', 'error', '-y', '-ss', (T $t), '-i', $pad, '-frames:v', '1',
+            '-vf', 'scale=1920:1080,crop=960:720:960:360,scale=480:360', '-pix_fmt', 'rgb24', '-f', 'rawvideo', $tmp)
+        if ($r.Code -ne 0 -or -not (Test-Path -LiteralPath $tmp)) { continue }
+        $k = [KliplabCam]::Zoek([IO.File]::ReadAllBytes($tmp), 480, 360)
+        if (-not $k) { continue }
+        $x = 960 + $k[0] * 2 - 8
+        $y = 360 + $k[1] * 2
+        $w = (960 + $k[2] * 2 + 2) - $x
+        $h = (360 + $k[3] * 2 + 12) - $y
+        foreach ($s in $bekendeStanden) {   # dicht bij een bekende stand: die precies gebruiken
+            if ([Math]::Abs($s.X - $x) -le 14 -and [Math]::Abs($s.Y - $y) -le 14 -and [Math]::Abs($s.W - $w) -le 20 -and [Math]::Abs($s.H - $h) -le 20) {
+                return [pscustomobject]@{ X = $s.X; Y = $s.Y; W = $s.W; H = $s.H }
+            }
+        }
+        $ratio = $w / [double]$h
+        if ($w -ge 300 -and $w -le 820 -and $h -ge 150 -and $h -le 500 -and $ratio -ge 1.4 -and $ratio -le 2.4 -and ($x + $w) -le 1920 -and ($y + $h) -le 1080) {
+            if ($w % 2) { $w-- }; if ($h % 2) { $h-- }
+            return [pscustomobject]@{ X = $x; Y = $y; W = $w; H = $h }
+        }
+    }
+    return $null
+}
+
+# ---------- clip bekijken: geluid, zwart beeld, stilstaand beeld, beschadigd ----------
+function Analyseer([string]$pad) {
+    $a = [pscustomobject]@{ Duur = 0.0; Audio = $false; Volume = -99.0; Gemeten = $false; Code = 0; Zwart = @(); ZwartTotaal = 0.0; Stil = 0.0; Fouten = 0 }
+    $r = Start-Tool $Ffprobe @('-v', 'error', '-show_entries', 'format=duration:stream=codec_type', '-of', 'json', $pad)
+    try {
+        $j = $r.Uit | ConvertFrom-Json
+        $a.Duur = Getal ([string]$j.format.duration)
+        $a.Audio = @($j.streams | Where-Object { $_.codec_type -eq 'audio' }).Count -gt 0
+    } catch { return $a }
+    if ($a.Duur -le 0) { return $a }
+    $arg = @('-hide_banner', '-nostats', '-i', $pad, '-filter_complex',
+        '[0:v]scale=1920:1080,crop=1180:1080:70:0,scale=320:-2,blackdetect=d=0.5:pix_th=0.10,freezedetect=n=0.003:d=2[v]',
+        '-map', '[v]', '-f', 'null', '-')
+    if ($a.Audio) { $arg += @('-map', '0:a:0', '-af', 'volumedetect', '-f', 'null', '-') }
+    $r = Start-Tool $Ffmpeg $arg
+    $e = $r.Fout
+    $a.Fouten = ([regex]::Matches($e, 'Invalid NAL|error while decoding|Error splitting|corrupt|non-existing PPS|Reserved bit set')).Count
+    foreach ($m in [regex]::Matches($e, 'black_start:([\d.]+) black_end:([\d.]+)')) {
+        $s = Getal $m.Groups[1].Value; $eind = Getal $m.Groups[2].Value
+        $a.Zwart += , @($s, $eind); $a.ZwartTotaal += ($eind - $s)
+    }
+    foreach ($m in [regex]::Matches($e, 'freeze_duration: ([\d.]+)')) { $a.Stil += (Getal $m.Groups[1].Value) }
+    $a.Code = $r.Code
+    $m = [regex]::Match($e, 'mean_volume: (-?[\d.]+) dB')
+    if ($m.Success) { $a.Volume = Getal $m.Groups[1].Value; $a.Gemeten = $true }
+    return $a
+}
+
+# ---------- titel en game uit de gesorteerde AI-clips (zelfde bestandsgrootte = zelfde clip) ----------
+function Zoek-Titel($clip) {
+    if (-not (Test-Path -LiteralPath $aiMap)) { return $null }
+    foreach ($d in (Get-ChildItem -LiteralPath $aiMap -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -notlike '_*' })) {
+        foreach ($f in (Get-ChildItem -LiteralPath $d.FullName -File -Filter '*.mp4' -Recurse -ErrorAction SilentlyContinue)) {
+            if ($f.Length -eq $clip.Grootte -and $f.Name -notlike 'Replay *') {
+                $titel = ($f.BaseName -replace '^\d+\s*-\s*', '') -replace '\s*-\s*MUZIEK\s*$', ''
+                return [pscustomobject]@{ Titel = $titel; Game = $d.Name }
+            }
+        }
+    }
+    return $null
+}
+function Game-Hashtag([string]$game) {
+    $h = ($game -replace '[^A-Za-z0-9]', '')
+    if ($h) { return '#' + $h } else { return '' }
+}
+
+# ---------- Claude: saai-check met beelden en een grappige tekst (alleen met sleutel) ----------
+function Vraag-Claude([string]$sleutel, [string]$pad, [double]$start, [double]$eind, $a, $titelInfo) {
+    New-Item -ItemType Directory -Force -Path $werk | Out-Null
+    $inhoud = @()
+    for ($i = 0; $i -lt 6; $i++) {
+        $t = $start + ($eind - $start) * ($i + 0.5) / 6
+        $jpg = Join-Path $werk ('beeld' + $i + '.jpg')
+        if (Test-Path -LiteralPath $jpg) { Remove-Item -LiteralPath $jpg -ErrorAction SilentlyContinue }
+        [void](Start-Tool $Ffmpeg @('-v', 'error', '-y', '-ss', (T $t), '-i', $pad, '-frames:v', '1', '-vf', 'scale=768:-2', '-q:v', '5', $jpg))
+        if (Test-Path -LiteralPath $jpg) {
+            $inhoud += @{ type = 'image'; source = @{ type = 'base64'; media_type = 'image/jpeg'; data = [Convert]::ToBase64String([IO.File]::ReadAllBytes($jpg)) } }
+        }
+    }
+    if ($inhoud.Count -lt 3) { return $null }
+    $extra = ''
+    if ($titelInfo) { $extra = ' De clip heet al "' + $titelInfo.Titel + '" en komt uit de game ' + $titelInfo.Game + '.' }
+    $vraag = @"
+Dit zijn 6 beelden, verspreid over een clip van $([Math]::Round($eind - $start)) seconden uit de Twitch-stream$(if ($kanaal) { ' van ' + $kanaal }): $omschrijving. Rechtsonder zit de webcam in een oranje kader.$extra Het gemiddelde volume is $(T $a.Volume) dB.
+
+Beoordeel of de clip geschikt is voor TikTok, Instagram Reels en YouTube Shorts. Saai (overslaan) is de clip als:
+- het grootste deel alleen een wachtrij-, laad-, menu-, PlayStation-menu-, telefoonmenu- of kaartscherm laat zien, of
+- er niets gebeurt (vrijwel hetzelfde beeld, geen actie), of er niemand achter de webcam zit en er ook in het spel niets gebeurt, of
+- hij niet gezinsvriendelijk is (bloed, lijken, seksueel getinte scenes).
+Twijfel je, noem hem dan saai: liever een clip minder dan een saaie clip.
+
+Antwoord ALLEEN met JSON, zonder uitleg eromheen:
+{"saai": true of false, "reden": "korte Nederlandse reden in eenvoudige taal (bij saai)", "game": "naam van de game", "tekst": "korte, grappige, gezinsvriendelijke Nederlandse onderschrift die past bij wat er gebeurt, mag 1 of 2 emoji bevatten", "hashtags": "5 tot 8 hashtags met spaties ertussen, waaronder $(if ($kanaalTag) { $kanaalTag + ' en ' })de naam van de game"}
+"@
+    $inhoud += @{ type = 'text'; text = $vraag }
+    $body = @{ model = $claudeModel; max_tokens = 700; messages = @(@{ role = 'user'; content = $inhoud }) } | ConvertTo-Json -Depth 10 -Compress
+    try {
+        $antwoord = Invoke-RestMethod -Method Post -Uri 'https://api.anthropic.com/v1/messages' -TimeoutSec 120 `
+            -Headers @{ 'x-api-key' = $sleutel; 'anthropic-version' = '2023-06-01' } `
+            -ContentType 'application/json; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes($body))
+        $tekst = (@($antwoord.content) | Where-Object { $_.type -eq 'text' } | ForEach-Object { $_.text }) -join ''
+        # Invoke-RestMethod in PowerShell 5.1 leest het antwoord soms als Latin-1: terugzetten naar UTF-8.
+        if ($tekst.IndexOf([char]0x00C3) -ge 0 -or $tekst.IndexOf([char]0x00F0) -ge 0) { $tekst = [Text.Encoding]::UTF8.GetString([Text.Encoding]::GetEncoding(28591).GetBytes($tekst)) }
+        $m = [regex]::Match($tekst, '\{[\s\S]*\}')
+        if (-not $m.Success) { return $null }
+        return ($m.Value | ConvertFrom-Json)
+    } catch {
+        Zeg ('Claude gaf geen antwoord (' + $_.Exception.Message + '). Ik ga verder zonder Claude.')
+        return $null
+    }
+}
+
+# ---------- staande video maken ----------
+function Maak-Video([string]$pad, [double]$start, [double]$eind, $cam, [string]$doel) {
+    $font = Join-Path $env:WINDIR 'Fonts\arialbd.ttf'
+    $fontDeel = ''
+    if (Test-Path -LiteralPath $font) { $fontDeel = "fontfile='C\:/Windows/Fonts/arialbd.ttf':" }
+    # @kanaal onderin (alleen als dat in de instellingen aan staat). Anders een filter dat niets doet.
+    $tekst = 'null'
+    if ($watermerk -and $kanaal -match '^[A-Za-z0-9_.]+$') { $tekst = "drawtext=$($fontDeel)text=@$($kanaal):fontcolor=white:fontsize=64:borderw=4:bordercolor=0xE8551C:x=(w-tw)/2:y=h-230" }
+    $bg = '[a]crop=1380:1080:110:0,scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,boxblur=30:2,eq=brightness=-0.2[bg]'
+    if ($cam) {
+        if ($cam.W -ge 520) { $gx = 70;  $gw = 1180; $camY = 80;  $gameY = 660 }   # grote webcam
+        else                { $gx = 110; $gw = 1380; $camY = 100; $gameY = 720 }   # kleine webcam
+        if ($gx + $gw -gt $cam.X - 4) { $gw = $cam.X - 4 - $gx; if ($gw % 2) { $gw-- } }   # webcam niet in het spelbeeld
+        $camH = [int][Math]::Round(1000.0 * $cam.H / $cam.W)
+        if ($camY + $camH + 30 -gt $gameY) { $gameY = $camY + $camH + 30 }
+        $fc = "[0:v]scale=1920:1080,setsar=1,split=3[a][b][c];$bg;[b]crop=$($cam.W):$($cam.H):$($cam.X):$($cam.Y),scale=1000:-2[cam];[c]crop=$($gw):1080:$($gx):0,scale=1080:-2[game];[bg][cam]overlay=(W-w)/2:$($camY)[t1];[t1][game]overlay=0:$($gameY)[t2];[t2]$($tekst)[v]"
+    } else {
+        $fc = "[0:v]scale=1920:1080,setsar=1,split=2[a][c];$bg;[c]crop=1380:1080:110:0,scale=1080:-2[game];[bg][game]overlay=0:(H-h)/2[t2];[t2]$($tekst)[v]"
+    }
+    $af = 'pan=stereo|c0=0.75*c0+0.25*c1|c1=0.25*c0+0.75*c1,highpass=f=90,equalizer=f=2800:t=q:w=1.0:g=4,equalizer=f=200:t=q:w=1.0:g=-2,acompressor=threshold=-32dB:ratio=5:attack=8:release=300:makeup=6,loudnorm=I=-14:LRA=7:TP=-1.5,aresample=48000'
+    $arg = @('-hide_banner', '-nostats', '-loglevel', 'error', '-y')
+    if ($start -gt 0) { $arg += @('-ss', (T $start)) }
+    $arg += @('-i', $pad, '-t', (T ($eind - $start)), '-filter_complex', $fc, '-map', '[v]', '-map', '0:a:0', '-af', $af,
+        '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '21', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', $doel)
+    return (Start-Tool $Ffmpeg $arg)
+}
+
+# ---------- verwerkt.txt bijwerken ----------
+function Op-Lijst([string]$regel) {
+    if ($Proef) { Zeg ('Zou op verwerkt.txt zetten: ' + $regel); return }
+    $nl = "`r`n"
+    try {
+        $bytes = [IO.File]::ReadAllBytes($lijstPad)
+        $tekstNu = [Text.Encoding]::UTF8.GetString($bytes)
+        if ($tekstNu.Contains("`n") -and -not $tekstNu.Contains("`r`n")) { $nl = "`n" }   # zelfde regeleinde als het bestand
+        if ($bytes.Length -gt 0 -and $bytes[$bytes.Length - 1] -ne 10) { $regel = $nl + $regel }
+    } catch { }
+    [IO.File]::AppendAllText($lijstPad, $regel + $nl, (New-Object System.Text.UTF8Encoding($false)))
+}
+
+# =====================================================================================
+# Start
+# =====================================================================================
+if ((Lees-Mislukt) -ge 3) {
+    Zeg-Eenmalig ('Staande clips: gepauzeerd, het maken ging 3 keer achter elkaar mis (zie de regels hierboven). Verwijder ' + $misluktPad + ' om het opnieuw te proberen.')
+    return
+}
+if (-not (Test-Path -LiteralPath $socials) -or -not (Test-Path -LiteralPath $lijstPad)) {
+    Zeg-Eenmalig ('Staande clips: map "' + $socials + '" of verwerkt.txt niet gevonden. Ik maak niets tot die er weer is.')
+    return
+}
+
+# Niet tijdens het streamen/opnemen: dan krijgt OBS alle rekenkracht.
+$opname = Get-ChildItem -LiteralPath $opnameMap -File -ErrorAction SilentlyContinue |
+    Where-Object { $_.Extension -match '^\.(mp4|mkv|mov|flv|ts)$' -and $_.Name -notlike 'Replay *' -and $_.LastWriteTime -gt (Get-Date).AddMinutes(-3) } |
+    Select-Object -First 1
+if ($opname) { Zeg-Eenmalig 'Staande clips: er wordt opgenomen. Ik wacht tot de stream klaar is.'; return }
+
+# Wat staat er al op de lijst?
+$gedaan = @{}
+foreach ($r in [IO.File]::ReadAllLines($lijstPad)) {
+    $n = ($r -replace '\s*\(.*$', '').Trim()
+    if ($n -like 'Replay *') { $gedaan[$n] = $true }
+}
+
+# Nieuwe clips zoeken
+$gezien = @{}
+$nieuw = New-Object System.Collections.ArrayList
+foreach ($m in @($f9Map, $aiMap, (Join-Path $aiMap '_Originelen'), $opnameMap)) {
+    if (-not (Test-Path -LiteralPath $m)) { continue }
+    foreach ($f in (Get-ChildItem -LiteralPath $m -File -Filter 'Replay *.mp4' -ErrorAction SilentlyContinue)) {
+        $n = $f.BaseName
+        if ($n -match '\s-\s(staand|tekst)$') { continue }
+        if ($gezien.ContainsKey($n)) { continue }
+        $gezien[$n] = $true
+        if ($gedaan.ContainsKey($n)) { continue }
+        if (Test-Path -LiteralPath (Join-Path $socials ($n + ' - staand.mp4'))) { continue }
+        if ($f.LastWriteTime -gt (Get-Date).AddMinutes(-2)) { continue }     # wordt nog geschreven
+        $soort = 'F9-clip'; if ($n -match ' moment \d+$') { $soort = 'AI-clip' }
+        [void]$nieuw.Add([pscustomobject]@{ Naam = $n; Pad = $f.FullName; Soort = $soort; Grootte = $f.Length })
+    }
+}
+if ($nieuw.Count -eq 0) { Zeg-Eenmalig 'Staande clips: alles is bij.'; return }
+Zeg-Eenmalig ('Staande clips: ' + $nieuw.Count + ' nieuwe clip(s) te doen.')
+
+$sleutel = Lees-Sleutel
+New-Item -ItemType Directory -Force -Path $werk | Out-Null
+
+foreach ($clip in @($nieuw | Sort-Object Naam | Select-Object -First $Max)) {
+    $n = $clip.Naam
+    Zeg ('Staande clip: ' + $n + ' (' + $clip.Soort + ') bekijken...')
+    $a = Analyseer $clip.Pad
+
+    # Kapot of saai?
+    if ($a.Duur -le 0) {
+        # ffprobe kon de clip niet lezen: niet op de lijst zetten (kan ook aan ffmpeg liggen), later opnieuw.
+        Zeg ('  Kon ' + $n + ' niet lezen. Ik probeer het later opnieuw.')
+        Zet-Mislukt ((Lees-Mislukt) + 1); break
+    }
+    if ($a.Fouten -gt 30) {
+        Op-Lijst ($n + ' (bestand beschadigd, niet te openen - haal deze regel weg om opnieuw te proberen)')
+        Zeg ('  Beschadigd bestand, overgeslagen: ' + $n); continue
+    }
+    if ($a.Code -ne 0 -or ($a.Audio -and -not $a.Gemeten)) {
+        # De meting zelf ging mis: niets op de lijst zetten, later opnieuw.
+        Zeg ('  Meten lukte niet bij ' + $n + '. Ik probeer het later opnieuw.')
+        Zet-Mislukt ((Lees-Mislukt) + 1); break
+    }
+    if (-not $a.Audio) { Op-Lijst ($n + ' (saai, overgeslagen: geen geluid)'); Zeg ('  Saai (geen geluid): ' + $n); continue }
+    $reden = ''
+    if ($a.Volume -lt -40) { $reden = 'heel stil, bijna geen geluid' }
+    elseif ($a.ZwartTotaal -gt 0.5 * $a.Duur) { $reden = 'vooral zwart beeld' }
+    elseif ($a.Stil -gt 0.6 * $a.Duur) { $reden = 'beeld staat bijna de hele tijd stil' }
+
+    # Zwart beeld aan begin en eind wegknippen
+    $start = 0.0; $eind = $a.Duur; $geknipt = ''
+    foreach ($z in $a.Zwart) {
+        if ($z[0] -le 0.3 -and ($z[1] - $z[0]) -ge 1.0) { $start = $z[1]; $geknipt = 'zwart beeld aan het begin weggeknipt' }
+    }
+    foreach ($z in $a.Zwart) {
+        if ($z[0] -ge 0.4 * $a.Duur -and ($z[1] - $z[0]) -ge 1.5 -and $z[0] -lt $eind) {
+            $eind = $z[0]
+            if ($geknipt) { $geknipt = 'zwart beeld aan begin en eind weggeknipt' } else { $geknipt = 'zwart scherm aan het eind weggeknipt' }
+            break
+        }
+    }
+    if (-not $reden -and ($eind - $start) -lt 5) { $reden = 'na het wegknippen van zwart beeld bleef bijna niets over' }
+
+    $titelInfo = Zoek-Titel $clip
+    $oordeel = $null
+    if (-not $reden -and $sleutel) {
+        $oordeel = Vraag-Claude $sleutel $clip.Pad $start $eind $a $titelInfo
+        if ($oordeel -and $oordeel.saai -eq $true) {
+            $reden = [string]$oordeel.reden
+            if (-not $reden) { $reden = 'volgens Claude gebeurt er te weinig' }
+        }
+    }
+    if ($reden) {
+        $reden = ($reden -replace '[\(\)\r\n]', ' ').Trim()
+        Op-Lijst ($n + ' (saai, overgeslagen: ' + $reden + ')')
+        Zeg ('  Saai, overgeslagen: ' + $n + ' (' + $reden + ')'); continue
+    }
+
+    # Webcam zoeken en de staande video maken
+    $midden = $start + ($eind - $start) / 2
+    $cam = Zoek-Webcam $clip.Pad @($midden, ($start + ($eind - $start) * 0.25), ($start + ($eind - $start) * 0.75))
+    if ($cam) { $camTekst = 'webcam op x=' + $cam.X + ', y=' + $cam.Y + ' (' + $cam.W + 'x' + $cam.H + ')' } else { $camTekst = 'geen webcam gevonden, alleen spelbeeld' }
+    $doel = Join-Path $socials ($n + ' - staand.mp4')
+    $txt  = Join-Path $socials ($n + ' - tekst.txt')
+    if ($Proef) {
+        Zeg ('  Zou maken: ' + $doel + ' (' + (T $start) + ' tot ' + (T $eind) + ' s, ' + $camTekst + ')')
+        continue
+    }
+    $tmp = Join-Path $werk ($n + ' - staand.mp4')
+    if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -ErrorAction SilentlyContinue }
+    $r = Maak-Video $clip.Pad $start $eind $cam $tmp
+    $ok = ($r.Code -eq 0 -and (Test-Path -LiteralPath $tmp))
+    if ($ok) {
+        $check = Start-Tool $Ffprobe @('-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', $tmp)
+        $ok = (Getal (([string]$check.Uit).Trim())) -gt 1
+    }
+    if (-not $ok) {
+        $fout = ([string]$r.Fout).Trim(); if ($fout.Length -gt 300) { $fout = $fout.Substring(0, 300) }
+        Zeg ('  Maken mislukt: ' + $n + ' ' + $fout)
+        if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -ErrorAction SilentlyContinue }
+        Zet-Mislukt ((Lees-Mislukt) + 1); break
+    }
+    Move-Item -LiteralPath $tmp -Destination $doel -Force
+    Zet-Mislukt 0
+
+    # Tekst met hashtags
+    $game = ''
+    if ($oordeel -and [string]$oordeel.game) { $game = [string]$oordeel.game } elseif ($titelInfo) { $game = $titelInfo.Game }
+    $emoji = [char]::ConvertFromUtf32(0x1F3AE)
+    if ($oordeel -and [string]$oordeel.tekst) {
+        $onder = [string]$oordeel.tekst
+        $tags = [string]$oordeel.hashtags
+    } else {
+        if ($titelInfo) { $onder = $titelInfo.Titel + ' ' + $emoji } else { $onder = 'Weer een moment uit de stream! ' + $emoji }
+        $tags = $kanaalTag
+        $gt = Game-Hashtag $game; if ($gt) { $tags += ' ' + $gt }
+        if ($vasteTags) { $tags += ' ' + $vasteTags }
+    }
+    if ($kanaalTag -and $tags -notmatch [regex]::Escape($kanaalTag)) { $tags = $kanaalTag + ' ' + $tags }
+    [IO.File]::WriteAllText($txt, ($onder.Trim() + "`r`n`r`n" + $tags.Trim() + "`r`n"), (New-Object System.Text.UTF8Encoding($false)))
+
+    $regel = $n; if ($geknipt) { $regel += ' (' + $geknipt + ')' }
+    Op-Lijst $regel
+    Zeg ('  Klaar: ' + $n + ' - staand.mp4 (' + $clip.Soort + ', ' + $camTekst + ')')
+}

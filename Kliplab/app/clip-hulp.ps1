@@ -1,0 +1,377 @@
+﻿# Kliplab clip-hulp (draait op de achtergrond)
+# 1. Haalt het geluid uit hele stream-opnames.
+# 2. Zoekt de leukste momenten en knipt ze uit de grote opname.
+# 3. Zet clips in een eigen map: AI-clips (door de bot gekozen) en F9-clips (zelf gemaakt met F9).
+# 4. Maakt staande 9:16-clips met tekst in Clips voor socials (maak-staand.ps1).
+# Opnames en clips worden nooit veranderd of verwijderd; clips worden alleen verplaatst.
+
+# Mappen uit de Kliplab-instellingen (%APPDATA%\Kliplab\instellingen.json), anders de standaard
+$v = [Environment]::GetFolderPath('MyVideos')
+$cfg = $null
+try { $cfg = Get-Content -LiteralPath (Join-Path $env:APPDATA 'Kliplab\instellingen.json') -Raw -Encoding UTF8 | ConvertFrom-Json } catch { }
+function Uit-Cfg([string]$naam, [string]$standaard) { if ($cfg -and [string]$cfg.$naam) { return [string]$cfg.$naam } else { return $standaard } }
+$videos  = Uit-Cfg 'OpnameMap' $v
+$root    = Uit-Cfg 'DataMap' (Join-Path $v 'Hele streams')
+$hulpData = Join-Path $root 'Hulp'
+New-Item -ItemType Directory -Force -Path $hulpData | Out-Null
+$geluid  = Join-Path $root 'Geluid'
+$knippen = Join-Path $root 'Knippen'
+$aiMap   = Uit-Cfg 'AiMap' (Join-Path $v 'AI-clips')
+$f9Map   = Uit-Cfg 'F9Map' (Join-Path $v 'F9-clips')
+$inv     = [System.Globalization.CultureInfo]::InvariantCulture
+$minMinuten = 10                                 # kortere opnames overslaan
+$overgeslagen = @{}
+$gemeld = @{}
+$logboek = Join-Path $hulpData 'clip-hulp-logboek.txt'
+$script:laatsteFout = ''
+$kortLijst = Join-Path $hulpData 'korte-opnames.txt'   # opnames die te kort zijn (zodat ze niet steeds opnieuw gemeld worden)
+$script:laatsteStatus = ''
+$zoekScript = Join-Path $PSScriptRoot 'zoek_momenten.py'
+$staandScript = Join-Path $PSScriptRoot 'maak-staand.ps1'          # staande 9:16-clips voor socials
+$script:python = $null
+$script:pyKlaar = $false
+$script:pyVolgende = Get-Date
+$zoekMislukt = @{}
+
+# Maar 1 clip-hulp tegelijk. Draait hij al, dan stopt dit venster meteen.
+$script:slot = New-Object System.Threading.Mutex($false, 'Local\Kliplab-ClipHulp')
+$heeftSlot = $false
+try { $heeftSlot = $script:slot.WaitOne(0) } catch [System.Threading.AbandonedMutexException] { $heeftSlot = $true }
+if (-not $heeftSlot) {
+    Write-Host ''
+    Write-Host 'De clip-hulp draait al in een ander venster. Je hoeft niets te doen: dit venster mag dicht.' -ForegroundColor Yellow
+    exit 0
+}
+
+# Eerder gevonden korte opnames inlezen
+if (Test-Path -LiteralPath $kortLijst) {
+    foreach ($r in (Get-Content -LiteralPath $kortLijst)) {
+        $d = ([string]$r).Split(';')
+        if ($d.Count -ge 2) { $len = 0L; if ([long]::TryParse($d[1], [ref]$len)) { $overgeslagen[$d[0]] = $len } }
+    }
+}
+
+New-Item -ItemType Directory -Force -Path $geluid, $knippen, $aiMap, $f9Map | Out-Null
+
+function Find-Tool([string]$name) {
+    $local = Join-Path $PSScriptRoot ($name + '.exe')
+    if (Test-Path -LiteralPath $local) { return $local }
+    $cmd = Get-Command $name -ErrorAction SilentlyContinue
+    if ($cmd) { return $cmd.Source }
+    return $null
+}
+
+function Zeg([string]$tekst) {
+    Write-Host ((Get-Date).ToString('HH:mm') + '  ' + $tekst)
+    try { Add-Content -LiteralPath $logboek -Value ((Get-Date).ToString('yyyy-MM-dd HH:mm') + '  ' + $tekst) -Encoding UTF8 } catch { }
+}
+
+$ffmpeg  = Find-Tool 'ffmpeg'
+$ffprobe = Find-Tool 'ffprobe'
+if (-not $ffmpeg -or -not $ffprobe) {
+    Write-Host ''
+    Write-Host 'ffmpeg is nog niet geinstalleerd.' -ForegroundColor Yellow
+    Write-Host 'Dubbelklik eerst op "Installeer ffmpeg (eenmalig).bat" en start daarna deze hulp opnieuw.'
+    exit 1
+}
+
+function Get-Duur([string]$pad) {
+    $uit = & $ffprobe -v error -show_entries format=duration -of csv=p=0 $pad 2>&1
+    $tekst = (($uit | ForEach-Object { [string]$_ }) -join ' ').Trim()
+    $d = 0.0
+    foreach ($regel in $uit) {
+        if ([double]::TryParse(([string]$regel).Trim(), [System.Globalization.NumberStyles]::Float, $inv, [ref]$d)) { return $d }
+    }
+    if ($tekst.Length -gt 300) { $tekst = $tekst.Substring(0, 300) }
+    $script:laatsteFout = $tekst
+    return -1.0
+}
+
+function Zoek-Beeld($o) {
+    # Kijkt alleen naar de sleutelbeelden van de opname (snel) en maakt twee kleine bestanden voor de bot:
+    #   <naam>.zwart.txt : wanneer het spelbeeld zwart wordt (bijvoorbeeld als je doodgaat)
+    #   <naam>.hud.mp4   : een smal strookje links in beeld, waar het spel laat zien dat een andere speler praat
+    $zwart = Join-Path $geluid ($o.BaseName + '.zwart.txt')
+    $hud   = Join-Path $geluid ($o.BaseName + '.hud.mp4')
+    $hudBezig = Join-Path $geluid ($o.BaseName + '.hud.bezig.mp4')
+    if (Test-Path -LiteralPath $zwart) { return }
+    Zeg ('Beeld bekijken van ' + $o.Name + ' (zwart beeld en praat-icoon)...')
+    $fc = '[0:v]split[a][b];[a]crop=iw*0.5:ih*0.5:iw*0.1:ih*0.3,scale=160:90,blackdetect=d=1.5:pic_th=0.90:pix_th=0.08[z];[b]crop=iw*0.25:ih*0.1:0:ih*0.33,format=gray[h]'
+    $uit = & $ffmpeg -hide_banner -nostats -loglevel info -y -discard nokey -i $o.FullName -an -filter_complex $fc `
+        -map '[z]' -f null - -map '[h]' -fps_mode passthrough -c:v libx264 -crf 28 -preset veryfast $hudBezig 2>&1
+    $code = $LASTEXITCODE
+    $regels = @()
+    foreach ($r in $uit) {
+        $t = [string]$r
+        if ($t -match 'black_start:([0-9.]+)\s+black_end:([0-9.]+)') { $regels += ($Matches[1] + ';' + $Matches[2]) }
+    }
+    if ($code -eq 0 -and (Test-Path -LiteralPath $hudBezig)) {
+        Move-Item -LiteralPath $hudBezig -Destination $hud -Force
+        Set-Content -LiteralPath $zwart -Value (@('# start;eind van zwart beeld, in seconden') + $regels) -Encoding ASCII
+        Zeg ('Beeld bekeken: ' + $regels.Count + ' keer zwart beeld gevonden.')
+    } else {
+        Remove-Item -LiteralPath $hudBezig -ErrorAction SilentlyContinue
+        Set-Content -LiteralPath $zwart -Value '# beeld bekijken is mislukt' -Encoding ASCII
+        Zeg ('Beeld bekijken is mislukt bij ' + $o.Name + '. De bot werkt dan alleen met het geluid.')
+    }
+}
+
+function Wordt-Opgenomen($o) {
+    # Probeert de opname even alleen te openen. Lukt dat niet, dan schrijft OBS er nog in.
+    try {
+        $fs = [System.IO.File]::Open($o.FullName, 'Open', 'Read', 'None')
+        $fs.Close()
+        return $false
+    } catch {
+        return $true
+    }
+}
+
+function Haal-Geluid {
+    $opnames = Get-ChildItem -LiteralPath $videos -File |
+        Where-Object { $_.Name -match '^\d{4}-\d{2}-\d{2} \d{2}-\d{2}-\d{2}\.(mp4|mkv|mov|flv|ts)$' }
+    foreach ($o in $opnames) {
+        $doel = Join-Path $geluid ($o.BaseName + '.m4a')
+        if (Test-Path -LiteralPath $doel) { Zoek-Beeld $o; continue }
+        # Overgeslagen opnames alleen opnieuw bekijken als het bestand intussen groter is geworden
+        if ($overgeslagen.ContainsKey($o.Name) -and $overgeslagen[$o.Name] -eq $o.Length) { continue }
+        if ($o.LastWriteTime -gt (Get-Date).AddMinutes(-2)) { continue }   # wordt nog opgenomen
+        if (Wordt-Opgenomen $o) { continue }                                # OBS heeft het bestand nog open
+        $duur = Get-Duur $o.FullName
+        if ($duur -lt 0) {                                                  # nog niet leesbaar
+            if (-not $gemeld.ContainsKey($o.Name)) {
+                $gemeld[$o.Name] = $true
+                Zeg ('De lengte van ' + $o.Name + ' is niet te lezen. Melding van ffprobe: ' + $script:laatsteFout)
+            }
+            continue
+        }
+        if ($duur -lt ($minMinuten * 60)) {
+            $overgeslagen[$o.Name] = $o.Length
+            try { Add-Content -LiteralPath $kortLijst -Value ($o.Name + ';' + $o.Length) -Encoding ASCII } catch { }
+            Zeg ('Overgeslagen (korter dan ' + $minMinuten + ' minuten): ' + $o.Name)
+            continue
+        }
+        Zeg ('Geluid halen uit ' + $o.Name + ' (' + [math]::Round($duur / 60) + ' minuten)...')
+        $tijdelijk = Join-Path $geluid ($o.BaseName + '.bezig.m4a')
+        & $ffmpeg -hide_banner -loglevel error -y -i $o.FullName -vn -map 0:a:0 -ac 1 -ar 16000 -c:a aac -b:a 32k $tijdelijk
+        if ($LASTEXITCODE -eq 0 -and (Test-Path -LiteralPath $tijdelijk)) {
+            Zoek-Beeld $o
+            Move-Item -LiteralPath $tijdelijk -Destination $doel -Force
+            Zeg ('Klaar. Nu worden de momenten gezocht.')
+        } else {
+            Remove-Item -LiteralPath $tijdelijk -ErrorAction SilentlyContinue
+            $overgeslagen[$o.Name] = $o.Length
+            Zeg ('Mislukt bij ' + $o.Name + '. Deze opname wordt overgeslagen.')
+        }
+    }
+}
+
+function Knip-Momenten {
+    $lijsten = Get-ChildItem -LiteralPath $knippen -File -Filter '*.txt' |
+        Where-Object { $_.Name -notlike '*.gedaan.txt' }
+    foreach ($l in $lijsten) {
+        $opname = Get-ChildItem -LiteralPath $videos -File |
+            Where-Object { $_.BaseName -eq $l.BaseName -and $_.Extension -match '^\.(mp4|mkv|mov|flv|ts)$' } |
+            Select-Object -First 1
+        if (-not $opname) {
+            if (-not $overgeslagen.ContainsKey($l.Name)) {
+                Zeg ('De opname bij ' + $l.Name + ' is niet meer te vinden. Knippen kan niet.')
+                $overgeslagen[$l.Name] = $true
+            }
+            continue
+        }
+        $allesGoed = $true
+        foreach ($regel in (Get-Content -LiteralPath $l.FullName)) {
+            $regel = $regel.Trim()
+            if ($regel -eq '' -or $regel.StartsWith('#')) { continue }
+            $delen = $regel.Split(';')
+            if ($delen.Count -lt 3) { continue }
+            $start = 0.0; $duur = 0.0
+            if (-not [double]::TryParse($delen[0].Trim(), [System.Globalization.NumberStyles]::Float, $inv, [ref]$start)) { continue }
+            if (-not [double]::TryParse($delen[1].Trim(), [System.Globalization.NumberStyles]::Float, $inv, [ref]$duur)) { continue }
+            $naam = $delen[2].Trim()
+            if ($naam -notmatch '^Replay [A-Za-z0-9 \-]+\.mp4$') { continue }   # alleen veilige namen
+            if ($duur -le 0 -or $duur -gt 180) { continue }
+            $doel = Join-Path $aiMap $naam
+            if (Test-Path -LiteralPath $doel) { continue }
+            if (Test-Path -LiteralPath (Join-Path $videos $naam)) { continue }
+            Zeg ('Knippen: ' + $naam)
+            $tijdelijk = Join-Path $knippen ($naam + '.bezig.mp4')
+            & $ffmpeg -hide_banner -loglevel error -y -ss $start.ToString($inv) -i $opname.FullName -t $duur.ToString($inv) `
+                -map 0:v:0 -map 0:a:0 -c:v libx264 -preset veryfast -crf 21 -maxrate 14M -bufsize 28M `
+                -c:a aac -b:a 192k -movflags +faststart $tijdelijk
+            if ($LASTEXITCODE -eq 0 -and (Test-Path -LiteralPath $tijdelijk)) {
+                Move-Item -LiteralPath $tijdelijk -Destination $doel -Force
+            } else {
+                Remove-Item -LiteralPath $tijdelijk -ErrorAction SilentlyContinue
+                $allesGoed = $false
+                Zeg ('Mislukt: ' + $naam)
+            }
+        }
+        if ($allesGoed) {
+            Move-Item -LiteralPath $l.FullName -Destination (Join-Path $knippen ($l.BaseName + '.gedaan.txt')) -Force
+            Zeg ('Alle momenten uit ' + $l.BaseName + ' zijn geknipt. Ze staan in de map AI-clips.')
+        } else {
+            $overgeslagen[$l.Name] = $true
+        }
+    }
+}
+
+function Sorteer-Clips {
+    $clips = Get-ChildItem -LiteralPath $videos -File |
+        Where-Object { $_.Name -match '^Replay .+\.mp4$' }
+    foreach ($c in $clips) {
+        if ($c.LastWriteTime -gt (Get-Date).AddMinutes(-2)) { continue }    # wordt nog geschreven
+        if ($c.Name -match ' moment \d{2}\.mp4$') { $map = $aiMap; $soort = 'AI-clips' } else { $map = $f9Map; $soort = 'F9-clips' }
+        $doel = Join-Path $map $c.Name
+        if (Test-Path -LiteralPath $doel) { continue }                      # nooit iets overschrijven
+        try {
+            Move-Item -LiteralPath $c.FullName -Destination $doel -ErrorAction Stop
+            Zeg ('Verplaatst naar ' + $soort + ': ' + $c.Name)
+        } catch {
+            if (-not $gemeld.ContainsKey('verplaats ' + $c.Name)) {
+                $gemeld['verplaats ' + $c.Name] = $true
+                Zeg ('Verplaatsen lukt nu niet: ' + $c.Name + ' (' + $_.Exception.Message + ')')
+            }
+        }
+    }
+}
+
+function Find-Pythons {
+    $k = @()
+    $k += @(Get-ChildItem -LiteralPath (Join-Path $env:LOCALAPPDATA 'Python') -Directory -Filter 'pythoncore-3*' -ErrorAction SilentlyContinue | Sort-Object Name -Descending | ForEach-Object { Join-Path $_.FullName 'python.exe' })
+    $k += @(Get-ChildItem -LiteralPath (Join-Path $env:LOCALAPPDATA 'Programs\Python') -Directory -Filter 'Python3*' -ErrorAction SilentlyContinue | Sort-Object Name -Descending | ForEach-Object { Join-Path $_.FullName 'python.exe' })
+    $k += @(Get-Command python.exe -All -ErrorAction SilentlyContinue | ForEach-Object { $_.Source })
+    return @($k | Where-Object { $_ -and (Test-Path -LiteralPath $_) } | Select-Object -Unique)
+}
+
+function Find-Python {
+    $kand = @()
+    $kand += @(Get-ChildItem -LiteralPath (Join-Path $env:LOCALAPPDATA 'Python') -Directory -Filter 'pythoncore-3*' -ErrorAction SilentlyContinue |
+        Sort-Object Name -Descending | ForEach-Object { Join-Path $_.FullName 'python.exe' })
+    $kand += @(Get-ChildItem -LiteralPath (Join-Path $env:LOCALAPPDATA 'Programs\Python') -Directory -Filter 'Python3*' -ErrorAction SilentlyContinue |
+        Sort-Object Name -Descending | ForEach-Object { Join-Path $_.FullName 'python.exe' })
+    $kand += @(Get-ChildItem -LiteralPath $env:ProgramFiles -Directory -Filter 'Python3*' -ErrorAction SilentlyContinue |
+        Sort-Object Name -Descending | ForEach-Object { Join-Path $_.FullName 'python.exe' })
+    $c = Get-Command python.exe -ErrorAction SilentlyContinue | Where-Object { $_.Source -notlike '*WindowsApps*' } | Select-Object -First 1
+    if ($c) { $kand += $c.Source }
+    $c = Get-Command python.exe -ErrorAction SilentlyContinue | Select-Object -First 1      # ook de Windows-snelkoppeling van de Python-installer
+    if ($c) { $kand += $c.Source }
+    foreach ($k in $kand) { if (Test-Path -LiteralPath $k) { return $k } }
+    return $null
+}
+
+function Python-Klaar {
+    if ($script:pyKlaar) { return $true }
+    if ((Get-Date) -lt $script:pyVolgende) { return $false }       # niet vaker dan elke 10 minuten opnieuw kijken
+    $script:pyVolgende = (Get-Date).AddMinutes(10)
+    foreach ($kand in (Find-Pythons)) {
+        try {
+            $pr = Start-Process -FilePath $kand -ArgumentList '-E -P -c "import faster_whisper.vad, numpy"' -WindowStyle Hidden -Wait -PassThru -ErrorAction Stop
+            if ($pr.ExitCode -eq 0) {
+                $script:python = $kand; $script:pyKlaar = $true
+                Zeg ('Momenten-zoeker klaar (' + $kand + ').')
+                return $true
+            }
+        } catch { }
+    }
+    if (-not $gemeld.ContainsKey('python')) {
+        $gemeld['python'] = $true
+        Zeg 'De momenten-zoeker is nog niet geinstalleerd. Open Kliplab > Instellingen en klik op Installeren.'
+    }
+    return $false
+}
+
+function Zoek-Momenten {
+    # Zoekt zelf de leukste momenten in nieuwe streams en schrijft de kniplijst. Alles op deze pc.
+    $nieuw = @(Get-ChildItem -LiteralPath $geluid -File -Filter '*.m4a' -ErrorAction SilentlyContinue |
+        Where-Object { $_.Name -notlike '*.bezig.m4a' -and -not $zoekMislukt.ContainsKey($_.Name) } |
+        Where-Object { -not (Test-Path -LiteralPath (Join-Path $knippen ($_.BaseName + '.txt'))) -and
+                       -not (Test-Path -LiteralPath (Join-Path $knippen ($_.BaseName + '.gedaan.txt'))) } |
+        Sort-Object Name)
+    if ($nieuw.Count -eq 0) { return }
+    if (-not (Test-Path -LiteralPath $zoekScript)) { return }
+    if (-not (Python-Klaar)) { return }
+    $ffDir = Split-Path -Parent $ffmpeg
+    if (($env:PATH -split ';') -notcontains $ffDir) { $env:PATH = $ffDir + ';' + $env:PATH }
+    foreach ($g in $nieuw) {
+        $naam = $g.BaseName
+        $zwart = Join-Path $geluid ($naam + '.zwart.txt')
+        $hud   = Join-Path $geluid ($naam + '.hud.mp4')
+        $arg = '-E -P "' + $zoekScript + '" "' + $g.FullName + '"'
+        $beeld = $true
+        if (Test-Path -LiteralPath $zwart) { $arg += ' --zwart "' + $zwart + '"' } else { $beeld = $false }
+        if (Test-Path -LiteralPath $hud)   { $arg += ' --hud "' + $hud + '"' } else { $beeld = $false }
+        $arg += ' --top 10'
+        Zeg ('Momenten zoeken in ' + $naam + '... (dit duurt een paar minuten)')
+        $uitF  = Join-Path $env:TEMP 'kliplab-momenten.json'
+        $foutF = Join-Path $env:TEMP 'kliplab-momenten-fout.txt'
+        Remove-Item -LiteralPath $uitF, $foutF -ErrorAction SilentlyContinue
+        $p = Start-Process -FilePath $script:python -ArgumentList $arg -NoNewWindow -Wait -PassThru `
+            -RedirectStandardOutput $uitF -RedirectStandardError $foutF
+        $j = $null
+        if ($p.ExitCode -eq 0) { try { $j = Get-Content -LiteralPath $uitF -Raw | ConvertFrom-Json } catch { $j = $null } }
+        if (-not $j) {
+            $laatste = ''
+            if (Test-Path -LiteralPath $foutF) { $laatste = (Get-Content -LiteralPath $foutF -Tail 1) -join '' }
+            Zeg ('Momenten zoeken is mislukt bij ' + $naam + '. ' + $laatste)
+            $zoekMislukt[$g.Name] = $true
+            continue
+        }
+        $regels = @()
+        $spraak = 100.0
+        if ($j.spraak_procent -ne $null) { $spraak = [double]$j.spraak_procent }
+        $ms = @()
+        if ($j.momenten) { $ms = @($j.momenten | Sort-Object { [double]$_.start }) }
+        if ($j.fout -or $spraak -lt 3 -or $ms.Count -eq 0) {
+            $regels = @('# geen momenten gevonden')
+            Zeg ('Geen momenten gevonden in ' + $naam + '. Bijna geen stemmen: kijk in OBS of je microfoon wordt opgenomen.')
+        } else {
+            $i = 1
+            foreach ($m in $ms) {
+                $duur = [math]::Min([double]$m.duur, 180.0)
+                $regels += (([double]$m.start).ToString('0.0', $inv) + ';' + $duur.ToString('0.0', $inv) + ';Replay ' + $naam + ' moment ' + $i.ToString('00') + '.mp4')
+                $i++
+            }
+            $extra = ''
+            if (-not $beeld) { $extra = ' (alleen op geluid gezocht, beeld ontbrak)' }
+            Zeg ([string]$ms.Count + ' momenten gevonden in ' + $naam + $extra + '. Ze worden nu geknipt.')
+        }
+        $lijst = Join-Path $knippen ($naam + '.txt')
+        $tijdelijk = $lijst + '.bezig'
+        Set-Content -LiteralPath $tijdelijk -Value $regels -Encoding ASCII
+        Move-Item -LiteralPath $tijdelijk -Destination $lijst -Force
+    }
+}
+
+function Toon-Status {
+    # Laat in het venster zien waar het systeem op wacht (alleen als dat verandert).
+    $wachtOpBot = @(Get-ChildItem -LiteralPath $geluid -File -Filter '*.m4a' |
+        Where-Object { $_.Name -notlike '*.bezig.m4a' } |
+        Where-Object { -not (Test-Path -LiteralPath (Join-Path $knippen ($_.BaseName + '.txt'))) -and
+                       -not (Test-Path -LiteralPath (Join-Path $knippen ($_.BaseName + '.gedaan.txt'))) })
+    $klaar = @(Get-ChildItem -LiteralPath $knippen -File -Filter '*.gedaan.txt')
+    if ($wachtOpBot.Count -gt 0) {
+        $s = 'Momenten zoeken voor: ' + (($wachtOpBot | ForEach-Object { $_.BaseName }) -join ', ') + '. Daarna knip ik ze vanzelf.'
+        if (-not $script:pyKlaar) { $s += ' (Eerst: Installeer momenten-zoeker.)' }
+    } else {
+        $laatste = ''
+        if ($klaar.Count -gt 0) { $laatste = ' Laatst geknipt: ' + (($klaar | Sort-Object Name | Select-Object -Last 1).Name -replace '\.gedaan\.txt$', '') + '.' }
+        $s = 'Alles is bij (' + $klaar.Count + ' streams geknipt).' + $laatste + ' Ik wacht op een nieuwe stream.'
+    }
+    if ($s -ne $script:laatsteStatus) {
+        $script:laatsteStatus = $s
+        Write-Host ((Get-Date).ToString('HH:mm') + '  ' + $s) -ForegroundColor Cyan
+    }
+}
+
+Write-Host ''
+Write-Host 'Clip-hulp draait. Laat dit venster open staan (je mag het klein maken).' -ForegroundColor Green
+Write-Host 'Stoppen: sluit dit venster.'
+Write-Host ''
+Zeg ('Gestart. ffmpeg: ' + $ffmpeg + ' - map met opnames: ' + $videos)
+while ($true) {
+    try { Haal-Geluid; Zoek-Momenten; Knip-Momenten; Sorteer-Clips; Toon-Status } catch { Zeg ('Fout: ' + $_.Exception.Message) }
+    try { if (Test-Path -LiteralPath $staandScript) { & $staandScript -Ffmpeg $ffmpeg -Ffprobe $ffprobe } } catch { Zeg ('Fout bij staande clips: ' + $_.Exception.Message) }
+    Start-Sleep -Seconds 60
+}
