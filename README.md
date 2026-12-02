@@ -1,147 +1,112 @@
-# Stream-tools: Clip-poster en Stream-check
+# Kliplab
 
-[![Tests](https://github.com/freed-cloud/stream-tools/actions/workflows/tests.yml/badge.svg)](https://github.com/freed-cloud/stream-tools/actions/workflows/tests.yml)
+**Van stream naar clips, op je eigen pc.** Kliplab haalt na elke stream zelf de leukste momenten uit je opname, maakt er staande clips van en zet ze op YouTube Shorts, Instagram Reels en TikTok.
 
-Twee eigen Windows-programma's die het werk rond onze Twitch-stream **playingparentsnl** automatiseren.
-Ik ben Freddy den Haan uit Venlo. Ik zoek een BBL-plek in IT-support, en dit project laat zien hoe ik werk:
-een echt probleem zien, uitzoeken hoe het op te lossen is, het bouwen, en het goed testen.
+![Kliplab](Kliplab/app/Kliplab-logo.png)
 
-| Programma | Probleem | Oplossing |
-| --- | --- | --- |
-| **Stream-check** | Een Windows-update veranderde ongemerkt de headset, en onze stream had ruim 7 uur geen geluid. | Eén knop die vóór het live gaan Windows, het geluid, internet en OBS controleert. |
-| **Clip-poster** | Clips posten op YouTube en TikTok kostte elke dag veel klikken, en ging soms mis (verkeerd kanaal, dubbel, verkeerde volgorde). | Een wachtrij die zelf de volgorde bepaalt en 4 keer per dag automatisch op YouTube post, met controles en meldingen op de telefoon. |
+## Wat Kliplab voor je doet
 
-## Gratis downloaden
+| | |
+| --- | --- |
+| **Momenten vinden** | Na je stream luistert Kliplab je opname door en kiest de leukste momenten. Dat gebeurt op je eigen pc: je opnames gaan nergens heen. |
+| **Staande clips maken** | 9:16-clips met je webcam boven en de game onder, een sterke start, een hooktekst en ondertitels die woord voor woord meelopen. |
+| **Viraal-score** | Elke clip krijgt een score van 0 tot 100. De beste clips gaan op je beste tijd online, zwakke clips blijven staan tot jij ze kiest. |
+| **Automatisch posten** | Een wachtrij zet op vaste tijden de volgende clip op YouTube en Instagram, ook als Kliplab dicht is. TikTok gaat met één klik. |
+| **Live-check** | Eén knop controleert voor je live gaat of OBS, je geluid en je internet in orde zijn. |
+| **Cijfers** | Zie per clip hoeveel kijkers bleven kijken, en welke games en posttijden het best werken. |
+| **Meldingen** | Optioneel een seintje op je telefoon bij elke post en als er iets misgaat. |
 
-De Clip-poster is voor iedereen: stel je eigen kanaal, games (hashtags), volgorde en posttijden in.
+## Wat je nodig hebt
+- Windows 10 of 11
+- OBS Studio, dat je streams opneemt
+- Internet tijdens het installeren (Kliplab downloadt eenmalig ffmpeg en de momenten-zoeker, samen ongeveer 300 MB, en voor ondertitels nog ongeveer 0,5 GB)
+- Een YouTube-kanaal. Instagram (professioneel account) en TikTok zijn optioneel.
 
-**[Download Clip-poster.zip](https://github.com/freed-cloud/stream-tools/releases/latest/download/Clip-poster.zip)** · [Uitleg en handleiding](https://freddydenhaan.com/clip-poster/) · licentie MIT
+## Installeren
+1. Download `Kliplab-Setup-x.y.z.exe` bij de [nieuwste Kliplab-versie](https://github.com/freed-cloud/stream-tools/releases) en dubbelklik.
+2. Windows meldt misschien "Onbekende uitgever". Klik op *Meer informatie* en dan *Toch uitvoeren*.
+3. Kliplab opent met de pagina **Aan de slag**. Loop de stappen een keer door:
+   - je kanaal en mappen
+   - onderdelen installeren (gaat vanzelf)
+   - Kliplab met Windows laten starten
+   - YouTube koppelen, en eventueel Instagram en TikTok
+   - automatisch posten aanzetten
 
-![De Clip-poster](https://freddydenhaan.com/assets/img/clip-poster.png)
+Daarna hoef je niets meer te doen: streamen, en Kliplab doet de rest. Je clips staan in *Video's\Kliplab*.
 
-Beide draaien op **Windows PowerShell 5.1**, dat standaard in Windows zit. Er hoeft niets extra geïnstalleerd te worden (alleen ffmpeg voor de muziekfunctie).
+Er zijn geen beheerdersrechten nodig. Een nieuwe versie installeer je over de oude heen; je instellingen en koppelingen blijven staan.
 
----
+## Privacy en veiligheid
+- Je opnames en clips blijven op je eigen pc. Alleen de clips die je post gaan naar YouTube, Instagram of TikTok.
+- Inlogsleutels worden versleuteld opgeslagen en zijn alleen leesbaar voor je eigen Windows-account.
+- Kliplab vraagt alleen de rechten die nodig zijn: uploaden en je eigen cijfers lezen. Het kan niets verwijderen.
 
-## De concepten
+Meer details in [SECURITY.md](SECURITY.md).
 
-### 1. Een wachtrij die zichzelf controleert
-De Clip-poster zoekt zelf alle clips die klaar zijn om te posten en bepaalt de volgorde:
-- per game van oud naar nieuw, en **om en om GTA 6 en Arma Reforger** (andere games af en toe ertussen);
-- clips die al gepost zijn, dubbel staan, geen tekst hebben of nog muziek nodig hebben, worden overgeslagen en gemeld;
-- de titel komt uit dezelfde tekst als de beschrijving, zodat titel en tekst altijd bij elkaar passen.
-
-### 2. Automatisch posten met veiligheidsnetten
-Een Windows-taak post elke dag om 12:07, 16:04, 19:06 en 21:03 de volgende clip op YouTube, ook als het venster dicht is.
-- **Juiste kanaal:** gaat een upload naar een ander kanaal, dan telt hij niet als gepost en stopt het automatisch posten.
-- **Nooit dubbel:** de status wordt vlak voor elke upload opnieuw ingelezen, en een slot zorgt dat venster en taak nooit tegelijk uploaden.
-- **Veilig opslaan:** eerst naar een tijdelijk bestand, dan in één keer vervangen. Is het statusbestand toch kapot, dan stopt het programma in plaats van alles opnieuw te posten.
-- **Half gekopieerde video's** worden niet geüpload.
-- **Fouten zijn zichtbaar:** in het logboek, onderaan het venster en als pushmelding op de telefoon (via de app ntfy).
-
-### 3. Muziek onder clips met echo
-Eén stream had echo. In plaats van die clips weg te gooien zet de Clip-poster er automatisch muziek onder met **ffmpeg**:
-het spelgeluid gaat zachter, de muziek wisselt per clip en loopt aan het eind uit. Het beeld wordt alleen gekopieerd, dus er gaat geen kwaliteit verloren.
-Raakt de voorraad GTA-clips op, dan maakt de automatische taak er zelf nieuwe bij.
-
-### 4. Wat niet automatisch kan, zo makkelijk mogelijk
-Met een eigen TikTok-app (knop **Socials koppelen**) post de Clip-poster naar TikTok vanuit een postvenster dat de regels van TikTok
-volgt (Content Posting API, Direct Post). TikTok wil dat je elke post ziet, dus TikTok gaat nooit vanzelf. Zonder koppeling zet de
-**TikTok-ronde** alle clips één voor één klaar (tekst op het klembord, video geselecteerd, uploadpagina open) met een voorgestelde inplantijd.
-Instagram gaat via de officiële Instagram Graph API (eigen Meta-app, professioneel account gekoppeld aan een Facebook-pagina),
-met de hand of automatisch samen met YouTube.
-
-### 5. Leren van de cijfers
-De knop **Cijfers** haalt de weergaven op en laat zien welke game en welk posttijdstip het best werken.
-Met de YouTube Analytics API komt daar per clip bij hoeveel kijkers bleven kijken (`engagedViews` tegenover `views`)
-en hoeveel procent van de clip ze zagen, per soort moment, per viraal-score en per manier van beginnen.
-Een keer per week kijkt de automatische taak zelf naar de cijfers en schuift de beste posttijd mee.
-
-### 6. Gemaakt om bekeken te worden (Kliplab)
-TikTok, Shorts en Reels laten een clip vooral zien als kijkers in de eerste seconden blijven en hem afkijken.
-Daarom maakt Kliplab elke staande clip zo ([`viraal.py`](Kliplab/app/viraal.py) en [`maak-staand.ps1`](Kliplab/app/maak-staand.ps1)):
-- **Sterke start:** het geluid wordt geanalyseerd (lachen, gillen, hard roepen). Komt het hoogtepunt snel, dan begint de clip
-  ongeveer 3 seconden ervoor; komt het pas laat, dan eerst 2 seconden van het hoogtepunt en daarna het verhaal. Maximaal 35 seconden.
-- **Hooktekst** groot in beeld in de eerste 3 seconden, en **ondertitels** woord voor woord (faster-whisper, op de eigen pc),
-  getekend met ffmpeg en libass. Scheldwoorden en bekende verzinsels van Whisper worden eruit gehaald.
-- **Viraal-score** (0 tot 100) uit de start, het hoogtepunt, het praten, de lengte en eventueel het cijfer van Claude.
-  De Clip-poster post zwakke clips niet vanzelf en zet op de beste posttijd de clip met de hoogste score van de game die aan de beurt is.
-- **Opnieuw maken:** clips die al klaarstaan kunnen opnieuw gemaakt worden (een briefje per clip in `Hulp\opnieuw`).
-  De oude versie gaat pas naar `_Oude versies` als de nieuwe klaar is en niet net gepost wordt, zodat de wachtrij nooit leeg raakt.
+## Licentie
+De code is openbaar om te bekijken, maar niet vrij te gebruiken, kopiëren of verkopen. Zie [LICENSE](LICENSE).
 
 ---
 
-## Hoe het in elkaar zit
+## Hoe het is gebouwd
+
+Kliplab begon met twee echte problemen op onze eigen stream:
+- Een Windows-update veranderde ongemerkt de headset, en de stream had ruim 7 uur geen geluid. Dat werd de **Live-check**.
+- Clips posten kostte elke dag veel klikken en ging soms mis: verkeerd kanaal, dubbel, verkeerde volgorde. Dat werd de **wachtrij met automatisch posten**.
+
+Daarna groeide het uit tot één app die het hele traject van opname tot post doet.
 
 ```mermaid
 flowchart LR
-    A[Stream-opname<br/>OBS replay buffer] --> B[Clips per moment<br/>staand + tekst]
-    B --> C{Clip-poster<br/>wachtrij}
-    M[Echo-clip] -- ffmpeg: muziek eronder --> B
-    C -- om en om, oud naar nieuw --> D[Windows-taak<br/>4x per dag]
-    D -- YouTube Data API<br/>OAuth + PKCE --> Y[YouTube Shorts]
-    C -- TikTok-ronde --> T[TikTok<br/>inplannen]
-    D -- fout / pauze / gepost --> N[ntfy<br/>melding op telefoon]
-    Y -- cijfers --> C
+    A[OBS-opname] --> B[Clip-hulp<br/>geluid en beeld lezen]
+    B --> C[Momenten-zoeker<br/>faster-whisper, lokaal]
+    C --> D[Knippen en staand maken<br/>ffmpeg, hook, ondertitels]
+    D --> E[Viraal-score]
+    E --> F{Wachtrij}
+    F -- Windows-taak, vaste tijden --> Y[YouTube Shorts]
+    F --> I[Instagram Reels]
+    F -- met een klik --> T[TikTok]
+    Y -- cijfers --> E
 ```
 
 | Onderdeel | Techniek |
 | --- | --- |
-| Venster | WinForms vanuit PowerShell 5.1 |
-| Inloggen bij Google | OAuth 2.0 met PKCE en state-controle, lokale redirect op 127.0.0.1 |
-| Uploaden | YouTube Data API v3, hervatbare upload, op de achtergrond (venster blijft reageren) |
-| Inlogsleutel bewaren | Windows DPAPI (alleen leesbaar voor het eigen Windows-account) |
-| Automatisch posten | Windows Taakplanner, als gewone gebruiker (geen beheerdersrechten nodig) |
-| Muziek | ffmpeg (`amix`, `afade`, video ongewijzigd gekopieerd) |
-| Meldingen | ntfy.sh (alleen korte meldingen, geen inloggegevens) |
+| Venster | WinForms vanuit Windows PowerShell 5.1 (zit standaard in Windows) |
+| Momenten zoeken, ondertitels | Python met faster-whisper, alles op de eigen pc |
+| Video | ffmpeg: knippen, 9:16 maken, tekst en ondertitels inbranden |
+| Inloggen | OAuth 2.0 met PKCE en state-controle, lokale redirect op 127.0.0.1 |
+| Posten | YouTube Data API v3 (hervatbare upload), Instagram Graph API, TikTok Content Posting API |
+| Sleutels bewaren | Windows DPAPI, alleen leesbaar voor het eigen Windows-account |
+| Automatisch posten | Windows Taakplanner als gewone gebruiker, geen beheerdersrechten |
+| Installer | Inno Setup en een eigen `Kliplab.exe` (C#), gebouwd door GitHub Actions |
+
+**Veiligheidsnetten bij het posten**
+- *Juiste kanaal:* gaat een upload naar een ander kanaal, dan telt hij niet als gepost en stopt het automatisch posten.
+- *Nooit dubbel:* de status wordt vlak voor elke upload opnieuw gelezen, en een slot zorgt dat venster en taak nooit tegelijk uploaden.
+- *Veilig opslaan:* eerst naar een tijdelijk bestand, dan in één keer vervangen. Is het statusbestand toch kapot, dan stopt Kliplab in plaats van alles opnieuw te posten.
+- *Fouten zijn zichtbaar:* in het logboek, in het venster en als melding op de telefoon.
+
+**Testen.** De tests bootsen de echte mappen na, met echte bestandsnamen en teksten. Ze controleren onder andere de volgorde van de wachtrij, dat er nooit dubbel gepost wordt (ook niet als venster en taak tegelijk werken), het gedrag bij een verkeerd kanaal of een kapot statusbestand, en de videobewerking met echte video's. Ze draaien bij elke wijziging automatisch op Windows en Linux.
+
+Gebouwd in november en december 2026 samen met Claude (Anthropic). Ik heb het probleem bepaald, de keuzes gemaakt en alles op de eigen stream-pc getest; de code is mede door AI geschreven en door aparte AI-reviewers nagekeken.
+
+## Over de maker
+Ik ben Freddy den Haan uit Venlo. Ik zoek een plek om te beginnen in de ICT. Kliplab laat zien hoe ik werk: een echt probleem zien, uitzoeken hoe het op te lossen is, het bouwen en het goed testen. Contact: [freddydenhaan.com](https://freddydenhaan.com/).
 
 ---
 
-## Testen
+## Voor ontwikkelaars
 
-De map [`tests`](tests) bootst onze echte mappen na: echte bestandsnamen, echte teksten en de echte bestandsgroottes (gedeeld door 1000).
-[`Run-Tests.ps1`](tests/Run-Tests.ps1) controleert onder andere:
-- de volgorde van de wachtrij (om en om, oud naar nieuw) en dat er niets in staat wat er niet in hoort;
-- dat er nooit dubbel gepost wordt, ook niet als venster en taak tegelijk werken;
-- dat een upload naar het verkeerde kanaal niet meetelt en posten pauzeert;
-- dat een kapot statusbestand niet leidt tot opnieuw posten;
-- de muziekfunctie met echte video's (geluid aanwezig, lengte gelijk, muziek wisselt);
-- de viraal-functies: de keuze van het stuk (teaser of direct), ondertitels en hooktekst, de score, zwakke clips en de
-  beste posttijd, en een echte staande clip van begin tot eind (inclusief een controle dat de hooktekst echt in beeld staat).
+| Map | Inhoud |
+| --- | --- |
+| `Kliplab/app` | Het programma: venster (`Stream-app.ps1`), posten (`ClipPoster.ps1`), Live-check (`StreamCheck.ps1`), clip-hulp en de Python-onderdelen |
+| `Kliplab/installer`, `Kliplab/launcher` | Installer (Inno Setup) en `Kliplab.exe` |
+| `tests` | Tests met nagebootste mappen en echte bestandsnamen |
 
-Bij elke wijziging draaien de tests automatisch via **GitHub Actions** op een echte Windows-machine met
-Windows PowerShell 5.1 (zoals op de stream-pc), en daarnaast met PowerShell 7 op Windows en Linux. Zie het groene vinkje bovenaan.
+Tests draaien bij elke wijziging via GitHub Actions op Windows PowerShell 5.1, PowerShell 7 en Linux. Zelf draaien:
 
-Tijdens het bouwen heb ik de code ook laten nakijken door aparte AI-reviewers (Claude-agents), die los van elkaar zochten
-naar fouten, Windows-verschillen en of het programma doet wat het moet doen. Hun bevindingen (onder andere dubbel posten
-en het gedrag van PowerShell 5.1 bij foutmeldingen van ffmpeg) zijn opgelost en hebben nu een eigen test.
-
-Zelf draaien:
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File tests\Run-Tests.ps1
 ```
 
----
-
-## Installeren en gebruiken
-
-### Stream-check
-1. Open OBS en ga naar **Tools > WebSocket-serverinstellingen**. Zet de server en authenticatie aan (poort 4455) en kopieer het wachtwoord.
-2. Dubbelklik op **StreamCheck\Start Stream-check.bat**, klik op **Instellingen** en plak het wachtwoord.
-3. Voor elke stream: **Check alles**. Pas als alles groen is, ga je live.
-
-### Clip-poster
-1. Maak in [Google Cloud](https://console.cloud.google.com) een project, zet de **YouTube Data API v3** aan, stel het toestemmingsscherm in (Extern)
-   en maak een **OAuth-client-ID** van het type **Desktop-app**. Download het JSON-bestand.
-2. Dubbelklik op **ClipPoster\Start Clip-poster.bat**, klik op **YouTube instellen**, kies het JSON-bestand en log in. Kies het juiste kanaal.
-3. Klik op **Automatisch posten** om de Windows-taak aan te zetten, en eventueel op **Muziek eronder** en **Telefoon**.
-
-Dagelijks werk daarna: één keer op **TIKTOK-RONDE** klikken (of één keer per week, met inplannen).
-
----
-
-## Beveiliging
-Zie [SECURITY.md](SECURITY.md). Kort: geen geheimen in deze repository, inlogsleutels versleuteld met DPAPI, OAuth met PKCE, en alleen de rechten die nodig zijn.
-
-## Status
-Gebouwd in november 2026 samen met Claude (Anthropic). In gebruik op de stream-pc van playingparentsnl sinds 27 november 2026.
+Een nieuwe versie maken: verhoog `Kliplab/versie.txt` en `$KliplabVersie` in `Stream-app.ps1`, en zet een tag `kliplab-vX.Y.Z`.

@@ -1,6 +1,6 @@
 name: Tests
 
-# Bij elke wijziging (en met de hand via "Run workflow") worden de Clip-poster en de Stream-check
+# Bij elke wijziging (en met de hand via "Run workflow") worden Kliplab (posten, Live-check en clips maken)
 # getest op een echte Windows-machine van GitHub, met dezelfde Windows PowerShell 5.1 als op de stream-pc.
 on:
   push:
@@ -36,15 +36,15 @@ jobs:
           }
           if ($fout) { exit 1 } else { Write-Host 'Alle scripts hebben een BOM.' }
 
-      - name: Controle - Stream-check zonder syntaxfouten (PowerShell 5.1)
+      - name: Controle - Live-check zonder syntaxfouten (PowerShell 5.1)
         shell: powershell
         run: |
           $e = $null; $t = $null
-          [void][System.Management.Automation.Language.Parser]::ParseFile("$PWD\StreamCheck\StreamCheck.ps1", [ref]$t, [ref]$e)
+          [void][System.Management.Automation.Language.Parser]::ParseFile("$PWD\Kliplab\app\StreamCheck.ps1", [ref]$t, [ref]$e)
           $e | ForEach-Object { Write-Host ($_.Message + ' (regel ' + $_.Extent.StartLineNumber + ')') }
           if ($e.Count) { exit 1 } else { Write-Host 'Stream-check: geen syntaxfouten.' }
 
-      - name: Tests Clip-poster (PowerShell 5.1)
+      - name: Tests (PowerShell 5.1)
         shell: powershell
         run: |
           $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + $env:Path
@@ -70,7 +70,7 @@ jobs:
         run: |
           choco install ffmpeg -y --no-progress
           python -m pip install --disable-pip-version-check --quiet numpy
-      - name: Tests Clip-poster (PowerShell 7)
+      - name: Tests (PowerShell 7)
         shell: pwsh
         run: |
           if ($IsWindows) { $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + $env:Path }
@@ -85,12 +85,12 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v5
-      - name: Clip-poster openen met testclips (DrawToBitmap)
+      - name: Posten openen met testclips (DrawToBitmap)
         shell: powershell
         run: |
           powershell -NoProfile -STA -ExecutionPolicy Bypass -File tests\Maak-Schermafbeeldingen.ps1
           exit $LASTEXITCODE
-      - name: Clip-poster openen met testclips (scherm)
+      - name: Posten openen met testclips (scherm)
         shell: powershell
         continue-on-error: true
         run: |

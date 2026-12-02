@@ -1,12 +1,12 @@
-﻿# Tests voor de Clip-poster. Draait op Windows PowerShell 5.1, PowerShell 7 en Linux (pwsh).
+﻿# Tests voor Kliplab (posten, wachtrij en clips maken). Draait op Windows PowerShell 5.1, PowerShell 7 en Linux (pwsh).
 # Gebruik:  powershell -NoProfile -ExecutionPolicy Bypass -File tests\Run-Tests.ps1
 # Exitcode 0 = alles geslaagd, 1 = er is iets mis.
 $ErrorActionPreference = 'Stop'
 $script:fails = 0
 function Check($cond, $msg) { if ($cond) { "  OK   $msg" } else { "  FOUT $msg"; $script:fails++ } }
 $repo = Split-Path $PSScriptRoot -Parent
-$src = Join-Path $repo 'ClipPoster\ClipPoster.ps1'
-if (-not (Test-Path $src)) { $src = Join-Path $repo 'ClipPoster/ClipPoster.ps1' }
+$src = Join-Path $repo 'Kliplab\app\ClipPoster.ps1'
+if (-not (Test-Path $src)) { $src = Join-Path $repo 'Kliplab/app/ClipPoster.ps1' }
 $py = if (Get-Command python3 -ErrorAction SilentlyContinue) { 'python3' } else { 'python' }
 function New-TestRoot([string]$name) {
     $root = Join-Path ([IO.Path]::GetTempPath()) $name

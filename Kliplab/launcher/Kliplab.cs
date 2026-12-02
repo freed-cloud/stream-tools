@@ -2,7 +2,7 @@
 //   Kliplab.exe                -> het Kliplab-venster (Stream-app.ps1)
 //   Kliplab.exe /achtergrond   -> alleen de clip-hulp (bij het opstarten van Windows)
 //   Kliplab.exe /check         -> Stream-check
-//   Kliplab.exe /poster        -> de losse Clip-poster
+//   Kliplab.exe /poster        -> alleen het posten-venster
 // Wordt gebouwd door .github/workflows/kliplab.yml (csc van .NET Framework 4).
 using System;
 using System.Diagnostics;
@@ -15,7 +15,7 @@ using System.Windows.Forms;
 [assembly: AssemblyDescription("Van stream naar clips, op je eigen pc")]
 [assembly: AssemblyCompany("Freddy den Haan")]
 [assembly: AssemblyProduct("Kliplab")]
-[assembly: AssemblyCopyright("Freddy den Haan 2026 - MIT-licentie")]
+[assembly: AssemblyCopyright("Freddy den Haan 2026 - alle rechten voorbehouden")]
 [assembly: AssemblyVersion(KliplabVersie.Nummer)]
 [assembly: AssemblyFileVersion(KliplabVersie.Nummer)]
 
