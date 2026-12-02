@@ -306,7 +306,13 @@ function Zoek-Momenten {
             $i = 1
             foreach ($m in $ms) {
                 $duur = [math]::Min([double]$m.duur, 180.0)
-                $regels += (([double]$m.start).ToString('0.0', $inv) + ';' + $duur.ToString('0.0', $inv) + ';Replay ' + $naam + ' moment ' + $i.ToString('00') + '.mp4')
+                # Na de naam: soort moment, waar het moment in de clip zit (seconden) en de score van de zoeker.
+                # (Het knippen gebruikt alleen de eerste drie; de staande clips gebruiken de rest voor de sterke start.)
+                $van = [math]::Max(0.0, [double]$m.moment_begin - [double]$m.start)
+                $tot = [math]::Max($van, [double]$m.moment_eind - [double]$m.start)
+                $soortM = ([string]$m.soort -replace '[^A-Za-z ]', '').Trim()
+                $regels += (([double]$m.start).ToString('0.0', $inv) + ';' + $duur.ToString('0.0', $inv) + ';Replay ' + $naam + ' moment ' + $i.ToString('00') + '.mp4' +
+                    ';' + $soortM + ';' + $van.ToString('0.0', $inv) + ';' + $tot.ToString('0.0', $inv) + ';' + ([double]$m.score).ToString('0.000', $inv))
                 $i++
             }
             $extra = ''
@@ -348,6 +354,12 @@ Write-Host ''
 Zeg ('Gestart. ffmpeg: ' + $ffmpeg + ' - map met opnames: ' + $videos)
 while ($true) {
     try { Haal-Geluid; Zoek-Momenten; Knip-Momenten; Sorteer-Clips; Toon-Status } catch { Zeg ('Fout: ' + $_.Exception.Message) }
-    try { if (Test-Path -LiteralPath $staandScript) { & $staandScript -Ffmpeg $ffmpeg -Ffprobe $ffprobe } } catch { Zeg ('Fout bij staande clips: ' + $_.Exception.Message) }
+    try {
+        if (Test-Path -LiteralPath $staandScript) {
+            # Python van de momenten-zoeker: daarmee maakt maak-staand de sterke start en de ondertitels.
+            $py = ''; if (Python-Klaar) { $py = [string]$script:python }
+            & $staandScript -Ffmpeg $ffmpeg -Ffprobe $ffprobe -Python $py
+        }
+    } catch { Zeg ('Fout bij staande clips: ' + $_.Exception.Message) }
     Start-Sleep -Seconds 60
 }
