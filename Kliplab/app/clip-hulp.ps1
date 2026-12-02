@@ -6,18 +6,19 @@
 # Opnames en clips worden nooit veranderd of verwijderd; clips worden alleen verplaatst.
 
 # Mappen uit de Kliplab-instellingen (%APPDATA%\Kliplab\instellingen.json), anders de standaard
-$v = [Environment]::GetFolderPath('MyVideos')
+. (Join-Path $PSScriptRoot 'onderdelen.ps1')
+$std = Kliplab-Standaardmappen
 $cfg = $null
 try { $cfg = Get-Content -LiteralPath (Join-Path $env:APPDATA 'Kliplab\instellingen.json') -Raw -Encoding UTF8 | ConvertFrom-Json } catch { }
 function Uit-Cfg([string]$naam, [string]$standaard) { if ($cfg -and [string]$cfg.$naam) { return [string]$cfg.$naam } else { return $standaard } }
-$videos  = Uit-Cfg 'OpnameMap' $v
-$root    = Uit-Cfg 'DataMap' (Join-Path $v 'Hele streams')
+$videos  = Uit-Cfg 'OpnameMap' $std.OpnameMap
+$root    = Uit-Cfg 'DataMap' $std.DataMap
 $hulpData = Join-Path $root 'Hulp'
 New-Item -ItemType Directory -Force -Path $hulpData | Out-Null
 $geluid  = Join-Path $root 'Geluid'
 $knippen = Join-Path $root 'Knippen'
-$aiMap   = Uit-Cfg 'AiMap' (Join-Path $v 'AI-clips')
-$f9Map   = Uit-Cfg 'F9Map' (Join-Path $v 'F9-clips')
+$aiMap   = Uit-Cfg 'AiMap' $std.AiMap
+$f9Map   = Uit-Cfg 'F9Map' $std.F9Map
 $inv     = [System.Globalization.CultureInfo]::InvariantCulture
 $minMinuten = 10                                 # kortere opnames overslaan
 $overgeslagen = @{}
@@ -68,10 +69,9 @@ function Zeg([string]$tekst) {
 
 $ffmpeg  = Find-Tool 'ffmpeg'
 $ffprobe = Find-Tool 'ffprobe'
+if (-not $ffmpeg -or -not $ffprobe) { $ffmpeg = Zoek-Ffmpeg; $ffprobe = Zoek-Ffprobe $ffmpeg }
 if (-not $ffmpeg -or -not $ffprobe) {
-    Write-Host ''
-    Write-Host 'ffmpeg is nog niet geinstalleerd.' -ForegroundColor Yellow
-    Write-Host 'Dubbelklik eerst op "Installeer ffmpeg (eenmalig).bat" en start daarna deze hulp opnieuw.'
+    Zeg 'ffmpeg is nog niet geinstalleerd. Open Kliplab > Aan de slag en klik bij Onderdelen op Installeren.'
     exit 1
 }
 
@@ -237,35 +237,11 @@ function Sorteer-Clips {
     }
 }
 
-function Find-Pythons {
-    $k = @()
-    $k += @(Get-ChildItem -LiteralPath (Join-Path $env:LOCALAPPDATA 'Python') -Directory -Filter 'pythoncore-3*' -ErrorAction SilentlyContinue | Sort-Object Name -Descending | ForEach-Object { Join-Path $_.FullName 'python.exe' })
-    $k += @(Get-ChildItem -LiteralPath (Join-Path $env:LOCALAPPDATA 'Programs\Python') -Directory -Filter 'Python3*' -ErrorAction SilentlyContinue | Sort-Object Name -Descending | ForEach-Object { Join-Path $_.FullName 'python.exe' })
-    $k += @(Get-Command python.exe -All -ErrorAction SilentlyContinue | ForEach-Object { $_.Source })
-    return @($k | Where-Object { $_ -and (Test-Path -LiteralPath $_) } | Select-Object -Unique)
-}
-
-function Find-Python {
-    $kand = @()
-    $kand += @(Get-ChildItem -LiteralPath (Join-Path $env:LOCALAPPDATA 'Python') -Directory -Filter 'pythoncore-3*' -ErrorAction SilentlyContinue |
-        Sort-Object Name -Descending | ForEach-Object { Join-Path $_.FullName 'python.exe' })
-    $kand += @(Get-ChildItem -LiteralPath (Join-Path $env:LOCALAPPDATA 'Programs\Python') -Directory -Filter 'Python3*' -ErrorAction SilentlyContinue |
-        Sort-Object Name -Descending | ForEach-Object { Join-Path $_.FullName 'python.exe' })
-    $kand += @(Get-ChildItem -LiteralPath $env:ProgramFiles -Directory -Filter 'Python3*' -ErrorAction SilentlyContinue |
-        Sort-Object Name -Descending | ForEach-Object { Join-Path $_.FullName 'python.exe' })
-    $c = Get-Command python.exe -ErrorAction SilentlyContinue | Where-Object { $_.Source -notlike '*WindowsApps*' } | Select-Object -First 1
-    if ($c) { $kand += $c.Source }
-    $c = Get-Command python.exe -ErrorAction SilentlyContinue | Select-Object -First 1      # ook de Windows-snelkoppeling van de Python-installer
-    if ($c) { $kand += $c.Source }
-    foreach ($k in $kand) { if (Test-Path -LiteralPath $k) { return $k } }
-    return $null
-}
-
 function Python-Klaar {
     if ($script:pyKlaar) { return $true }
     if ((Get-Date) -lt $script:pyVolgende) { return $false }       # niet vaker dan elke 10 minuten opnieuw kijken
     $script:pyVolgende = (Get-Date).AddMinutes(10)
-    foreach ($kand in (Find-Pythons)) {
+    foreach ($kand in (Python-Kandidaten)) {
         try {
             $pr = Start-Process -FilePath $kand -ArgumentList '-E -P -c "import faster_whisper.vad, numpy"' -WindowStyle Hidden -Wait -PassThru -ErrorAction Stop
             if ($pr.ExitCode -eq 0) {
@@ -277,7 +253,7 @@ function Python-Klaar {
     }
     if (-not $gemeld.ContainsKey('python')) {
         $gemeld['python'] = $true
-        Zeg 'De momenten-zoeker is nog niet geinstalleerd. Open Kliplab > Instellingen en klik op Installeren.'
+        Zeg 'De momenten-zoeker is nog niet geinstalleerd. Open Kliplab > Aan de slag en klik bij Onderdelen op Installeren.'
     }
     return $false
 }
