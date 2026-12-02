@@ -5,10 +5,10 @@ name: Kliplab
 # als test, en bewaart hem als download bij de run. Bij een tag kliplab-vX.Y.Z komt hij in een release.
 on:
   push:
-    paths: ['Kliplab/**', 'ClipPoster/ClipPoster.ps1', 'StreamCheck/StreamCheck.ps1', '.github/workflows/kliplab.yml', 'LICENSE']
+    paths: ['Kliplab/**', '.github/workflows/kliplab.yml', 'LICENSE']
     tags: ['kliplab-v*']
   pull_request:
-    paths: ['Kliplab/**', 'ClipPoster/ClipPoster.ps1', 'StreamCheck/StreamCheck.ps1', '.github/workflows/kliplab.yml', 'LICENSE']
+    paths: ['Kliplab/**', '.github/workflows/kliplab.yml', 'LICENSE']
   workflow_dispatch:
     inputs:
       publiceren:
@@ -42,7 +42,7 @@ jobs:
         shell: powershell
         run: |
           $fout = 0
-          foreach ($f in @(Get-ChildItem Kliplab\app\*.ps1) + @(Get-Item ClipPoster\ClipPoster.ps1, StreamCheck\StreamCheck.ps1)) {
+          foreach ($f in @(Get-ChildItem Kliplab\app\*.ps1)) {
             $e = $null; [void][System.Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$null, [ref]$e)
             foreach ($x in @($e)) { Write-Host ("{0}:{1} {2}" -f $f.Name, $x.Extent.StartLineNumber, $x.Message); $fout++ }
           }
@@ -55,7 +55,6 @@ jobs:
           $v = '${{ steps.versie.outputs.versie }}'
           New-Item -ItemType Directory -Force pak\app, dist | Out-Null
           Copy-Item Kliplab\app\* pak\app\
-          Copy-Item ClipPoster\ClipPoster.ps1, StreamCheck\StreamCheck.ps1 pak\app\
           Copy-Item LICENSE pak\LICENSE.txt
           "static class KliplabVersie { public const string Nummer = `"$v.0`"; }" | Set-Content pak\Versie.cs -Encoding UTF8
           $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'

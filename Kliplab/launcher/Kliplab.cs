@@ -2,7 +2,7 @@
 //   Kliplab.exe                -> het Kliplab-venster (Stream-app.ps1)
 //   Kliplab.exe /achtergrond   -> alleen de clip-hulp (bij het opstarten van Windows)
 //   Kliplab.exe /check         -> Stream-check
-//   Kliplab.exe /poster        -> de losse Clip-poster
+//   Kliplab.exe /poster        -> alleen het posten-venster
 // Wordt gebouwd door .github/workflows/kliplab.yml (csc van .NET Framework 4).
 using System;
 using System.Diagnostics;

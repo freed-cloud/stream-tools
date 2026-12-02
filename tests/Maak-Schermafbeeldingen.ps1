@@ -1,4 +1,4 @@
-﻿# Opent de Clip-poster met testclips op een Windows-pc, maakt schermafbeeldingen en sluit hem weer.
+﻿# Opent het posten-venster met testclips op een Windows-pc, maakt schermafbeeldingen en sluit hem weer.
 # Gebruikt door GitHub Actions (en handig voor de website). Uitvoer: map "schermafbeeldingen".
 # Gebruik:  powershell -NoProfile -STA -ExecutionPolicy Bypass -File tests\Maak-Schermafbeeldingen.ps1 [-Scherm]
 param([switch]$Scherm)
@@ -18,7 +18,7 @@ $env:CLIPPOSTER_TESTROOT = $root
 $env:CLIPPOSTER_SCREENSHOT = Join-Path $uit ("clip-poster$suffix.png")
 $env:CLIPPOSTER_SCREENSHOT_SETTINGS = Join-Path $uit ("instellingen$suffix.png")
 if ($Scherm) { $env:CLIPPOSTER_SHOT_SCREEN = '1' } else { $env:CLIPPOSTER_SHOT_SCREEN = '' }
-$p = Start-Process powershell.exe -ArgumentList @('-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $repo 'ClipPoster\ClipPoster.ps1')) -PassThru -NoNewWindow -RedirectStandardError (Join-Path $uit "fout$suffix.txt")
+$p = Start-Process powershell.exe -ArgumentList @('-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $repo 'Kliplab\app\ClipPoster.ps1')) -PassThru -NoNewWindow -RedirectStandardError (Join-Path $uit "fout$suffix.txt")
 $null = $p.Handle   # nodig om straks de exitcode te kunnen lezen
 if (-not $p.WaitForExit(90000)) {
     # Wat staat er op het scherm? (bijv. een melding die op een klik wacht)

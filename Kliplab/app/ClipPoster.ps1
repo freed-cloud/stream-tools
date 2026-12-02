@@ -1,4 +1,4 @@
-﻿# Clip-poster (versie 6, onderdeel van Kliplab) - gratis en open source, door Freddy den Haan
+﻿# Kliplab - posten (wachtrij en automatisch posten). Door Freddy den Haan, alle rechten voorbehouden.
 # https://github.com/freed-cloud/stream-tools
 #
 # Wat hij doet:

@@ -99,9 +99,8 @@ Ik ben Freddy den Haan uit Venlo. Ik zoek een plek om te beginnen in de ICT. Kli
 
 | Map | Inhoud |
 | --- | --- |
-| `Kliplab/app` | Het programma: PowerShell (venster en posten) en Python (momenten zoeken, viraal-score) |
+| `Kliplab/app` | Het programma: venster (`Stream-app.ps1`), posten (`ClipPoster.ps1`), Live-check (`StreamCheck.ps1`), clip-hulp en de Python-onderdelen |
 | `Kliplab/installer`, `Kliplab/launcher` | Installer (Inno Setup) en `Kliplab.exe` |
-| `ClipPoster`, `StreamCheck` | Posten en Live-check; worden bij het bouwen in `app` gezet |
 | `tests` | Tests met nagebootste mappen en echte bestandsnamen |
 
 Tests draaien bij elke wijziging via GitHub Actions op Windows PowerShell 5.1, PowerShell 7 en Linux. Zelf draaien:
