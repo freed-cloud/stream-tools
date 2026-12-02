@@ -12,10 +12,26 @@ function New-TestRoot([string]$name) {
     $root = Join-Path ([IO.Path]::GetTempPath()) $name
     & $py (Join-Path $PSScriptRoot 'maak_testmappen.py') $root | Out-Null
     if ($LASTEXITCODE -ne 0) { throw 'maak_testmappen.py mislukt' }
-    # Net als op de stream-pc: een bestaande installatie van versie 4 (overstap naar versie 5 wordt zo meegetest).
+    # Net als op de stream-pc: een ingestelde installatie (testgegevens van het kanaal waar het mee begon).
     $app = Join-Path $root 'AppData/ClipPoster'
     New-Item -ItemType Directory -Force $app | Out-Null
-    '{"Versie":4,"Privacy":"public"}' | Set-Content -LiteralPath (Join-Path $app 'config.json') -Encoding UTF8
+    [ordered]@{
+        Versie = 5; Privacy = 'public'; Ingesteld = $true; KanaalNaam = 'playingparentsnl'
+        Rotatie = @('GTA 6', 'Arma Reforger'); EchoDatums = @('2026-11-19'); MuziekGame = 'GTA 6'
+        KanaalId = 'UC0EU7Am-oiUnpg_yv9FHJkQ'; TwitchRegel = 'Live op Twitch: https://twitch.tv/playingparentsnl'
+        GameVerplicht = $true; OrigineelVerplicht = $true
+        Games = @(
+            [ordered]@{ Naam = 'Arma Reforger'; Tags = @('armareforger', 'arma') },
+            [ordered]@{ Naam = 'GTA 6'; Tags = @('gta6', 'gtavi') },
+            [ordered]@{ Naam = 'Fall Guys'; Tags = @('fallguys') }
+        )
+    } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $app 'config.json') -Encoding UTF8
+    # Momenten die op de stream-pc al als gepost in het statusbestand staan.
+    $st = [ordered]@{}
+    foreach ($k in '2026-11-08 20-14-16', '2026-11-08 22-14-12', '2026-11-19 16-47-23 m02', '2026-11-19 16-47-23 m04', '2026-11-19 16-47-23 m05', '2026-11-19 16-47-23 m06') {
+        $st[$k] = [ordered]@{ youtube = 'al eerder gepost'; kanaal = ''; tiktok = $true; datum = ''; verkeerd = '' }
+    }
+    $st | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $app 'gepost-v4.json') -Encoding UTF8
     return $root
 }
 "PowerShell $($PSVersionTable.PSVersion) op $([Environment]::OSVersion.VersionString)"

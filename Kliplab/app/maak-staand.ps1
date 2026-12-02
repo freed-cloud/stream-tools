@@ -35,15 +35,21 @@ $inv = [System.Globalization.CultureInfo]::InvariantCulture
 try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 } catch { }
 
 # ---------- mappen uit de Kliplab-instellingen ----------
+. (Join-Path $PSScriptRoot 'onderdelen.ps1')
 # (KLIPLAB_TESTROOT is alleen voor testen: dan staan alle mappen daaronder.)
 if ($env:KLIPLAB_TESTROOT) {
     $v = Join-Path $env:KLIPLAB_TESTROOT 'Videos'
     $cfgMap = Join-Path (Join-Path $env:KLIPLAB_TESTROOT 'AppData') 'Kliplab'
-    $bureaublad = Join-Path $env:KLIPLAB_TESTROOT 'Desktop'
+    $std = [ordered]@{
+        OpnameMap  = $v
+        DataMap    = (Join-Path $v 'Hele streams')
+        AiMap      = (Join-Path $v 'AI-clips')
+        F9Map      = (Join-Path $v 'F9-clips')
+        SocialsMap = (Join-Path (Join-Path $env:KLIPLAB_TESTROOT 'Desktop') 'Clips voor socials')
+    }
 } else {
-    $v = [Environment]::GetFolderPath('MyVideos')
+    $std = Kliplab-Standaardmappen
     $cfgMap = Join-Path $env:APPDATA 'Kliplab'
-    $bureaublad = [Environment]::GetFolderPath('Desktop')
 }
 $cfg = $null
 try { $cfg = Get-Content -LiteralPath (Join-Path $cfgMap 'instellingen.json') -Raw -Encoding UTF8 | ConvertFrom-Json } catch { }
@@ -52,11 +58,11 @@ function Uit-CfgAan([string]$naam, [bool]$standaard) {
     if ($cfg -and ($cfg.PSObject.Properties.Name -contains $naam) -and $null -ne $cfg.$naam) { return [bool]$cfg.$naam }
     return $standaard
 }
-$opnameMap = Uit-Cfg 'OpnameMap' $v
-$dataMap   = Uit-Cfg 'DataMap' (Join-Path $v 'Hele streams')
-$aiMap     = Uit-Cfg 'AiMap' (Join-Path $v 'AI-clips')
-$f9Map     = Uit-Cfg 'F9Map' (Join-Path $v 'F9-clips')
-$socials   = Uit-Cfg 'SocialsMap' (Join-Path $bureaublad 'Clips voor socials')
+$opnameMap = Uit-Cfg 'OpnameMap' $std.OpnameMap
+$dataMap   = Uit-Cfg 'DataMap' $std.DataMap
+$aiMap     = Uit-Cfg 'AiMap' $std.AiMap
+$f9Map     = Uit-Cfg 'F9Map' $std.F9Map
+$socials   = Uit-Cfg 'SocialsMap' $std.SocialsMap
 $claudeModel = Uit-Cfg 'ClaudeModel' 'claude-sonnet-5-5'
 # Viraal (instelbaar op de pagina Instellingen van Kliplab; standaard alles aan).
 $sterkeStart = Uit-CfgAan 'SterkeStart' $true
@@ -70,8 +76,8 @@ $viraalScript = Join-Path $PSScriptRoot 'viraal.py'
 $kanaal = (Uit-Cfg 'Kanaal' '').Trim().TrimStart('@', '#')
 $kanaalTag = ''; if ($kanaal) { $kanaalTag = '#' + (($kanaal -replace '[^A-Za-z0-9_]', '').ToLower()) }
 if ($kanaalTag -eq '#') { $kanaalTag = '' }
-$omschrijving = (Uit-Cfg 'Omschrijving' 'een gezinsvriendelijke gamestream').Trim()
-$vasteTags = (Uit-Cfg 'Hashtags' '#gaming #twitchnl #gamingNL').Trim()
+$omschrijving = (Uit-Cfg 'Omschrijving' 'een gamestream').Trim()
+$vasteTags = (Uit-Cfg 'Hashtags' '#gaming').Trim()
 $watermerk = [bool]$kanaal
 if ($cfg -and ($cfg.PSObject.Properties.Name -contains 'Watermerk') -and -not [bool]$cfg.Watermerk) { $watermerk = $false }
 $hulp      = Join-Path $dataMap 'Hulp'
@@ -127,7 +133,7 @@ function Lees-Sleutel {
 }
 
 # ---------- ffmpeg ----------
-if (-not $Ffmpeg)  { $c = Get-Command ffmpeg.exe -ErrorAction SilentlyContinue | Select-Object -First 1; if ($c) { $Ffmpeg = $c.Source } }
+if (-not $Ffmpeg)  { $Ffmpeg = Zoek-Ffmpeg }
 if (-not $Ffprobe) { if ($Ffmpeg) { $p = Join-Path (Split-Path -Parent $Ffmpeg) 'ffprobe.exe'; if (Test-Path -LiteralPath $p) { $Ffprobe = $p } } }
 if ((-not $Ffmpeg -or -not $Ffprobe) -and -not $AlleenFuncties) { Zeg-Eenmalig 'Staande clips: ffmpeg niet gevonden.'; return }
 
