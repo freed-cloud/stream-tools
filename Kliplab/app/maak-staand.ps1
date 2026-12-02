@@ -18,6 +18,9 @@
 #     viraal-score (die gebruikt de Clip-poster om zwakke clips over te slaan en de beste op het beste
 #     tijdstip te posten).
 #  9. Zet de naam op verwerkt.txt (ook overgeslagen clips, met de reden erbij).
+# Opnieuw maken: Kliplab zet per clip een briefje in "Hulp\opnieuw". Zo'n clip wordt opnieuw gemaakt en
+# pas als de nieuwe versie klaar is, gaat de oude (met tekst en eventuele muziekversie) naar
+# "Clips voor socials\_Oude versies". Lukt het niet of is de clip nu saai, dan blijft de oude staan.
 # Originele clips worden nooit veranderd, verplaatst of verwijderd.
 #
 # Gebruik:
@@ -79,6 +82,9 @@ $misluktPad = Join-Path $hulp 'staand-mislukt.txt'   # aantal keer achter elkaar
 $sleutelPad = Join-Path $cfgMap 'claude-sleutel.txt'
 $lijstPad  = Join-Path $socials 'verwerkt.txt'
 $knippenMap = Join-Path $dataMap 'Knippen'
+$opnieuwMap = Join-Path $hulp 'opnieuw'                      # briefjes van Kliplab: deze clips opnieuw maken
+$oudMap     = Join-Path $socials '_Oude versies'
+$vandaagMap = Join-Path $socials 'Vandaag posten'
 
 function Zeg([string]$tekst) {
     if ($Proef) { $tekst = '[proef] ' + $tekst }
@@ -578,6 +584,40 @@ function Op-Lijst([string]$regel) {
     [IO.File]::AppendAllText($lijstPad, $regel + $nl, (New-Object System.Text.UTF8Encoding($false)))
 }
 
+# ---------- opnieuw maken ----------
+function Klaar-Opnieuw([string]$naam) { Remove-Item -LiteralPath (Join-Path $opnieuwMap ($naam + '.txt')) -Force -ErrorAction SilentlyContinue }
+# Muziekversies van deze clip in "Vandaag posten" (de .txt heeft dan een regel "Origineel: <naam>").
+function Zoek-Vandaagversies([string]$naam) {
+    $uit = @()
+    foreach ($t in @(Get-ChildItem -LiteralPath $vandaagMap -File -Filter '*.txt' -ErrorAction SilentlyContinue)) {
+        $raw = ''; try { $raw = [IO.File]::ReadAllText($t.FullName) } catch { continue }
+        $m = [regex]::Match($raw, '(?im)^\s*Origineel\s*:\s*(.+?)\s*$')
+        if (-not $m.Success) { continue }
+        $o = ($m.Groups[1].Value -replace '\.mp4$', '' -replace '\s+-\s+staand$', '').Trim()
+        if ($o -ne $naam) { continue }
+        $mp4 = Join-Path $t.DirectoryName ($t.BaseName + '.mp4')
+        if (Test-Path -LiteralPath $mp4) { $uit += $mp4 }
+        $uit += $t.FullName
+    }
+    return $uit
+}
+# Is een bestand nu open in een ander programma (bijvoorbeeld omdat het net gepost wordt)?
+function In-Gebruik([string]$pad) {
+    if (-not (Test-Path -LiteralPath $pad)) { return $false }
+    try { $fs = [IO.File]::Open($pad, [IO.FileMode]::Open, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None); $fs.Close(); return $false } catch { return $true }
+}
+# Een oude versie naar "_Oude versies" (nooit weggooien; bestaat de naam daar al, dan met datum en tijd erachter).
+function Wegzetten([string]$pad) {
+    if (-not (Test-Path -LiteralPath $pad)) { return }
+    New-Item -ItemType Directory -Force -Path $oudMap | Out-Null
+    $naam = Split-Path $pad -Leaf
+    $doelPad = Join-Path $oudMap $naam
+    if (Test-Path -LiteralPath $doelPad) {
+        $doelPad = Join-Path $oudMap ([IO.Path]::GetFileNameWithoutExtension($naam) + ' (' + (Get-Date).ToString('yyyyMMdd-HHmmss', $inv) + ')' + [IO.Path]::GetExtension($naam))
+    }
+    Move-Item -LiteralPath $pad -Destination $doelPad -ErrorAction Stop
+}
+
 # Of de video goed gemaakt is (ffmpeg zonder fout en een video van meer dan 1 seconde).
 function Test-Gemaakt($r, [string]$pad) {
     if ($r.Code -ne 0 -or -not (Test-Path -LiteralPath $pad)) { return $false }
@@ -613,6 +653,10 @@ foreach ($r in [IO.File]::ReadAllLines($lijstPad)) {
     if ($n -like 'Replay *') { $gedaan[$n] = $true }
 }
 
+# Clips die opnieuw gemaakt moeten worden (een briefje per clip, gezet door Kliplab)
+$opnieuw = @{}
+foreach ($f in @(Get-ChildItem -LiteralPath $opnieuwMap -File -Filter 'Replay *.txt' -ErrorAction SilentlyContinue)) { $opnieuw[$f.BaseName] = $true }
+
 # Nieuwe clips zoeken
 $gezien = @{}
 $nieuw = New-Object System.Collections.ArrayList
@@ -623,15 +667,27 @@ foreach ($m in @($f9Map, $aiMap, (Join-Path $aiMap '_Originelen'), $opnameMap)) 
         if ($n -match '\s-\s(staand|tekst)$') { continue }
         if ($gezien.ContainsKey($n)) { continue }
         $gezien[$n] = $true
-        if ($gedaan.ContainsKey($n)) { continue }
-        if (Test-Path -LiteralPath (Join-Path $socials ($n + ' - staand.mp4'))) { continue }
+        $isOpnieuw = $opnieuw.ContainsKey($n)
+        if (-not $isOpnieuw) {
+            if ($gedaan.ContainsKey($n)) { continue }
+            if (Test-Path -LiteralPath (Join-Path $socials ($n + ' - staand.mp4'))) { continue }
+        }
         if ($f.LastWriteTime -gt (Get-Date).AddMinutes(-2)) { continue }     # wordt nog geschreven
         $soort = 'F9-clip'; if ($n -match ' moment \d+$') { $soort = 'AI-clip' }
-        [void]$nieuw.Add([pscustomobject]@{ Naam = $n; Pad = $f.FullName; Soort = $soort; Grootte = $f.Length })
+        [void]$nieuw.Add([pscustomobject]@{ Naam = $n; Pad = $f.FullName; Soort = $soort; Grootte = $f.Length; Opnieuw = $isOpnieuw })
     }
 }
+# Briefjes van clips waarvan het origineel nergens meer staat: weghalen, anders blijven ze hangen.
+foreach ($n in @($opnieuw.Keys)) {
+    if (-not $gezien.ContainsKey($n)) { Zeg ('Opnieuw maken kan niet: het origineel van ' + $n + ' is niet gevonden. De clip blijft zoals hij was.'); Klaar-Opnieuw $n }
+}
 if ($nieuw.Count -eq 0) { Zeg-Eenmalig 'Staande clips: alles is bij.'; return }
-Zeg-Eenmalig ('Staande clips: ' + $nieuw.Count + ' nieuwe clip(s) te doen.')
+$aantalOpnieuw = @($nieuw | Where-Object { $_.Opnieuw }).Count
+$aantalNieuw = $nieuw.Count - $aantalOpnieuw
+$telTekst = @()
+if ($aantalNieuw) { $telTekst += ([string]$aantalNieuw + ' nieuwe clip(s) te doen') }
+if ($aantalOpnieuw) { $telTekst += ([string]$aantalOpnieuw + ' clip(s) opnieuw te maken') }
+Zeg-Eenmalig ('Staande clips: ' + ($telTekst -join ' en ') + '.')
 
 $sleutel = Lees-Sleutel
 New-Item -ItemType Directory -Force -Path $werk | Out-Null
@@ -648,9 +704,11 @@ if ($kanaal -or $gameNamen.Count) {
     $whisperPrompt += '.'
 }
 
-foreach ($clip in @($nieuw | Sort-Object Naam | Select-Object -First $Max)) {
+# Nieuwe clips eerst, daarna pas de clips die opnieuw gemaakt worden.
+foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $Max)) {
     $n = $clip.Naam
-    Zeg ('Staande clip: ' + $n + ' (' + $clip.Soort + ') bekijken...')
+    if ($clip.Opnieuw) { Zeg ('Staande clip opnieuw maken: ' + $n + ' (' + $clip.Soort + ')...') }
+    else { Zeg ('Staande clip: ' + $n + ' (' + $clip.Soort + ') bekijken...') }
     $a = Analyseer $clip.Pad
 
     # Kapot of saai?
@@ -660,6 +718,7 @@ foreach ($clip in @($nieuw | Sort-Object Naam | Select-Object -First $Max)) {
         Zet-Mislukt ((Lees-Mislukt) + 1); break
     }
     if ($a.Fouten -gt 30) {
+        if ($clip.Opnieuw) { Klaar-Opnieuw $n; Zeg ('  Origineel beschadigd, ' + $n + ' blijft zoals hij was.'); continue }
         Op-Lijst ($n + ' (bestand beschadigd, niet te openen - haal deze regel weg om opnieuw te proberen)')
         Zeg ('  Beschadigd bestand, overgeslagen: ' + $n); continue
     }
@@ -668,7 +727,10 @@ foreach ($clip in @($nieuw | Sort-Object Naam | Select-Object -First $Max)) {
         Zeg ('  Meten lukte niet bij ' + $n + '. Ik probeer het later opnieuw.')
         Zet-Mislukt ((Lees-Mislukt) + 1); break
     }
-    if (-not $a.Audio) { Op-Lijst ($n + ' (saai, overgeslagen: geen geluid)'); Zeg ('  Saai (geen geluid): ' + $n); continue }
+    if (-not $a.Audio) {
+        if ($clip.Opnieuw) { Klaar-Opnieuw $n; Zeg ('  Geen geluid, ' + $n + ' blijft zoals hij was.'); continue }
+        Op-Lijst ($n + ' (saai, overgeslagen: geen geluid)'); Zeg ('  Saai (geen geluid): ' + $n); continue
+    }
     $reden = ''
     if ($a.Volume -lt -40) { $reden = 'heel stil, bijna geen geluid' }
     elseif ($a.ZwartTotaal -gt 0.5 * $a.Duur) { $reden = 'vooral zwart beeld' }
@@ -727,6 +789,11 @@ foreach ($clip in @($nieuw | Sort-Object Naam | Select-Object -First $Max)) {
     }
     if ($reden) {
         $reden = ($reden -replace '[\(\)\r\n]', ' ').Trim()
+        if ($clip.Opnieuw) {
+            # De clip stond al klaar: niet zomaar uit de wachtrij halen. De oude versie blijft staan.
+            Klaar-Opnieuw $n
+            Zeg ('  Opnieuw maken: ' + $n + ' blijft zoals hij was (' + $reden + ').'); continue
+        }
         Op-Lijst ($n + ' (saai, overgeslagen: ' + $reden + ')')
         Zeg ('  Saai, overgeslagen: ' + $n + ' (' + $reden + ')'); continue
     }
@@ -748,7 +815,7 @@ foreach ($clip in @($nieuw | Sort-Object Naam | Select-Object -First $Max)) {
     $txt  = Join-Path $socials ($n + ' - tekst.txt')
     $infoPad = Join-Path $socials ($n + ' - info.json')
     if ($Proef) {
-        Zeg ('  Zou maken: ' + $doel + ' (' + $planTekst + ', ' + [Math]::Round($nieuweDuur) + ' s, ' + $camTekst + ', viraal-score ' + $score + ', ' + $woorden.Count + ' woorden ondertitel' + $(if ($hook) { ', hook: ' + $hook } else { '' }) + ')')
+        Zeg ('  Zou ' + $(if ($clip.Opnieuw) { 'opnieuw ' } else { '' }) + 'maken: ' + $doel + ' (' + $planTekst + ', ' + [Math]::Round($nieuweDuur) + ' s, ' + $camTekst + ', viraal-score ' + $score + ', ' + $woorden.Count + ' woorden ondertitel' + $(if ($hook) { ', hook: ' + $hook } else { '' }) + ')')
         continue
     }
     # Hooktekst en ondertitels (alleen als ffmpeg ze kan tekenen).
@@ -776,9 +843,29 @@ foreach ($clip in @($nieuw | Sort-Object Naam | Select-Object -First $Max)) {
     if (-not $ok) {
         Zeg ('  Maken mislukt: ' + $n + ' ' + (Korte-Fout $r))
         if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -ErrorAction SilentlyContinue }
+        if ($clip.Opnieuw) { Klaar-Opnieuw $n; Zeg ('  ' + $n + ' blijft zoals hij was.') }
         Zet-Mislukt ((Lees-Mislukt) + 1); break
     }
-    # Eerst de gegevens voor de Clip-poster, dan pas de video (dan ziet de poster nooit een clip zonder score).
+    if ($clip.Opnieuw) {
+        # Pas wisselen als de oude versie niet net gepost wordt; anders de volgende keer opnieuw proberen.
+        $oud = @($doel) + @(Zoek-Vandaagversies $n | Where-Object { $_ -like '*.mp4' })
+        if (@($oud | Where-Object { In-Gebruik $_ }).Count) {
+            Zeg ('  Opnieuw maken van ' + $n + ' wacht: de oude versie is nu in gebruik (wordt misschien net gepost). Ik probeer het straks opnieuw.')
+            Remove-Item -LiteralPath $tmp -ErrorAction SilentlyContinue; continue
+        }
+        $weg = 0
+        foreach ($p in @($doel, $txt, $infoPad) + @(Zoek-Vandaagversies $n)) {
+            if (-not (Test-Path -LiteralPath $p)) { continue }
+            try { Wegzetten $p; $weg++ } catch { Zeg ('  Wegzetten lukte niet: ' + $p + ' (' + $_.Exception.Message + ')') }
+        }
+        if (Test-Path -LiteralPath $doel) {
+            Zeg ('  Opnieuw maken van ' + $n + ' wacht: de oude versie kon niet weg. Ik probeer het straks opnieuw.')
+            Remove-Item -LiteralPath $tmp -ErrorAction SilentlyContinue; continue
+        }
+        if ($weg) { Zeg ('  ' + $weg + ' oude bestand(en) van ' + $n + ' staan nu in ' + $oudMap) }
+    }
+    # Eerst de tekst en de gegevens voor de Clip-poster, dan pas de video (dan ziet de poster nooit een clip
+    # zonder tekst of score).
     $soort = $clip.Soort
     if ($mi -and $mi.Soort) { $soort = $mi.Soort } elseif ($clip.Soort -eq 'F9-clip') { $soort = 'zelf geknipt (F9)' }
     $info = [ordered]@{
@@ -789,8 +876,6 @@ foreach ($clip in @($nieuw | Sort-Object Naam | Select-Object -First $Max)) {
         keuze = $(if ($vi) { [string]$vi.keuze } else { '' }); gemaakt = (Get-Date).ToString('yyyy-MM-dd HH:mm', $inv)
     }
     try { [IO.File]::WriteAllText($infoPad, (([pscustomobject]$info) | ConvertTo-Json -Depth 3), (New-Object System.Text.UTF8Encoding($false))) } catch { Zeg ('  Score bewaren lukte niet: ' + $_.Exception.Message) }
-    Move-Item -LiteralPath $tmp -Destination $doel -Force
-    Zet-Mislukt 0
 
     # Tekst met hashtags
     $game = ''
@@ -808,7 +893,21 @@ foreach ($clip in @($nieuw | Sort-Object Naam | Select-Object -First $Max)) {
     if ($kanaalTag -and $tags -notmatch [regex]::Escape($kanaalTag)) { $tags = $kanaalTag + ' ' + $tags }
     [IO.File]::WriteAllText($txt, ($onder.Trim() + "`r`n`r`n" + $tags.Trim() + "`r`n"), (New-Object System.Text.UTF8Encoding($false)))
 
+    try { Move-Item -LiteralPath $tmp -Destination $doel -Force -ErrorAction Stop }
+    catch {
+        Zeg ('  Klaarzetten lukte niet: ' + $n + ' (' + $_.Exception.Message + '). Ik probeer het later opnieuw.')
+        Remove-Item -LiteralPath $tmp -ErrorAction SilentlyContinue
+        Zet-Mislukt ((Lees-Mislukt) + 1); break
+    }
+    if ($clip.Opnieuw) {
+        # De clip stond al in de wachtrij: meteen klaar om te posten (de Clip-poster wacht anders 3 minuten).
+        try { $oudTijd = (Get-Date).AddMinutes(-10); $fi = Get-Item -LiteralPath $doel; $fi.CreationTime = $oudTijd; $fi.LastWriteTime = $oudTijd } catch { }
+        Klaar-Opnieuw $n
+    }
+    Zet-Mislukt 0
+
     $extra = @()
+    if ($clip.Opnieuw) { $extra += 'opnieuw gemaakt' }
     if ($geknipt) { $extra += $geknipt }
     if ($plan.Teaser) { $extra += 'hoogtepunt eerst' } elseif ($vi -and $sterkeStart) { $extra += 'sterke start' }
     if ($info.ondertitels) { $extra += 'ondertitels' }

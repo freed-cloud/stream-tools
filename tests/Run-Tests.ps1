@@ -487,6 +487,47 @@ if (-not $ffmpegCmd -or -not $ffprobeCmd -or -not $pyNumpy) {
     . $src -GeenVenster
     $nieuwe = @(Get-AllClips) | ? Key -eq '2026-12-01 20-00-00 m01'
     Check ($nieuwe -and $nieuwe.Score -eq [int]$info.score -and $nieuwe.Soort -eq 'lachen of gillen') 'Clip-poster ziet de viraal-score van de nieuwe clip'
+
+    "== Opnieuw maken (clips die al klaarstaan)"
+    $b01 = 'Replay 2026-12-01 20-00-00 moment 01'; $b02 = 'Replay 2026-12-01 20-00-00 moment 02'
+    $kand = @(Get-OpnieuwKandidaten @($kAi))
+    Check (($kand.Key -contains '2026-12-01 20-00-00 m02') -and -not ($kand.Key -contains '2026-12-01 20-00-00 m01')) 'kandidaten: clip zonder viraal-stap wel, clip met viraal-stap niet'
+    Check (@(Get-OpnieuwKandidaten @($kAi) -OokNieuwe).Count -eq 2) 'met -OokNieuwe allebei'
+    Check (@(Get-OpnieuwKandidaten @((Join-Path $kroot 'leeg'))).Count -eq 0) 'zonder origineel geen kandidaat'
+    # Een muziekversie van moment 02 in Vandaag posten, zoals de Clip-poster die maakt.
+    $kVandaag = Join-Path $kSoc 'Vandaag posten'; New-Item -ItemType Directory -Force $kVandaag | Out-Null
+    $muziekMp4 = Join-Path $kVandaag '07 - Oude titel - GTA 6.mp4'; $muziekTxt = Join-Path $kVandaag '07 - Oude titel - GTA 6.txt'
+    Copy-Item -LiteralPath (Join-Path $kSoc ($b02 + ' - staand.mp4')) -Destination $muziekMp4
+    [IO.File]::WriteAllText($muziekTxt, "YOUTUBE-TITEL:`r`nOude titel | GTA 6`r`n`r`nTEKST (YouTube-beschrijving, TikTok en Instagram):`r`nOude tekst #gta6`r`n`r`n---`r`nMuziek: test (automatisch toegevoegd)`r`nOrigineel: $b02`r`n")
+    $oudTijd = (Get-Date).AddMinutes(-10); (Get-Item -LiteralPath $muziekMp4).LastWriteTime = $oudTijd
+    Check (((@(Get-AllClips) | ? Key -eq '2026-12-01 20-00-00 m02').Bron) -eq 'Vandaag posten') 'voor: de muziekversie staat in de wachtrij'
+    $kOpn = Join-Path (Join-Path (Join-Path $kVideos 'Hele streams') 'Hulp') 'opnieuw'
+    New-Item -ItemType Directory -Force $kOpn | Out-Null
+    foreach ($b in $b02, 'Replay 2026-12-01 20-00-00 moment 77') { Set-Content -LiteralPath (Join-Path $kOpn ($b + '.txt')) -Value 'test' }
+    $env:KLIPLAB_TEST_WOORDEN = $woorden
+    $uit3 = (Invoke-Native $shell @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $staand, '-Ffmpeg', $ff, '-Ffprobe', $fp, '-Python', $pyNumpy, '-Max', '2')).Out
+    ($uit3 -split "`n") | % { "     $_" }
+    $oudeMap = Join-Path $kSoc '_Oude versies'
+    $info3 = Load-Json (Join-Path $kSoc ($b02 + ' - info.json')) $null
+    Check ($info3 -and [string]$info3.keuze -and $info3.ondertitels -eq $true) 'opnieuw gemaakt: nu met sterke start en ondertitels'
+    Check ((Test-Path -LiteralPath (Join-Path $oudeMap ($b02 + ' - staand.mp4'))) -and (Test-Path -LiteralPath (Join-Path $oudeMap ($b02 + ' - tekst.txt'))) -and (Test-Path -LiteralPath (Join-Path $oudeMap ($b02 + ' - info.json')))) 'oude clip, tekst en info staan in _Oude versies'
+    Check ((Test-Path -LiteralPath (Join-Path $oudeMap '07 - Oude titel - GTA 6.mp4')) -and (Test-Path -LiteralPath (Join-Path $oudeMap '07 - Oude titel - GTA 6.txt')) -and -not (Test-Path -LiteralPath $muziekMp4)) 'oude muziekversie uit Vandaag posten naar _Oude versies'
+    Check (-not (Test-Path -LiteralPath (Join-Path $kOpn ($b02 + '.txt')))) 'briefje weg na opnieuw maken'
+    Check ((-not (Test-Path -LiteralPath (Join-Path $kOpn 'Replay 2026-12-01 20-00-00 moment 77.txt'))) -and ($uit3 -match 'origineel van Replay 2026-12-01 20-00-00 moment 77 is niet gevonden')) 'briefje zonder origineel weg, met melding'
+    Check ((Get-Content -LiteralPath (Join-Path $kSoc 'verwerkt.txt') -Raw) -match 'moment 02 \(opnieuw gemaakt, ') 'verwerkt.txt: opnieuw gemaakt'
+    $nieuw02 = Get-Item -LiteralPath (Join-Path $kSoc ($b02 + ' - staand.mp4'))
+    Check ($nieuw02.LastWriteTime -lt (Get-Date).AddMinutes(-5)) 'nieuwe versie meteen klaar om te posten (tijd teruggezet)'
+    $na = @(Get-AllClips) | ? Key -eq '2026-12-01 20-00-00 m02'
+    Check ($na.Bron -eq 'Clips voor socials' -and $na.Score -ge 0) "na: de nieuwe versie staat in de wachtrij, met viraal-score $($na.Score)"
+    if ($env:OS -eq 'Windows_NT') { Check (Test-FileReady $na.Mp4) 'de Clip-poster mag de nieuwe versie meteen posten' }
+    # Wordt de oude versie net gepost (bestand open)? Dan niet wisselen en het briefje laten staan.
+    $s01 = Join-Path $kSoc ($b01 + ' - staand.mp4'); $voorTijd = (Get-Item -LiteralPath $s01).LastWriteTime
+    Set-Content -LiteralPath (Join-Path $kOpn ($b01 + '.txt')) -Value 'test'
+    $slot = [IO.File]::Open($s01, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read)
+    try { $uit4 = (Invoke-Native $shell @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $staand, '-Ffmpeg', $ff, '-Ffprobe', $fp, '-Python', $pyNumpy, '-Max', '1')).Out } finally { $slot.Close() }
+    Check (($uit4 -match 'in gebruik') -and (Test-Path -LiteralPath (Join-Path $kOpn ($b01 + '.txt'))) -and ((Get-Item -LiteralPath $s01).LastWriteTime -eq $voorTijd)) 'oude versie in gebruik: niet gewisseld, briefje blijft'
+    Remove-Item -LiteralPath (Join-Path $kOpn ($b01 + '.txt'))
+    Remove-Item Env:KLIPLAB_TEST_WOORDEN -ErrorAction SilentlyContinue
 }
 Remove-Item Env:KLIPLAB_TESTROOT -ErrorAction SilentlyContinue
 

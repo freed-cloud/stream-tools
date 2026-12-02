@@ -66,6 +66,8 @@ Daarom maakt Kliplab elke staande clip zo ([`viraal.py`](Kliplab/app/viraal.py) 
   getekend met ffmpeg en libass. Scheldwoorden en bekende verzinsels van Whisper worden eruit gehaald.
 - **Viraal-score** (0 tot 100) uit de start, het hoogtepunt, het praten, de lengte en eventueel het cijfer van Claude.
   De Clip-poster post zwakke clips niet vanzelf en zet op de beste posttijd de clip met de hoogste score van de game die aan de beurt is.
+- **Opnieuw maken:** clips die al klaarstaan kunnen opnieuw gemaakt worden (een briefje per clip in `Hulp\opnieuw`).
+  De oude versie gaat pas naar `_Oude versies` als de nieuwe klaar is en niet net gepost wordt, zodat de wachtrij nooit leeg raakt.
 
 ---
 

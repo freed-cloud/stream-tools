@@ -490,6 +490,34 @@ function Get-ClipInfo([string]$key) {
     return $null
 }
 
+# Waar staat het origineel van een clip (de OBS-replay waar de staande clip van gemaakt is)? $null = niet gevonden.
+function Find-Origineel([string]$base, [string[]]$mappen) {
+    foreach ($m in @($mappen)) {
+        if (-not $m) { continue }
+        $p = Join-Path $m ($base + '.mp4')
+        if (Test-Path -LiteralPath $p) { return $p }
+    }
+    return $null
+}
+# Clips die nog niet op YouTube staan en opnieuw gemaakt kunnen worden (het origineel staat nog in een van $mappen).
+# Zonder -OokNieuwe alleen clips die nog zonder de viraal-functies zijn gemaakt: zonder info.json, of met een
+# info.json zonder "keuze" (dan liep de sterke start niet, bijvoorbeeld omdat Python ontbrak).
+function Get-OpnieuwKandidaten([string[]]$mappen, [switch]$OokNieuwe) {
+    $uit = New-Object System.Collections.Generic.List[object]
+    foreach ($c in @(Get-AllClips)) {
+        if ($c.Gepost) { continue }
+        $base = Get-OriginalName $c.Key
+        if ($base -notlike 'Replay *') { continue }
+        if (-not $OokNieuwe) {
+            $info = Load-Json (Join-Path $SocialsDir ($base + ' - info.json')) $null
+            if ($info -and [string]$info.keuze) { continue }
+        }
+        if (-not (Find-Origineel $base $mappen)) { continue }
+        $uit.Add($c)
+    }
+    return $uit.ToArray()
+}
+
 # Alle clips die er nu klaarstaan (nog niet in "Gepost").
 function Get-AllClips {
     Reload-State

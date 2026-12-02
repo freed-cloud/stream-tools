@@ -51,6 +51,7 @@ function Standaard-Instellingen {
         MinScore   = 30
         MaxSeconden = 35
         OndertitelModel = 'small'
+        OpnieuwGevraagd = ''      # versie waarbij al gevraagd is of de wachtrij opnieuw gemaakt mag worden
     }
 }
 function Lees-Instellingen {
@@ -596,6 +597,54 @@ function Zet-MinScore([int]$ms) {
 }
 try { Zet-MinScore ([int]$Inst.MinScore) } catch { }
 
+# ---------- clips opnieuw maken (met de viraal-functies) ----------
+# Per clip een briefje in Hulp\opnieuw. maak-staand (in de clip-hulp) maakt de clip dan opnieuw en zet de
+# oude versie pas weg als de nieuwe klaar is, zodat de wachtrij en het automatisch posten gewoon doorgaan.
+$opnieuwMap = Join-Path $hulp 'opnieuw'
+function Opnieuw-Bronnen { return @($f9Map, $aiMap, (Join-Path $aiMap '_Originelen'), $videos) }
+function Opnieuw-Aantal { return @(Get-ChildItem -LiteralPath $opnieuwMap -File -Filter 'Replay *.txt' -ErrorAction SilentlyContinue).Count }
+function Zet-Opnieuw($clips) {
+    New-Item -ItemType Directory -Force -Path $opnieuwMap | Out-Null
+    $n = 0
+    foreach ($c in @($clips)) {
+        $base = Get-OriginalName $c.Key
+        if ($base -notlike 'Replay *') { continue }
+        Set-Content -LiteralPath (Join-Path $opnieuwMap ($base + '.txt')) -Value (Get-Date -Format 'yyyy-MM-dd HH:mm') -Encoding ASCII
+        $n++
+    }
+    if ($n -and -not (Clip-Hulp-Draait)) { Start-ClipHulp }
+    return $n
+}
+# Alle clips die nog zonder sterke start, hooktekst en ondertitels zijn gemaakt opnieuw laten maken (na een vraag).
+function Vraag-WachtrijOpnieuw([bool]$bijStart) {
+    if (-not $script:posterGeladen) { if (-not $bijStart) { Meld ('Posten werkt nu niet: ' + $script:posterFout) }; return }
+    $k = @(Get-OpnieuwKandidaten (Opnieuw-Bronnen))
+    if (-not $k.Count) { if (-not $bijStart) { Meld 'Er staan geen clips klaar die nog zonder sterke start, hooktekst en ondertitels zijn gemaakt.' }; return }
+    $tekst = ('Er staan {0} clips klaar die nog zonder sterke start, hooktekst en ondertitels zijn gemaakt.' -f $k.Count) + "`r`n`r`n" +
+        'Zal Kliplab ze opnieuw maken? Dat gebeurt op de achtergrond (ongeveer 1 minuut per clip, niet tijdens het streamen). ' +
+        'De wachtrij en het automatisch posten gaan gewoon door: een clip wordt pas gewisseld als de nieuwe versie klaar is.' + "`r`n`r`n" +
+        'De oude versies (met hun tekst en eventuele muziekversie) gaan naar:' + "`r`n" + (Join-Path $socials '_Oude versies') + "`r`n" +
+        'Daar kun je ze later zelf weggooien. Clips van een stream met slecht geluid krijgen daarna vanzelf weer muziek.'
+    if (-not (Vraag $tekst)) { return }
+    $n = Zet-Opnieuw $k
+    Meld ('{0} clips worden opnieuw gemaakt. Bij Posten zie je de nieuwe viraal-score verschijnen zodra een clip klaar is.' -f $n)
+}
+function Invoke-OpnieuwKnop {
+    $c = Get-Selected
+    if (-not $c) { return }
+    if ($c.Gepost) { Meld 'Deze clip staat al op YouTube. Opnieuw maken heeft dan geen zin meer.'; return }
+    $base = Get-OriginalName $c.Key
+    if ($base -notlike 'Replay *' -or -not (Find-Origineel $base (Opnieuw-Bronnen))) {
+        Meld 'Het origineel van deze clip staat niet meer in de map met AI-clips, F9-clips of opnames. Opnieuw maken kan dan niet.'; return
+    }
+    $vraag = '"' + [string]$c.Title + '" opnieuw maken met de instellingen van nu (sterke start, hooktekst, ondertitels)?' + "`r`n`r`n" +
+        'De oude versie gaat naar "_Oude versies" zodra de nieuwe klaar is (meestal binnen een paar minuten).'
+    if (-not (Vraag $vraag)) { return }
+    [void](Zet-Opnieuw @($c))
+    Set-Status 'Wordt opnieuw gemaakt. De nieuwe versie verschijnt vanzelf in de lijst.'
+    Refresh-List
+}
+
 $pPost = Nieuwe-Pagina 'Posten'
 $rPost = New-Object System.Windows.Forms.TableLayoutPanel
 $rPost.Dock = 'Fill'; $rPost.ColumnCount = 2; $rPost.RowCount = 3; $rPost.BackColor = $cAchter
@@ -671,6 +720,7 @@ $script:knopIg = Knop 'Post op Instagram' 'gewoon' { Poster-Doe { Invoke-PostIns
 $rijClip.Controls.Add($knopYt); $rijClip.Controls.Add($knopTt); $rijClip.Controls.Add($knopIg)
 $rijClip.Controls.Add((Knop 'Staat op TikTok' 'gewoon' { Poster-Doe { Invoke-TikTokKlaar } }))
 $rijClip.Controls.Add((Knop 'TikTok-ronde' 'gewoon' { Poster-Doe { Invoke-TikTokRonde } }))
+$rijClip.Controls.Add((Knop 'Opnieuw maken' 'gewoon' { Poster-Doe { Invoke-OpnieuwKnop } }))
 $pClip.Controls.Add($rijClip)
 $script:lPStatus = Label-Maak '' $fBasis $cTekst; $lPStatus.AutoSize = $false; $lPStatus.Location = '0,420'; $lPStatus.Size = '450,110'; $lPStatus.Anchor = 'Top,Left,Right'
 $pClip.Controls.Add($lPStatus)
@@ -758,6 +808,7 @@ function Refresh-List {
         $tiktok = @($script:All | Where-Object { $_.Gepost -and -not $_.TikTok -and $_.YouTubeId -ne 'al eerder gepost' }).Count
         $skip = @($script:All | Where-Object { -not $_.Gepost -and ($_.MuziekNodig -or $_.Probleem -or $_.Zwak) }).Count
         $lTellers.Text = ('{0} in de wachtrij   {1} nog naar TikTok   {2} overgeslagen' -f $script:Queue.Count, $tiktok, $skip)
+        $opn = Opnieuw-Aantal; if ($opn) { $lTellers.Text += ('   {0} worden opnieuw gemaakt' -f $opn) }
         $taak = Get-AutoTask
         if ($taak -and $script:Cfg.AutoGepauzeerd) { $knopAuto.Text = 'Automatisch: op pauze (klik = uit)' }
         elseif ($taak) { $knopAuto.Text = 'Automatisch: aan (' + (@($script:Cfg.Tijden) -join ', ') + ')' }
@@ -957,6 +1008,10 @@ $script:chkSterk = Vinkje 'Sterke start: de clip begint bij de actie (bij een la
 $script:chkHook = Vinkje 'Hooktekst groot in beeld in de eerste 3 seconden (met een Claude-sleutel bedacht door Claude, anders de titel)' $yy; $yy += 34
 $script:chkOnder = Vinkje 'Ondertitels in beeld, woord voor woord (op deze pc, eenmalig ongeveer 0,5 GB download)' $yy; $yy += 44
 Veld 'MinScore' 'Minimale viraal-score' 'Elke clip krijgt een score van 0 tot 100. Lager dan dit gaat niet vanzelf online (wel met de hand). 0 = alles posten.' $yy $false; $yy += 86
+$kOpnieuw = Knop 'Wachtrij opnieuw maken' 'gewoon' { Poster-Doe { Vraag-WachtrijOpnieuw $false }; try { Ververs-Posten } catch { } }
+$kOpnieuw.Location = New-Object System.Drawing.Point(8, $yy); $instRol.Controls.Add($kOpnieuw)
+$lOpnieuw = Label-Maak 'Clips die al klaarstaan, maar nog zonder sterke start, hooktekst en ondertitels, opnieuw laten maken.' $fKlein $cZacht
+$lOpnieuw.Location = New-Object System.Drawing.Point(8, ($yy + 50)); $instRol.Controls.Add($lOpnieuw); $yy += 90
 Veld 'Games' 'Games die je speelt' 'Gescheiden door komma. Hiermee sorteer je clips per game.' $yy $false; $yy += 86
 Veld 'OpnameMap' 'Map met hele opnames' 'Waar OBS je streams opslaat.' $yy $true; $yy += 86
 Veld 'DataMap' 'Map voor Kliplab-gegevens' 'Geluid, kniplijsten en het logboek.' $yy $true; $yy += 86
@@ -982,7 +1037,7 @@ $kOpslaan = Knop 'Opslaan' 'hoofd' {
     if (-not [int]::TryParse(([string]$n.MinScore).Trim(), [ref]$ms) -or $ms -lt 0 -or $ms -gt 100) { Meld 'Vul bij Minimale viraal-score een getal van 0 tot 100 in.'; return }
     $n.MinScore = $ms
     # Instellingen die niet op deze pagina staan, blijven zoals ze waren.
-    foreach ($k in 'MaxSeconden', 'OndertitelModel') { $n[$k] = $Inst[$k] }
+    foreach ($k in 'MaxSeconden', 'OndertitelModel', 'OpnieuwGevraagd') { $n[$k] = $Inst[$k] }
     foreach ($k in 'OpnameMap', 'DataMap', 'AiMap', 'F9Map', 'SocialsMap') {
         if (-not $n[$k]) { Meld ('Vul een map in bij ' + $k + '.'); return }
         if ($n[$k] -match '[*?"<>|]') { Meld ('Deze map kan niet: ' + $n[$k]); return }
@@ -1248,6 +1303,16 @@ $form.Add_Shown({
     try { [void](Controleer-PostTaak) } catch { }
     $klaarVoorStart = $false; try { $klaarVoorStart = Ververs-AanDeSlag } catch { }
     if ($eersteKeer -or -not $klaarVoorStart) { Toon-Pagina 'Aan de slag' } else { Toon-Pagina 'Overzicht' }
+    # Een keer na de update naar 1.6: aanbieden om de clips in de wachtrij opnieuw te maken
+    # (alleen als de momenten-zoeker er is, want die maakt de sterke start en de ondertitels).
+    if (-not $eersteKeer -and $klaarVoorStart -and [string]$Inst.OpnieuwGevraagd -ne '1.6') {
+        try {
+            if (Zoeker-Klaar) {
+                $Inst.OpnieuwGevraagd = '1.6'; Bewaar-Instellingen $Inst
+                Vraag-WachtrijOpnieuw $true
+            }
+        } catch { }
+    }
     $timer.Start()
 })
 $script:herstart = $false
