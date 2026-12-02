@@ -559,10 +559,19 @@ foreach ($pct in 34, 33, 33) { [void]$raster.ColumnStyles.Add((New-Object System
 # Kaart: clip-hulp
 $kHulp = Kaart 'Clip-hulp'
 $script:lblHulp = Regel $kHulp (Label-Maak '' $fGroot $cZacht)
-[void](Regel $kHulp (Knoppenrij @(
-    (Knop 'Starten' 'hoofd' { Start-ClipHulp; Start-Sleep -Seconds 2; Ververs-Start }),
-    (Knop 'Stoppen' 'gewoon' { if (Vraag 'Clip-hulp stoppen? Een clip die nu geknipt wordt, wordt de volgende keer opnieuw gemaakt.') { Stop-ClipHulp; Start-Sleep -Seconds 1; Ververs-Start } })
-)))
+$script:knopHulpStart = Knop 'Starten' 'hoofd' { Start-ClipHulp; Start-Sleep -Seconds 2; Ververs-Start }
+$script:knopHulpStop = Knop 'Stoppen' 'gewoon' { if (Vraag 'Clip-hulp stoppen? Een clip die nu geknipt wordt, wordt de volgende keer opnieuw gemaakt.') { Stop-ClipHulp; Start-Sleep -Seconds 1; Ververs-Start } }
+[void](Regel $kHulp (Knoppenrij @($knopHulpStart, $knopHulpStop)))
+# Alleen de knop die nu zin heeft licht op; de andere is grijs en doet niets.
+function Zet-HulpKnoppen([bool]$draait) {
+    foreach ($k in @(@($knopHulpStart, (-not $draait)), @($knopHulpStop, $draait))) {
+        $knop = $k[0]; $aan = [bool]$k[1]
+        $knop.Enabled = $aan
+        if ($aan -and $knop -eq $knopHulpStart) { $knop.BackColor = $cAccent; $knop.ForeColor = $cAchter; $knop.FlatAppearance.BorderSize = 0 }
+        elseif ($aan) { $knop.BackColor = $cKaart2; $knop.ForeColor = $cTekst; $knop.FlatAppearance.BorderSize = 1 }
+        else { $knop.BackColor = $cKaart; $knop.ForeColor = $cZacht; $knop.FlatAppearance.BorderSize = 1 }
+    }
+}
 $script:chkOpstart = Nieuw-Vinkje 'Vanzelf starten met de computer' $cZacht
 $chkOpstart.Checked = (Test-Path -LiteralPath $opstartLnk)
 $chkOpstart.Add_Click({ try { Zet-Opstarten $chkOpstart.Checked } catch { Meld ('Dat lukte niet: ' + $_.Exception.Message) } })
@@ -608,6 +617,7 @@ function Laatste-Stream {
 }
 function Ververs-Start {
     $draait = Clip-Hulp-Draait
+    Zet-HulpKnoppen $draait
     if ($draait) {
         $lblHulp.Text = 'Draait'; $lblHulp.ForeColor = $cAccent
         $zijPunt.ForeColor = $cAccent; $zijTekst.Text = 'Draait op deze pc'
@@ -835,7 +845,9 @@ $kClip = Kaart '' -Vast
 $kClip.Padding = '20,16,8,16'
 $script:pClip = New-Object System.Windows.Forms.Panel
 $pClip.Dock = 'Fill'; $pClip.BackColor = $cKaart; $pClip.AutoScroll = $true; $pClip.Margin = '0,0,0,0'
-Dubbel $pClip; Donker $pClip
+Dubbel $pClip   # gewone (lichte) schuifbalk: die is op de donkere kaart beter te zien
+# Nooit breder dan het vak: dan lopen invoervakken niet buiten beeld en komt er geen schuifbalk opzij.
+$pClip.Add_Resize({ param($s, $e) $clipStapel.MaximumSize = New-Object System.Drawing.Size([Math]::Max(200, $s.ClientSize.Width), 0) })
 [void](Regel $kClip $pClip -Vul)
 $clipStapel = Stapel
 $clipStapel.Padding = '0,0,12,0'
@@ -869,9 +881,11 @@ $script:knopTtKlaar = Knop 'Staat al op TikTok' 'gewoon' { Poster-Doe { Invoke-T
 $rijClip = Knoppenrij @($knopAlles, $knopYt, $knopIg, $knopTt, $knopTtKlaar,
     (Knop 'TikTok-ronde' 'gewoon' { Poster-Doe { Invoke-TikTokRonde } }),
     (Knop 'Opnieuw maken' 'gewoon' { Poster-Doe { Invoke-OpnieuwKnop } }))
-[void](Regel $clipStapel $rijClip)
-$script:lPStatus = Regel $clipStapel (Label-Maak '' $fBasis $cTekst)
-$lPStatus.Margin = '0,8,0,0'
+# Knoppen en status staan vast onder het scrollvak, zodat ze altijd in beeld en binnen het vak blijven.
+$rijClip.Margin = '0,10,12,0'
+[void](Regel $kClip $rijClip)
+$script:lPStatus = Regel $kClip (Label-Maak '' $fBasis $cTekst)
+$lPStatus.Margin = '0,4,12,0'
 $rPost.Controls.Add($kClip, 1, 1)
 
 # --- logboek (onder)
@@ -1410,9 +1424,15 @@ function Ververs-Clips {
     }
     $lvClips.EndUpdate(); Rek-Kolom $lvClips
     $cmbSpel.Items.Clear()
-    $spellen = @(@($Inst.Games) + @(Get-ChildItem -LiteralPath $aiMap -Directory -ErrorAction SilentlyContinue |
-        Where-Object { $_.Name -notlike '_*' } | ForEach-Object { $_.Name })) | Where-Object { $_ } | Sort-Object -Unique
-    foreach ($sp in $spellen) { [void]$cmbSpel.Items.Add($sp) }
+    # Eén keer per spel: "GTA 6", "gta6" en "Gta 6" zijn hetzelfde. De schrijfwijze uit Instellingen wint.
+    $spellen = [ordered]@{}
+    foreach ($sp in @(@($Inst.Games) + @(Get-ChildItem -LiteralPath $aiMap -Directory -ErrorAction SilentlyContinue |
+        Where-Object { $_.Name -notlike '_*' } | ForEach-Object { $_.Name }))) {
+        $sp = ([string]$sp).Trim(); if (-not $sp) { continue }
+        $sleutel = ($sp.ToLowerInvariant() -replace '[^a-z0-9]', '')
+        if (-not $spellen.Contains($sleutel)) { $spellen[$sleutel] = $sp }
+    }
+    foreach ($sp in @($spellen.Values | Sort-Object)) { [void]$cmbSpel.Items.Add($sp) }
     if ($cmbSpel.Items.Count -gt 0) { $cmbSpel.SelectedIndex = 0 }
 }
 
