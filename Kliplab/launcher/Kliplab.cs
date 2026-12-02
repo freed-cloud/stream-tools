@@ -15,7 +15,7 @@ using System.Windows.Forms;
 [assembly: AssemblyDescription("Van stream naar clips, op je eigen pc")]
 [assembly: AssemblyCompany("Freddy den Haan")]
 [assembly: AssemblyProduct("Kliplab")]
-[assembly: AssemblyCopyright("Freddy den Haan 2026 - MIT-licentie")]
+[assembly: AssemblyCopyright("Freddy den Haan 2026 - alle rechten voorbehouden")]
 [assembly: AssemblyVersion(KliplabVersie.Nummer)]
 [assembly: AssemblyFileVersion(KliplabVersie.Nummer)]
 

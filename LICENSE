@@ -1,21 +1,23 @@
-MIT License
+Kliplab - licentie
+Copyright (c) 2026 Freddy den Haan. Alle rechten voorbehouden.
 
-Copyright (c) 2026 Freddy den Haan
+De broncode van Kliplab staat openbaar zodat je hem kunt bekijken en beoordelen,
+bijvoorbeeld als werkgever of als koper. Dat geeft je geen recht om hem te gebruiken.
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+Zonder schriftelijke toestemming van de maker mag je de software of delen ervan niet:
+- kopiëren, verspreiden of opnieuw publiceren;
+- verkopen, verhuren of in een eigen product of dienst gebruiken;
+- aanpassen en de aangepaste versie gebruiken of verspreiden.
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+Wel toegestaan:
+- de code lezen en bekijken op deze pagina;
+- een gekochte of door de maker verstrekte versie van Kliplab gebruiken volgens de
+  voorwaarden die bij die aankoop of verstrekking horen.
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+De software wordt geleverd zoals hij is, zonder enige garantie. De maker is niet
+aansprakelijk voor schade die ontstaat door het gebruik ervan, voor zover de wet dat toestaat.
+
+Versies die eerder onder de MIT-licentie zijn gepubliceerd, blijven onder die licentie
+vallen. Deze licentie geldt voor alle versies vanaf 2 december 2026.
+
+Toestemming of een licentie aanvragen: https://freddydenhaan.com/

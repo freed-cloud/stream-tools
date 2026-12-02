@@ -43,6 +43,9 @@ Er zijn geen beheerdersrechten nodig. Een nieuwe versie installeer je over de ou
 
 Meer details in [SECURITY.md](SECURITY.md).
 
+## Licentie
+De code is openbaar om te bekijken, maar niet vrij te gebruiken, kopiëren of verkopen. Zie [LICENSE](LICENSE).
+
 ---
 
 ## Hoe het is gebouwd
