@@ -26,23 +26,24 @@ $inv = [System.Globalization.CultureInfo]::InvariantCulture
 try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 } catch { }
 
 # ---------- mappen uit de Kliplab-instellingen ----------
-$v = [Environment]::GetFolderPath('MyVideos')
+. (Join-Path $PSScriptRoot 'onderdelen.ps1')
+$std = Kliplab-Standaardmappen
 $cfgMap = Join-Path $env:APPDATA 'Kliplab'
 $cfg = $null
 try { $cfg = Get-Content -LiteralPath (Join-Path $cfgMap 'instellingen.json') -Raw -Encoding UTF8 | ConvertFrom-Json } catch { }
 function Uit-Cfg([string]$naam, [string]$standaard) { if ($cfg -and [string]$cfg.$naam) { return [string]$cfg.$naam } else { return $standaard } }
-$opnameMap = Uit-Cfg 'OpnameMap' $v
-$dataMap   = Uit-Cfg 'DataMap' (Join-Path $v 'Hele streams')
-$aiMap     = Uit-Cfg 'AiMap' (Join-Path $v 'AI-clips')
-$f9Map     = Uit-Cfg 'F9Map' (Join-Path $v 'F9-clips')
-$socials   = Uit-Cfg 'SocialsMap' (Join-Path ([Environment]::GetFolderPath('Desktop')) 'Clips voor socials')
+$opnameMap = Uit-Cfg 'OpnameMap' $std.OpnameMap
+$dataMap   = Uit-Cfg 'DataMap' $std.DataMap
+$aiMap     = Uit-Cfg 'AiMap' $std.AiMap
+$f9Map     = Uit-Cfg 'F9Map' $std.F9Map
+$socials   = Uit-Cfg 'SocialsMap' $std.SocialsMap
 $claudeModel = Uit-Cfg 'ClaudeModel' 'claude-sonnet-5-5'
 # Kanaal en stijl uit de Kliplab-instellingen (niets meer vast in het programma).
 $kanaal = (Uit-Cfg 'Kanaal' '').Trim().TrimStart('@', '#')
 $kanaalTag = ''; if ($kanaal) { $kanaalTag = '#' + (($kanaal -replace '[^A-Za-z0-9_]', '').ToLower()) }
 if ($kanaalTag -eq '#') { $kanaalTag = '' }
-$omschrijving = (Uit-Cfg 'Omschrijving' 'een gezinsvriendelijke gamestream').Trim()
-$vasteTags = (Uit-Cfg 'Hashtags' '#gaming #twitchnl #gamingNL').Trim()
+$omschrijving = (Uit-Cfg 'Omschrijving' 'een gamestream').Trim()
+$vasteTags = (Uit-Cfg 'Hashtags' '#gaming').Trim()
 $watermerk = [bool]$kanaal
 if ($cfg -and ($cfg.PSObject.Properties.Name -contains 'Watermerk') -and -not [bool]$cfg.Watermerk) { $watermerk = $false }
 $hulp      = Join-Path $dataMap 'Hulp'
@@ -94,7 +95,7 @@ function Lees-Sleutel {
 }
 
 # ---------- ffmpeg ----------
-if (-not $Ffmpeg)  { $c = Get-Command ffmpeg.exe -ErrorAction SilentlyContinue | Select-Object -First 1; if ($c) { $Ffmpeg = $c.Source } }
+if (-not $Ffmpeg)  { $Ffmpeg = Zoek-Ffmpeg }
 if (-not $Ffprobe) { if ($Ffmpeg) { $p = Join-Path (Split-Path -Parent $Ffmpeg) 'ffprobe.exe'; if (Test-Path -LiteralPath $p) { $Ffprobe = $p } } }
 if (-not $Ffmpeg -or -not $Ffprobe) { Zeg-Eenmalig 'Staande clips: ffmpeg niet gevonden.'; return }
 
