@@ -28,6 +28,8 @@ GOED OM TE WETEN
 - YouTube zet uploads via een eigen, niet door Google gecontroleerde app soms op prive.
   De Clip-poster meldt dat en pauzeert; zet de video dan in YouTube Studio op openbaar.
 - Muziek onder clips zetten gebruikt het gratis programma ffmpeg (de Clip-poster biedt aan het te installeren).
+- De knop Cijfers laat ook zien hoeveel kijkers blijven kijken en hoeveel procent van een clip ze zien.
+  Zet daarvoor in je Google-project de "YouTube Analytics API" aan en klik een keer opnieuw op YouTube koppelen.
 
 Licentie: MIT (vrij te gebruiken, aan te passen en te delen). Zie LICENSE.txt.
 Code, tests en vragen: https://github.com/freed-cloud/stream-tools

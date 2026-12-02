@@ -53,6 +53,19 @@ met de hand of automatisch samen met YouTube.
 
 ### 5. Leren van de cijfers
 De knop **Cijfers** haalt de weergaven op en laat zien welke game en welk posttijdstip het best werken.
+Met de YouTube Analytics API komt daar per clip bij hoeveel kijkers bleven kijken (`engagedViews` tegenover `views`)
+en hoeveel procent van de clip ze zagen, per soort moment, per viraal-score en per manier van beginnen.
+Een keer per week kijkt de automatische taak zelf naar de cijfers en schuift de beste posttijd mee.
+
+### 6. Gemaakt om bekeken te worden (Kliplab)
+TikTok, Shorts en Reels laten een clip vooral zien als kijkers in de eerste seconden blijven en hem afkijken.
+Daarom maakt Kliplab elke staande clip zo ([`viraal.py`](Kliplab/app/viraal.py) en [`maak-staand.ps1`](Kliplab/app/maak-staand.ps1)):
+- **Sterke start:** het geluid wordt geanalyseerd (lachen, gillen, hard roepen). Komt het hoogtepunt snel, dan begint de clip
+  ongeveer 3 seconden ervoor; komt het pas laat, dan eerst 2 seconden van het hoogtepunt en daarna het verhaal. Maximaal 35 seconden.
+- **Hooktekst** groot in beeld in de eerste 3 seconden, en **ondertitels** woord voor woord (faster-whisper, op de eigen pc),
+  getekend met ffmpeg en libass. Scheldwoorden en bekende verzinsels van Whisper worden eruit gehaald.
+- **Viraal-score** (0 tot 100) uit de start, het hoogtepunt, het praten, de lengte en eventueel het cijfer van Claude.
+  De Clip-poster post zwakke clips niet vanzelf en zet op de beste posttijd de clip met de hoogste score van de game die aan de beurt is.
 
 ---
 
@@ -90,7 +103,9 @@ De map [`tests`](tests) bootst onze echte mappen na: echte bestandsnamen, echte 
 - dat er nooit dubbel gepost wordt, ook niet als venster en taak tegelijk werken;
 - dat een upload naar het verkeerde kanaal niet meetelt en posten pauzeert;
 - dat een kapot statusbestand niet leidt tot opnieuw posten;
-- de muziekfunctie met echte video's (geluid aanwezig, lengte gelijk, muziek wisselt).
+- de muziekfunctie met echte video's (geluid aanwezig, lengte gelijk, muziek wisselt);
+- de viraal-functies: de keuze van het stuk (teaser of direct), ondertitels en hooktekst, de score, zwakke clips en de
+  beste posttijd, en een echte staande clip van begin tot eind (inclusief een controle dat de hooktekst echt in beeld staat).
 
 Bij elke wijziging draaien de tests automatisch via **GitHub Actions** op een echte Windows-machine met
 Windows PowerShell 5.1 (zoals op de stream-pc), en daarnaast met PowerShell 7 op Windows en Linux. Zie het groene vinkje bovenaan.

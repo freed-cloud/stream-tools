@@ -1,4 +1,4 @@
-﻿# Kliplab - van stream naar clips, op je eigen pc (versie 1.5)
+﻿# Kliplab - van stream naar clips, op je eigen pc (versie 1.6)
 # Alles van streamen in 1 venster: clip-hulp, clips kiezen, mappen, opslag en logboek.
 # Verwijderen gaat altijd via de prullenbak en altijd pas na een vraag.
 
@@ -22,7 +22,7 @@ try {
 } catch { }
 
 # ---------- paden ----------
-$KliplabVersie = '1.5.0'
+$KliplabVersie = '1.6.0'
 $app     = $PSScriptRoot                                           # programmabestanden
 
 # ---------- instellingen (per gebruiker, in %APPDATA%\Kliplab) ----------
@@ -44,6 +44,13 @@ function Standaard-Instellingen {
         SocialsMap = (Join-Path ([Environment]::GetFolderPath('Desktop')) 'Clips voor socials')
         Games      = @()
         ObsPad     = 'C:\Program Files\obs-studio\bin\64bit\obs64.exe'
+        # Viraal (maak-staand.ps1 en de Clip-poster lezen deze ook)
+        SterkeStart = $true
+        Hooktekst  = $true
+        Ondertitels = $true
+        MinScore   = 30
+        MaxSeconden = 35
+        OndertitelModel = 'small'
     }
 }
 function Lees-Instellingen {
@@ -581,6 +588,14 @@ try {
     $script:posterGeladen = $true
 } catch { $script:posterFout = $_.Exception.Message } finally { $ErrorActionPreference = $oudeEAP }
 
+# De minimale viraal-score staat bij de Kliplab-instellingen; de Clip-poster gebruikt hem bij de wachtrij.
+function Zet-MinScore([int]$ms) {
+    if (-not $script:posterGeladen) { return }
+    $oud = $ErrorActionPreference; $ErrorActionPreference = 'Stop'
+    try { Reload-Cfg; if ([int]$script:Cfg.MinScore -ne $ms) { $script:Cfg.MinScore = $ms; Save-Cfg } } catch { } finally { $ErrorActionPreference = $oud }
+}
+try { Zet-MinScore ([int]$Inst.MinScore) } catch { }
+
 $pPost = Nieuwe-Pagina 'Posten'
 $rPost = New-Object System.Windows.Forms.TableLayoutPanel
 $rPost.Dock = 'Fill'; $rPost.ColumnCount = 2; $rPost.RowCount = 3; $rPost.BackColor = $cAchter
@@ -622,7 +637,7 @@ $lijstBoven.Controls.Add($cmbBeeld)
 $script:lTellers = Label-Maak '' $fKlein $cZacht; $lTellers.Margin = '0,12,0,0'; $lijstBoven.Controls.Add($lTellers)
 $script:lvPost = Lijst
 $lvPost.MultiSelect = $false
-foreach ($kol in @(@('Nr', 44), @('Game', 120), @('Titel', 330), @('YT', 40), @('TT', 40), @('IG', 40))) { [void]$lvPost.Columns.Add($kol[0], $kol[1]) }
+foreach ($kol in @(@('Nr', 44), @('Game', 120), @('Titel', 330), @('Score', 56), @('YT', 40), @('TT', 40), @('IG', 40))) { [void]$lvPost.Columns.Add($kol[0], $kol[1]) }
 $kLijst.Controls.Add($lvPost); $kLijst.Controls.Add($lijstBoven); $lvPost.BringToFront()
 $rPost.Controls.Add($kLijst, 0, 1)
 
@@ -717,7 +732,7 @@ function Refresh-List {
         if ($lvPost.SelectedIndices.Count -and $lvPost.SelectedIndices[0] -lt @($script:Shown).Count) { $sleutel = [string]@($script:Shown)[$lvPost.SelectedIndices[0]].Key }
         switch ($cmbBeeld.SelectedIndex) {
             1 { $script:Shown = @($script:All | Where-Object { $_.Gepost -and -not $_.TikTok -and $_.YouTubeId -ne 'al eerder gepost' } | Sort-Object { Get-SortKey $_ }) }
-            2 { $script:Shown = @($script:All | Where-Object { -not $_.Gepost -and ($_.MuziekNodig -or $_.Probleem) } | Sort-Object { Get-SortKey $_ }) }
+            2 { $script:Shown = @($script:All | Where-Object { -not $_.Gepost -and ($_.MuziekNodig -or $_.Probleem -or $_.Zwak) } | Sort-Object { Get-SortKey $_ }) }
             3 { $script:Shown = @($script:All | Sort-Object { Get-SortKey $_ }) }
             default { $script:Shown = $script:Queue }
         }
@@ -728,10 +743,11 @@ function Refresh-List {
             $it = New-Object System.Windows.Forms.ListViewItem([string]$nr)
             [void]$it.SubItems.Add($(if ($c.Game) { [string]$c.Game } else { 'Overig' }))
             $t = [string]$c.Title
-            if ($c.MuziekNodig) { $t = '(muziek nodig) ' + $t } elseif ($c.Probleem -and -not $c.Gepost) { $t = '(' + $c.Probleem + ') ' + $t }
+            if ($c.MuziekNodig) { $t = '(muziek nodig) ' + $t } elseif ($c.Probleem -and -not $c.Gepost) { $t = '(' + $c.Probleem + ') ' + $t } elseif ($c.Zwak -and -not $c.Gepost) { $t = '(zwak) ' + $t }
             [void]$it.SubItems.Add($t)
+            [void]$it.SubItems.Add($(if ($c.Score -ge 0) { [string]$c.Score } else { '-' }))
             foreach ($v in @($c.Gepost, $c.TikTok, $c.Instagram)) { [void]$it.SubItems.Add($(if ($v) { $VINK } else { '-' })) }
-            if ($c.MuziekNodig -or ($c.Probleem -and -not $c.Gepost)) { $it.ForeColor = $cZacht }
+            if ($c.MuziekNodig -or (($c.Probleem -or $c.Zwak) -and -not $c.Gepost)) { $it.ForeColor = $cZacht }
             [void]$lvPost.Items.Add($it)
             if ($sleutel -and [string]$c.Key -eq $sleutel) { $kies = $nr - 1 }
         }
@@ -740,7 +756,7 @@ function Refresh-List {
         if ($kies -ge 0) { $lvPost.Items[$kies].Selected = $true; $lvPost.EnsureVisible($kies) }
         else { $tbPTitel.Text = ''; $tbPTekst.Text = '' }
         $tiktok = @($script:All | Where-Object { $_.Gepost -and -not $_.TikTok -and $_.YouTubeId -ne 'al eerder gepost' }).Count
-        $skip = @($script:All | Where-Object { -not $_.Gepost -and ($_.MuziekNodig -or $_.Probleem) }).Count
+        $skip = @($script:All | Where-Object { -not $_.Gepost -and ($_.MuziekNodig -or $_.Probleem -or $_.Zwak) }).Count
         $lTellers.Text = ('{0} in de wachtrij   {1} nog naar TikTok   {2} overgeslagen' -f $script:Queue.Count, $tiktok, $skip)
         $taak = Get-AutoTask
         if ($taak -and $script:Cfg.AutoGepauzeerd) { $knopAuto.Text = 'Automatisch: op pauze (klik = uit)' }
@@ -764,8 +780,15 @@ $lvPost.Add_SelectedIndexChanged({
     if ($i -ge @($script:Shown).Count) { return }
     $c = @($script:Shown)[$i]
     $tbPTitel.Text = [string]$c.Title; $tbPTekst.Text = [string]$c.Text
-    if ($c.Gepost -and $c.YouTubeId -ne 'al eerder gepost') { Set-Status ('Al op YouTube: https://youtube.com/shorts/' + $c.YouTubeId) }
-    elseif (-not ($script:posterGeladen -and $script:Cfg.AutoGepauzeerd)) { Set-Status ('Bestand: ' + $c.Mp4) }
+    $vi = ''
+    if ($c.Score -ge 0) {
+        $vi = 'Viraal-score ' + $c.Score + ' (' + $c.Label + ')'
+        if ($c.Soort) { $vi += '  -  ' + $c.Soort }
+        if ($c.Hook) { $vi += "`r`nHooktekst: " + $c.Hook }
+        $vi += "`r`n"
+    }
+    if ($c.Gepost -and $c.YouTubeId -ne 'al eerder gepost') { Set-Status ($vi + 'Al op YouTube: https://youtube.com/shorts/' + $c.YouTubeId) }
+    elseif (-not ($script:posterGeladen -and $script:Cfg.AutoGepauzeerd)) { Set-Status ($vi + 'Bestand: ' + $c.Mp4) }
 })
 
 # --- uploaden naar YouTube (daarna eventueel TikTok en Instagram)
@@ -781,8 +804,8 @@ function Post-YouTube($c, [bool]$daarna) {
         $c.Gepost = [bool]([string](Get-State $c.Key).youtube)
         if ($script:Cfg.AutoGepauzeerd -and -not (Vraag ('Posten staat op pauze:' + "`r`n`r`n" + [string]$script:Cfg.AutoReden + "`r`n`r`nToch uploaden?"))) { return }
         if ($c.Gepost -and -not (Vraag 'Deze clip staat al op YouTube. Nog een keer uploaden?')) { return }
-        if ($c.MuziekNodig -or $c.Probleem) {
-            $waarom = if ($c.MuziekNodig) { 'er moet nog muziek onder' } else { [string]$c.Probleem }
+        if ($c.MuziekNodig -or $c.Probleem -or $c.Zwak) {
+            $waarom = if ($c.MuziekNodig) { 'er moet nog muziek onder' } elseif ($c.Probleem) { [string]$c.Probleem } else { 'zwakke clip, viraal-score ' + $c.Score }
             if (-not (Vraag ('Deze clip wordt normaal overgeslagen (' + $waarom + '). Toch uploaden?'))) { return }
         }
         if (-not $tbPTitel.Text.Trim()) { Meld 'Vul een titel in.'; return }
@@ -922,6 +945,18 @@ $script:chkWatermerk = New-Object System.Windows.Forms.CheckBox
 $chkWatermerk.Text = 'Kanaalnaam in beeld zetten (@kanaal onderin elke staande clip)'; $chkWatermerk.AutoSize = $true
 $chkWatermerk.ForeColor = $cTekst; $chkWatermerk.Font = $fBasis; $chkWatermerk.Location = New-Object System.Drawing.Point(8, $yy)
 $instRol.Controls.Add($chkWatermerk); $yy += 44
+$lVT = Label-Maak 'Viraal' $fKop $cTekst; $lVT.Location = New-Object System.Drawing.Point(8, ($yy + 6)); $instRol.Controls.Add($lVT); $yy += 40
+$lVU = Label-Maak 'TikTok, Shorts en Reels laten een clip vooral zien als kijkers in de eerste seconden blijven en hem afkijken.' $fKlein $cZacht
+$lVU.Location = New-Object System.Drawing.Point(8, $yy); $instRol.Controls.Add($lVU); $yy += 28
+function Vinkje([string]$tekst, [int]$y) {
+    $c = New-Object System.Windows.Forms.CheckBox
+    $c.Text = $tekst; $c.AutoSize = $true; $c.ForeColor = $cTekst; $c.Font = $fBasis
+    $c.Location = New-Object System.Drawing.Point(8, $y); $instRol.Controls.Add($c); return $c
+}
+$script:chkSterk = Vinkje 'Sterke start: de clip begint bij de actie (bij een laat hoogtepunt eerst 2 seconden daarvan), maximaal 35 seconden' $yy; $yy += 34
+$script:chkHook = Vinkje 'Hooktekst groot in beeld in de eerste 3 seconden (met een Claude-sleutel bedacht door Claude, anders de titel)' $yy; $yy += 34
+$script:chkOnder = Vinkje 'Ondertitels in beeld, woord voor woord (op deze pc, eenmalig ongeveer 0,5 GB download)' $yy; $yy += 44
+Veld 'MinScore' 'Minimale viraal-score' 'Elke clip krijgt een score van 0 tot 100. Lager dan dit gaat niet vanzelf online (wel met de hand). 0 = alles posten.' $yy $false; $yy += 86
 Veld 'Games' 'Games die je speelt' 'Gescheiden door komma. Hiermee sorteer je clips per game.' $yy $false; $yy += 86
 Veld 'OpnameMap' 'Map met hele opnames' 'Waar OBS je streams opslaat.' $yy $true; $yy += 86
 Veld 'DataMap' 'Map voor Kliplab-gegevens' 'Geluid, kniplijsten en het logboek.' $yy $true; $yy += 86
@@ -942,11 +977,18 @@ $kOpslaan = Knop 'Opslaan' 'hoofd' {
     $n.Games = @($velden['Games'].Text.Split(',') | ForEach-Object { $_.Trim() } | Where-Object { $_ })
     $n.Kanaal = $n.Kanaal.TrimStart('@', '#')
     $n.Watermerk = [bool]$chkWatermerk.Checked
+    $n.SterkeStart = [bool]$chkSterk.Checked; $n.Hooktekst = [bool]$chkHook.Checked; $n.Ondertitels = [bool]$chkOnder.Checked
+    $ms = 0
+    if (-not [int]::TryParse(([string]$n.MinScore).Trim(), [ref]$ms) -or $ms -lt 0 -or $ms -gt 100) { Meld 'Vul bij Minimale viraal-score een getal van 0 tot 100 in.'; return }
+    $n.MinScore = $ms
+    # Instellingen die niet op deze pagina staan, blijven zoals ze waren.
+    foreach ($k in 'MaxSeconden', 'OndertitelModel') { $n[$k] = $Inst[$k] }
     foreach ($k in 'OpnameMap', 'DataMap', 'AiMap', 'F9Map', 'SocialsMap') {
         if (-not $n[$k]) { Meld ('Vul een map in bij ' + $k + '.'); return }
         if ($n[$k] -match '[*?"<>|]') { Meld ('Deze map kan niet: ' + $n[$k]); return }
     }
     try { Bewaar-Instellingen $n } catch { Meld ('Opslaan lukte niet: ' + $_.Exception.Message); return }
+    Zet-MinScore $ms
     foreach ($k in 'DataMap', 'AiMap', 'F9Map') { New-Item -ItemType Directory -Force -Path $n[$k] -ErrorAction SilentlyContinue | Out-Null }
     if (Clip-Hulp-Draait) { Stop-ClipHulp; Start-Sleep -Seconds 1; $script:hulpHerstart = $true }
     Meld 'Opgeslagen. Kliplab start opnieuw met je nieuwe instellingen.'
@@ -961,6 +1003,7 @@ function Vul-Velden {
         if ($k -eq 'Games') { $velden[$k].Text = (@($Inst.Games) -join ', ') } else { $velden[$k].Text = [string]$Inst[$k] }
     }
     $chkWatermerk.Checked = [bool]$Inst.Watermerk
+    $chkSterk.Checked = [bool]$Inst.SterkeStart; $chkHook.Checked = [bool]$Inst.Hooktekst; $chkOnder.Checked = [bool]$Inst.Ondertitels
 }
 Vul-Velden
 function Ververs-Instellingen {

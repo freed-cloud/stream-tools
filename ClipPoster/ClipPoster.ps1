@@ -145,6 +145,13 @@ $DefaultCfg = [pscustomobject]@{
     TikTokLaatsteSlot = ''
     AutoGepauzeerd = $false
     AutoReden     = ''
+    # Viraal-score (Kliplab zet die bij het maken van een staande clip): clips onder deze score gaan niet
+    # vanzelf online, maar staan bij Overgeslagen en kunnen met de hand. 0 = alles posten.
+    MinScore      = 30
+    # Op deze posttijd gaat de beste clip van de game die aan de beurt is. Leeg = vanzelf: uit de cijfers
+    # (knop Cijfers, en een keer per week vanzelf), en zolang die er niet zijn de tijd het dichtst bij 19:00.
+    BesteTijd     = ''
+    CijfersDatum  = ''
 }
 # Instellingen van versie 4 (alleen gebruikt door playingparentsnl, waar de Clip-poster mee begon).
 $V4Cfg = @{
@@ -467,7 +474,20 @@ function New-Clip {
     return [pscustomobject]@{
         Key = ''; Game = ''; Title = ''; Text = ''; Mp4 = ''; Txt = ''; Bron = ''; Nr = 0
         Probleem = ''; MuziekNodig = $false; Gepost = $false; TikTok = $false; YouTubeId = ''; Instagram = $false
+        Score = -1; Label = ''; Soort = ''; Hook = ''; Zwak = $false
     }
+}
+
+# Viraal-gegevens die Kliplab bij het maken van een staande clip bewaart ("Replay ... - info.json":
+# score, soort moment, hooktekst, sterke start, ondertitels). $null = geen (bijv. een oudere clip).
+function Get-ClipInfo([string]$key) {
+    $base = Get-OriginalName $key
+    if (-not $base -or $base -notlike 'Replay *') { return $null }
+    foreach ($d in @($SocialsDir, $GepostDir)) {
+        $p = Join-Path $d ($base + ' - info.json')
+        if (Test-Path -LiteralPath $p) { $j = Load-Json $p $null; if ($j) { return $j } }
+    }
+    return $null
 }
 
 # Alle clips die er nu klaarstaan (nog niet in "Gepost").
@@ -539,6 +559,14 @@ function Get-AllClips {
         $c.TikTok = [bool]$s.tiktok
         $c.Instagram = [bool]([string]$s.instagram)
         if ($c.Title.Length -gt 100) { $c.Title = $c.Title.Substring(0, 100).Trim() }
+        # Viraal-score: zwakke clips gaan niet vanzelf online (wel met de hand).
+        $info = Get-ClipInfo $c.Key
+        if ($info) {
+            if ($null -ne $info.score -and [string]$info.score -ne '') { $c.Score = [int]$info.score }
+            $c.Label = [string]$info.label; $c.Soort = [string]$info.soort; $c.Hook = [string]$info.hook
+            $min = [int]$script:Cfg.MinScore
+            if ($min -gt 0 -and $c.Score -ge 0 -and $c.Score -lt $min -and -not $c.Gepost) { $c.Zwak = $true }
+        }
     }
     return $list.ToArray()
 }
@@ -565,7 +593,7 @@ function Get-SortKey($c) {
 
 # De wachtrij voor YouTube: oud naar nieuw per game, om en om volgens de rotatie.
 function Get-Queue($all) {
-    $ok = @($all | Where-Object { -not $_.Gepost -and -not $_.Probleem -and -not $_.MuziekNodig })
+    $ok = @($all | Where-Object { -not $_.Gepost -and -not $_.Probleem -and -not $_.MuziekNodig -and -not $_.Zwak })
     $perGame = [ordered]@{}
     foreach ($c in ($ok | Sort-Object { Get-SortKey $_ })) {
         if (-not $perGame.Contains($c.Game)) { $perGame[$c.Game] = New-Object System.Collections.Generic.Queue[object] }
@@ -606,6 +634,32 @@ function Get-Queue($all) {
     return $out.ToArray()
 }
 
+# De posttijd waarop de beste clip gaat: uit de cijfers (BesteTijd), anders de ingestelde tijd het dichtst bij 19:00.
+function Get-BesteTijd {
+    $tijden = @(@($script:Cfg.Tijden) | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ -match '^\d{1,2}:\d{2}$' })
+    if (-not $tijden.Count) { return '' }
+    $bt = ([string]$script:Cfg.BesteTijd).Trim()
+    if ($bt -and ($tijden -contains $bt)) { return $bt }
+    return ($tijden | Sort-Object { [math]::Abs((Get-TijdVanDag $_).TotalMinutes - 19 * 60) } | Select-Object -First 1)
+}
+function Get-TijdVanDag([string]$t) {
+    return ([datetime]::ParseExact($t.Trim(), [string[]]@('HH:mm', 'H:mm'), [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::None).TimeOfDay)
+}
+# Welke clip gaat er nu online? Normaal de eerste uit de wachtrij. Rond de beste posttijd (45 minuten ervoor
+# of erna): de clip met de hoogste viraal-score van de game die aan de beurt is. Om en om blijft zo gelijk.
+function Select-Volgende($q, [datetime]$nu) {
+    $q = @($q)
+    if (-not $q.Count) { return $null }
+    $bt = Get-BesteTijd
+    if (-not $bt) { return $q[0] }
+    if ([math]::Abs(($nu.TimeOfDay - (Get-TijdVanDag $bt)).TotalMinutes) -gt 45) { return $q[0] }
+    $game = [string]$q[0].Game
+    $beste = @($q | Where-Object { [string]$_.Game -eq $game -and $_.Score -ge 0 } |
+        Sort-Object @{ Expression = { [int]$_.Score }; Descending = $true }, @{ Expression = { Get-SortKey $_ } }) | Select-Object -First 1
+    if ($beste -and [int]$beste.Score -gt [int]$q[0].Score) { return $beste }
+    return $q[0]
+}
+
 # Controle: klopt de volgorde, zijn er dubbele of kapotte clips?
 function Get-Checks($all) {
     $msgs = New-Object System.Collections.Generic.List[string]
@@ -623,6 +677,8 @@ function Get-Checks($all) {
     foreach ($c in ($all | Where-Object { $_.Probleem })) { $msgs.Add(('Overgeslagen: {0} ({1})' -f (Split-Path $c.Mp4 -Leaf), $c.Probleem)) }
     $m = @($all | Where-Object { $_.MuziekNodig -and -not $_.Gepost })
     if ($m.Count) { $msgs.Add(('{0} clips van een stream met slecht geluid worden overgeslagen tot er muziek onder zit (knop "Muziek eronder").' -f $m.Count)) }
+    $zw = @($all | Where-Object { $_.Zwak -and -not $_.Gepost -and -not $_.Probleem })
+    if ($zw.Count) { $msgs.Add(('{0} zwakke clips (viraal-score onder {1}) gaan niet vanzelf online. Wil je er toch een posten, kies hem dan bij Overgeslagen.' -f $zw.Count, [int]$script:Cfg.MinScore)) }
     $per = @{}
     foreach ($c in @(Get-Queue $all)) { if (-not $per.ContainsKey($c.Game)) { $per[$c.Game] = 0 }; $per[$c.Game]++ }
     $perDag = [math]::Max(1, @($script:Cfg.Tijden).Count)
@@ -671,7 +727,8 @@ function Invoke-Login($client) {
     $redirect = "http://127.0.0.1:$port"
     $q = @{
         client_id = $client.client_id; redirect_uri = $redirect; response_type = 'code'
-        scope = 'https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly'; code_challenge = $challenge
+        # yt-analytics.readonly: kijkcijfers per clip lezen (hoeveel kijkers bleven, hoeveel procent ze keken).
+        scope = 'https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly https://www.googleapis.com/auth/yt-analytics.readonly'; code_challenge = $challenge
         code_challenge_method = 'S256'; access_type = 'offline'; prompt = 'consent select_account'; state = $state
     }
     $qs = ($q.GetEnumerator() | ForEach-Object { '{0}={1}' -f $_.Key, [Uri]::EscapeDataString([string]$_.Value) }) -join '&'
@@ -1193,6 +1250,9 @@ function Complete-Upload([string]$key, [string]$game, [string]$out, [string]$wan
         return $msg
     }
     $s.youtube = $parts[1]; $s.kanaal = $parts[3]; $s.datum = (Get-Date -Format 'yyyy-MM-dd HH:mm')
+    # Viraal-gegevens bij de post bewaren: dan kunnen de cijfers later laten zien wat werkt.
+    $ci = Get-ClipInfo $key
+    if ($ci) { foreach ($n in 'score', 'label', 'soort', 'teaser', 'ondertitels', 'duur') { if ($ci.PSObject.Properties.Name -contains $n) { Set-Prop $s $n $ci.$n } } }
     Save-Status
     # Eerste geslaagde upload: dit kanaal onthouden, zodat een upload naar een ander kanaal later opvalt.
     if (-not $script:Cfg.KanaalId -and $parts[3]) {
@@ -1244,19 +1304,23 @@ function Invoke-AutoPost {
     $q = @(Get-Queue $all)
     if ($script:Cfg.AutoGepauzeerd) { Write-Log ('Automatisch posten staat op pauze: ' + $script:Cfg.AutoReden); return }
     if (-not $q.Count) {
-        Write-Log 'Geen clips meer in de wachtrij. Zet nieuwe clips klaar.'
+        $zw = @($all | Where-Object { $_.Zwak -and -not $_.Gepost -and -not $_.Probleem }).Count
+        $extraZwak = ''; if ($zw) { $extraZwak = (' ({0} zwakke clips overgeslagen: die kun je met de hand posten.)' -f $zw) }
+        Write-Log ('Geen clips meer in de wachtrij. Zet nieuwe clips klaar.' + $extraZwak)
         $vandaag = Get-Date -Format 'yyyy-MM-dd'
-        if ([string]$script:Cfg.LeegGemeld -ne $vandaag) { Send-Phone ($Merk + ': wachtrij leeg') 'Er staan geen clips meer klaar om te posten. Zet nieuwe clips klaar.' 'high'; Set-Prop $script:Cfg 'LeegGemeld' $vandaag; Save-Cfg }
+        if ([string]$script:Cfg.LeegGemeld -ne $vandaag) { Send-Phone ($Merk + ': wachtrij leeg') ('Er staan geen clips meer klaar om te posten. Zet nieuwe clips klaar.' + $extraZwak) 'high'; Set-Prop $script:Cfg 'LeegGemeld' $vandaag; Save-Cfg }
         return
     }
-    $c = $q[0]
-    if ($Proef) { Write-Log ('PROEF: zou nu posten: [{0}] {1}  ({2})' -f $c.Game, $c.Title, (Split-Path $c.Mp4 -Leaf)); return }
+    $c = Select-Volgende $q (Get-Date)
+    if ($Proef) { Write-Log ('PROEF: zou nu posten: [{0}] {1}  ({2}{3})' -f $c.Game, $c.Title, (Split-Path $c.Mp4 -Leaf), $(if ($c.Score -ge 0) { ', viraal-score ' + $c.Score } else { '' })); return }
     if (-not (Enter-UploadLock)) { Write-Log 'Er loopt al een upload (venster of taak). Deze beurt wordt overgeslagen.'; return }
     try {
         # Vlak voor de upload nog een keer kijken of de clip intussen al gepost is.
         $all = Get-AllClips; $q = @(Get-Queue $all)
         if (-not $q.Count) { Write-Log 'Geen clips meer in de wachtrij.'; return }
-        $c = $q[0]
+        $c = Select-Volgende $q (Get-Date)
+        $gekozen = ($c.Key -ne $q[0].Key)
+        if ($gekozen) { Write-Log ('Beste posttijd: de clip met de hoogste viraal-score ({0}) gaat nu.' -f $c.Score) }
         if (-not (Test-FileReady $c.Mp4)) { Write-Log ('Clip wordt nog gekopieerd of is in gebruik, deze beurt overgeslagen: ' + (Split-Path $c.Mp4 -Leaf)); return }
         try { $token = Get-AccessToken } catch { Write-Log ('Inloggen mislukt: ' + $_.Exception.Message); Send-Phone ($Merk + ': inloggen mislukt') ('Automatisch posten lukt niet: ' + $_.Exception.Message) 'high'; return }
         $priv = [string]$script:Cfg.Privacy
@@ -1264,6 +1328,9 @@ function Invoke-AutoPost {
         Write-Log ('Uploaden: [{0}] {1}' -f $c.Game, $c.Title)
         $out = [string](& $UploadJob $token $c.Mp4 $meta | Select-Object -Last 1)
         [void](Complete-Upload $c.Key $c.Game $out $priv)
+        # Onthouden dat deze clip als beste is voorgetrokken: bij het vergelijken van posttijden telt hij niet mee
+        # (anders lijkt de beste posttijd vanzelf steeds beter, alleen omdat daar de beste clips gaan).
+        if ($gekozen -and $out -like 'OK|*') { Reload-State; Set-Prop (Get-State $c.Key) 'gekozen' $true; Save-Status }
         # Ook naar Instagram (als dat aan staat en YouTube gelukt is).
         $ki = Get-Koppeling $InstaFile
         if ($out -like 'OK|*' -and -not $script:Cfg.AutoGepauzeerd -and $ki -and $ki.Auto -and (Test-InstaGekoppeld) -and -not [string](Get-State $c.Key).instagram) {
@@ -1272,6 +1339,20 @@ function Invoke-AutoPost {
             [void](Complete-Insta $c $iout)
         }
     } finally { Exit-UploadLock }
+    Update-CijfersWekelijks
+}
+
+# Een keer per week de cijfers ophalen, zodat de beste posttijd vanzelf meegaat met wat werkt.
+function Update-CijfersWekelijks {
+    try {
+        Reload-Cfg
+        $laatst = [string]$script:Cfg.CijfersDatum
+        if ($laatst -and $laatst -ge (Get-Date).AddDays(-7).ToString('yyyy-MM-dd')) { return }
+        $rows = @(Get-YouTubeStats)
+        $bt = Update-BesteTijd $rows
+        Reload-Cfg; Set-Prop $script:Cfg 'CijfersDatum' (Get-Date -Format 'yyyy-MM-dd'); Save-Cfg
+        if ($bt) { Write-Log ('Cijfers bekeken: de beste clips gaan voortaan om ' + $bt + '.') }
+    } catch { Write-Log ('Cijfers bekijken lukte niet: ' + $_.Exception.Message) }
 }
 
 function Get-AutoTask { try { return (Get-ScheduledTask -TaskName $TaskName -ErrorAction Stop) } catch { return $null } }
@@ -1307,6 +1388,7 @@ function Move-ToGepost($c) {
         $base = 'Replay ' + $Matches[1]; if ($Matches[2]) { $base += (' moment {0}' -f $Matches[2]) }
         $paths += (Join-Path $SocialsDir ($base + ' - staand.mp4'))
         $paths += (Join-Path $SocialsDir ($base + ' - tekst.txt'))
+        $paths += (Join-Path $SocialsDir ($base + ' - info.json'))
     }
     foreach ($p in ($paths | Select-Object -Unique)) {
         if ($p -and (Test-Path -LiteralPath $p)) {
@@ -1486,16 +1568,57 @@ function Invoke-MusicBatch([int]$max) {
 }
 
 # ---------------------------------------------------------------- cijfers van YouTube
+# Kijkcijfers per clip (YouTube Analytics): weergaven, hoeveel kijkers bleven (engagedViews: verder gekeken
+# dan het begin), hoeveel procent van de clip ze zagen, delen en nieuwe abonnees. De 200 best bekeken
+# video's van het kanaal sinds $van. Geeft een hashtabel video-ID -> cijfers.
+function Get-YouTubeAnalytics([string]$token, [string]$van) {
+    $tot = (Get-Date).ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)
+    $metrics = 'views,engagedViews,averageViewDuration,averageViewPercentage,shares,subscribersGained'
+    $u = ('https://youtubeanalytics.googleapis.com/v2/reports?ids=channel%3D%3DMINE&startDate={0}&endDate={1}&metrics={2}&dimensions=video&sort=-views&maxResults=200' -f $van, $tot, $metrics)
+    $r = Invoke-RestMethod -Uri $u -Headers @{ Authorization = "Bearer $token" }
+    $kol = @{}; $i = 0
+    foreach ($h in @($r.columnHeaders)) { $kol[[string]$h.name] = $i; $i++ }
+    $uit = @{}
+    foreach ($row in @($r.rows)) {
+        if ($null -eq $row) { continue }
+        $uit[[string]$row[$kol['video']]] = [pscustomobject]@{
+            Views = [int]$row[$kol['views']]; Engaged = [int]$row[$kol['engagedViews']]; Duur = [double]$row[$kol['averageViewDuration']]
+            Procent = [double]$row[$kol['averageViewPercentage']]; Delen = [int]$row[$kol['shares']]; Abonnees = [int]$row[$kol['subscribersGained']]
+        }
+    }
+    return $uit
+}
+# Een foutmelding van YouTube Analytics in gewone taal, met wat je moet doen.
+function Get-AnalyticsUitleg($err) {
+    $m = ([string]$err.ErrorDetails.Message + ' ' + [string]$err.Exception.Message)
+    if ($m -match 'SCOPE_INSUFFICIENT|insufficient authentication scopes|insufficientPermissions') {
+        return 'nog geen toestemming. Klik een keer op "YouTube koppelen" en laat alle vinkjes aan (nieuw: kijkcijfers bekijken).'
+    }
+    if ($m -match 'accessNotConfigured|SERVICE_DISABLED|has not been used in project|is disabled') {
+        return 'de YouTube Analytics API staat nog uit in je Google-project. Zet hem aan op https://console.cloud.google.com/apis/library/youtubeanalytics.googleapis.com (zelfde project als bij YouTube koppelen) en probeer het over een paar minuten opnieuw.'
+    }
+    if ($m.Length -gt 200) { $m = $m.Substring(0, 200) }
+    return ('lukte nu niet (' + $m.Trim() + ').')
+}
+
+$script:AnalyticsFout = ''
 function Get-YouTubeStats {
     Reload-State
     $ids = @{}
+    $eerste = ''
     foreach ($k in $script:Done.Keys) {
         $s = $script:Done[$k]
         $id = [string]$s.youtube
-        if ($id -and $id -ne 'al eerder gepost' -and $id -notlike 'sim*') { $ids[$id] = $k }
+        if ($id -and $id -ne 'al eerder gepost' -and $id -notlike 'sim*') {
+            $ids[$id] = $k
+            $d = ([string]$s.datum); if ($d.Length -ge 10) { $d = $d.Substring(0, 10); if (-not $eerste -or $d -lt $eerste) { $eerste = $d } }
+        }
     }
     if (-not $ids.Count) { return @() }
     $token = Get-AccessToken
+    $an = @{}; $script:AnalyticsFout = ''
+    if (-not $eerste) { $eerste = (Get-Date).AddDays(-90).ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture) }
+    try { $an = Get-YouTubeAnalytics $token $eerste } catch { $script:AnalyticsFout = Get-AnalyticsUitleg $_ }
     $rows = New-Object System.Collections.Generic.List[object]
     $all = @($ids.Keys)
     for ($i = 0; $i -lt $all.Count; $i += 50) {
@@ -1506,33 +1629,121 @@ function Get-YouTubeStats {
             $uur = -1; $dag = ''
             if ($s.datum) { try { $dt = [datetime]::ParseExact([string]$s.datum, 'yyyy-MM-dd HH:mm', [Globalization.CultureInfo]::InvariantCulture); $uur = $dt.Hour; $dag = $dt.ToString('ddd', [Globalization.CultureInfo]'nl-NL') } catch { } }
             $game = Get-GameFromText ([string]$v.snippet.description)
-            $rows.Add([pscustomobject]@{ Titel = $v.snippet.title; Game = $game; Uur = $uur; Dag = $dag; Views = [int]$v.statistics.viewCount; Likes = [int]$v.statistics.likeCount; Id = $v.id })
+            $row = [pscustomobject]@{ Titel = $v.snippet.title; Game = $game; Uur = $uur; Dag = $dag; Views = [int]$v.statistics.viewCount; Likes = [int]$v.statistics.likeCount; Id = $v.id
+                AnViews = 0; Engaged = 0; Procent = 0.0; Delen = 0; Abonnees = 0
+                Soort = [string]$s.soort; Label = [string]$s.label; Score = $(if ($null -ne $s.score -and [string]$s.score -ne '') { [int]$s.score } else { -1 }); Gekozen = [bool]$s.gekozen
+                Start = $(if ($s.PSObject.Properties.Name -contains 'teaser') { if ($s.teaser) { 'hoogtepunt eerst' } else { 'direct bij de actie' } } else { '' })
+                Ondertitels = $(if ($s.PSObject.Properties.Name -contains 'ondertitels') { if ($s.ondertitels) { 'met ondertitels' } else { 'zonder ondertitels' } } else { '' }) }
+            if ($an.ContainsKey([string]$v.id)) {
+                $x = $an[[string]$v.id]
+                $row.AnViews = $x.Views; $row.Engaged = $x.Engaged; $row.Procent = $x.Procent; $row.Delen = $x.Delen; $row.Abonnees = $x.Abonnees
+            }
+            $rows.Add($row)
         }
     }
     return $rows.ToArray()
 }
 
+# "Bleef kijken": van alle keren dat een clip in beeld kwam, hoe vaak keek iemand verder dan het begin (in %).
+function Get-BleefProcent($rows) {
+    $v = 0; $e = 0
+    foreach ($r in @($rows)) { if ([int]$r.AnViews -gt 0) { $v += [int]$r.AnViews; $e += [int]$r.Engaged } }
+    if ($v -le 0) { return -1 }
+    return [int][math]::Round(100.0 * $e / $v)
+}
+function Get-GemProcent($rows) {
+    $x = @(@($rows) | Where-Object { [int]$_.AnViews -gt 0 })
+    if (-not $x.Count) { return -1 }
+    return [int][math]::Round((($x | Measure-Object Procent -Average).Average))
+}
+# Het uur met de meeste weergaven (minstens 3 clips op dat uur). $null = nog te weinig cijfers.
+# Clips die als beste naar de beste posttijd zijn voorgetrokken tellen niet mee (die zouden dat uur mooier maken).
+function Get-BesteUur($rows) {
+    $best = $null
+    foreach ($h in (@($rows) | Where-Object { $_.Uur -ge 0 -and -not $_.Gekozen } | Group-Object Uur)) {
+        $avg = [math]::Round((($h.Group | Measure-Object Views -Average).Average), 0)
+        if ($h.Count -ge 3 -and (-not $best -or $avg -gt $best.Avg)) { $best = @{ Uur = [int]$h.Name; Avg = $avg } }
+    }
+    return $best
+}
+# Zet de beste posttijd (BesteTijd) op de ingestelde posttijd die het dichtst bij het beste uur ligt.
+# Geeft die tijd terug, of '' als er nog te weinig cijfers zijn.
+function Update-BesteTijd($rows) {
+    $best = Get-BesteUur $rows
+    if (-not $best) { return '' }
+    $tijden = @(@($script:Cfg.Tijden) | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ -match '^\d{1,2}:\d{2}$' })
+    if (-not $tijden.Count) { return '' }
+    $bt = $tijden | Sort-Object { [math]::Abs((Get-TijdVanDag $_).TotalMinutes - ($best.Uur * 60 + 30)) } | Select-Object -First 1
+    Reload-Cfg
+    if ([string]$script:Cfg.BesteTijd -ne $bt) { $script:Cfg.BesteTijd = $bt; Save-Cfg }
+    return $bt
+}
+
+function Add-Vergelijking($sb, [string]$kop, $rows, [string]$veld) {
+    $groepen = @(@($rows) | Where-Object { [int]$_.AnViews -gt 0 -and [string]$_.$veld } | Group-Object $veld | Sort-Object Name)
+    if ($groepen.Count -lt 1) { return $null }
+    [void]$sb.AppendLine(); [void]$sb.AppendLine($kop)
+    $beste = $null
+    foreach ($g in $groepen) {
+        $b = Get-BleefProcent $g.Group; $p = Get-GemProcent $g.Group
+        $v = [math]::Round((($g.Group | Measure-Object Views -Average).Average), 0)
+        [void]$sb.AppendLine(('  {0}: {1}% bleef kijken, {2}% bekeken, {3} weergaven ({4} clips)' -f $g.Name, $b, $p, $v, $g.Count))
+        if ($g.Count -ge 3 -and (-not $beste -or $b -gt $beste.Bleef)) { $beste = @{ Naam = $g.Name; Bleef = $b; Aantal = $g.Count } }
+    }
+    if ($groepen.Count -lt 2) { return $null }
+    return $beste
+}
+
 function Format-Stats($rows) {
     if (-not $rows -or -not @($rows).Count) { return ('Nog geen cijfers: er zijn nog geen clips met ' + $MerkDe + ' gepost.') }
+    $rows = @($rows)
     $sb = New-Object System.Text.StringBuilder
-    [void]$sb.AppendLine((('Cijfers van {0} clips die met ' + $MerkDe + ' zijn gepost:') -f @($rows).Count)); [void]$sb.AppendLine()
-    [void]$sb.AppendLine('Gemiddeld aantal weergaven per game:')
+    [void]$sb.AppendLine((('Cijfers van {0} clips die met ' + $MerkDe + ' zijn gepost:') -f $rows.Count))
+    $advies = New-Object System.Collections.Generic.List[string]
+    $metAn = @($rows | Where-Object { [int]$_.AnViews -gt 0 })
+    if ($metAn.Count) {
+        [void]$sb.AppendLine(); [void]$sb.AppendLine('Houden je clips kijkers vast? (YouTube, cijfers lopen 1 a 2 dagen achter)')
+        [void]$sb.AppendLine(('  Bleef kijken: {0}%   (van alle keren dat een clip in beeld kwam, keek men zo vaak verder dan het begin)' -f (Get-BleefProcent $metAn)))
+        [void]$sb.AppendLine(('  Gemiddeld bekeken: {0}% van de clip' -f (Get-GemProcent $metAn)))
+        $d = ($metAn | Measure-Object Delen -Sum).Sum; $ab = ($metAn | Measure-Object Abonnees -Sum).Sum
+        [void]$sb.AppendLine(('  Gedeeld: {0} keer   Nieuwe abonnees: {1}' -f $d, $ab))
+        $s1 = Add-Vergelijking $sb 'Per soort moment:' $rows 'Soort'
+        if ($s1) { $advies.Add(('"{0}" houdt kijkers het best vast ({1}% bleef kijken). Daar mogen er meer van.' -f $s1.Naam, $s1.Bleef)) }
+        $s2 = Add-Vergelijking $sb 'Per viraal-score (klopt de score?):' $rows 'Label'
+        $s3 = Add-Vergelijking $sb 'Begin van de clip:' $rows 'Start'
+        if ($s3) { $advies.Add(('Clips met "{0}" houden kijkers het best vast ({1}%).' -f $s3.Naam, $s3.Bleef)) }
+        $s4 = Add-Vergelijking $sb 'Ondertitels:' $rows 'Ondertitels'
+        $top = @($metAn | Where-Object { $_.Label -eq 'Top' }); $zwak = @($metAn | Where-Object { $_.Label -eq 'Zwak' })
+        if ($top.Count -ge 3 -and $zwak.Count -ge 3 -and (Get-BleefProcent $zwak) -ge (Get-BleefProcent $top)) {
+            $advies.Add('Zwakke clips doen het niet slechter dan Top-clips: zet de minimale viraal-score lager (Instellingen).')
+        }
+    } elseif ($script:AnalyticsFout) {
+        [void]$sb.AppendLine(); [void]$sb.AppendLine('Kijkduur per clip: ' + $script:AnalyticsFout)
+    }
+    [void]$sb.AppendLine(); [void]$sb.AppendLine('Gemiddeld aantal weergaven per game:')
     foreach ($g in ($rows | Group-Object Game | Sort-Object Name)) {
         $avg = [math]::Round((($g.Group | Measure-Object Views -Average).Average), 0)
-        [void]$sb.AppendLine(('  {0}: {1} ({2} clips)' -f $(if ($g.Name) { $g.Name } else { 'onbekend' }), $avg, $g.Count))
+        $b = Get-BleefProcent $g.Group
+        [void]$sb.AppendLine(('  {0}: {1} ({2} clips){3}' -f $(if ($g.Name) { $g.Name } else { 'onbekend' }), $avg, $g.Count, $(if ($b -ge 0) { ', ' + $b + '% bleef kijken' } else { '' })))
     }
-    [void]$sb.AppendLine(); [void]$sb.AppendLine('Gemiddeld per posttijd:')
-    $best = $null
-    foreach ($h in ($rows | Where-Object { $_.Uur -ge 0 } | Group-Object Uur | Sort-Object { [int]$_.Name })) {
+    [void]$sb.AppendLine(); [void]$sb.AppendLine('Gemiddeld per posttijd (zonder de clips die als beste zijn voorgetrokken):')
+    foreach ($h in ($rows | Where-Object { $_.Uur -ge 0 -and -not $_.Gekozen } | Group-Object Uur | Sort-Object { [int]$_.Name })) {
         $avg = [math]::Round((($h.Group | Measure-Object Views -Average).Average), 0)
         [void]$sb.AppendLine(('  rond {0}:00 uur: {1} ({2} clips)' -f $h.Name, $avg, $h.Count))
-        if ($h.Count -ge 3 -and (-not $best -or $avg -gt $best.Avg)) { $best = @{ Uur = $h.Name; Avg = $avg } }
     }
+    $best = Get-BesteUur $rows
     [void]$sb.AppendLine(); [void]$sb.AppendLine('Best bekeken:')
-    foreach ($r in ($rows | Sort-Object Views -Descending | Select-Object -First 5)) { [void]$sb.AppendLine(('  {0} weergaven  -  {1}' -f $r.Views, $r.Titel)) }
+    foreach ($r in ($rows | Sort-Object Views -Descending | Select-Object -First 5)) {
+        $b = ''; if ([int]$r.AnViews -gt 0) { $b = ('  ({0}% bleef kijken)' -f [int][math]::Round(100.0 * $r.Engaged / $r.AnViews)) }
+        [void]$sb.AppendLine(('  {0} weergaven  -  {1}{2}' -f $r.Views, $r.Titel, $b))
+    }
     [void]$sb.AppendLine()
-    if ($best) { [void]$sb.AppendLine(('Advies: rond {0}:00 uur doen je clips het best (gemiddeld {1} weergaven).' -f $best.Uur, $best.Avg)) }
+    if ($best) {
+        [void]$sb.AppendLine(('Advies: rond {0}:00 uur doen je clips het best (gemiddeld {1} weergaven).' -f $best.Uur, $best.Avg))
+        $bt = Get-BesteTijd; if ($bt) { [void]$sb.AppendLine(('  De clip met de hoogste viraal-score gaat daarom om ' + $bt + '.')) }
+    }
     else { [void]$sb.AppendLine('Advies volgt zodra er per posttijd minstens 3 clips zijn (na ongeveer een week automatisch posten).') }
+    foreach ($a in $advies) { [void]$sb.AppendLine('  ' + $a) }
     return $sb.ToString()
 }
 
@@ -2310,7 +2521,13 @@ function Invoke-MuziekKnop {
     Refresh-List
 }
 function Show-Cijfers {
-    try { Set-Status 'Cijfers ophalen bij YouTube...'; $txtS = Format-Stats (Get-YouTubeStats); Set-Status ''; [System.Windows.Forms.MessageBox]::Show($txtS, 'Cijfers') | Out-Null }
+    try {
+        Set-Status 'Cijfers ophalen bij YouTube...'
+        $rows = @(Get-YouTubeStats)
+        [void](Update-BesteTijd $rows)
+        Reload-Cfg; Set-Prop $script:Cfg 'CijfersDatum' (Get-Date -Format 'yyyy-MM-dd'); Save-Cfg
+        $txtS = Format-Stats $rows; Set-Status ''; [System.Windows.Forms.MessageBox]::Show($txtS, 'Cijfers') | Out-Null
+    }
     catch { Set-Status ('Cijfers ophalen mislukt: ' + $_.Exception.Message + ' (log eventueel opnieuw in via YouTube koppelen.)') }
 }
 function Show-Telefoon {
@@ -2449,8 +2666,10 @@ $lst.Add_DrawItem({
     $titleRect = New-Object System.Drawing.Rectangle($tx, ($r.Y + 7), ($chipX - 114 - $tx - 8), 22)
     [System.Windows.Forms.TextRenderer]::DrawText($g, [string]$c.Title, $Letter.Head, $titleRect, $Kleur.Text, [System.Windows.Forms.TextFormatFlags]'EndEllipsis,NoPrefix,SingleLine,VerticalCenter')
     $sub = Split-Path $c.Mp4 -Leaf; $subColor = $Kleur.Muted
+    if ($c.Score -ge 0) { $sub = ('Viraal-score {0} ({1})  -  ' -f $c.Score, $c.Label) + $sub }
     if ($c.MuziekNodig) { $sub = 'Muziek nodig  -  ' + $sub; $subColor = $Kleur.Amber }
     elseif ($c.Probleem) { $sub = $c.Probleem; $subColor = $Kleur.Amber }
+    elseif ($c.Zwak -and -not $c.Gepost) { $sub = ('Zwakke clip (viraal-score {0}): gaat niet vanzelf online' -f $c.Score); $subColor = $Kleur.Amber }
     $subRect = New-Object System.Drawing.Rectangle($x, ($r.Y + 32), ($chipX - 114 - $x - 8), 18)
     [System.Windows.Forms.TextRenderer]::DrawText($g, $sub, $Letter.Small, $subRect, $subColor, [System.Windows.Forms.TextFormatFlags]'EndEllipsis,NoPrefix,SingleLine')
     $g.FillRectangle((Get-Brush $Kleur.Line), ($r.X + 12), ($r.Bottom - 1), ($r.Width - 24), 1)
@@ -2593,7 +2812,7 @@ function Refresh-List {
     switch ($script:View) {
         0 { $script:Shown = $script:Queue }
         1 { $script:Shown = @($script:All | Where-Object { $_.Gepost -and -not $_.TikTok -and $_.YouTubeId -ne 'al eerder gepost' } | Sort-Object { Get-SortKey $_ }) }
-        2 { $script:Shown = @($script:All | Where-Object { -not $_.Gepost -and ($_.MuziekNodig -or $_.Probleem) } | Sort-Object { Get-SortKey $_ }) }
+        2 { $script:Shown = @($script:All | Where-Object { -not $_.Gepost -and ($_.MuziekNodig -or $_.Probleem -or $_.Zwak) } | Sort-Object { Get-SortKey $_ }) }
         default { $script:Shown = @($script:All | Sort-Object { Get-SortKey $_ }) }
     }
     $lst.BeginUpdate(); $lst.Items.Clear()
@@ -2611,7 +2830,7 @@ function Refresh-List {
         $lblEmpty.Visible = $true; $lblEmpty.BringToFront()
     }
     $tiktok = @($script:All | Where-Object { $_.Gepost -and -not $_.TikTok -and $_.YouTubeId -ne 'al eerder gepost' }).Count
-    $skip = @($script:All | Where-Object { -not $_.Gepost -and ($_.MuziekNodig -or $_.Probleem) }).Count
+    $skip = @($script:All | Where-Object { -not $_.Gepost -and ($_.MuziekNodig -or $_.Probleem -or $_.Zwak) }).Count
     $kanaal = if ($script:Cfg.KanaalNaam) { [string]$script:Cfg.KanaalNaam + '   ' } else { '' }
     $lblSub.Text = ('{0}{1} in de wachtrij   {2} nog naar TikTok   {3} overgeslagen' -f $kanaal, $script:Queue.Count, $tiktok, $skip)
     $lblNext.Text = $(if ($script:Queue.Count) { 'Volgende: ' + $script:Queue[0].Title } else { 'De wachtrij is leeg.' })
@@ -2680,8 +2899,8 @@ function Start-YouTube($c, [bool]$thenTikTok) {
         $a = [System.Windows.Forms.MessageBox]::Show('Deze clip staat al op YouTube. Nog een keer uploaden?', 'Let op', 'YesNo')
         if ($a -ne 'Yes') { return }
     }
-    if ($c.MuziekNodig -or $c.Probleem) {
-        $why = if ($c.MuziekNodig) { 'stream met slecht geluid, er moet nog muziek onder' } else { $c.Probleem }
+    if ($c.MuziekNodig -or $c.Probleem -or $c.Zwak) {
+        $why = if ($c.MuziekNodig) { 'stream met slecht geluid, er moet nog muziek onder' } elseif ($c.Probleem) { $c.Probleem } else { 'zwakke clip, viraal-score ' + $c.Score }
         if ([System.Windows.Forms.MessageBox]::Show(('Deze clip wordt normaal overgeslagen ({0}). Toch uploaden?' -f $why), 'Let op', 'YesNo') -ne 'Yes') { return }
     }
     if (-not $txtTitle.Text.Trim()) { [System.Windows.Forms.MessageBox]::Show('Vul een titel in.') | Out-Null; return }

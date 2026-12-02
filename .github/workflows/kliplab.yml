@@ -75,7 +75,7 @@ jobs:
           $setup = Get-ChildItem dist\Kliplab-Setup-*.exe | Select-Object -First 1
           Start-Process $setup.FullName -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/LOG=installatie.log' -Wait
           $map = Join-Path $env:LOCALAPPDATA 'Programs\Kliplab'
-          $nodig = 'Kliplab.exe', 'app\Stream-app.ps1', 'app\ClipPoster.ps1', 'app\StreamCheck.ps1', 'app\clip-hulp.ps1', 'app\maak-staand.ps1', 'app\Kliplab.ico', 'unins000.exe'
+          $nodig = 'Kliplab.exe', 'app\Stream-app.ps1', 'app\ClipPoster.ps1', 'app\StreamCheck.ps1', 'app\clip-hulp.ps1', 'app\maak-staand.ps1', 'app\viraal.py', 'app\zoek_momenten.py', 'app\Kliplab.ico', 'unins000.exe'
           $mist = @($nodig | Where-Object { -not (Test-Path (Join-Path $map $_)) })
           if ($mist) { Get-Content installatie.log -Tail 40; throw ('Ontbreekt na installatie: ' + ($mist -join ', ')) }
           if (-not (Test-Path (Join-Path ([Environment]::GetFolderPath('Programs')) 'Kliplab.lnk'))) { throw 'Snelkoppeling in het Startmenu ontbreekt' }

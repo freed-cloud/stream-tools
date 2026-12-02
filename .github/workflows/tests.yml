@@ -22,6 +22,10 @@ jobs:
         shell: pwsh
         run: choco install ffmpeg -y --no-progress
 
+      - name: numpy installeren (voor de Kliplab-tests met echte clips)
+        shell: pwsh
+        run: python -m pip install --disable-pip-version-check --quiet numpy
+
       - name: Controle - scripts opgeslagen als UTF-8 met BOM (nodig voor PowerShell 5.1)
         shell: pwsh
         run: |
@@ -59,11 +63,13 @@ jobs:
       - uses: actions/checkout@v5
       - name: ffmpeg installeren (Linux)
         if: runner.os == 'Linux'
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg python3-numpy
       - name: ffmpeg installeren (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
-        run: choco install ffmpeg -y --no-progress
+        run: |
+          choco install ffmpeg -y --no-progress
+          python -m pip install --disable-pip-version-check --quiet numpy
       - name: Tests Clip-poster (PowerShell 7)
         shell: pwsh
         run: |

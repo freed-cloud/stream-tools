@@ -1,0 +1,408 @@
+#!/usr/bin/env python3
+"""Kliplab - een clip klaarmaken om viraal te gaan (versie 1).
+
+Gebruik:
+  python -E -P viraal.py clip.mp4 --start S --eind E [--moment A,B] [--sterk] [--ondertitels]
+                         [--model small] [--taal nl] [--prompt "..."] [--max 35] [--min 10] [--ffmpeg pad]
+
+Wat het doet (alles op deze pc):
+  1. Zoekt in het geluid het hoogtepunt: lachen, gillen, hard roepen (zelfde kenmerken als zoek_momenten.py).
+  2. Kiest het stuk dat in de staande clip komt ("sterke start", met --sterk):
+       - komt het hoogtepunt snel: de clip begint ongeveer 3 seconden ervoor;
+       - komt het pas laat: eerst 2 seconden van het hoogtepunt (teaser), daarna het verhaal;
+       - nooit langer dan --max seconden, nooit korter dan --min seconden.
+  3. Schrijft uit wat er gezegd wordt, met de tijd van elk woord (met --ondertitels, via faster-whisper).
+     Bekende verzinsels van Whisper bij stilte of muziek worden weggelaten en scheldwoorden worden afgeplakt.
+
+Uitvoer: JSON op stdout, met tijden in seconden vanaf het begin van het bestand.
+Alleen het videobestand wordt gelezen (via ffmpeg); er wordt niets weggeschreven.
+"""
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+
+SR = 16000
+N, H = 512, 320           # venster 32 ms, stap 20 ms (50 per seconde)
+PER_SEC = 10              # de planning werkt in stapjes van 0,1 s
+
+# Zinnen die Whisper verzint bij stilte, muziek of gelach (vooral in het Nederlands).
+VERZINSELS = (
+    "amara.org", "ondertiteling", "ondertiteld door", "ondertitels door", "bedankt voor het kijken",
+    "bedankt voor het luisteren", "dank je wel voor het kijken", "tv gelderland", "abonneer",
+    "like en subscribe", "www.", ".com", "copyright", "muziek speelt", "[muziek]", "(muziek)",
+)
+# Woorden die niet in een gezinsvriendelijke ondertitel horen (worden k*** in plaats van weggelaten,
+# zodat de ondertitel gelijk blijft lopen met wat je hoort). Ook samenstellingen die ermee beginnen.
+# (Niet als begin: "hoer" en "flikker", anders worden ook "hoera" en "flikkeren" afgeplakt.)
+SCHELD_BEGIN = ("kanker", "kut", "tering", "tyfus", "fuck", "godverdom", "klootzak", "mongool")
+SCHELD_HEEL = {"godver", "kk", "kkr", "shit", "lul", "kolere", "pleuris", "fck", "wtf", "hoer", "hoeren",
+               "flikker", "flikkers"}
+
+
+# ----------------------------------------------------------------------------- geluid
+def lees_geluid(ffmpeg, pad, start, duur):
+    import numpy as np
+    cmd = [ffmpeg, "-v", "error", "-ss", "%.3f" % max(0.0, start), "-i", pad, "-t", "%.3f" % max(0.1, duur),
+           "-vn", "-ac", "1", "-ar", str(SR), "-f", "f32le", "-"]
+    return np.frombuffer(subprocess.run(cmd, check=True, capture_output=True).stdout, dtype=np.float32)
+
+
+def kenmerken(x):
+    """Per stap van 20 ms: hardheid van het stemgebied, hoe 'stemachtig' het klinkt, en de toonhoogte.
+    (Zelfde berekening als in zoek_momenten.py.)"""
+    import numpy as np
+    nf = max(0, (len(x) - N) // H)
+    win = np.hanning(N).astype(np.float32)
+    f = np.fft.rfftfreq(N, 1 / SR)
+    band = (f >= 300) & (f < 3400)
+    db = np.empty(nf, np.float32); harm = np.empty(nf, np.float32); f0 = np.empty(nf, np.float32)
+    idx = np.arange(N)[None, :]
+    for a in range(0, nf, 20000):
+        e = min(nf, a + 20000)
+        fr = x[(np.arange(a, e) * H)[:, None] + idx] * win
+        p = np.abs(np.fft.rfft(fr, axis=1)) ** 2
+        db[a:e] = 10 * np.log10(p[:, band].mean(1) + 1e-12)
+        r = np.fft.irfft(p, axis=1)
+        seg = r[:, 32:161]                       # toonhoogte tussen 100 en 500 Hz
+        harm[a:e] = seg.max(1) / (r[:, 0] + 1e-12)
+        f0[a:e] = SR / (seg.argmax(1) + 32)
+    return db, harm, f0
+
+
+def lach_treinen(hv):
+    """Het 'ha-ha-ha'-ritme: 3 of meer korte, hoge stemstootjes vlak na elkaar. (Zelfde als zoek_momenten.py.)"""
+    import numpy as np
+    trein = np.zeros(len(hv), dtype=np.float32)
+    d = np.diff(np.concatenate(([0], hv.astype(np.int8), [0])))
+    begin = np.flatnonzero(d == 1); eind = np.flatnonzero(d == -1)
+    kort = (eind - begin >= 2) & (eind - begin <= 15)
+    begin, eind = begin[kort], eind[kort]
+    i = 0
+    while i < len(begin):
+        j = i
+        while j + 1 < len(begin) and 6 <= begin[j + 1] - begin[j] <= 22:
+            j += 1
+        if j - i >= 2:
+            trein[begin[i]:eind[j]] = 1.0
+        i = j + 1
+    return trein
+
+
+def spraak(x, m, db5):
+    """Per 0,1 s: wordt er gepraat? Met de spraakherkenner van faster-whisper (Silero), anders op hardheid."""
+    import numpy as np
+    try:
+        from faster_whisper.vad import VadOptions, get_speech_timestamps
+        sp = np.zeros(m, dtype=np.float32)
+        opties = VadOptions(threshold=0.5, min_speech_duration_ms=200, min_silence_duration_ms=300, speech_pad_ms=100)
+        for seg in get_speech_timestamps(x, opties, sampling_rate=SR):
+            sp[seg["start"] * PER_SEC // SR:seg["end"] * PER_SEC // SR + 1] = 1.0
+        return sp[:m], "vad"
+    except Exception:
+        # Geen spraakherkenner: alles wat duidelijk harder is dan het zachtste kwart telt als stem.
+        if not len(db5):
+            return np.zeros(m, dtype=np.float32), "hardheid"
+        drempel = float(np.percentile(db5, 25)) + 6.0
+        return (db5 > drempel).astype(np.float32)[:m], "hardheid"
+
+
+def glad(sig, w):
+    """Voortschrijdend gemiddelde over w stapjes (zelfde lengte als het signaal)."""
+    import numpy as np
+    if w <= 1 or len(sig) == 0:
+        return np.asarray(sig, dtype=np.float32)
+    return np.convolve(sig, np.ones(w, dtype=np.float32) / w, mode="same")
+
+
+def analyseer(x):
+    """Geeft per 0,1 s: interesse (lachen + hard, afgevlakt over 1 s), lachen, hard en spraak."""
+    import numpy as np
+    m = int(len(x) * PER_SEC // SR)
+    db, harm, f0 = kenmerken(x)
+    m = min(m, len(db) // 5)
+    if m <= 0:
+        return {"interesse": [], "lach": [], "luid": [], "sp": [], "spraakbron": "geen"}
+    db, harm, f0 = db[:m * 5], harm[:m * 5], f0[:m * 5]
+    db5 = db.reshape(m, 5).mean(1)
+    sp, bron = spraak(x, m, db5)
+    sp_f = np.repeat(sp, 5) > 0.5
+    stem = db[sp_f & (harm > 0.45)]
+    # Gewone praathardheid in deze clip: het rustigere deel van het praten (30e percentiel).
+    basis = float(np.percentile(stem, 30)) if len(stem) >= 150 else float(np.median(db))
+    hv = (harm > 0.55) & (f0 > 280) & (db > basis + 8)             # hoge, luide stem
+    trein = lach_treinen(hv)
+    hv1 = hv.reshape(m, 5).mean(1)
+    tr1 = trein.reshape(m, 5).max(1)
+    lach = hv1 + 1.5 * tr1
+    luid = ((db > basis + 12) & (harm > 0.45)).reshape(m, 5).mean(1)
+    interesse = glad(lach + 0.7 * luid, PER_SEC)
+    return {"interesse": [float(v) for v in interesse], "lach": [float(v) for v in glad(lach, PER_SEC)],
+            "luid": [float(v) for v in luid], "sp": [float(v) for v in sp], "spraakbron": bron}
+
+
+# ----------------------------------------------------------------------------- planning (pure Python)
+def _pauzes(sp, minimaal=3):
+    """Pauzes in het praten: lijst van (begin, eind) in stapjes, minstens `minimaal` stapjes lang."""
+    uit, i, n = [], 0, len(sp)
+    while i < n:
+        if sp[i] < 0.5:
+            j = i
+            while j < n and sp[j] < 0.5:
+                j += 1
+            if j - i >= minimaal:
+                uit.append((i, j))
+            i = j
+        else:
+            i += 1
+    return uit
+
+
+def _start_bij_pauze(sp, doel, lo, hi):
+    """Begin vlak voordat er weer gepraat wordt, zo dicht mogelijk bij `doel` (tussen lo en hi)."""
+    kand = [e for b, e in _pauzes(sp) if lo <= e <= hi]
+    if not kand:
+        return max(0, doel)
+    return max(0, min(kand, key=lambda e: abs(e - doel)) - 2)
+
+
+def _eind_bij_pauze(sp, doel, lo, hi, n):
+    """Stop kort nadat er een pauze begint, zo dicht mogelijk bij `doel` (tussen lo en hi)."""
+    kand = [b for b, e in _pauzes(sp) if lo <= b <= hi]
+    if not kand:
+        return min(n, doel)
+    return min(n, min(kand, key=lambda b: abs(b - doel)) + 4)
+
+
+def kies_stuk(interesse, sp, moment=None, sterk=True, maxf=350, minf=100):
+    """Kiest welk stuk in de clip komt. Alles in stapjes van 0,1 s, vanaf het begin van het geanalyseerde stuk.
+
+    Geeft: start, eind, teaser (begin, eind) of None, piek (stapje) of None, begin_moment, soort_keuze.
+    """
+    n = len(interesse)
+    leeg = {"start": 0, "eind": n, "teaser": None, "piek": None, "begin_moment": None, "keuze": "heel"}
+    if n == 0:
+        return leeg
+    if not sterk:
+        return leeg
+    # 1. Het hoogtepunt (bij een AI-clip in de buurt van het moment dat de momenten-zoeker vond).
+    lo, hi = 0, n
+    if moment:
+        lo, hi = max(0, int(moment[0]) - 20), min(n, int(moment[1]) + 20)
+        if hi - lo < 10:
+            lo, hi = 0, n
+    p = max(range(lo, hi), key=lambda k: interesse[k])
+    pv = interesse[p]
+    gesorteerd = sorted(interesse)
+    mediaan = gesorteerd[n // 2]
+    if pv < 0.25 or pv < mediaan + 0.15:
+        return _zonder_hoogtepunt(interesse, sp, maxf, minf)
+
+    # 2. Begin en eind van het moment: zolang het levendig blijft (gaatjes tot 1 s mogen).
+    drempel = max(0.12, 0.35 * pv)
+    o, gat = p, 0
+    while o > 0:
+        if interesse[o - 1] >= drempel:
+            o -= 1; gat = 0
+        elif gat < 10:
+            o -= 1; gat += 1
+        else:
+            break
+    o += gat
+    r, gat = p, 0
+    while r < n - 1:
+        if interesse[r + 1] >= drempel * 0.8:
+            r += 1; gat = 0
+        elif gat < 15:
+            r += 1; gat += 1
+        else:
+            break
+    r -= gat
+
+    # 3. Eind: kort na het moment, bij een pauze; minstens 3 s na het hoogtepunt.
+    eind = min(n, r + 15)
+    eind = _eind_bij_pauze(sp, eind, eind - 5, min(n, eind + 20), n)
+    eind = max(eind, min(n, p + 30))
+
+    # 4. Start: het moment moet in de eerste seconden beginnen.
+    teaser = None
+    if o <= 60:
+        start = max(0, o - 30)
+        start = _start_bij_pauze(sp, start, max(0, o - 50), max(0, o - 10))
+        keuze = "direct"
+    else:
+        teaser = (max(0, p - 8), min(n, p + 12))
+        start = max(0, o - 80)
+        start = _start_bij_pauze(sp, start, max(0, o - 100), max(0, o - 50))
+        keuze = "teaser"
+
+    # 5. Lengte bewaken.
+    def tlen():
+        return (teaser[1] - teaser[0]) if teaser else 0
+
+    nodig = eind - (maxf - tlen())              # zo laat moet de start minstens zijn
+    if nodig > start:
+        # Eerst de aanloop korter (maar liefst minstens 3 s voor het moment), dan pas het eind.
+        start = min(nodig, max(start, o - 30))
+        if tlen() + (eind - start) > maxf:
+            eind = max(min(n, p + 20), start + (maxf - tlen()))
+    tekort = minf - (tlen() + (eind - start))
+    if tekort > 0:
+        eind = min(n, eind + tekort)
+        tekort = minf - (tlen() + (eind - start))
+        if tekort > 0:
+            start = max(0, start - tekort)
+    # Een teaser heeft geen zin als het verhaal toch al vlak voor het hoogtepunt begint.
+    if teaser and p - start <= 50:
+        teaser = None
+        keuze = "direct"
+    return {"start": start, "eind": eind, "teaser": teaser, "piek": p, "begin_moment": o, "keuze": keuze}
+
+
+def _zonder_hoogtepunt(interesse, sp, maxf, minf):
+    """Geen duidelijk hoogtepunt (bijvoorbeeld een rustig gesprek): stilte aan het begin eraf,
+    en is de clip te lang, dan het levendigste stuk."""
+    n = len(interesse)
+    eerste = next((k for k in range(n) if sp[k] >= 0.5 or interesse[k] > 0.05), 0)
+    start = max(0, eerste - 3)
+    if n - start <= maxf:
+        return {"start": start, "eind": n, "teaser": None, "piek": None, "begin_moment": None, "keuze": "rustig"}
+    som = [0.0]
+    for k in range(n):
+        som.append(som[-1] + interesse[k] + 0.5 * sp[k])
+    beste = max(range(0, n - maxf + 1), key=lambda s: som[s + maxf] - som[s])
+    s = _start_bij_pauze(sp, beste, max(0, beste - 20), beste + 20)
+    e = min(n, s + maxf)
+    e = _eind_bij_pauze(sp, e, e - 30, e, n)
+    if e - s < minf:
+        e = min(n, s + minf)
+    return {"start": s, "eind": e, "teaser": None, "piek": None, "begin_moment": None, "keuze": "rustig"}
+
+
+def kenmerken_voor_score(a, plan):
+    """Getallen voor de viraal-score, over het stuk dat echt in de clip komt."""
+    it, sp, lach = a["interesse"], a["sp"], a["lach"]
+    s, e = plan["start"], max(plan["start"] + 1, plan["eind"])
+    if plan["teaser"]:
+        b0, b1 = plan["teaser"]
+        begin = it[b0:b1]
+    else:
+        begin = it[s:s + 30]
+    stuk = it[s:e] or [0.0]
+    return {
+        "hook": round(sum(begin) / max(1, len(begin)), 3),
+        "piek": round(max(stuk + (begin or [0.0])), 3),
+        "lach": round(max(lach[s:e] or [0.0]), 3),
+        "spraak": round(sum(sp[s:e]) / max(1, e - s), 3),
+        "duur": round(((plan["teaser"][1] - plan["teaser"][0]) if plan["teaser"] else 0) / PER_SEC + (e - s) / PER_SEC, 1),
+    }
+
+
+# ----------------------------------------------------------------------------- ondertitels
+def is_verzinsel(tekst):
+    t = tekst.strip().lower()
+    return (not t) or any(v in t for v in VERZINSELS)
+
+
+def plak_af(woord):
+    """Scheldwoord? Dan de eerste letter met sterretjes (de leestekens blijven staan)."""
+    m = re.match(r"^(\W*)(.*?)(\W*)$", woord, re.UNICODE)
+    voor, kern, na = m.group(1), m.group(2), m.group(3)
+    k = kern.lower()
+    if k in SCHELD_HEEL or any(k.startswith(b) for b in SCHELD_BEGIN):
+        return voor + kern[:1] + "*" * max(2, len(kern) - 1) + na
+    return woord
+
+
+def schrijf_uit(x, model, taal, prompt):
+    """Woorden met tijden (in seconden vanaf het begin van x)."""
+    from faster_whisper import WhisperModel
+    draden = max(2, (os.cpu_count() or 4) // 2)
+    wm = WhisperModel(model, device="cpu", compute_type="int8", cpu_threads=draden)
+    segmenten, _ = wm.transcribe(x, language=taal or None, word_timestamps=True, vad_filter=True,
+                                 vad_parameters={"min_silence_duration_ms": 300},
+                                 initial_prompt=prompt or None, condition_on_previous_text=False, beam_size=5)
+    return woorden_uit(segmenten)
+
+
+def woorden_uit(segmenten):
+    woorden = []
+    for seg in segmenten:
+        if is_verzinsel(getattr(seg, "text", "")):
+            continue
+        if getattr(seg, "no_speech_prob", 0.0) > 0.8 and getattr(seg, "avg_logprob", 0.0) < -1.0:
+            continue
+        for w in (getattr(seg, "words", None) or []):
+            t = (w.word or "").strip()
+            if not t or w.probability < 0.15:
+                continue
+            woorden.append({"w": plak_af(t), "s": round(float(w.start), 2), "e": round(float(w.end), 2),
+                            "p": round(float(w.probability), 2)})
+    return woorden
+
+
+# ----------------------------------------------------------------------------- start
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("video")
+    ap.add_argument("--start", type=float, default=0.0)
+    ap.add_argument("--eind", type=float, default=0.0)
+    ap.add_argument("--moment", default="")            # "begin,eind" in seconden vanaf het begin van het bestand
+    ap.add_argument("--sterk", action="store_true")
+    ap.add_argument("--ondertitels", action="store_true")
+    ap.add_argument("--model", default="small")
+    ap.add_argument("--taal", default="nl")
+    ap.add_argument("--prompt", default="")
+    ap.add_argument("--max", dest="maximum", type=float, default=35.0)
+    ap.add_argument("--min", dest="minimum", type=float, default=10.0)
+    ap.add_argument("--ffmpeg", default="ffmpeg")
+    a = ap.parse_args()
+
+    S = max(0.0, a.start)
+    duur = a.eind - S if a.eind > S else 0.0
+    try:
+        x = lees_geluid(a.ffmpeg, a.video, S, duur if duur > 0 else 36000.0)
+    except Exception as e:
+        print(json.dumps({"fout": "geluid lezen mislukt: %s" % str(e)[:200]})); return
+    if len(x) < SR:
+        print(json.dumps({"fout": "te kort of geen geluid", "seconden": round(len(x) / SR, 1)})); return
+
+    an = analyseer(x)
+    hint = None
+    if a.moment:
+        try:
+            m0, m1 = [float(v) for v in a.moment.split(",")[:2]]
+            hint = ((m0 - S) * PER_SEC, (m1 - S) * PER_SEC)
+        except ValueError:
+            hint = None
+    plan = kies_stuk(an["interesse"], an["sp"], hint, a.sterk, int(a.maximum * PER_SEC), int(a.minimum * PER_SEC))
+    uit = {
+        "versie": 1,
+        "start": round(S + plan["start"] / PER_SEC, 2),
+        "eind": round(S + plan["eind"] / PER_SEC, 2),
+        "teaser": [round(S + t / PER_SEC, 2) for t in plan["teaser"]] if plan["teaser"] else None,
+        "piek": round(S + plan["piek"] / PER_SEC, 2) if plan["piek"] is not None else None,
+        "keuze": plan["keuze"],
+        "kenmerken": kenmerken_voor_score(an, plan),
+        "spraakbron": an["spraakbron"],
+        "woorden": [],
+    }
+    if a.ondertitels:
+        try:
+            test = os.environ.get("KLIPLAB_TEST_WOORDEN")       # alleen voor de tests: woorden uit een bestand
+            if test:
+                with open(test, encoding="utf-8") as f:
+                    ruw = json.load(f)
+                woorden = [dict(w, w=plak_af(w["w"])) for w in ruw if not is_verzinsel(w["w"])]
+            else:
+                woorden = schrijf_uit(x, a.model, a.taal, a.prompt)
+            uit["woorden"] = [dict(w, s=round(S + w["s"], 2), e=round(S + w["e"], 2)) for w in woorden]
+        except Exception as e:
+            uit["ondertitel_fout"] = ("%s: %s" % (type(e).__name__, e))[:300]
+    print(json.dumps(uit))
+
+
+if __name__ == "__main__":
+    main()

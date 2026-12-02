@@ -299,5 +299,196 @@ Save-Cfg; Save-Cfg   # zorgt voor een .bak
 Check ($script:Cfg.KanaalId -eq 'UCnieuw123') 'reservekopie gebruikt, kanaalcontrole blijft'
 Check ((Load-Json $ConfigFile $null).KanaalId -eq 'UCnieuw123') 'config.json hersteld'
 
+"=================== Viraal: score, beste posttijd en cijfers (Clip-poster) ==================="
+$env:CLIPPOSTER_TESTROOT = New-TestRoot 'clipposter-test-4'
+. $src -GeenVenster
+function Zet-Info([string]$naam, [int]$score, [string]$soort, [bool]$teaser) {
+    $o = [ordered]@{ versie = 1; naam = $naam; soort = $soort; score = $score; label = $(if ($score -ge 70) { 'Top' } elseif ($score -ge 45) { 'Goed' } else { 'Zwak' }); hook = 'Hook van ' + $naam; teaser = $teaser; ondertitels = $true; duur = 21.5 }
+    [IO.File]::WriteAllText((Join-Path $SocialsDir ($naam + ' - info.json')), (([pscustomobject]$o) | ConvertTo-Json), (New-Object System.Text.UTF8Encoding($false)))
+}
+# Drie Arma-clips met een score: een zwakke, een goede en een top-clip.
+Zet-Info 'Replay 2026-11-16 15-14-01 moment 01' 20 'druk gesprek met elkaar' $false
+Zet-Info 'Replay 2026-11-16 15-14-01 moment 02' 55 'praten met anderen' $false
+Zet-Info 'Replay 2026-11-17 21-23-08 moment 09' 92 'lachen of gillen' $true
+$all = @(Get-AllClips); $q = @(Get-Queue $all)
+$zwak = $all | ? Key -eq '2026-11-16 15-14-01 m01'
+Check ($zwak.Score -eq 20 -and $zwak.Zwak) 'score uit info.json, onder de 30 = zwak'
+Check (-not ($q.Key -contains '2026-11-16 15-14-01 m01')) 'zwakke clip niet in de wachtrij'
+Check (($all | ? Key -eq '2026-11-17 21-23-08 m09').Hook -eq 'Hook van Replay 2026-11-17 21-23-08 moment 09') 'hooktekst gelezen'
+Check (@($all | ? { $_.Score -lt 0 }).Count -gt 10) 'clips zonder info.json: score onbekend, gewoon in de rij'
+Check ((Get-Checks $all) -match 'zwakke clips' ) 'controle meldt zwakke clips'
+$script:Cfg.MinScore = 0; Save-Cfg
+Check ((@(Get-Queue (Get-AllClips)).Key -contains '2026-11-16 15-14-01 m01')) 'minimale score 0 = alles posten'
+$script:Cfg.MinScore = 30; Save-Cfg
+"== Beste posttijd"
+Check ((Get-BesteTijd) -eq '19:06') "zonder cijfers: de tijd het dichtst bij 19:00 ($(Get-BesteTijd))"
+$script:Cfg.LaatsteGame = 'GTA 6'; Save-Cfg
+$q = @(Get-Queue (Get-AllClips))
+Check ($q[0].Game -eq 'Arma Reforger' -and $q[0].Key -ne '2026-11-17 21-23-08 m09') 'eerste in de rij is de oudste Arma-clip'
+$vandaag = (Get-Date).Date
+$s1 = Select-Volgende $q ($vandaag.AddHours(19).AddMinutes(10))
+Check ($s1.Key -eq '2026-11-17 21-23-08 m09') "om 19:10: de Arma-clip met de hoogste score ($($s1.Key), score $($s1.Score))"
+$s2 = Select-Volgende $q ($vandaag.AddHours(12).AddMinutes(7))
+Check ($s2.Key -eq $q[0].Key) 'om 12:07: gewoon de eerste uit de rij'
+$s3 = Select-Volgende $q ($vandaag.AddHours(20))
+Check ($s3.Key -eq $q[0].Key) 'om 20:00 (meer dan 45 minuten na 19:06): de eerste uit de rij'
+$script:Cfg.BesteTijd = '21:03'
+Check ((Select-Volgende $q ($vandaag.AddHours(21))).Key -eq '2026-11-17 21-23-08 m09') 'beste tijd uit de cijfers (21:03) wordt gebruikt'
+$script:Cfg.BesteTijd = '13:37'
+Check ((Get-BesteTijd) -eq '19:06') 'beste tijd die geen posttijd is: terug naar de standaard'
+$script:Cfg.BesteTijd = ''; Save-Cfg
+"== Score bij de post bewaard en info.json mee naar Gepost"
+$top = $all | ? Key -eq '2026-11-17 21-23-08 m09'
+$null = Complete-Upload $top.Key $top.Game 'OK|top1|public|UC0EU7Am-oiUnpg_yv9FHJkQ|playingparentsnl'
+$st = (Load-Json $StatusFile $null).($top.Key)
+Check ($st.score -eq 92 -and $st.soort -eq 'lachen of gillen' -and $st.teaser -eq $true) 'score, soort en teaser in het statusbestand'
+(Get-State $top.Key).tiktok = $true; Save-Status
+Move-ToGepost $top
+Check (Test-Path -LiteralPath (Join-Path $GepostDir 'Replay 2026-11-17 21-23-08 moment 09 - info.json')) 'info.json mee naar Gepost'
+Check ((Get-ClipInfo $top.Key).score -eq 92) 'info daarna nog te vinden (in Gepost)'
+"== Cijfers met kijkduur (nepdata)"
+$rows = 1..12 | % {
+    $soort = @('lachen of gillen', 'druk gesprek met elkaar', 'dood met reactie')[$_ % 3]
+    [pscustomobject]@{ Titel = "Clip $_"; Game = @('GTA 6', 'Arma Reforger')[$_ % 2]; Uur = @(12, 16, 19, 21)[$_ % 4]; Dag = 'za'; Views = 100 + $_ * 10 + $(if ($_ % 4 -eq 3) { 300 } else { 0 }); Likes = 1; Id = "x$_"
+        AnViews = 100 + $_ * 10; Engaged = $(if ($soort -eq 'lachen of gillen') { 80 + $_ * 8 } else { 40 + $_ * 3 }); Procent = 60.0 + $_; Delen = 1; Abonnees = 0
+        Soort = $soort; Label = @('Top', 'Goed', 'Zwak')[$_ % 3]; Score = 50; Start = @('hoogtepunt eerst', 'direct bij de actie')[$_ % 2]; Ondertitels = 'met ondertitels' }
+}
+$tekst = Format-Stats $rows
+$tekst -split "`n" | Select-Object -First 30 | % { "   $_" }
+Check ($tekst -match 'Bleef kijken: \d+%' -and $tekst -match 'Per soort moment' -and $tekst -match 'lachen of gillen') 'kijkduur, bleef kijken en per soort'
+Check ($tekst -match '"lachen of gillen" houdt kijkers het best vast') 'advies: beste soort moment'
+$oud = @(1..9 | % { [pscustomobject]@{ Titel = "Clip $_"; Game = 'GTA 6'; Uur = 19; Dag = 'za'; Views = $_ * 10; Likes = 1; Id = "y$_" } })
+$script:AnalyticsFout = 'nog geen toestemming. Klik een keer op "YouTube koppelen".'
+$t2 = Format-Stats $oud
+Check ($t2 -match 'Kijkduur per clip: nog geen toestemming' -and $t2 -match 'rond 19:00') 'zonder kijkcijfers: uitleg wat te doen, en de oude cijfers'
+$script:AnalyticsFout = ''
+$bt = Update-BesteTijd $rows
+Check ($bt -eq '21:03' -and $script:Cfg.BesteTijd -eq '21:03') "beste posttijd uit de cijfers: $bt"
+# Voorgetrokken beste clips tellen niet mee bij de posttijden.
+$rows | ? { $_.Uur -eq 21 } | % { $_ | Add-Member -NotePropertyName Gekozen -NotePropertyValue $true -Force }
+Check ((Get-BesteUur $rows).Uur -eq 12) 'voorgetrokken clips tellen niet mee voor de beste posttijd'
+$e1 = [pscustomobject]@{ ErrorDetails = [pscustomobject]@{ Message = '{"error":{"code":403,"message":"Request had insufficient authentication scopes.","status":"PERMISSION_DENIED","details":[{"reason":"ACCESS_TOKEN_SCOPE_INSUFFICIENT"}]}}' }; Exception = [pscustomobject]@{ Message = '403' } }
+$e2 = [pscustomobject]@{ ErrorDetails = [pscustomobject]@{ Message = 'YouTube Analytics API has not been used in project 123 before or it is disabled.' }; Exception = [pscustomobject]@{ Message = '403' } }
+Check ((Get-AnalyticsUitleg $e1) -match 'YouTube koppelen') 'uitleg bij ontbrekende toestemming'
+Check ((Get-AnalyticsUitleg $e2) -match 'youtubeanalytics\.googleapis\.com') 'uitleg bij API die nog uit staat'
+
+"=================== Viraal: staande clips maken (Kliplab maak-staand) ==================="
+$staand = Join-Path $repo 'Kliplab/app/maak-staand.ps1'
+$t = $null; $e = $null; [void][System.Management.Automation.Language.Parser]::ParseFile($staand, [ref]$t, [ref]$e)
+Check ($e.Count -eq 0) "maak-staand syntax ($($e.Count) fouten)"
+$kroot = Join-Path ([IO.Path]::GetTempPath()) 'kliplab-test-1'
+Remove-Item -Recurse -Force $kroot -ErrorAction SilentlyContinue
+$kVideos = Join-Path $kroot 'Videos'; $kAi = Join-Path $kVideos 'AI-clips'; $kSoc = Join-Path (Join-Path $kroot 'Desktop') 'Clips voor socials'
+$kKnip = Join-Path (Join-Path $kVideos 'Hele streams') 'Knippen'; $kCfg = Join-Path (Join-Path $kroot 'AppData') 'Kliplab'
+foreach ($d in @((Join-Path $kAi 'GTA 6'), $kSoc, $kKnip, $kCfg, (Join-Path (Join-Path $kVideos 'Hele streams') 'Hulp'))) { New-Item -ItemType Directory -Force $d | Out-Null }
+[IO.File]::WriteAllText((Join-Path $kSoc 'verwerkt.txt'), '')
+(([pscustomobject]@{ Kanaal = 'testkanaal'; Games = @('GTA 6'); OpnameMap = $kVideos; AiMap = $kAi; SocialsMap = $kSoc; DataMap = (Join-Path $kVideos 'Hele streams') }) | ConvertTo-Json) | Set-Content -LiteralPath (Join-Path $kCfg 'instellingen.json') -Encoding UTF8
+[IO.File]::WriteAllText((Join-Path $kKnip '2026-12-01 20-00-00.gedaan.txt'), "# oud formaat`n100.0;30.0;Replay 2026-12-01 20-00-00 moment 03.mp4`n100.0;30.0;Replay 2026-12-01 20-00-00 moment 01.mp4;lachen of gillen;18.0;21.0;0.512`n")
+$env:KLIPLAB_TESTROOT = $kroot
+& {
+    . $staand -AlleenFuncties -Ffmpeg 'ffmpeg' -Ffprobe 'ffprobe'
+    "== Hulpjes voor ondertitels en score"
+    Check ((Ass-Tijd 3.456) -eq '0:00:03.46' -and (Ass-Tijd 3725.5) -eq '1:02:05.50') 'ASS-tijden'
+    Check ((Ass-Tekst ("Kijk {uit}\ " + [char]::ConvertFromUtf32(0x1F602) + ' nu')) -eq 'Kijk (uit)/ nu') 'ASS-tekst zonder emoji en opmaaktekens'
+    $w = @(); $tt = 0.0
+    foreach ($x in 'Kijk', 'uit,', 'daar', 'komt', 'een', 'vrachtwagen!', 'Nee', 'nee') { $w += [pscustomobject]@{ w = $x; s = $tt; e = $tt + 0.25 }; $tt += 0.3 }
+    $w[6].s = 4.0; $w[6].e = 4.3; $w[7].s = 4.35; $w[7].e = 4.6
+    $pag = Maak-Paginas $w
+    $pt = @($pag | % { (@($_) | % { $_.T }) -join ' ' })
+    "   pagina's: " + ($pt -join ' | ')
+    Check (($pt -join '|') -eq 'Kijk uit, daar|komt een|vrachtwagen!|Nee nee') 'ondertitels in korte stukjes (max 3 woorden, 16 tekens, nieuwe zin, pauze)'
+    $lay = Bepaal-Layout ([pscustomobject]@{ X = 1258; Y = 608; W = 658; H = 354 })
+    Check ($lay.HookY -gt $lay.CamY + $lay.CamH - 60 -and $lay.HookY -lt $lay.GameY + 60 -and $lay.OnderY -lt 1450 -and $lay.OnderY -gt $lay.GameY) "indeling met grote webcam (hook $($lay.HookY), ondertitels $($lay.OnderY))"
+    $lay2 = Bepaal-Layout $null
+    Check ($lay2.HookY -lt $lay2.GameY -and $lay2.OnderY -gt $lay2.GameY + $lay2.GameH) 'indeling zonder webcam: tekst boven en onder het spel'
+    $ass = Maak-Ass $w 'Mama rijdt papa van de weg' 3.2 $lay 'Arial Black'
+    Check ($ass -match 'Style: Hook,Arial Black' -and $ass -match ('Dialogue: 1,0:00:00\.00,0:00:03\.20,Hook,.*\\pos\(540,' + $lay.HookY + '\).*Mama rijdt papa van de weg')) 'hooktekst in de eerste seconden'
+    Check (([regex]::Matches($ass, ',Onder,')).Count -eq 8) 'een ondertitelregel per woord'
+    Check ($ass -match '\{\\c&H60F5C8&\}vrachtwagen!\{\\c&HFFFFFF&\}') 'woord dat gezegd wordt licht op'
+    $goed = $true; $vorigeStart = -1.0
+    foreach ($m in [regex]::Matches($ass, 'Dialogue: 0,(\d+):(\d\d):(\d\d\.\d\d),(\d+):(\d\d):(\d\d\.\d\d),Onder')) {
+        $a1 = [double]$m.Groups[1].Value * 3600 + [double]$m.Groups[2].Value * 60 + [double]::Parse($m.Groups[3].Value, [Globalization.CultureInfo]::InvariantCulture)
+        $a2 = [double]$m.Groups[4].Value * 3600 + [double]$m.Groups[5].Value * 60 + [double]::Parse($m.Groups[6].Value, [Globalization.CultureInfo]::InvariantCulture)
+        if ($a2 -le $a1 -or $a1 -lt $vorigeStart) { $goed = $false }
+        $vorigeStart = $a1
+    }
+    Check $goed 'ondertitels: elke regel eindigt na zijn begin, en ze lopen op'
+    $hoog = [pscustomobject]@{ kenmerken = [pscustomobject]@{ hook = 1.0; piek = 1.5; spraak = 0.6; duur = 22.0 } }
+    $laag = [pscustomobject]@{ kenmerken = [pscustomobject]@{ hook = 0.02; piek = 0.1; spraak = 0.1; duur = 55.0 } }
+    Check ((Bereken-Score $hoog $null) -ge 90 -and (Bereken-Score $laag $null) -lt 30) "score: sterke clip $(Bereken-Score $hoog $null), saaie clip $(Bereken-Score $laag $null)"
+    Check ((Bereken-Score $laag ([pscustomobject]@{ viraal = 10 })) -gt (Bereken-Score $laag $null)) 'cijfer van Claude telt mee'
+    Check ((Bereken-Score $null $null) -eq -1 -and (Bereken-Score $null ([pscustomobject]@{ viraal = 7 })) -eq 67) 'zonder analyse: alleen Claude, of onbekend'
+    Check ((Score-Label 75) -eq 'Top' -and (Score-Label 50) -eq 'Goed' -and (Score-Label 10) -eq 'Zwak' -and (Score-Label -1) -eq '') 'labels'
+    $mi = Lees-Momentinfo
+    Check ($mi['Replay 2026-12-01 20-00-00 moment 01'].Soort -eq 'lachen of gillen' -and $mi['Replay 2026-12-01 20-00-00 moment 01'].Van -eq 18 -and -not $mi.ContainsKey('Replay 2026-12-01 20-00-00 moment 03')) 'kniplijst: nieuw formaat gelezen, oud formaat genegeerd'
+}
+
+"== Echte clip maken (ffmpeg en Python met numpy nodig)"
+$ffmpegCmd = Get-Command ffmpeg -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+$ffprobeCmd = Get-Command ffprobe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+$pyNumpy = $null
+foreach ($k in @($env:KLIPLAB_TEST_PYTHON, 'python3', 'python') | Where-Object { $_ }) {
+    $c = Get-Command $k -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (-not $c) { continue }
+    # (Via Invoke-Native: Windows PowerShell 5.1 ziet foutuitvoer van een programma anders als fout.)
+    if ((Invoke-Native $c.Source @('-c', 'import sys, numpy; sys.exit(0 if sys.version_info >= (3, 11) else 1)')).Code -eq 0) { $pyNumpy = $c.Source; break }
+}
+if (-not $ffmpegCmd -or -not $ffprobeCmd -or -not $pyNumpy) {
+    "  (ffmpeg, ffprobe of Python 3.11+ met numpy niet gevonden: echte clip-test overgeslagen)"
+} else {
+    $ff = $ffmpegCmd.Source; $fp = $ffprobeCmd.Source
+    "   ffmpeg: $ff   python: $pyNumpy"
+    "   python-tests (viraal.py):"
+    $pyR = Invoke-Native $pyNumpy @((Join-Path $PSScriptRoot 'test_viraal.py'))
+    ($pyR.Out -split "`n") | Where-Object { $_ -match '^(Ran |OK|FAILED|ERROR|FAIL:|AssertionError)' } | % { "     $_" }
+    Check ($pyR.Code -eq 0) 'Python-tests van viraal.py'
+    # Nagemaakte AI-clip: rustig praten, en van 18 tot 21 s een "lach" (korte hoge stootjes). Rechtsonder een oranje webcamkader.
+    $geluid = "aevalsrc='0.5*(sin(2*PI*420*t)+0.5*sin(2*PI*840*t)+0.33*sin(2*PI*1260*t))*between(t,18,21)*lt(mod(t,0.2),0.1)+0.08*sin(2*PI*160*t)*lt(mod(t,1.2),0.8)*gte(t,2)+0.02*(random(0)-0.5)':s=16000:d=30"
+    $beeld = 'drawbox=x=1258:y=608:w=658:h=354:color=0xE8551C:t=10,drawbox=x=1268:y=618:w=638:h=334:color=0x334455:t=fill'
+    foreach ($nr in '01', '02') {
+        $doelClip = Join-Path $kAi ("Replay 2026-12-01 20-00-00 moment $nr.mp4")
+        $r = Invoke-Native $ff @('-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=1920x1080:rate=30', '-f', 'lavfi', '-i', $geluid, '-t', '30', '-vf', $beeld, '-c:v', 'libx264', '-preset', 'ultrafast', '-c:a', 'aac', $doelClip)
+        (Get-Item -LiteralPath $doelClip).LastWriteTime = (Get-Date).AddMinutes(-10)
+    }
+    Copy-Item -LiteralPath (Join-Path $kAi 'Replay 2026-12-01 20-00-00 moment 01.mp4') -Destination (Join-Path (Join-Path $kAi 'GTA 6') '01 - Mama leert papa autorijden.mp4')
+    $woorden = Join-Path $kroot 'woorden.json'
+    '[{"w":"Kijk","s":11.0,"e":11.3},{"w":"uit,","s":11.35,"e":11.6},{"w":"daar","s":11.7,"e":11.9},{"w":"komt","s":11.95,"e":12.2},{"w":"hij!","s":12.25,"e":12.6},{"w":"Wat","s":21.5,"e":21.7},{"w":"doe","s":21.75,"e":21.9},{"w":"je?","s":21.95,"e":22.3},{"w":"shit","s":22.5,"e":22.8}]' | Set-Content -LiteralPath $woorden -Encoding ASCII
+    $env:KLIPLAB_TEST_WOORDEN = $woorden
+    $shell = (Get-Process -Id $PID).Path
+    # Eerst een proef: er mag niets gemaakt worden.
+    $proef = (Invoke-Native $shell @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $staand, '-Ffmpeg', $ff, '-Ffprobe', $fp, '-Python', $pyNumpy, '-Max', '1', '-Proef')).Out
+    Check (($proef -match 'Zou maken') -and -not (Test-Path -LiteralPath (Join-Path $kSoc 'Replay 2026-12-01 20-00-00 moment 01 - staand.mp4'))) 'proef: laat zien wat er zou gebeuren, maakt niets'
+    $uit = (Invoke-Native $shell @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $staand, '-Ffmpeg', $ff, '-Ffprobe', $fp, '-Python', $pyNumpy, '-Max', '1')).Out
+    ($uit -split "`n") | % { "     $_" }
+    $video = Join-Path $kSoc 'Replay 2026-12-01 20-00-00 moment 01 - staand.mp4'
+    $info = Load-Json (Join-Path $kSoc 'Replay 2026-12-01 20-00-00 moment 01 - info.json') $null
+    Check (Test-Path -LiteralPath $video) 'staande clip gemaakt'
+    $duur = 0.0; [void][double]::TryParse(((Invoke-Native $fp @('-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', $video)).Out).Trim(), [Globalization.NumberStyles]::Float, [Globalization.CultureInfo]::InvariantCulture, [ref]$duur)
+    Check ($duur -ge 10 -and $duur -le 36) "lengte tussen 10 en 36 seconden ($duur s, was 30)"
+    Check ($info -and $info.teaser -eq $true -and $info.ondertitels -eq $true -and $info.soort -eq 'lachen of gillen') 'info.json: hoogtepunt eerst, ondertitels, soort van de momenten-zoeker'
+    Check ($info -and [int]$info.score -ge 0 -and $info.hook -eq 'Mama leert papa autorijden') "info.json: viraal-score $($info.score) en hooktekst (titel, want geen Claude-sleutel)"
+    Check ([math]::Abs([double]$info.duur - $duur) -lt 0.6) 'lengte in info.json klopt met de video'
+    Check ((Get-Content -LiteralPath (Join-Path $kSoc 'verwerkt.txt') -Raw) -match 'moment 01 \(hoogtepunt eerst, ondertitels, viraal-score \d+\)') 'verwerkt.txt'
+    Check (Test-Path -LiteralPath (Join-Path $kSoc 'Replay 2026-12-01 20-00-00 moment 01 - tekst.txt')) 'tekst.txt'
+    # Staat de hooktekst echt in beeld? Na 1 seconde: limoengroene balk op de hoogte van de hooktekst.
+    $tmpPng = Join-Path $kroot 'beeld.rgb'
+    $null = Invoke-Native $ff @('-v', 'error', '-y', '-ss', '1', '-i', $video, '-frames:v', '1', '-vf', 'scale=108:192', '-f', 'rawvideo', '-pix_fmt', 'rgb24', $tmpPng)
+    $px = [IO.File]::ReadAllBytes($tmpPng); $groen = 0
+    for ($y = 58; $y -le 70; $y++) { for ($x = 0; $x -lt 108; $x++) { $i = ($y * 108 + $x) * 3; if ($px[$i] -gt 150 -and $px[$i + 1] -gt 200 -and $px[$i + 2] -lt 150) { $groen++ } } }
+    Check ($groen -ge 40) "hooktekst staat in beeld ($groen limoengroene puntjes)"
+    # Lukt viraal.py niet (hier: een programma dat geen Python is), dan komt de clip er zoals vroeger.
+    $uit2 = (Invoke-Native $shell @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $staand, '-Ffmpeg', $ff, '-Ffprobe', $fp, '-Python', $fp, '-Max', '1')).Out
+    $info2 = Load-Json (Join-Path $kSoc 'Replay 2026-12-01 20-00-00 moment 02 - info.json') $null
+    Check ((Test-Path -LiteralPath (Join-Path $kSoc 'Replay 2026-12-01 20-00-00 moment 02 - staand.mp4')) -and $info2 -and $info2.teaser -eq $false -and [int]$info2.score -eq -1) 'zonder viraal.py: clip zoals vroeger, score onbekend'
+    Check ($uit2 -match 'zoals vroeger') 'en dat staat in het logboek'
+    # De Clip-poster leest de score van de nieuwe clip.
+    $env:CLIPPOSTER_TESTROOT = $kroot
+    Remove-Item Env:KLIPLAB_TEST_WOORDEN
+    . $src -GeenVenster
+    $nieuwe = @(Get-AllClips) | ? Key -eq '2026-12-01 20-00-00 m01'
+    Check ($nieuwe -and $nieuwe.Score -eq [int]$info.score -and $nieuwe.Soort -eq 'lachen of gillen') 'Clip-poster ziet de viraal-score van de nieuwe clip'
+}
+Remove-Item Env:KLIPLAB_TESTROOT -ErrorAction SilentlyContinue
+
 ""
 if ($script:fails) { "MISLUKT: $script:fails test(s)"; exit 1 } else { 'ALLE TESTS GESLAAGD'; exit 0 }
