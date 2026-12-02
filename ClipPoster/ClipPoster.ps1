@@ -850,6 +850,14 @@ function Get-Geheim($obj, [string]$naam) {
 }
 function Test-TikTokGekoppeld { $k = Get-Koppeling $TikTokFile; return [bool]($k -and (Get-Geheim $k 'Refresh')) }
 function Test-InstaGekoppeld { $k = Get-Koppeling $InstaFile; return [bool]($k -and $k.IgId -and (Get-Geheim $k 'Token')) }
+# Gaat automatisch posten ook naar Instagram?
+function Test-InstaAuto { $k = Get-Koppeling $InstaFile; return [bool]($k -and $k.Auto -and (Test-InstaGekoppeld)) }
+function Set-InstaAuto([bool]$aan) {
+    $k = Get-Koppeling $InstaFile
+    if (-not $k) { return }
+    Set-Prop $k 'Auto' $aan; Save-Koppeling $InstaFile $k
+    Write-Log ('Automatisch posten op Instagram: ' + $(if ($aan) { 'aan' } else { 'uit' }))
+}
 
 # Luisteren op deze pc (alleen lokaal) voor het antwoord van de browser na het inloggen.
 # Eerst poort 53682. Is die bezet (of door Windows gereserveerd), dan kiest Windows een vrije poort,
@@ -1014,6 +1022,8 @@ function Get-TikTokUitleg([string]$code) {
         'file_format_check_failed'           { return 'TikTok accepteert dit videobestand niet (gebruik mp4 met H.264).' }
         'frame_rate_check_failed|picture_size_check_failed' { return 'De beeldgrootte of beeldsnelheid van de video wordt niet geaccepteerd.' }
         'spam_risk'                          { return 'TikTok heeft de post tegengehouden (te veel dezelfde posts of tekst).' }
+        'scope_not_authorized|scope_permission_missed' { return 'De TikTok-koppeling mist het recht om te posten. Koppel TikTok opnieuw en laat alle vinkjes aan.' }
+        '\(403\)|^403|forbidden'             { return 'TikTok weigert de post. Zolang je TikTok-app nog niet is goedgekeurd moet je TikTok-account op privé staan (TikTok-app > Profiel > Instellingen > Privacy > Privé-account) en kun je alleen posten met "Alleen ik".' }
         default                              { return '' }
     }
 }
@@ -1036,6 +1046,10 @@ $TikTokJob = {
                 -ContentType 'application/json; charset=UTF-8' -Body ([Text.Encoding]::UTF8.GetBytes($body))
         } catch {
             $d = if ($_.ErrorDetails -and $_.ErrorDetails.Message) { $_.ErrorDetails.Message } else { $_.Exception.Message }
+            # Windows PowerShell geeft het antwoord van TikTok soms niet mee; dan zelf uitlezen (daar staat de echte reden in).
+            if (-not ($_.ErrorDetails -and $_.ErrorDetails.Message)) {
+                try { $rs = $_.Exception.Response.GetResponseStream(); if ($rs.CanSeek) { $rs.Position = 0 }; $b = (New-Object IO.StreamReader($rs)).ReadToEnd(); if ($b) { $d = $b } } catch { }
+            }
             try { $j = $d | ConvertFrom-Json; if ($j.error.code) { $d = [string]$j.error.code + ' ' + [string]$j.error.message } } catch { }
             throw $d
         }
@@ -1124,7 +1138,9 @@ function Connect-Instagram([string]$appId, [string]$appSecret) {
     $k = [pscustomobject]@{
         AppId = $appId; Secret = (Protect-Text $appSecret); Token = (Protect-Text ([string]$keuze.access_token))
         IgId = [string]$keuze.instagram_business_account.id; IgNaam = [string]$keuze.instagram_business_account.username
-        Pagina = (Repair-Utf8 ([string]$keuze.name)); Auto = [bool]($oud -and $oud.Auto)
+        Pagina = (Repair-Utf8 ([string]$keuze.name))
+        # Eerste keer gekoppeld: automatisch posten gaat ook naar Instagram. Daarna blijft je eigen keuze staan.
+        Auto = $(if ($oud -and ($oud.PSObject.Properties.Name -contains 'Auto')) { [bool]$oud.Auto } else { $true })
     }
     Save-Koppeling $InstaFile $k
     Write-Log ('Instagram gekoppeld: @' + $k.IgNaam)
@@ -1345,6 +1361,11 @@ function Invoke-AutoPost {
         if ($out -like 'OK|*' -and -not $script:Cfg.AutoGepauzeerd -and $ki -and $ki.Auto -and (Test-InstaGekoppeld) -and -not [string](Get-State $c.Key).instagram) {
             Write-Log ('Instagram: uploaden [{0}] {1}' -f $c.Game, $c.Title)
             $iout = [string](& $InstaJob (Get-Geheim $ki 'Token') ([string]$ki.IgId) $c.Mp4 (Get-InstaCaption $c) $true $MetaVersie | Select-Object -Last 1)
+            # Instagram faalt soms eenmalig bij het verwerken (ProcessingFailedError): dan na een halve minuut nog een keer.
+            if ($iout -like 'FOUT|*' -and $iout -match 'ProcessingFailed|retriable"?:\s*true') {
+                Write-Log 'Instagram: verwerken mislukte, over 30 seconden nog een keer.'; Start-Sleep -Seconds 30
+                $iout = [string](& $InstaJob (Get-Geheim $ki 'Token') ([string]$ki.IgId) $c.Mp4 (Get-InstaCaption $c) $true $MetaVersie | Select-Object -Last 1)
+            }
             [void](Complete-Insta $c $iout)
         }
     } finally { Exit-UploadLock }
@@ -1363,6 +1384,9 @@ function Update-CijfersWekelijks {
         if ($bt) { Write-Log ('Cijfers bekeken: de beste clips gaan voortaan om ' + $bt + '.') }
     } catch { Write-Log ('Cijfers bekijken lukte niet: ' + $_.Exception.Message) }
 }
+
+# Naar welke socials gaat automatisch posten? (Voor knoppen en meldingen.)
+function Get-AutoPlatforms { if (Test-InstaAuto) { return 'YouTube en Instagram' } else { return 'alleen YouTube' } }
 
 function Get-AutoTask { try { return (Get-ScheduledTask -TaskName $TaskName -ErrorAction Stop) } catch { return $null } }
 
@@ -2506,7 +2530,10 @@ function Invoke-AutoKnop {
         else {
             if (-not (Test-Path -LiteralPath $TokenFile)) { Set-Status 'Koppel eerst YouTube (knop "YouTube koppelen" onderaan).'; return }
             Set-AutoTask $true
-            Set-Status ('Automatisch posten staat aan. Elke dag om {0} gaat de volgende clip op YouTube, ook als dit venster dicht is (de pc moet aan staan). TikTok-clips verschijnen bij "Nog naar TikTok".' -f (@($script:Cfg.Tijden) -join ', '))
+            if ((Test-InstaGekoppeld) -and -not (Test-InstaAuto) -and $script:HasGui) {
+                if ([System.Windows.Forms.MessageBox]::Show('Ook automatisch op Instagram posten (als Reel), direct na YouTube?', $Merk, 'YesNo') -eq 'Yes') { Set-InstaAuto $true }
+            }
+            Set-Status ('Automatisch posten staat aan ({0}). Elke dag om {1} gaat de volgende clip online, ook als dit venster dicht is (de pc moet aan staan). TikTok kan niet automatisch (regel van TikTok): die clips verschijnen bij "Nog naar TikTok".' -f (Get-AutoPlatforms), (@($script:Cfg.Tijden) -join ', '))
         }
     } catch { Set-Status ('Automatisch posten instellen mislukt: ' + $_.Exception.Message) }
     Refresh-List
@@ -2796,7 +2823,7 @@ function Update-AutoButton {
         $btnAuto.Text = 'Automatisch posten staat op PAUZE  -  klik om uit te zetten'
         $pill.Text = 'Automatisch: op pauze'; $pill.BackColor = $Kleur.Amber
     } elseif ($t) {
-        $btnAuto.Text = ('Automatisch posten staat AAN ({0})  -  klik om uit te zetten' -f $tijden)
+        $btnAuto.Text = ('Automatisch posten staat AAN ({0}, {1})  -  klik om uit te zetten' -f (Get-AutoPlatforms), $tijden)
         $pill.Text = 'Automatisch posten: aan'; $pill.BackColor = $Kleur.Green
     } else {
         $btnAuto.Text = ('Automatisch posten aanzetten  ({0})' -f $tijden)

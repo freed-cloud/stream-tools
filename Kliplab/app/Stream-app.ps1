@@ -767,7 +767,7 @@ $rijPost = New-Object System.Windows.Forms.FlowLayoutPanel
 $rijPost.Dock = 'Fill'; $rijPost.BackColor = $cAchter; $rijPost.Padding = '8,8,8,0'
 $rijPost.AutoSize = $true; $rijPost.AutoSizeMode = 'GrowAndShrink'; $rijPost.Margin = '0,0,0,0'
 $script:knopPostNu = Knop 'Post volgende clip' 'hoofd' { Post-Volgende }
-$script:knopAuto = Knop 'Automatisch posten' 'gewoon' { Poster-Doe { Invoke-AutoKnop } }
+$script:knopAuto = Knop 'Automatisch posten' 'gewoon' { Toon-AutoMenu }
 $rijPost.Controls.Add($knopPostNu); $rijPost.Controls.Add($knopAuto)
 # De minder vaak gebruikte knoppen staan onder "Meer", zodat de lijst met clips de ruimte houdt.
 try {
@@ -857,11 +857,16 @@ $cmbPriv.DropDownStyle = 'DropDownList'; $cmbPriv.FlatStyle = 'Flat'; $cmbPriv.B
 $cmbPriv.Font = $fBasis; $cmbPriv.Width = 220; $cmbPriv.Margin = '0,0,0,10'
 [void]$cmbPriv.Items.AddRange(@('openbaar', 'verborgen (unlisted)', 'prive'))
 [void](Regel $clipStapel $cmbPriv)
-$script:knopYt = Knop 'Alleen YouTube' 'gewoon' { $c = Get-Selected; if ($c) { Post-YouTube $c $false } }
-$script:knopTt = Knop 'Post op TikTok' 'gewoon' { Poster-Doe { Invoke-PostTikTok } }
-$script:knopIg = Knop 'Post op Instagram' 'gewoon' { Poster-Doe { Invoke-PostInsta } }
-$rijClip = Knoppenrij @($knopYt, $knopTt, $knopIg,
-    (Knop 'Staat op TikTok' 'gewoon' { Poster-Doe { Invoke-TikTokKlaar } }),
+# Per platform: staat deze clip er al op?
+$script:lPlatform = Regel $clipStapel (Label-Maak '' $fBasis $cTekst)
+$lPlatform.Margin = '0,4,0,8'
+# Een knop voor alles, en per platform een eigen knop.
+$script:knopAlles = Knop 'Post op alle socials' 'hoofd' { $c = Get-Selected; if ($c) { Post-Alles $c } }
+$script:knopYt = Knop 'YouTube' 'gewoon' { $c = Get-Selected; if ($c) { Post-YouTube $c $false } }
+$script:knopIg = Knop 'Instagram' 'gewoon' { Poster-Doe { Invoke-PostInsta } }
+$script:knopTt = Knop 'TikTok' 'gewoon' { Poster-Doe { Invoke-PostTikTok } }
+$script:knopTtKlaar = Knop 'Staat al op TikTok' 'gewoon' { Poster-Doe { Invoke-TikTokKlaar } }
+$rijClip = Knoppenrij @($knopAlles, $knopYt, $knopIg, $knopTt, $knopTtKlaar,
     (Knop 'TikTok-ronde' 'gewoon' { Poster-Doe { Invoke-TikTokRonde } }),
     (Knop 'Opnieuw maken' 'gewoon' { Poster-Doe { Invoke-OpnieuwKnop } }))
 [void](Regel $clipStapel $rijClip)
@@ -954,11 +959,12 @@ function Refresh-List {
         $lTellers.Text = ('{0} in de wachtrij   {1} nog naar TikTok   {2} overgeslagen' -f $script:Queue.Count, $tiktok, $skip)
         $opn = Opnieuw-Aantal; if ($opn) { $lTellers.Text += ('   {0} worden opnieuw gemaakt' -f $opn) }
         $taak = Get-AutoTask
-        if ($taak -and $script:Cfg.AutoGepauzeerd) { $knopAuto.Text = 'Automatisch: op pauze (klik = uit)' }
-        elseif ($taak) { $knopAuto.Text = 'Automatisch: aan (' + (@($script:Cfg.Tijden) -join ', ') + ')' }
-        else { $knopAuto.Text = 'Automatisch posten aanzetten' }
-        $knopTt.Text = $(if (Test-TikTokGekoppeld) { 'Post op TikTok' } else { 'TikTok klaarzetten' })
+        if ($taak -and $script:Cfg.AutoGepauzeerd) { $knopAuto.Text = 'Automatisch: op pauze' }
+        elseif ($taak) { $knopAuto.Text = 'Automatisch: aan (' + $(if (Test-InstaAuto) { 'YouTube + Instagram' } else { 'YouTube' }) + ')' }
+        else { $knopAuto.Text = 'Automatisch posten: uit' }
+        $knopTt.Text = $(if (Test-TikTokGekoppeld) { 'TikTok' } else { 'TikTok klaarzetten' })
         $knopIg.Enabled = (Test-InstaGekoppeld)
+        Toon-Platforms
         if ($script:Cfg.AutoGepauzeerd) { Set-Status ('LET OP: ' + $script:Cfg.AutoReden) }
         if (Test-Path -LiteralPath $LogFile) {
             $r = @(Get-Content -LiteralPath $LogFile -Tail 40 -Encoding UTF8); [array]::Reverse($r); $txtPLog.Text = ($r -join "`r`n")
@@ -975,6 +981,7 @@ $lvPost.Add_SelectedIndexChanged({
     if ($i -ge @($script:Shown).Count) { return }
     $c = @($script:Shown)[$i]
     $tbPTitel.Text = [string]$c.Title; $tbPTekst.Text = [string]$c.Text
+    Toon-Platforms
     $vi = ''
     if ($c.Score -ge 0) {
         $vi = 'Viraal-score ' + $c.Score + ' (' + $c.Label + ')'
@@ -1010,7 +1017,7 @@ function Post-YouTube($c, [bool]$daarna) {
         $meta = New-UploadMeta $tbPTitel.Text $tbPTekst.Text $priv
         $c.Title = $tbPTitel.Text.Trim(); $c.Text = $tbPTekst.Text
         if (-not (Enter-UploadLock)) { Set-Status 'Er loopt al een upload (misschien automatisch posten). Probeer het over een paar minuten opnieuw.'; return }
-        $knopYt.Enabled = $false; $knopPostNu.Enabled = $false; $knopPostNu.Text = 'Bezig met posten...'
+        $knopYt.Enabled = $false; $knopAlles.Enabled = $false; $knopPostNu.Enabled = $false; $knopPostNu.Text = 'Bezig met posten...'
         $script:ytClip = $c; $script:ytDaarna = $daarna
         $script:ytJob = Start-Job -ScriptBlock $UploadJob -ArgumentList $token, $c.Mp4, $meta
         $script:ytTimer.Start()
@@ -1030,20 +1037,87 @@ $script:ytTimer.Add_Tick({
         Set-Status $msg
         if ($out -like 'OK|*' -and $msg -notlike 'LET OP*' -and $script:ytDaarna) {
             $c.Gepost = $true
-            if (Test-TikTokGekoppeld) { if (Show-TikTokPost $c) { $msg += "`r`nOok op TikTok gezet." } }
-            else { Prepare-TikTok $c; $msg += "`r`nTikTok staat klaar: sleep de video naar de uploadpagina en plak de tekst (Ctrl+V). Daarna: Staat op TikTok." }
-            Reload-State
-            if ((Test-InstaGekoppeld) -and -not [string](Get-State $c.Key).instagram) { if (Show-InstaPost $c) { $msg += "`r`nOok op Instagram gezet." } }
-            if ($c.TikTok -and (Test-Path -LiteralPath $c.Mp4)) { try { Move-ToGepost $c } catch { } }
+            $rest = Post-Rest $c
+            if ($rest) { $msg += "`r`n" + $rest }
             Set-Status $msg
         }
     } catch { Set-Status ('Er ging iets mis na het uploaden: ' + $_.Exception.Message) }
     finally {
         $script:ytJob = $null
-        $knopYt.Enabled = $true; $knopPostNu.Enabled = $true; $knopPostNu.Text = 'Post volgende clip'
+        $knopYt.Enabled = $true; $knopAlles.Enabled = $true; $knopPostNu.Enabled = $true; $knopPostNu.Text = 'Post volgende clip'
         Refresh-List
     }
 })
+# Na YouTube: Instagram en TikTok voor deze clip (alleen waar hij nog niet op staat).
+function Post-Rest($c) {
+    $ErrorActionPreference = 'Stop'
+    $msg = @()
+    try {
+        Reload-State; $st = Get-State $c.Key
+        if ((Test-InstaGekoppeld) -and -not [string]$st.instagram) { if (Show-InstaPost $c) { $msg += 'Ook op Instagram gezet.' } }
+        Reload-State; $st = Get-State $c.Key
+        if (-not $st.tiktok) {
+            if (Test-TikTokGekoppeld) { if (Show-TikTokPost $c) { $msg += 'Ook op TikTok gezet.' } }
+            else { Prepare-TikTok $c; $msg += 'TikTok staat klaar: sleep de video naar de uploadpagina en plak de tekst (Ctrl+V). Daarna: Staat al op TikTok.' }
+        }
+        Reload-State; $st = Get-State $c.Key
+        $c.Gepost = [bool]([string]$st.youtube); $c.TikTok = [bool]$st.tiktok
+        if ($c.Gepost -and $c.TikTok -and (Test-Path -LiteralPath $c.Mp4)) { try { Move-ToGepost $c } catch { } }
+    } catch { $msg += ('Er ging iets mis: ' + $_.Exception.Message) }
+    return ($msg -join "`r`n")
+}
+# Een clip op alle socials: eerst YouTube (als hij daar nog niet op staat), daarna Instagram en TikTok.
+function Post-Alles($c) {
+    if (-not $script:posterGeladen) { Meld ('Posten werkt nu niet: ' + $script:posterFout); return }
+    $ErrorActionPreference = 'Stop'
+    try { Reload-State; $c.Gepost = [bool]([string](Get-State $c.Key).youtube) } catch { }
+    if (-not $c.Gepost) { Post-YouTube $c $true; return }
+    $rest = Post-Rest $c
+    Set-Status $(if ($rest) { $rest } else { 'Deze clip staat al overal.' })
+    Refresh-List
+}
+# Laat per platform zien of de gekozen clip er al op staat.
+function Toon-Platforms {
+    if (-not $script:posterGeladen) { $lPlatform.Text = ''; return }
+    $c = $null
+    if ($lvPost.SelectedIndices.Count -and $lvPost.SelectedIndices[0] -lt @($script:Shown).Count) { $c = @($script:Shown)[$lvPost.SelectedIndices[0]] }
+    if (-not $c) { $lPlatform.Text = ''; return }
+    try {
+        $st = Get-State $c.Key
+        $yt = $(if ([string]$st.youtube) { $VINK + ' staat erop' } else { 'nog niet' })
+        $ig = $(if ([string]$st.instagram) { $VINK + ' staat erop' } elseif (Test-InstaGekoppeld) { 'nog niet' } else { 'niet gekoppeld' })
+        $tt = $(if ($st.tiktok) { $VINK + ' staat erop' } elseif (Test-TikTokGekoppeld) { $(if ([bool](Get-Koppeling $TikTokFile).Goedgekeurd) { 'nog niet' } else { 'nog niet (app nog niet goedgekeurd: alleen "Alleen ik")' }) } else { 'nog niet (zelf uploaden)' })
+        $lPlatform.Text = ('YouTube:  {0}' -f $yt) + "`r`n" + ('Instagram:  {0}' -f $ig) + "`r`n" + ('TikTok:  {0}' -f $tt)
+        $knopTtKlaar.Visible = -not $st.tiktok
+    } catch { $lPlatform.Text = '' }
+}
+# Menu onder de knop Automatisch posten: aan/uit, Instagram mee, tijden.
+$script:menuAuto = New-Object System.Windows.Forms.ContextMenuStrip
+$menuAuto.BackColor = $cKaart2; $menuAuto.ForeColor = $cTekst; $menuAuto.Font = $fBasis; $menuAuto.ShowImageMargin = $false
+try { $menuAuto.Renderer = New-Object System.Windows.Forms.ToolStripProfessionalRenderer((New-Object Kliplab.MenuKleuren($cKaart2, $cRand, (Kleur '#2C3340')))) } catch { }
+$script:miAutoAan = $menuAuto.Items.Add('Aanzetten')
+$miAutoAan.Add_Click({ Poster-Doe { Invoke-AutoKnop } })
+$script:miAutoIg = New-Object System.Windows.Forms.ToolStripMenuItem('Ook op Instagram')
+$miAutoIg.CheckOnClick = $true; $miAutoIg.ForeColor = $cTekst
+$miAutoIg.Add_Click({ Poster-Doe { Set-InstaAuto ([bool]$miAutoIg.Checked); Refresh-List } })
+[void]$menuAuto.Items.Add($miAutoIg)
+$script:miAutoTt = $menuAuto.Items.Add('TikTok: kan niet automatisch (regel van TikTok)')
+$miAutoTt.Enabled = $false
+[void]$menuAuto.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator))
+$miAutoTijd = $menuAuto.Items.Add('Tijden wijzigen...')
+$miAutoTijd.Add_Click({ Poster-Doe { Invoke-InstellingenKnop } })
+function Toon-AutoMenu {
+    if (-not $script:posterGeladen) { Meld ('Posten werkt nu niet: ' + $script:posterFout); return }
+    $ErrorActionPreference = 'Stop'
+    try {
+        $taak = Get-AutoTask
+        $miAutoAan.Text = $(if ($taak) { 'Uitzetten  (nu aan: ' + (@($script:Cfg.Tijden) -join ', ') + ')' } else { 'Aanzetten  (' + (@($script:Cfg.Tijden) -join ', ') + ')' })
+        $miAutoIg.Enabled = (Test-InstaGekoppeld)
+        $miAutoIg.Checked = (Test-InstaAuto)
+        $miAutoIg.Text = $(if (Test-InstaGekoppeld) { 'Ook op Instagram' } else { 'Ook op Instagram (eerst koppelen)' })
+    } catch { }
+    $menuAuto.Show($knopAuto, 0, $knopAuto.Height)
+}
 function Post-Volgende {
     if (-not $script:posterGeladen) { Meld ('Posten werkt nu niet: ' + $script:posterFout); return }
     if ($cmbBeeld.SelectedIndex -ne 0) { $cmbBeeld.SelectedIndex = 0 } else { Refresh-List }
