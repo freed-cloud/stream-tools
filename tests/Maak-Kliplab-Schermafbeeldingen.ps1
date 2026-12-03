@@ -32,6 +32,7 @@ New-Item -ItemType Directory -Force (Join-Path $obs 'basic\profiles\Stream'), (J
 $env:APPDATA = $appdata
 $env:CLIPPOSTER_TESTROOT = $root
 $env:KLIPLAB_SCHERMAFBEELDINGEN = $uit
+$env:KLIPLAB_GEEN_UPDATECHECK = '1'
 $fout = Join-Path $uit 'kliplab-fout.txt'
 $p = Start-Process powershell.exe -ArgumentList @('-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $repo 'Kliplab\app\Stream-app.ps1')) -PassThru -NoNewWindow -RedirectStandardError $fout
 $null = $p.Handle
