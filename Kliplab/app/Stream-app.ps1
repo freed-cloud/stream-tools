@@ -393,7 +393,14 @@ function Nieuw-Vinkje([string]$tekst, $kleur) {
     $v.FlatAppearance.MouseOverBackColor = $cZweef; $v.Cursor = 'Hand'
     return $v
 }
-# Keuzelijst in de donkere stijl. Windows tekent een gesloten keuzelijst anders wit, met onleesbare lichte tekst.
+# Keuzelijst in de donkere stijl (alleen kiezen, niet typen). Valt terug op een gewone keuzelijst.
+function Nieuwe-Keuze {
+    $c = $null
+    try { $c = New-Object Kliplab.Keuze } catch { $c = New-Object System.Windows.Forms.ComboBox; $c.DropDownStyle = 'DropDownList'; Donkere-Keuze $c }
+    $c.BackColor = $cKaart2; $c.ForeColor = $cTekst; $c.Cursor = 'Hand'
+    return $c
+}
+# Oude manier (terugval): eigen tekening van de regels.
 function Donkere-Keuze($c) {
     $c.FlatStyle = 'Flat'; $c.BackColor = $cKaart2; $c.ForeColor = $cTekst
     $c.DrawMode = 'OwnerDrawFixed'; $c.ItemHeight = 24; $c.Cursor = 'Hand'
@@ -456,6 +463,38 @@ namespace Kliplab {
             return new Size(w, y + rij + Padding.Bottom);
         }
     }
+    // Keuzelijst die zichzelf helemaal tekent: Windows tekent een gesloten keuzelijst anders altijd wit.
+    public class Keuze : ComboBox {
+        public Color Rand = Color.FromArgb(0x33, 0x39, 0x44), Accent = Color.FromArgb(0xC8, 0xF5, 0x60), Pijl = Color.FromArgb(0xA9, 0xB1, 0xBE), Kies = Color.FromArgb(0x26, 0x30, 0x1A);
+        bool boven;
+        public Keuze() {
+            DropDownStyle = ComboBoxStyle.DropDownList; DrawMode = DrawMode.OwnerDrawFixed; ItemHeight = 24; FlatStyle = FlatStyle.Flat;
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+        }
+        protected override void OnMouseEnter(EventArgs e) { boven = true; Invalidate(); base.OnMouseEnter(e); }
+        protected override void OnMouseLeave(EventArgs e) { boven = false; Invalidate(); base.OnMouseLeave(e); }
+        protected override void OnGotFocus(EventArgs e) { Invalidate(); base.OnGotFocus(e); }
+        protected override void OnLostFocus(EventArgs e) { Invalidate(); base.OnLostFocus(e); }
+        protected override void OnSelectedIndexChanged(EventArgs e) { Invalidate(); base.OnSelectedIndexChanged(e); }
+        protected override void OnPaint(PaintEventArgs e) {
+            Graphics g = e.Graphics;
+            using (SolidBrush b = new SolidBrush(BackColor)) g.FillRectangle(b, ClientRectangle);
+            using (Pen p = new Pen((boven || Focused) ? Accent : Rand)) g.DrawRectangle(p, 0, 0, Width - 1, Height - 1);
+            string t = SelectedIndex >= 0 ? GetItemText(SelectedItem) : Text;
+            TextRenderer.DrawText(g, t, Font, new Rectangle(10, 0, Math.Max(1, Width - 36), Height), Enabled ? ForeColor : Pijl,
+                TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+            int cx = Width - 16, cy = Height / 2;
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            using (SolidBrush b = new SolidBrush(Pijl)) g.FillPolygon(b, new Point[] { new Point(cx - 5, cy - 2), new Point(cx + 5, cy - 2), new Point(cx, cy + 4) });
+        }
+        protected override void OnDrawItem(DrawItemEventArgs e) {
+            if (e.Index < 0) return;
+            bool sel = (e.State & DrawItemState.Selected) != 0;
+            using (SolidBrush b = new SolidBrush(sel ? Kies : BackColor)) e.Graphics.FillRectangle(b, e.Bounds);
+            TextRenderer.DrawText(e.Graphics, GetItemText(Items[e.Index]), Font, new Rectangle(e.Bounds.X + 8, e.Bounds.Y, Math.Max(1, e.Bounds.Width - 10), e.Bounds.Height),
+                sel ? Accent : ForeColor, TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+        }
+    }
     public class Vinkje : CheckBox {
         public override Size GetPreferredSize(Size voorstel) {
             int w = (voorstel.Width > 1 && voorstel.Width < 100000) ? voorstel.Width : this.Width;
@@ -465,7 +504,7 @@ namespace Kliplab {
     }
 }
 '@
-} catch { }
+} catch { if ($env:KLIPLAB_SCHERMAFBEELDINGEN) { [Console]::Error.WriteLine("Fout: eigen onderdelen (Knoppenrij, Keuze, Vinkje) niet geladen: " + $_.Exception.Message) } }
 function Knoppenrij([object[]]$knoppen) {
     $f = $null
     try { $f = New-Object Kliplab.Knoppenrij } catch { $f = New-Object System.Windows.Forms.FlowLayoutPanel }
@@ -979,8 +1018,7 @@ $rPost.Controls.Add($rijPost, 0, 0); $rPost.SetColumnSpan($rijPost, 2)
 $kLijst = Kaart '' -Vast
 $lijstBoven = Knoppenrij @()
 $lijstBoven.Margin = '0,0,0,8'
-$script:cmbBeeld = New-Object System.Windows.Forms.ComboBox
-$cmbBeeld.DropDownStyle = 'DropDownList'; Donkere-Keuze $cmbBeeld
+$script:cmbBeeld = Nieuwe-Keuze
 $cmbBeeld.Width = 220; $cmbBeeld.Font = $fBasis; $cmbBeeld.Margin = '0,4,12,4'
 [void]$cmbBeeld.Items.AddRange(@('Wachtrij', 'Nog naar TikTok', 'Overgeslagen', 'Alles'))
 $lijstBoven.Controls.Add($cmbBeeld)
@@ -1016,8 +1054,7 @@ $script:tbPTitel = Post-Invoer 0; $tbPTitel.MaxLength = 100
 [void](Regel $clipStapel (Label-Maak 'Tekst met hashtags (beschrijving, TikTok en Instagram)' $fKlein $cZacht))
 $script:tbPTekst = Post-Invoer 110
 [void](Regel $clipStapel (Label-Maak 'Zichtbaarheid op YouTube' $fKlein $cZacht))
-$script:cmbPriv = New-Object System.Windows.Forms.ComboBox
-$cmbPriv.DropDownStyle = 'DropDownList'; Donkere-Keuze $cmbPriv
+$script:cmbPriv = Nieuwe-Keuze
 $cmbPriv.Font = $fBasis; $cmbPriv.Width = 220; $cmbPriv.Margin = '0,0,0,10'
 [void]$cmbPriv.Items.AddRange(@('openbaar', 'verborgen (unlisted)', 'prive'))
 [void](Regel $clipStapel $cmbPriv)
@@ -1489,8 +1526,7 @@ $clipsMidden.Controls.Add($lvClips)
 
 $clipsBoven = New-Object System.Windows.Forms.FlowLayoutPanel
 $clipsBoven.Dock = 'Top'; $clipsBoven.Height = 56; $clipsBoven.BackColor = $cAchter; $clipsBoven.Padding = '0,6,0,0'
-$script:cmbBron = New-Object System.Windows.Forms.ComboBox
-$cmbBron.DropDownStyle = 'DropDownList'; Donkere-Keuze $cmbBron
+$script:cmbBron = Nieuwe-Keuze
 $cmbBron.Width = 320; $cmbBron.Font = $fBasis; $cmbBron.Margin = '0,8,8,0'
 'Nieuwe AI-clips (nog niet gesorteerd)', 'Alle AI-clips', 'F9-clips', 'Clips voor socials', 'Vandaag posten' | ForEach-Object { [void]$cmbBron.Items.Add($_) }
 $cmbBron.SelectedIndex = 0
@@ -1512,7 +1548,7 @@ $clipsRechts.Controls.Add((Breed (Knop 'Kopie naar Vandaag posten' 'gewoon' {
 })))
 $lSpel = Label-Maak 'Verplaats naar spelmap' $fKlein $cZacht; $lSpel.Margin = '0,12,0,4'; $clipsRechts.Controls.Add($lSpel)
 $script:cmbSpel = New-Object System.Windows.Forms.ComboBox
-Donkere-Keuze $cmbSpel; $cmbSpel.Width = 236; $cmbSpel.Margin = '0,0,0,8'
+$cmbSpel.FlatStyle = 'Standard'; $cmbSpel.BackColor = $cKaart2; $cmbSpel.ForeColor = $cTekst; Donker $cmbSpel; $cmbSpel.Width = 236; $cmbSpel.Margin = '0,0,0,8'
 $clipsRechts.Controls.Add($cmbSpel)
 $clipsRechts.Controls.Add((Breed (Knop 'Verplaatsen' 'gewoon' {
     $g = Gekozen-Clips; $spel = $cmbSpel.Text.Trim()
