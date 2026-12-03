@@ -10,7 +10,7 @@ $script:foutLog = Join-Path $env:APPDATA 'Kliplab\kliplab-fout.txt'
 trap {
     $t = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss') + '  ' + $_.Exception.Message + '  (regel ' + $_.InvocationInfo.ScriptLineNumber + ')'
     try { Add-Content -LiteralPath $script:foutLog -Value $t -Encoding UTF8 } catch { }
-    if ($env:KLIPLAB_SCHERMAFBEELDINGEN) { [Console]::Error.WriteLine('Fout: ' + $t); exit 1 }
+    if ($env:KLIPLAB_SCHERMAFBEELDINGEN) { [Console]::Error.WriteLine('Fout: ' + $t); continue }   # test: alle fouten verzamelen
     try { [System.Windows.Forms.MessageBox]::Show(('Kliplab kwam een fout tegen:' + [Environment]::NewLine + [Environment]::NewLine + $t), 'Kliplab') | Out-Null } catch { }
     break
 }
@@ -999,9 +999,9 @@ $script:pClip = New-Object System.Windows.Forms.Panel
 $pClip.Dock = 'Fill'; $pClip.BackColor = $cKaart; $pClip.AutoScroll = $true; $pClip.Margin = '0,0,0,0'
 Dubbel $pClip   # gewone (lichte) schuifbalk: die is op de donkere kaart beter te zien
 # Nooit breder dan het vak: dan lopen invoervakken niet buiten beeld en komt er geen schuifbalk opzij.
-$pClip.Add_Resize({ param($s, $e) $clipStapel.MaximumSize = New-Object System.Drawing.Size([Math]::Max(200, $s.ClientSize.Width), 0) })
+$pClip.Add_Resize({ param($s, $e) if ($script:clipStapel) { $clipStapel.MaximumSize = New-Object System.Drawing.Size([Math]::Max(200, $s.ClientSize.Width), 0) } })
 [void](Regel $kClip $pClip -Vul)
-$clipStapel = Stapel
+$script:clipStapel = Stapel
 $clipStapel.Padding = '0,0,12,0'
 $pClip.Controls.Add($clipStapel)
 function Post-Invoer([int]$h) {
