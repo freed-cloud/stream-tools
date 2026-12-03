@@ -547,5 +547,29 @@ if (-not $ffmpegCmd -or -not $ffprobeCmd -or -not $pyNumpy) {
 }
 Remove-Item Env:KLIPLAB_TESTROOT -ErrorAction SilentlyContinue
 
+"== Kliplab: bijwerken (nieuwe versie kiezen en controlecode lezen) =="
+. (Join-Path (Join-Path (Join-Path $repo 'Kliplab') 'app') 'bijwerken.ps1')
+function Rel([string]$tag, [string[]]$namen, [bool]$pre = $false) {
+    [pscustomobject]@{ tag_name = $tag; draft = $false; prerelease = $pre; html_url = "https://example.test/$tag"
+        assets = @($namen | ForEach-Object { [pscustomobject]@{ name = $_; browser_download_url = "https://example.test/$_" } }) }
+}
+$rels = @(
+    (Rel 'kliplab-v1.6.0' @('Kliplab-Setup-1.6.0.exe', 'SHA256.txt')),
+    (Rel 'kliplab-v1.8.0' @('Kliplab-Setup-1.8.0.exe', 'SHA256.txt') $true),
+    (Rel 'kliplab-v1.7.2' @('Kliplab-Setup-1.7.2.exe', 'SHA256.txt')),
+    (Rel 'kliplab-v1.10.0' @('Kliplab-Setup-1.10.0.exe')),
+    (Rel 'kliplab-v1.7.0' @('Kliplab-Setup-1.7.0.exe', 'SHA256.txt')),
+    (Rel 'v5.0.2' @('Clip-poster.zip', 'SHA256.txt'))
+)
+$u = Kies-KliplabUpdate $rels '1.6.0'
+Check ($u -and $u.Versie -eq '1.7.2' -and $u.SetupNaam -eq 'Kliplab-Setup-1.7.2.exe' -and $u.ShaUrl -like '*SHA256.txt') 'nieuwste echte release gekozen (geen testversie, niet zonder SHA256.txt, geen andere apps)'
+Check ($null -eq (Kies-KliplabUpdate $rels '1.7.2')) 'al de nieuwste versie: geen update'
+Check ($null -eq (Kies-KliplabUpdate @() '1.6.0')) 'geen releases: geen update'
+Check ((Kies-KliplabUpdate $rels '1.9.0') -eq $null) 'nieuwere eigen versie dan GitHub: geen update'
+$shaTekst = "8bb3706199098cc6ff633eb890876e149dc96de79a7b994a879865ef7cbf426a  Kliplab-Setup-1.6.0.exe`r`nABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789 *Kliplab-Setup-1.7.2.exe`n"
+Check ((Lees-Sha256 $shaTekst 'Kliplab-Setup-1.6.0.exe') -eq '8bb3706199098cc6ff633eb890876e149dc96de79a7b994a879865ef7cbf426a') 'controlecode gelezen'
+Check ((Lees-Sha256 $shaTekst 'Kliplab-Setup-1.7.2.exe') -eq 'abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789') 'controlecode met * en hoofdletters gelezen'
+Check ($null -eq (Lees-Sha256 $shaTekst 'Kliplab-Setup-9.9.9.exe')) 'geen controlecode voor onbekend bestand'
+
 ""
 if ($script:fails) { "MISLUKT: $script:fails test(s)"; exit 1 } else { 'ALLE TESTS GESLAAGD'; exit 0 }
