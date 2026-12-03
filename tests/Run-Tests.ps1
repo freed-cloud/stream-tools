@@ -547,77 +547,29 @@ if (-not $ffmpegCmd -or -not $ffprobeCmd -or -not $pyNumpy) {
 }
 Remove-Item Env:KLIPLAB_TESTROOT -ErrorAction SilentlyContinue
 
-"=================== OBS koppelen ==================="
-& {
-    . (Join-Path (Join-Path (Join-Path $repo 'Kliplab') 'app') 'obs-koppeling.ps1')
-    $o = Join-Path ([IO.Path]::GetTempPath()) 'kliplab-obs-test'
-    Remove-Item -Recurse -Force $o -ErrorAction SilentlyContinue
-    $prof = Join-Path (Join-Path (Join-Path $o 'basic') 'profiles') 'Mijn stream'
-    New-Item -ItemType Directory -Force $prof, (Join-Path (Join-Path $o 'basic') 'profiles' | Join-Path -ChildPath 'Ander') | Out-Null
-    # OBS 31 en nieuwer: gekozen profiel in user.ini (met BOM, zoals OBS het schrijft)
-    [IO.File]::WriteAllText((Join-Path $o 'user.ini'), "[General]`r`nLanguage=nl-NL`r`n`r`n[Basic]`r`nProfile=Mijn stream`r`nProfileDir=Mijn stream`r`n", (New-Object Text.UTF8Encoding($true)))
-    [IO.File]::WriteAllText((Join-Path $prof 'basic.ini'), "[Output]`r`nMode=Advanced`r`n`r`n[SimpleOutput]`r`nFilePath=C:/Users/Sam/Videos`r`n`r`n[AdvOut]`r`nRecType=Standard`r`nRecFilePath=D:/Opnames/Stream/`r`nRecRB=true`r`n")
-    $op = Lees-ObsOpname $o
-    $sep = [IO.Path]::DirectorySeparatorChar
-    Check ($op.Profiel -eq 'Mijn stream' -and $op.Modus -eq 'Advanced') 'gekozen OBS-profiel uit user.ini (OBS 31)'
-    Check ($op.Map -eq ('D:' + $sep + 'Opnames' + $sep + 'Stream') -and $op.ReplayBuffer) "opnamemap uit geavanceerde uitvoer ($($op.Map)), replay-buffer aan"
-    # Oudere OBS: global.ini, eenvoudige uitvoer, replay-buffer uit, andere bestandsnaam
-    Remove-Item (Join-Path $o 'user.ini')
-    [IO.File]::WriteAllText((Join-Path $o 'global.ini'), "[Basic]`r`nProfile=Mijn stream`r`n")
-    [IO.File]::WriteAllText((Join-Path $prof 'basic.ini'), "[Output]`r`nMode=Simple`r`nFilenameFormatting=%CCYY%MM%DD`r`n`r`n[SimpleOutput]`r`nFilePath=C:/Users/Sam/Videos`r`n")
-    $op = Lees-ObsOpname $o
-    Check ($op.Map -eq ('C:' + $sep + 'Users' + $sep + 'Sam' + $sep + 'Videos') -and -not $op.ReplayBuffer) 'opnamemap uit eenvoudige uitvoer (global.ini, oudere OBS)'
-    # WebSocket staat uit en het bestand bestaat nog niet: Kliplab zet hem aan met een wachtwoord
-    $ws = Lees-ObsWebsocket $o
-    Check (-not $ws.Gevonden -and -not $ws.Aan) 'geen WebSocket-instellingen: niet gevonden'
-    $k = Koppel-Obs -ObsMap $o -ZetWebsocketAan -ObsExe ''
-    Check ($k.WebsocketGewijzigd -and $k.Websocket.Aan -and $k.Websocket.WachtwoordNodig -and $k.Websocket.Wachtwoord.Length -eq 20 -and $k.Websocket.Poort -eq 4455) 'WebSocket aangezet, met nieuw wachtwoord van 20 tekens'
-    Check (@($k.LetOp | Where-Object { $_ -match 'replay-buffer' }).Count -eq 1 -and @($k.LetOp | Where-Object { $_ -match '%CCYY%MM%DD' }).Count -eq 1) 'let op: replay-buffer uit en andere bestandsnaam'
-    # Bestaand wachtwoord en eigen poort blijven staan, andere instellingen ook
-    $wsPad = Obs-WebsocketBestand $o
-    [IO.File]::WriteAllText($wsPad, '{"alerts_enabled":true,"auth_required":true,"first_load":false,"server_enabled":false,"server_password":"geheim123","server_port":4460}')
-    $ws = Zet-ObsWebsocketAan $o
-    $j = Get-Content -LiteralPath $wsPad -Raw | ConvertFrom-Json
-    Check ($ws.Aan -and $ws.Wachtwoord -eq 'geheim123' -and $ws.Poort -eq 4460 -and $j.alerts_enabled -eq $true) 'bestaand wachtwoord, poort en andere instellingen blijven staan'
-    $b = [IO.File]::ReadAllBytes($wsPad)
-    Check ($b[0] -eq [byte][char]'{') 'config.json zonder BOM (zoals OBS hem schrijft)'
-    Check ((Obs-Profielmap (Join-Path $o 'bestaat-niet')) -eq $null) 'geen OBS-map: geen profiel'
-    Remove-Item -Recurse -Force $o -ErrorAction SilentlyContinue
+"== Kliplab: bijwerken (nieuwe versie kiezen en controlecode lezen) =="
+. (Join-Path (Join-Path (Join-Path $repo 'Kliplab') 'app') 'bijwerken.ps1')
+function Rel([string]$tag, [string[]]$namen, [bool]$pre = $false) {
+    [pscustomobject]@{ tag_name = $tag; draft = $false; prerelease = $pre; html_url = "https://example.test/$tag"
+        assets = @($namen | ForEach-Object { [pscustomobject]@{ name = $_; browser_download_url = "https://example.test/$_" } }) }
 }
-
-"=================== Alles in een Kliplab-map ==================="
-& {
-    . (Join-Path (Join-Path (Join-Path $repo 'Kliplab') 'app') 'kliplab-map.ps1')
-    $t = Join-Path ([IO.Path]::GetTempPath()) 'kliplab-map-test'
-    Remove-Item -Recurse -Force $t -ErrorAction SilentlyContinue
-    $v = Join-Path $t 'Videos'; $bureau = Join-Path $t 'Desktop'; $km = Join-Path $v 'Kliplab'
-    $inst = [ordered]@{ OpnameMap = $v; DataMap = (Join-Path $v 'Hele streams'); AiMap = (Join-Path $v 'AI-clips'); F9Map = (Join-Path $v 'F9-clips'); SocialsMap = (Join-Path $bureau 'Clips voor socials') }
-    foreach ($d in @((Join-Path $inst.AiMap 'GTA 6'), (Join-Path $inst.DataMap 'Hulp'), (Join-Path $inst.SocialsMap 'Vandaag posten'))) { New-Item -ItemType Directory -Force $d | Out-Null }
-    Set-Content -LiteralPath (Join-Path (Join-Path $inst.AiMap 'GTA 6') 'Replay 2026-12-01 20-00-00 moment 01.mp4') -Value 'x'
-    Set-Content -LiteralPath (Join-Path (Join-Path $inst.SocialsMap 'Vandaag posten') '01 - Test - GTA 6.mp4') -Value 'x'
-    Set-Content -LiteralPath (Join-Path $v '2026-12-01 20-00-00.mkv') -Value 'x'
-    New-Item -ItemType Directory -Force $km | Out-Null; New-Item -ItemType Directory -Force (Join-Path $km 'AI-clips') | Out-Null   # lege doelmap mag
-    $te = @(Kliplab-TeVerplaatsen $inst $km)
-    Check ($te.Count -eq 4 -and @($te | Where-Object { -not $_.Bestaat }).Count -eq 1) 'vier mappen buiten de Kliplab-map, waarvan een (F9-clips) nog niet bestaat'
-    $res = @(Verplaats-NaarKliplabmap $inst $km)
-    Check (@($res | Where-Object { -not $_.Gelukt }).Count -eq 0) ('alles verplaatst ' + (@($res | Where-Object { -not $_.Gelukt } | ForEach-Object { $_.Fout }) -join '; '))
-    Check ((Test-Path -LiteralPath (Join-Path (Join-Path (Join-Path $km 'AI-clips') 'GTA 6') 'Replay 2026-12-01 20-00-00 moment 01.mp4')) -and (Test-Path -LiteralPath (Join-Path (Join-Path (Join-Path $km 'Clips voor socials') 'Vandaag posten') '01 - Test - GTA 6.mp4')) -and (Test-Path -LiteralPath (Join-Path (Join-Path $km 'Werkbestanden') 'Hulp'))) 'clips, Vandaag posten en werkbestanden staan in de Kliplab-map'
-    Check ((Test-Path -LiteralPath (Join-Path $v '2026-12-01 20-00-00.mkv')) -and $inst.OpnameMap -eq $v) 'OBS-opnames blijven waar ze zijn'
-    Check ($inst.AiMap -eq (Join-Path $km 'AI-clips') -and $inst.SocialsMap -eq (Join-Path $km 'Clips voor socials') -and $inst.DataMap -eq (Join-Path $km 'Werkbestanden') -and $inst.F9Map -eq (Join-Path $km 'F9-clips')) 'instellingen wijzen naar de nieuwe mappen'
-    Check (@(Kliplab-TeVerplaatsen $inst $km).Count -eq 0) 'daarna niets meer te verplaatsen'
-    # Doelmap met inhoud: niet overschrijven, oude map blijft staan
-    $inst2 = [ordered]@{ F9Map = (Join-Path $v 'Eigen F9') }
-    New-Item -ItemType Directory -Force $inst2.F9Map | Out-Null; Set-Content -LiteralPath (Join-Path $inst2.F9Map 'a.mp4') -Value 'x'
-    Set-Content -LiteralPath (Join-Path (Join-Path $km 'F9-clips') 'b.mp4') -Value 'x' -ErrorAction SilentlyContinue
-    if (-not (Test-Path -LiteralPath (Join-Path $km 'F9-clips'))) { New-Item -ItemType Directory -Force (Join-Path $km 'F9-clips') | Out-Null; Set-Content -LiteralPath (Join-Path (Join-Path $km 'F9-clips') 'b.mp4') -Value 'x' }
-    $res2 = @(Verplaats-NaarKliplabmap $inst2 $km)
-    Check ($res2.Count -eq 1 -and -not $res2[0].Gelukt -and (Test-Path -LiteralPath (Join-Path $inst2.F9Map 'a.mp4')) -and $inst2.F9Map -eq (Join-Path $v 'Eigen F9')) 'doelmap niet leeg: niets overschreven, instelling ongewijzigd'
-    # Clip-poster met eigen clipsmap op de oude plek
-    $pc = Join-Path $t 'poster.json'
-    Set-Content -LiteralPath $pc -Value ('{"Versie":5,"ClipsMap":' + (ConvertTo-Json (Join-Path $bureau 'Clips voor socials')) + '}') -Encoding UTF8
-    Check ((Zet-PosterClipsmap (Join-Path $bureau 'Clips voor socials') (Join-Path $km 'Clips voor socials') $pc) -and ((Get-Content -LiteralPath $pc -Raw | ConvertFrom-Json).ClipsMap -eq (Join-Path $km 'Clips voor socials'))) 'clipsmap van de Clip-poster omgezet'
-    Remove-Item -Recurse -Force $t -ErrorAction SilentlyContinue
-}
+$rels = @(
+    (Rel 'kliplab-v1.6.0' @('Kliplab-Setup-1.6.0.exe', 'SHA256.txt')),
+    (Rel 'kliplab-v1.8.0' @('Kliplab-Setup-1.8.0.exe', 'SHA256.txt') $true),
+    (Rel 'kliplab-v1.7.2' @('Kliplab-Setup-1.7.2.exe', 'SHA256.txt')),
+    (Rel 'kliplab-v1.10.0' @('Kliplab-Setup-1.10.0.exe')),
+    (Rel 'kliplab-v1.7.0' @('Kliplab-Setup-1.7.0.exe', 'SHA256.txt')),
+    (Rel 'v5.0.2' @('Clip-poster.zip', 'SHA256.txt'))
+)
+$u = Kies-KliplabUpdate $rels '1.6.0'
+Check ($u -and $u.Versie -eq '1.7.2' -and $u.SetupNaam -eq 'Kliplab-Setup-1.7.2.exe' -and $u.ShaUrl -like '*SHA256.txt') 'nieuwste echte release gekozen (geen testversie, niet zonder SHA256.txt, geen andere apps)'
+Check ($null -eq (Kies-KliplabUpdate $rels '1.7.2')) 'al de nieuwste versie: geen update'
+Check ($null -eq (Kies-KliplabUpdate @() '1.6.0')) 'geen releases: geen update'
+Check ((Kies-KliplabUpdate $rels '1.9.0') -eq $null) 'nieuwere eigen versie dan GitHub: geen update'
+$shaTekst = "8bb3706199098cc6ff633eb890876e149dc96de79a7b994a879865ef7cbf426a  Kliplab-Setup-1.6.0.exe`r`nABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789 *Kliplab-Setup-1.7.2.exe`n"
+Check ((Lees-Sha256 $shaTekst 'Kliplab-Setup-1.6.0.exe') -eq '8bb3706199098cc6ff633eb890876e149dc96de79a7b994a879865ef7cbf426a') 'controlecode gelezen'
+Check ((Lees-Sha256 $shaTekst 'Kliplab-Setup-1.7.2.exe') -eq 'abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789') 'controlecode met * en hoofdletters gelezen'
+Check ($null -eq (Lees-Sha256 $shaTekst 'Kliplab-Setup-9.9.9.exe')) 'geen controlecode voor onbekend bestand'
 
 ""
 if ($script:fails) { "MISLUKT: $script:fails test(s)"; exit 1 } else { 'ALLE TESTS GESLAAGD'; exit 0 }

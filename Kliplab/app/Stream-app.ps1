@@ -26,6 +26,7 @@ try {
 $KliplabVersie = '1.6.0'
 $app     = $PSScriptRoot                                           # programmabestanden
 . (Join-Path $app 'onderdelen.ps1')                                # standaardmappen, ffmpeg en Python zoeken
+. (Join-Path $app 'bijwerken.ps1')                                 # nieuwe versie zoeken en veilig installeren
 
 # ---------- instellingen (per gebruiker, in %APPDATA%\Kliplab) ----------
 $cfgMap = Join-Path $env:APPDATA 'Kliplab'
@@ -55,6 +56,7 @@ function Standaard-Instellingen {
         MaxSeconden = 35
         OndertitelModel = 'small'
         OpnieuwGevraagd = ''      # versie waarbij al gevraagd is of de wachtrij opnieuw gemaakt mag worden
+        UpdateOvergeslagen = ''   # versie waarvoor de gebruiker 'Nee' zei bij bijwerken (dan pas weer bij een nog nieuwere)
     }
 }
 function Lees-Instellingen {
@@ -1719,30 +1721,47 @@ $form.Controls.Add($inhoud)
 $form.Controls.Add($zij)
 $inhoud.BringToFront()
 
-# Alleen voor tests en de website: elke pagina een keer tonen, een schermafbeelding maken en Kliplab sluiten.
-function Start-Schermafbeeldingen {
-    $script:shotLijst = [System.Collections.ArrayList]@('Aan de slag', 'Overzicht', 'Clips', 'Posten', 'Live-check', 'Instellingen')
-    $script:shotTimer = New-Object System.Windows.Forms.Timer
-    $script:shotTimer.Interval = 2500
-    $script:shotTimer.Add_Tick({
-        if ($script:shotKlaar) {
-            $p = [string]$script:shotKlaar; $script:shotKlaar = $null
-            try {
-                $b = $form.Bounds
-                $bmp = New-Object System.Drawing.Bitmap($b.Width, $b.Height)
-                $g = [System.Drawing.Graphics]::FromImage($bmp); $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size); $g.Dispose()
-                $bmp.Save((Join-Path $env:KLIPLAB_SCHERMAFBEELDINGEN ('kliplab-' + ($p -replace '[^A-Za-z]', '-').ToLower() + '.png')), [System.Drawing.Imaging.ImageFormat]::Png); $bmp.Dispose()
-            } catch { [Console]::Error.WriteLine('Schermafbeelding ' + $p + ': ' + $_.Exception.Message) }
-        }
-        if ($script:shotLijst.Count -eq 0) { $script:shotTimer.Stop(); $form.Close(); return }
-        $p = [string]$script:shotLijst[0]; $script:shotLijst.RemoveAt(0)
-        $navKnoppen[$p].Visible = $true
-        Toon-Pagina $p
-        $form.Activate(); $form.Refresh()
-        $script:shotKlaar = $p
-    })
-    $script:shotTimer.Start()
+# ---------- bijwerken: bij de start op de achtergrond kijken of er een nieuwere Kliplab is ----------
+$script:updateJob = $null
+$script:updateTimer = New-Object System.Windows.Forms.Timer
+$script:updateTimer.Interval = 1000
+function Schrijf-UpdateFout($fout) {
+    $t = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss') + '  Bijwerken: ' + [string]$fout
+    try { Add-Content -LiteralPath $script:foutLog -Value $t -Encoding UTF8 } catch { }
 }
+function Start-UpdateCheck {
+    if ($env:KLIPLAB_GEEN_UPDATECHECK) { return }
+    try {
+        $script:updateJob = Start-Job -ArgumentList (Join-Path $app 'bijwerken.ps1'), $KliplabVersie -ScriptBlock {
+            param($bestand, $versie)
+            . $bestand
+            Zoek-KliplabUpdate $versie
+        }
+        $script:updateTimer.Start()
+    } catch { Schrijf-UpdateFout $_ }
+}
+$script:updateTimer.Add_Tick({
+    if (-not $script:updateJob) { $script:updateTimer.Stop(); return }
+    if ($script:updateJob.State -eq 'Running' -or $script:updateJob.State -eq 'NotStarted') { return }
+    $script:updateTimer.Stop()
+    $u = $null
+    try { $u = Receive-Job $script:updateJob -ErrorAction Stop | Select-Object -Last 1 } catch { Schrijf-UpdateFout $_ }
+    try { Remove-Job $script:updateJob -Force } catch { }
+    $script:updateJob = $null
+    if (-not $u -or -not $u.Versie -or [string]$Inst.UpdateOvergeslagen -eq [string]$u.Versie) { return }
+    $vraag = "Er is een nieuwe versie van Kliplab: $($u.Versie) (je hebt nu $KliplabVersie).`n`nNu bijwerken? Kliplab downloadt de installatie, controleert of die echt van Kliplab is en sluit daarna af. Je opnames, clips en instellingen blijven staan.`n`nNee = deze versie overslaan."
+    $a = [System.Windows.Forms.MessageBox]::Show($vraag, 'Kliplab bijwerken', 'YesNo', 'Information')
+    if ($a -ne 'Yes') { $Inst.UpdateOvergeslagen = [string]$u.Versie; Bewaar-Instellingen $Inst; return }
+    $form.Cursor = 'WaitCursor'
+    try {
+        $setup = Download-KliplabUpdate $u
+        Start-Process -FilePath $setup -ArgumentList '/SP-'
+        $form.Close()
+    } catch {
+        Schrijf-UpdateFout $_
+        [void][System.Windows.Forms.MessageBox]::Show(('Bijwerken lukte niet:' + [Environment]::NewLine + $_.Exception.Message + [Environment]::NewLine + [Environment]::NewLine + 'Je kunt de nieuwe versie ook zelf downloaden:' + [Environment]::NewLine + $u.Pagina), 'Kliplab bijwerken', 'OK', 'Warning')
+    } finally { $form.Cursor = 'Default' }
+})
 
 $timer = New-Object System.Windows.Forms.Timer
 $timer.Interval = 15000
@@ -1773,11 +1792,12 @@ $form.Add_Shown({
         } catch { }
     }
     $timer.Start()
-    if ($env:KLIPLAB_SCHERMAFBEELDINGEN) { Start-Schermafbeeldingen }
+    Start-UpdateCheck
 })
 $script:herstart = $false
 $form.Add_FormClosed({
     $timer.Stop()
+    try { $script:updateTimer.Stop(); if ($script:updateJob) { Remove-Job $script:updateJob -Force -ErrorAction SilentlyContinue } } catch { }
     try { $script:ytTimer.Stop(); if ($script:ytJob) { Stop-Job $script:ytJob -ErrorAction SilentlyContinue; Exit-UploadLock } } catch { }
     if ($script:herstart) {
         try { New-Item -ItemType Directory -Force -Path (Join-Path $env:APPDATA 'Kliplab') | Out-Null; Set-Content -LiteralPath (Join-Path $env:APPDATA 'Kliplab\herstart.vlag') -Value '1' } catch { }
