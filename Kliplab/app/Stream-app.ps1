@@ -10,6 +10,7 @@ $script:foutLog = Join-Path $env:APPDATA 'Kliplab\kliplab-fout.txt'
 trap {
     $t = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss') + '  ' + $_.Exception.Message + '  (regel ' + $_.InvocationInfo.ScriptLineNumber + ')'
     try { Add-Content -LiteralPath $script:foutLog -Value $t -Encoding UTF8 } catch { }
+    if ($env:KLIPLAB_SCHERMAFBEELDINGEN) { [Console]::Error.WriteLine('Fout: ' + $t); exit 1 }
     try { [System.Windows.Forms.MessageBox]::Show(('Kliplab kwam een fout tegen:' + [Environment]::NewLine + [Environment]::NewLine + $t), 'Kliplab') | Out-Null } catch { }
     break
 }
@@ -45,6 +46,7 @@ function Standaard-Instellingen {
         SocialsMap = $m.SocialsMap
         Games      = @()
         ObsPad     = 'C:\Program Files\obs-studio\bin\64bit\obs64.exe'
+        ObsGekoppeld = $false     # OBS koppelen is gedaan (opnamemap en Live-check komen uit OBS zelf)
         # Viraal (maak-staand.ps1 en de Clip-poster lezen deze ook)
         SterkeStart = $true
         Hooktekst  = $true
@@ -72,6 +74,17 @@ function Bewaar-Instellingen($i) {
 }
 $eersteKeer = -not (Test-Path -LiteralPath $cfgPad)
 $Inst = Lees-Instellingen
+# OBS automatisch koppelen. Bij de eerste start alvast invullen waar OBS staat en waar het opneemt.
+. (Join-Path $app 'obs-koppeling.ps1')
+. (Join-Path $app 'kliplab-map.ps1')                               # alles in een map: Video's\Kliplab
+$kliplabMap = Join-Path ([Environment]::GetFolderPath('MyVideos')) 'Kliplab'
+if ($eersteKeer) {
+    try {
+        $k = Koppel-Obs
+        if ($k.ObsExe) { $Inst.ObsPad = [string]$k.ObsExe }
+        if ($k.OpnameMap) { $Inst.OpnameMap = [string]$k.OpnameMap }
+    } catch { }
+}
 
 $videos  = [string]$Inst.OpnameMap
 $root    = [string]$Inst.DataMap                                      # gegevens
@@ -135,6 +148,9 @@ $cAccent  = Kleur '#C8F560'
 $cAccentD = Kleur '#232A14'
 $cRood    = Kleur '#FF8A7A'
 $cPaars   = Kleur '#A78BFA'
+$cZweef   = Kleur '#232731'      # knop onder de muis
+$cAccentL = Kleur '#D7FA86'      # hoofdknop onder de muis
+$cSelectie = Kleur '#26301A'     # gekozen regel in een lijst
 $fBasis   = New-Object System.Drawing.Font('Segoe UI', 10)
 $fKlein   = New-Object System.Drawing.Font('Segoe UI', 9)
 $fVet     = New-Object System.Drawing.Font('Segoe UI Semibold', 10)
@@ -145,9 +161,11 @@ $bKop     = New-Object System.Drawing.SolidBrush($cKaart2)
 
 # ---------- hulpfuncties ----------
 function Vraag([string]$tekst) {
+    if ($env:KLIPLAB_SCHERMAFBEELDINGEN) { [Console]::Error.WriteLine('Vraag: ' + $tekst); return $false }   # test zonder iemand achter het scherm
     return [System.Windows.Forms.MessageBox]::Show($tekst, 'Kliplab', 'YesNo', 'Question') -eq 'Yes'
 }
 function Meld([string]$tekst) {
+    if ($env:KLIPLAB_SCHERMAFBEELDINGEN) { [Console]::Error.WriteLine('Melding: ' + $tekst); return }
     [System.Windows.Forms.MessageBox]::Show($tekst, 'Kliplab', 'OK', 'Information') | Out-Null
 }
 function Naar-Prullenbak([string]$pad) {
@@ -234,6 +252,38 @@ function Open-Obs {
     if (-not (Test-Path -LiteralPath $exe)) { Meld ('OBS niet gevonden op ' + $exe); return }
     Start-Process -FilePath $exe -WorkingDirectory (Split-Path -Parent $exe)
 }
+# OBS koppelen: OBS zoeken, opnamemap overnemen, WebSocket aanzetten (als OBS dicht is) en de Live-check instellen.
+function Invoke-ObsKoppelen {
+    $form.Cursor = 'WaitCursor'
+    $k = $null
+    try { $k = Koppel-Obs -ZetWebsocketAan } catch { Meld ('OBS koppelen lukte niet: ' + $_.Exception.Message); return } finally { $form.Cursor = 'Default' }
+    if (-not $k.ObsExe -and -not $k.OpnameMap -and -not $k.Websocket.Gevonden) { Meld ($k.LetOp -join "`r`n`r`n"); return }
+    try { Bewaar-ObsInLivecheck $k } catch { }
+    $r = @(); $nieuweMap = $false
+    if ($k.ObsExe) { $r += ($VINK + '  OBS gevonden: ' + $k.ObsExe); $Inst.ObsPad = [string]$k.ObsExe }
+    if ($k.OpnameMap) {
+        if ($k.OpnameMap.TrimEnd('\') -ne ([string]$Inst.OpnameMap).TrimEnd('\')) {
+            if (Vraag ("OBS neemt op in:`r`n" + $k.OpnameMap + "`r`n`r`nKliplab kijkt nu in:`r`n" + $Inst.OpnameMap + "`r`n`r`nDe map van OBS overnemen? Dan maakt Kliplab clips van alles wat OBS opneemt.")) {
+                $Inst.OpnameMap = [string]$k.OpnameMap; $nieuweMap = $true
+                $r += ($VINK + '  Opnamemap overgenomen uit OBS: ' + $k.OpnameMap)
+            } else { $r += ('-  Opnamemap niet veranderd: ' + $Inst.OpnameMap) }
+        } else { $r += ($VINK + '  Opnamemap klopt: ' + $k.OpnameMap) }
+    }
+    if ($k.Websocket.Aan) { $r += ($VINK + '  Live-check gekoppeld aan OBS (WebSocket, poort ' + $k.Websocket.Poort + ')') }
+    if ($k.ReplayBuffer) { $r += ($VINK + '  Replay-buffer staat aan (F9-clips)') }
+    $Inst.ObsGekoppeld = $true
+    try { Bewaar-Instellingen $Inst } catch { Meld ('Opslaan lukte niet: ' + $_.Exception.Message); return }
+    $tekst = ($r -join "`r`n")
+    if ($k.LetOp.Count -gt 0) { $tekst += "`r`n`r`nNog doen:`r`n" + (($k.LetOp | ForEach-Object { '-  ' + $_ }) -join "`r`n") }
+    if ($nieuweMap) {
+        Meld ($tekst + "`r`n`r`nKliplab start opnieuw met de nieuwe opnamemap.")
+        if (Clip-Hulp-Draait) { Stop-ClipHulp; Start-Sleep -Seconds 1; $script:hulpHerstart = $true }
+        $script:herstart = $true
+        $form.Close(); return
+    }
+    Meld $tekst
+    try { Vul-Velden; [void](Ververs-AanDeSlag); Ververs-Live } catch { }
+}
 
 
 # ---------- momenten-zoeker (Python) ----------
@@ -305,10 +355,11 @@ function Knop([string]$tekst, [string]$soort, [scriptblock]$actie) {
     $k.AutoSize = $true; $k.AutoSizeMode = 'GrowOnly'; $k.MinimumSize = New-Object System.Drawing.Size(120, 40)
     $k.Padding = '10,0,10,0'; $k.Margin = '0,0,8,8'
     switch ($soort) {
-        'hoofd'  { $k.BackColor = $cAccent; $k.ForeColor = $cAchter; $k.FlatAppearance.BorderSize = 0 }
-        'gevaar' { $k.BackColor = $cKaart2; $k.ForeColor = $cRood; $k.FlatAppearance.BorderColor = (Kleur '#5A2A26') }
-        default  { $k.BackColor = $cKaart2; $k.ForeColor = $cTekst; $k.FlatAppearance.BorderColor = (Kleur '#333944') }
+        'hoofd'  { $k.BackColor = $cAccent; $k.ForeColor = $cAchter; $k.FlatAppearance.BorderSize = 0; $k.FlatAppearance.MouseOverBackColor = $cAccentL; $k.FlatAppearance.MouseDownBackColor = $cAccent }
+        'gevaar' { $k.BackColor = $cKaart2; $k.ForeColor = $cRood; $k.FlatAppearance.BorderColor = (Kleur '#5A2A26'); $k.FlatAppearance.MouseOverBackColor = $cZweef }
+        default  { $k.BackColor = $cKaart2; $k.ForeColor = $cTekst; $k.FlatAppearance.BorderColor = (Kleur '#333944'); $k.FlatAppearance.MouseOverBackColor = $cZweef }
     }
+    Rond $k 8
     $k.Add_Click($actie)
     return $k
 }
@@ -324,6 +375,7 @@ function Dubbel($c) {
 }
 # Donkere schuifbalken (Windows 10/11), passend bij de rest van het venster.
 try { Add-Type -Namespace Kliplab -Name Stijl -ErrorAction Stop -MemberDefinition '[DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr h, int i);' } catch { }
+try { Add-Type -Namespace Kliplab -Name Bericht -ErrorAction Stop -MemberDefinition '[DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr h, int m, IntPtr w, IntPtr l);' } catch { }
 try { Add-Type -Namespace Kliplab -Name Thema -ErrorAction Stop -MemberDefinition '[DllImport("uxtheme.dll", CharSet = CharSet.Unicode)] public static extern int SetWindowTheme(IntPtr h, string app, string id);' } catch { }
 function Donker($c) {
     $zet = { param($s, $e) try { [void][Kliplab.Thema]::SetWindowTheme($s.Handle, 'DarkMode_Explorer', $null) } catch { } }
@@ -336,7 +388,28 @@ function Nieuw-Vinkje([string]$tekst, $kleur) {
     try { $v = New-Object Kliplab.Vinkje } catch { $v = New-Object System.Windows.Forms.CheckBox }
     $v.Text = $tekst; $v.ForeColor = $kleur; $v.Font = $fBasis; $v.AutoSize = $true; $v.Anchor = 'Top,Left,Right'
     $v.Margin = '0,4,0,4'; $v.TextAlign = 'MiddleLeft'; $v.CheckAlign = 'MiddleLeft'
+    # Plat vinkje in de huisstijl in plaats van het blauwe Windows-vinkje.
+    $v.FlatStyle = 'Flat'; $v.FlatAppearance.BorderColor = (Kleur '#4A5160'); $v.FlatAppearance.CheckedBackColor = $cSelectie
+    $v.FlatAppearance.MouseOverBackColor = $cZweef; $v.Cursor = 'Hand'
     return $v
+}
+# Keuzelijst in de donkere stijl. Windows tekent een gesloten keuzelijst anders wit, met onleesbare lichte tekst.
+function Donkere-Keuze($c) {
+    $c.FlatStyle = 'Flat'; $c.BackColor = $cKaart2; $c.ForeColor = $cTekst
+    $c.DrawMode = 'OwnerDrawFixed'; $c.ItemHeight = 24; $c.Cursor = 'Hand'
+    $c.Add_DrawItem({
+        param($s, $e)
+        $st = [System.Windows.Forms.DrawItemState]
+        $kies = (($e.State -band $st::Selected) -ne 0) -and (($e.State -band $st::ComboBoxEdit) -eq 0)
+        $b = New-Object System.Drawing.SolidBrush($(if ($kies) { $cSelectie } else { $cKaart2 }))
+        $e.Graphics.FillRectangle($b, $e.Bounds); $b.Dispose()
+        if ($e.Index -lt 0) { return }
+        $vak = New-Object System.Drawing.Rectangle(($e.Bounds.X + 6), $e.Bounds.Y, [Math]::Max(1, $e.Bounds.Width - 8), $e.Bounds.Height)
+        [System.Windows.Forms.TextRenderer]::DrawText($e.Graphics, [string]$s.GetItemText($s.Items[$e.Index]), $s.Font, $vak,
+            $(if ($kies) { $cAccent } else { $cTekst }), [System.Windows.Forms.TextFormatFlags]'VerticalCenter, Left, EndEllipsis, NoPrefix')
+    })
+    $zet = { param($s, $e) try { [void][Kliplab.Thema]::SetWindowTheme($s.Handle, 'DarkMode_CFD', $null) } catch { } }
+    $c.Add_HandleCreated($zet)
 }
 # Een tabel waarin elke regel zo hoog wordt als nodig. Lange teksten lopen door naar de volgende regel.
 function Stapel([int]$kolommen = 1) {
@@ -453,8 +526,24 @@ function Lijst([int]$rek = 0) {
         $vak = New-Object System.Drawing.Rectangle(($e.Bounds.X + 8), $e.Bounds.Y, ($e.Bounds.Width - 8), $e.Bounds.Height)
         [System.Windows.Forms.TextRenderer]::DrawText($e.Graphics, $e.Header.Text, $fVet, $vak, $cZacht, [System.Windows.Forms.TextFormatFlags]'VerticalCenter, Left, EndEllipsis')
     })
-    $lv.Add_DrawItem({ param($s, $e) $e.DrawDefault = $true })
-    $lv.Add_DrawSubItem({ param($s, $e) $e.DrawDefault = $true })
+    # Regels tekenen we zelf: wat hoger, met de accentkleur voor de gekozen regel (geen fel blauw of wit vlak).
+    $lv.Add_DrawItem({ param($s, $e) $e.DrawDefault = $false })
+    $lv.Add_DrawSubItem({
+        param($s, $e)
+        $kies = $e.Item.Selected
+        $b = New-Object System.Drawing.SolidBrush($(if ($kies) { $cSelectie } else { $s.BackColor }))
+        $e.Graphics.FillRectangle($b, $e.Bounds); $b.Dispose()
+        $kleur = if ($e.Item.UseItemStyleForSubItems) { $e.Item.ForeColor } else { $e.SubItem.ForeColor }
+        if ($kies -and $kleur -eq $cTekst) { $kleur = [System.Drawing.Color]::White }
+        $vak = New-Object System.Drawing.Rectangle(($e.Bounds.X + 8), $e.Bounds.Y, [Math]::Max(1, $e.Bounds.Width - 10), $e.Bounds.Height)
+        [System.Windows.Forms.TextRenderer]::DrawText($e.Graphics, $e.SubItem.Text, $s.Font, $vak, $kleur, [System.Windows.Forms.TextFormatFlags]'VerticalCenter, Left, EndEllipsis, NoPrefix')
+        if ($kies -and $e.ColumnIndex -eq 0) {
+            $a = New-Object System.Drawing.SolidBrush($cAccent); $e.Graphics.FillRectangle($a, $e.Bounds.X, $e.Bounds.Y, 3, $e.Bounds.Height); $a.Dispose()
+        }
+    })
+    $rij = New-Object System.Windows.Forms.ImageList; $rij.ImageSize = New-Object System.Drawing.Size(1, 30); $lv.SmallImageList = $rij
+    # Het stukje kop rechts naast de laatste kolom tekent Windows zelf: ook donker maken.
+    $lv.Add_HandleCreated({ param($s, $e) try { $h = [Kliplab.Bericht]::SendMessage($s.Handle, 0x101F, [IntPtr]::Zero, [IntPtr]::Zero); [void][Kliplab.Thema]::SetWindowTheme($h, 'DarkMode_ItemsView', $null) } catch { } })
     return $lv
 }
 
@@ -487,29 +576,50 @@ if (-not (Test-Path -LiteralPath $logoPad)) { $logoPad = Join-Path $app 'Stream-
 if (Test-Path -LiteralPath $logoPad) { $logo.Image = [System.Drawing.Image]::FromFile($logoPad) }
 $zijKop.Controls.Add($logo)
 $merk = Label-Maak 'Kliplab' $fGroot $cTekst; $merk.Location = '50,4'; $zijKop.Controls.Add($merk)
-$werk = Label-Maak ($(if ($Inst.Kanaal) { 'Werkruimte: ' + $Inst.Kanaal + '  -  ' } else { '' }) + 'v' + $KliplabVersie) $fKlein $cZacht
+$werk = Label-Maak ($(if ($Inst.Kanaal) { '@' + $Inst.Kanaal + "`r`n" } else { '' }) + 'Versie ' + $KliplabVersie) $fKlein $cZacht
 $werk.AutoSize = $false; $werk.AutoEllipsis = $true; $werk.Location = '4,52'; $werk.Size = '194,36'; $zijKop.Controls.Add($werk)
 $zijNav = New-Object System.Windows.Forms.FlowLayoutPanel
 $zijNav.Dock = 'Fill'; $zijNav.FlowDirection = 'TopDown'; $zijNav.WrapContents = $false; $zijNav.AutoScroll = $true; Donker $zijNav
 
 $script:navKnoppen = @{}
 $script:paginas = @{}
+$script:huidigePagina = ''
 function Toon-Pagina([string]$naam) {
+    $script:huidigePagina = $naam
     foreach ($k in $paginas.Keys) { $paginas[$k].Visible = ($k -eq $naam) }
     foreach ($k in $navKnoppen.Keys) {
         if ($k -eq $naam) { $navKnoppen[$k].BackColor = $cKaart2; $navKnoppen[$k].ForeColor = $cTekst; $navKnoppen[$k].Font = $fVet }
         else { $navKnoppen[$k].BackColor = $cZij; $navKnoppen[$k].ForeColor = $cZacht; $navKnoppen[$k].Font = $fBasis }
+        $navKnoppen[$k].Invalidate()
     }
     switch ($naam) { 'Aan de slag' { [void](Ververs-AanDeSlag) } 'Overzicht' { Ververs-Start } 'Live-check' { Ververs-Live } 'Clips' { Ververs-Clips } 'Posten' { Ververs-Posten } 'Opslag' { Ververs-Opslag } 'Logboek' { Ververs-Log } 'Instellingen' { Ververs-Instellingen } }
 }
 # Opslag en Logboek staan niet in het menu (knoppen op Overzicht); Aan de slag verdwijnt als alles klaar is.
+# Iconen uit de lettertypen van Windows zelf (Windows 11: Segoe Fluent Icons, Windows 10: Segoe MDL2 Assets).
+$script:fIcoon = $null
+foreach ($n in 'Segoe Fluent Icons', 'Segoe MDL2 Assets') {
+    try { $f = New-Object System.Drawing.Font($n, 12); if ($f.Name -eq $n) { $script:fIcoon = $f; break } } catch { }
+}
+$navIcoon = @{ 'Aan de slag' = 0xE7C1; 'Overzicht' = 0xE80F; 'Clips' = 0xE714; 'Posten' = 0xE724; 'Live-check' = 0xE9D9; 'Instellingen' = 0xE713 }
 foreach ($naam in 'Aan de slag', 'Overzicht', 'Clips', 'Posten', 'Live-check', 'Instellingen') {
     $b = New-Object System.Windows.Forms.Button
-    $b.Text = '   ' + $naam; $b.TextAlign = 'MiddleLeft'; $b.FlatStyle = 'Flat'; $b.FlatAppearance.BorderSize = 0
+    $b.Text = $naam; $b.TextAlign = 'MiddleLeft'; $b.FlatStyle = 'Flat'; $b.FlatAppearance.BorderSize = 0
     $b.FlatAppearance.MouseOverBackColor = $cKaart2
     $b.Size = '198,42'; $b.Margin = '0,0,0,4'; $b.Cursor = 'Hand'
+    $b.Padding = $(if ($fIcoon) { '38,0,0,0' } else { '12,0,0,0' })
     $b.Tag = $naam
     $b.Add_Click({ param($s, $e) Toon-Pagina ([string]$s.Tag) })
+    # Icoon links, en bij de pagina die open is een streepje in de accentkleur.
+    $b.Add_Paint({
+        param($s, $e)
+        $actief = ([string]$s.Tag -eq $script:huidigePagina)
+        if ($actief) { $a = New-Object System.Drawing.SolidBrush($cAccent); $e.Graphics.FillRectangle($a, 0, 11, 3, $s.Height - 22); $a.Dispose() }
+        if ($script:fIcoon) {
+            $vak = New-Object System.Drawing.Rectangle(10, 0, 22, $s.Height)
+            [System.Windows.Forms.TextRenderer]::DrawText($e.Graphics, [string][char]$navIcoon[[string]$s.Tag], $script:fIcoon, $vak,
+                $(if ($actief) { $cAccent } else { $cZacht }), [System.Windows.Forms.TextFormatFlags]'VerticalCenter, HorizontalCenter, NoPadding')
+        }
+    })
     Rond $b 10
     $zijNav.Controls.Add($b); $navKnoppen[$naam] = $b
 }
@@ -601,6 +711,7 @@ $script:lblStatus = Regel $kStatus (Label-Maak '' $fBasis $cTekst)
 # Kaart: mappen
 $kMappen = Kaart 'Mappen'
 [void](Regel $kMappen (Knoppenrij @(
+    (Knop 'Kliplab-map' 'gewoon' { Open-Map $kliplabMap }),
     (Knop 'AI-clips' 'gewoon' { Open-Map $aiMap }),
     (Knop 'F9-clips' 'gewoon' { Open-Map $f9Map }),
     (Knop 'Clips voor socials' 'gewoon' { Open-Map $socials }),
@@ -608,7 +719,46 @@ $kMappen = Kaart 'Mappen'
     (Knop 'Hele opnames' 'gewoon' { Open-Map $videos }),
     (Knop 'Werkbestanden' 'gewoon' { Open-Map $root })
 )))
+# Oude losse mappen (van eerdere versies)? Dan een knop om alles naar Video's\Kliplab te verplaatsen.
+$script:lSamen = Regel $kMappen (Label-Maak '' $fBasis $cZacht)
+$script:kSamen = Knop 'Alles naar de Kliplab-map' 'hoofd' { Invoke-MappenSamenvoegen }
+$script:rijSamen = Regel $kMappen (Knoppenrij @($kSamen))
 [void](Regel $raster $kMappen)
+function Ververs-Samenvoegen {
+    $los = @(Kliplab-TeVerplaatsen $Inst $kliplabMap | Where-Object { $_.Bestaat })
+    $lSamen.Visible = ($los.Count -gt 0); $rijSamen.Visible = ($los.Count -gt 0)
+    if ($los.Count -gt 0) { $lSamen.Text = ([string]$los.Count + ' map(pen) staan nog los op je pc. Zet alles bij elkaar in ' + $kliplabMap + '. Je OBS-opnames blijven waar ze zijn.') }
+}
+# Verplaatst AI-clips, F9-clips, werkbestanden en Clips voor socials naar Video's\Kliplab. Niets wordt verwijderd.
+function Invoke-MappenSamenvoegen {
+    $lijst = @(Kliplab-TeVerplaatsen $Inst $kliplabMap | Where-Object { $_.Bestaat })
+    if ($lijst.Count -eq 0) { Meld ('Alles staat al in ' + $kliplabMap + '.'); return }
+    $regels = @($lijst | ForEach-Object { '-  ' + $_.Van + "`r`n     wordt  " + $_.Naar })
+    if (-not (Vraag ("Deze mappen gaan naar " + $kliplabMap + ":`r`n`r`n" + ($regels -join "`r`n") + "`r`n`r`nEr wordt niets verwijderd en je OBS-opnames blijven waar ze zijn. Kliplab stopt even de clip-hulp en start daarna opnieuw.`r`nSluit eerst clips die open staan in een speler of in Verkenner.`r`n`r`nNu verplaatsen?"))) { return }
+    if ($script:posterGeladen -and -not (Enter-UploadLock)) { Meld 'Er wordt nu een clip gepost. Probeer het over een paar minuten opnieuw.'; return }
+    $hulpDraaide = Clip-Hulp-Draait
+    if ($hulpDraaide) { Stop-ClipHulp; Start-Sleep -Seconds 2 }
+    $oudSocials = [string]$Inst.SocialsMap
+    $form.Cursor = 'WaitCursor'
+    try { $res = @(Verplaats-NaarKliplabmap $Inst $kliplabMap) }
+    finally { $form.Cursor = 'Default'; if ($script:posterGeladen) { Exit-UploadLock } }
+    if (@($res | Where-Object { $_.Sleutel -eq 'SocialsMap' -and $_.Gelukt }).Count -gt 0) {
+        try { [void](Zet-PosterClipsmap $oudSocials ([string]$Inst.SocialsMap)) } catch { }
+        # De clips stonden op het bureaublad: zet daar een snelkoppeling naar de nieuwe Kliplab-map.
+        if ($oudSocials -like ([Environment]::GetFolderPath('Desktop') + '*')) {
+            try {
+                $s = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path ([Environment]::GetFolderPath('Desktop')) 'Kliplab-map.lnk'))
+                $s.TargetPath = $kliplabMap; $s.Description = 'Al je Kliplab-clips'; $s.Save()
+            } catch { }
+        }
+    }
+    try { Bewaar-Instellingen $Inst } catch { Meld ('Opslaan lukte niet: ' + $_.Exception.Message); return }
+    $r = @($res | ForEach-Object { if ($_.Gelukt) { $VINK + '  ' + (Split-Path -Leaf $_.Naar) } else { '!  ' + $_.Fout } })
+    Meld (($r -join "`r`n") + "`r`n`r`nKliplab start opnieuw met de nieuwe mappen.")
+    if ($hulpDraaide) { $script:hulpHerstart = $true }
+    $script:herstart = $true
+    $form.Close()
+}
 
 function Laatste-Stream {
     $g = Get-ChildItem -LiteralPath $geluid -File -Filter '*.m4a' -ErrorAction SilentlyContinue |
@@ -654,6 +804,7 @@ function Ververs-Start {
     $vrij = Vrij-GB
     if ($vrij -ne $null) { $lblOpslagKlein.Text = 'Nog ' + $vrij + ' GB vrij op de schijf' }
     $chkOpstart.Checked = (Test-Path -LiteralPath $opstartLnk)
+    try { Ververs-Samenvoegen } catch { }
 }
 
 # ===== Live-check =====
@@ -666,7 +817,8 @@ $kCheck = Kaart 'Stream-check'
 [void](Regel $kCheck (Label-Maak "Controleert Windows-update, je headset, internet, OBS, de apparaten in OBS, of iets gedempt staat, of er geluid binnenkomt en of de PlayStation beeld geeft.`r`nPraat even tijdens het meten." $fBasis $cZacht))
 [void](Regel $kCheck (Knoppenrij @(
     (Knop 'Check alles' 'hoofd' { Start-Tool 'StreamCheck.ps1' }),
-    (Knop 'OBS openen' 'gewoon' { Open-Obs; Start-Sleep -Seconds 2; Ververs-Live })
+    (Knop 'OBS openen' 'gewoon' { Open-Obs; Start-Sleep -Seconds 2; Ververs-Live }),
+    (Knop 'OBS koppelen' 'gewoon' { Invoke-ObsKoppelen })
 )))
 $kObs = Kaart 'OBS'
 $script:lObsGroot = Regel $kObs (Label-Maak '' $fGroot $cZacht)
@@ -680,7 +832,7 @@ function Ververs-Live {
     else { $lObsGroot.Text = 'Staat uit'; $lObsGroot.ForeColor = $cRood }
     $t = @()
     $cfg = Lees-Json (Join-Path $checkApp 'config.json')
-    if (-not $cfg -or -not $cfg.PasswordEnc) { $t += 'Eerste keer: open Check alles, klik Instellingen en vul het OBS WebSocket-wachtwoord in.' }
+    if (-not $cfg -or -not $cfg.PasswordEnc) { $t += 'Eerste keer: klik op OBS koppelen. Kliplab zoekt OBS en stelt de verbinding zelf in.' }
     try {
         $cv = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
         $build = '{0}.{1}' -f $cv.CurrentBuild, $cv.UBR
@@ -828,7 +980,7 @@ $kLijst = Kaart '' -Vast
 $lijstBoven = Knoppenrij @()
 $lijstBoven.Margin = '0,0,0,8'
 $script:cmbBeeld = New-Object System.Windows.Forms.ComboBox
-$cmbBeeld.DropDownStyle = 'DropDownList'; $cmbBeeld.FlatStyle = 'Flat'; $cmbBeeld.BackColor = $cKaart2; $cmbBeeld.ForeColor = $cTekst
+$cmbBeeld.DropDownStyle = 'DropDownList'; Donkere-Keuze $cmbBeeld
 $cmbBeeld.Width = 220; $cmbBeeld.Font = $fBasis; $cmbBeeld.Margin = '0,4,12,4'
 [void]$cmbBeeld.Items.AddRange(@('Wachtrij', 'Nog naar TikTok', 'Overgeslagen', 'Alles'))
 $lijstBoven.Controls.Add($cmbBeeld)
@@ -865,7 +1017,7 @@ $script:tbPTitel = Post-Invoer 0; $tbPTitel.MaxLength = 100
 $script:tbPTekst = Post-Invoer 110
 [void](Regel $clipStapel (Label-Maak 'Zichtbaarheid op YouTube' $fKlein $cZacht))
 $script:cmbPriv = New-Object System.Windows.Forms.ComboBox
-$cmbPriv.DropDownStyle = 'DropDownList'; $cmbPriv.FlatStyle = 'Flat'; $cmbPriv.BackColor = $cKaart2; $cmbPriv.ForeColor = $cTekst
+$cmbPriv.DropDownStyle = 'DropDownList'; Donkere-Keuze $cmbPriv
 $cmbPriv.Font = $fBasis; $cmbPriv.Width = 220; $cmbPriv.Margin = '0,0,0,10'
 [void]$cmbPriv.Items.AddRange(@('openbaar', 'verborgen (unlisted)', 'prive'))
 [void](Regel $clipStapel $cmbPriv)
@@ -1170,6 +1322,8 @@ function Nieuwe-Stap([string]$titel, [string]$uitleg, [string]$knopTekst, [bool]
 }
 Nieuwe-Stap 'Jullie kanaal en mappen' 'Kanaalnaam, waar OBS opneemt en waar Kliplab de clips zet.' 'Instellingen' $false `
     { [bool]$Inst.Kanaal -and (Test-Path -LiteralPath ([string]$Inst.OpnameMap)) } { Toon-Pagina 'Instellingen' }
+Nieuwe-Stap 'OBS koppelen' 'Kliplab zoekt OBS, neemt de opnamemap over en stelt de verbinding voor de Live-check in.' 'Koppelen' $false `
+    { [bool]$Inst.ObsGekoppeld } { Invoke-ObsKoppelen }
 Nieuwe-Stap 'Onderdelen installeren' 'ffmpeg (knippen) en de momenten-zoeker. Gaat vanzelf, eenmalig ongeveer 300 MB.' 'Installeren' $false `
     { [bool](Zoeker-Klaar) } { if (-not $script:zoekerBezig -and -not (Zoeker-Klaar -Opnieuw)) { Start-Zoeker-Installatie }; Toon-Pagina 'Instellingen'; Ververs-Instellingen }
 Nieuwe-Stap 'Clip-hulp met Windows laten starten' 'Dan maakt Kliplab na elke stream vanzelf clips.' 'Aanzetten' $false `
@@ -1240,6 +1394,9 @@ Veld $kInstMappen 'AiMap' 'Map voor AI-clips' 'Hier komen de geknipte momenten.'
 Veld $kInstMappen 'F9Map' 'Map voor eigen clips (F9)' '' $true
 Veld $kInstMappen 'SocialsMap' 'Map Clips voor socials' 'Staande clips en Vandaag posten.' $true
 Veld $kInstMappen 'ObsPad' 'OBS-programma' 'Meestal C:\Program Files\obs-studio\bin\64bit\obs64.exe' $false
+[void](Regel $kInstMappen (Knoppenrij @((Knop 'OBS koppelen' 'gewoon' { Invoke-ObsKoppelen }))))
+$lObsUitleg = Label-Maak 'Vult de opnamemap en het OBS-programma vanzelf in vanuit OBS, en stelt de verbinding voor de Live-check in.' $fKlein $cZacht
+[void](Regel $kInstMappen $lObsUitleg)
 $lVU = Label-Maak 'TikTok, Shorts en Reels laten een clip vooral zien als kijkers in de eerste seconden blijven en hem afkijken.' $fKlein $cZacht
 [void](Regel $kInstViraal $lVU)
 $script:chkSterk = Nieuw-Vinkje 'Sterke start: de clip begint bij de actie (bij een laat hoogtepunt eerst 2 seconden daarvan), maximaal 35 seconden' $cTekst
@@ -1270,7 +1427,7 @@ $kOpslaan = Knop 'Opslaan' 'hoofd' {
     if (-not [int]::TryParse(([string]$n.MinScore).Trim(), [ref]$ms) -or $ms -lt 0 -or $ms -gt 100) { Meld 'Vul bij Minimale viraal-score een getal van 0 tot 100 in.'; return }
     $n.MinScore = $ms
     # Instellingen die niet op deze pagina staan, blijven zoals ze waren.
-    foreach ($k in 'MaxSeconden', 'OndertitelModel', 'OpnieuwGevraagd') { $n[$k] = $Inst[$k] }
+    foreach ($k in 'MaxSeconden', 'OndertitelModel', 'OpnieuwGevraagd', 'ObsGekoppeld') { $n[$k] = $Inst[$k] }
     foreach ($k in 'OpnameMap', 'DataMap', 'AiMap', 'F9Map', 'SocialsMap') {
         if (-not $n[$k]) { Meld ('Vul een map in bij ' + $k + '.'); return }
         if ($n[$k] -match '[*?"<>|]') { Meld ('Deze map kan niet: ' + $n[$k]); return }
@@ -1333,7 +1490,7 @@ $clipsMidden.Controls.Add($lvClips)
 $clipsBoven = New-Object System.Windows.Forms.FlowLayoutPanel
 $clipsBoven.Dock = 'Top'; $clipsBoven.Height = 56; $clipsBoven.BackColor = $cAchter; $clipsBoven.Padding = '0,6,0,0'
 $script:cmbBron = New-Object System.Windows.Forms.ComboBox
-$cmbBron.DropDownStyle = 'DropDownList'; $cmbBron.FlatStyle = 'Flat'; $cmbBron.BackColor = $cKaart2; $cmbBron.ForeColor = $cTekst
+$cmbBron.DropDownStyle = 'DropDownList'; Donkere-Keuze $cmbBron
 $cmbBron.Width = 320; $cmbBron.Font = $fBasis; $cmbBron.Margin = '0,8,8,0'
 'Nieuwe AI-clips (nog niet gesorteerd)', 'Alle AI-clips', 'F9-clips', 'Clips voor socials', 'Vandaag posten' | ForEach-Object { [void]$cmbBron.Items.Add($_) }
 $cmbBron.SelectedIndex = 0
@@ -1355,7 +1512,7 @@ $clipsRechts.Controls.Add((Breed (Knop 'Kopie naar Vandaag posten' 'gewoon' {
 })))
 $lSpel = Label-Maak 'Verplaats naar spelmap' $fKlein $cZacht; $lSpel.Margin = '0,12,0,4'; $clipsRechts.Controls.Add($lSpel)
 $script:cmbSpel = New-Object System.Windows.Forms.ComboBox
-$cmbSpel.FlatStyle = 'Flat'; $cmbSpel.BackColor = $cKaart2; $cmbSpel.ForeColor = $cTekst; $cmbSpel.Width = 236; $cmbSpel.Margin = '0,0,0,8'
+Donkere-Keuze $cmbSpel; $cmbSpel.Width = 236; $cmbSpel.Margin = '0,0,0,8'
 $clipsRechts.Controls.Add($cmbSpel)
 $clipsRechts.Controls.Add((Breed (Knop 'Verplaatsen' 'gewoon' {
     $g = Gekozen-Clips; $spel = $cmbSpel.Text.Trim()
@@ -1526,6 +1683,31 @@ $form.Controls.Add($inhoud)
 $form.Controls.Add($zij)
 $inhoud.BringToFront()
 
+# Alleen voor tests en de website: elke pagina een keer tonen, een schermafbeelding maken en Kliplab sluiten.
+function Start-Schermafbeeldingen {
+    $script:shotLijst = [System.Collections.ArrayList]@('Aan de slag', 'Overzicht', 'Clips', 'Posten', 'Live-check', 'Instellingen')
+    $script:shotTimer = New-Object System.Windows.Forms.Timer
+    $script:shotTimer.Interval = 2500
+    $script:shotTimer.Add_Tick({
+        if ($script:shotKlaar) {
+            $p = [string]$script:shotKlaar; $script:shotKlaar = $null
+            try {
+                $b = $form.Bounds
+                $bmp = New-Object System.Drawing.Bitmap($b.Width, $b.Height)
+                $g = [System.Drawing.Graphics]::FromImage($bmp); $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size); $g.Dispose()
+                $bmp.Save((Join-Path $env:KLIPLAB_SCHERMAFBEELDINGEN ('kliplab-' + ($p -replace '[^A-Za-z]', '-').ToLower() + '.png')), [System.Drawing.Imaging.ImageFormat]::Png); $bmp.Dispose()
+            } catch { [Console]::Error.WriteLine('Schermafbeelding ' + $p + ': ' + $_.Exception.Message) }
+        }
+        if ($script:shotLijst.Count -eq 0) { $script:shotTimer.Stop(); $form.Close(); return }
+        $p = [string]$script:shotLijst[0]; $script:shotLijst.RemoveAt(0)
+        $navKnoppen[$p].Visible = $true
+        Toon-Pagina $p
+        $form.Activate(); $form.Refresh()
+        $script:shotKlaar = $p
+    })
+    $script:shotTimer.Start()
+}
+
 $timer = New-Object System.Windows.Forms.Timer
 $timer.Interval = 15000
 $timer.Add_Tick({
@@ -1555,6 +1737,7 @@ $form.Add_Shown({
         } catch { }
     }
     $timer.Start()
+    if ($env:KLIPLAB_SCHERMAFBEELDINGEN) { Start-Schermafbeeldingen }
 })
 $script:herstart = $false
 $form.Add_FormClosed({

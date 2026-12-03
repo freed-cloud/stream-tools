@@ -59,6 +59,9 @@ function Unprotect-Text([string]$enc) {
 }
 
 $script:Cfg = Load-Config
+# OBS automatisch koppelen (zelfde map als Kliplab); de Live-check werkt ook zonder.
+$obsKoppeling = Join-Path $PSScriptRoot 'obs-koppeling.ps1'
+if (Test-Path -LiteralPath $obsKoppeling) { . $obsKoppeling }
 
 # ---------------------------------------------------------------- Windows-geluid (standaardapparaten)
 $audioCode = @'
@@ -172,7 +175,9 @@ function Connect-Obs {
     $identify = @{ rpcVersion = 1; eventSubscriptions = 65536 }   # 65536 = geluidsmeters
     if ($hello.d.authentication) {
         $pw = Unprotect-Text $script:Cfg.PasswordEnc
-        if (-not $pw) { throw 'OBS vraagt een wachtwoord. Vul het in via Instellingen.' }
+        # Geen wachtwoord ingevuld: dan het wachtwoord uit de OBS-instellingen zelf gebruiken (OBS koppelen).
+        if (-not $pw -and (Get-Command Lees-ObsWebsocket -ErrorAction SilentlyContinue)) { try { $pw = (Lees-ObsWebsocket).Wachtwoord } catch { } }
+        if (-not $pw) { throw 'OBS vraagt een wachtwoord. Klik in Kliplab op OBS koppelen, of vul het in via Instellingen.' }
         $secret = Get-Sha256Base64 ($pw + $hello.d.authentication.salt)
         $identify.authentication = Get-Sha256Base64 ($secret + $hello.d.authentication.challenge)
     }
