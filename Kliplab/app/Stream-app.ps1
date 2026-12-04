@@ -26,6 +26,7 @@ try {
 $KliplabVersie = '1.6.0'
 $app     = $PSScriptRoot                                           # programmabestanden
 . (Join-Path $app 'onderdelen.ps1')                                # standaardmappen, ffmpeg en Python zoeken
+. (Join-Path $app 'kliplab-namen.ps1')                             # alles heet Kliplab (clips, gegevens, taak)
 . (Join-Path $app 'bijwerken.ps1')                                 # nieuwe versie zoeken en veilig installeren
 
 # ---------- instellingen (per gebruiker, in %APPDATA%\Kliplab) ----------
@@ -56,6 +57,7 @@ function Standaard-Instellingen {
         MaxSeconden = 35
         OndertitelModel = 'small'
         OpnieuwGevraagd = ''      # versie waarbij al gevraagd is of de wachtrij opnieuw gemaakt mag worden
+        NamenOmgezet = $false     # oude clipnamen "Replay ..." zijn omgezet naar "Kliplab ..." (kliplab-namen.ps1)
         UpdateOvergeslagen = ''   # versie waarvoor de gebruiker 'Nee' zei bij bijwerken (dan pas weer bij een nog nieuwere)
     }
 }
@@ -132,8 +134,17 @@ if (Test-Path -LiteralPath $oudeOpstartLnk) {
 }
 $clipHulpPs = Join-Path $app 'clip-hulp.ps1'
 $toolsMap  = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Stream-tools'
-$posterApp = Join-Path $env:APPDATA 'ClipPoster'
-$checkApp  = Join-Path $env:APPDATA 'StreamCheck'
+$posterApp = Kliplab-Gegevensmap 'Posten' 'ClipPoster'          # vroeger %APPDATA%\ClipPoster
+$checkApp  = Kliplab-Gegevensmap 'Live-check' 'StreamCheck'     # vroeger %APPDATA%\StreamCheck
+# Door Kliplab gemaakte clips met de oude naam ("Replay ...") een keer omzetten naar "Kliplab ...".
+# OBS-opnames en F9-clips (replays uit OBS) houden hun OBS-naam. Clips die nu open staan volgen de volgende keer.
+if (-not $Inst.NamenOmgezet) {
+    try {
+        [void](Zet-ClipnamenOm @($aiMap, $socials, $knippen, (Join-Path $hulp 'opnieuw')))
+        $Inst.NamenOmgezet = $true
+        Bewaar-Instellingen $Inst
+    } catch { }
+}
 $opnamePatroon = '^\d{4}-\d{2}-\d{2} \d{2}-\d{2}-\d{2}\.(mp4|mkv|mov|flv|ts)$'
 $VINK = [string][char]0x2713
 
@@ -260,7 +271,7 @@ function Invoke-ObsKoppelen {
     $k = $null
     try { $k = Koppel-Obs -ZetWebsocketAan } catch { Meld ('OBS koppelen lukte niet: ' + $_.Exception.Message); return } finally { $form.Cursor = 'Default' }
     if (-not $k.ObsExe -and -not $k.OpnameMap -and -not $k.Websocket.Gevonden) { Meld ($k.LetOp -join "`r`n`r`n"); return }
-    try { Bewaar-ObsInLivecheck $k } catch { }
+    try { Bewaar-ObsInLivecheck $k (Join-Path $checkApp 'config.json') } catch { }
     $r = @(); $nieuweMap = $false
     if ($k.ObsExe) { $r += ($VINK + '  OBS gevonden: ' + $k.ObsExe); $Inst.ObsPad = [string]$k.ObsExe }
     if ($k.OpnameMap) {
@@ -755,7 +766,7 @@ $kMappen = Kaart 'Mappen'
     (Knop 'Kliplab-map' 'gewoon' { Open-Map $kliplabMap }),
     (Knop 'AI-clips' 'gewoon' { Open-Map $aiMap }),
     (Knop 'F9-clips' 'gewoon' { Open-Map $f9Map }),
-    (Knop 'Clips voor socials' 'gewoon' { Open-Map $socials }),
+    (Knop 'Socials' 'gewoon' { Open-Map $socials }),
     (Knop 'Vandaag posten' 'gewoon' { Open-Map $posten }),
     (Knop 'Hele opnames' 'gewoon' { Open-Map $videos }),
     (Knop 'Werkbestanden' 'gewoon' { Open-Map $root })
@@ -770,7 +781,7 @@ function Ververs-Samenvoegen {
     $lSamen.Visible = ($los.Count -gt 0); $rijSamen.Visible = ($los.Count -gt 0)
     if ($los.Count -gt 0) { $lSamen.Text = ([string]$los.Count + ' map(pen) staan nog los op je pc. Zet alles bij elkaar in ' + $kliplabMap + '. Je OBS-opnames blijven waar ze zijn.') }
 }
-# Verplaatst AI-clips, F9-clips, werkbestanden en Clips voor socials naar Video's\Kliplab. Niets wordt verwijderd.
+# Verplaatst AI-clips, F9-clips, werkbestanden en de clipsmap (Socials) naar Video's\Kliplab. Niets wordt verwijderd.
 function Invoke-MappenSamenvoegen {
     $lijst = @(Kliplab-TeVerplaatsen $Inst $kliplabMap | Where-Object { $_.Bestaat })
     if ($lijst.Count -eq 0) { Meld ('Alles staat al in ' + $kliplabMap + '.'); return }
@@ -829,7 +840,7 @@ function Ververs-Start {
         } else { $lblStreamNaam.Text = $n }
         $gekozen = (Test-Path -LiteralPath (Join-Path $knippen ($n + '.txt'))) -or (Test-Path -LiteralPath (Join-Path $knippen ($n + '.gedaan.txt')))
         $geknipt = Test-Path -LiteralPath (Join-Path $knippen ($n + '.gedaan.txt'))
-        $aantal = @(Get-ChildItem -LiteralPath $aiMap -File -Recurse -Filter ('Replay ' + $n + ' moment *.mp4') -ErrorAction SilentlyContinue).Count
+        $aantal = @(Get-ChildItem -LiteralPath $aiMap -File -Recurse -Filter ('* ' + $n + ' moment *.mp4') -ErrorAction SilentlyContinue).Count
         $r = @()
         $r += ($VINK + '  Opgenomen in OBS')
         $r += ($VINK + '  Geluid en beeld gelezen')
@@ -909,13 +920,13 @@ try { Zet-MinScore ([int]$Inst.MinScore) } catch { }
 # oude versie pas weg als de nieuwe klaar is, zodat de wachtrij en het automatisch posten gewoon doorgaan.
 $opnieuwMap = Join-Path $hulp 'opnieuw'
 function Opnieuw-Bronnen { return @($f9Map, $aiMap, (Join-Path $aiMap '_Originelen'), $videos) }
-function Opnieuw-Aantal { return @(Get-ChildItem -LiteralPath $opnieuwMap -File -Filter 'Replay *.txt' -ErrorAction SilentlyContinue).Count }
+function Opnieuw-Aantal { return @(Get-ChildItem -LiteralPath $opnieuwMap -File -Filter '*.txt' -ErrorAction SilentlyContinue | Where-Object { Is-Clipnaam $_.Name }).Count }
 function Zet-Opnieuw($clips) {
     New-Item -ItemType Directory -Force -Path $opnieuwMap | Out-Null
     $n = 0
     foreach ($c in @($clips)) {
         $base = Get-OriginalName $c.Key
-        if ($base -notlike 'Replay *') { continue }
+        if (-not (Is-Clipnaam $base)) { continue }
         Set-Content -LiteralPath (Join-Path $opnieuwMap ($base + '.txt')) -Value (Get-Date -Format 'yyyy-MM-dd HH:mm') -Encoding ASCII
         $n++
     }
@@ -941,7 +952,7 @@ function Invoke-OpnieuwKnop {
     if (-not $c) { return }
     if ($c.Gepost) { Meld 'Deze clip staat al op YouTube. Opnieuw maken heeft dan geen zin meer.'; return }
     $base = Get-OriginalName $c.Key
-    if ($base -notlike 'Replay *' -or -not (Find-Origineel $base (Opnieuw-Bronnen))) {
+    if (-not (Is-Clipnaam $base) -or -not (Find-Origineel $base (Opnieuw-Bronnen))) {
         Meld 'Het origineel van deze clip staat niet meer in de map met AI-clips, F9-clips of opnames. Opnieuw maken kan dan niet.'; return
     }
     $vraag = '"' + [string]$c.Title + '" opnieuw maken met de instellingen van nu (sterke start, hooktekst, ondertitels)?' + "`r`n`r`n" +
@@ -1089,16 +1100,18 @@ $txtPLog.Margin = '0,0,0,0'; Donker $txtPLog
 $rPost.Controls.Add($kPLog, 0, 2); $rPost.SetColumnSpan($kPLog, 2)
 
 # Zorgt dat automatisch posten de Clip-poster van Kliplab gebruikt (en niet een oude losse kopie).
+# De taak heette vroeger 'Clip-poster automatisch' en heet nu 'Kliplab automatisch posten'.
 function Controleer-PostTaak {
     $taak = $null
-    try { $taak = Get-ScheduledTask -TaskName 'Clip-poster automatisch' -ErrorAction Stop } catch { return $null }
+    [void](Zet-TaakOm)
+    try { $taak = Get-ScheduledTask -TaskName $KliplabTaaknaam -ErrorAction Stop } catch { return $null }
     $doel = Join-Path $app 'ClipPoster.ps1'
     $arg = (@($taak.Actions | ForEach-Object { [string]$_.Arguments }) -join ' ')
     if ((Test-Path -LiteralPath $doel) -and $arg -notlike ('*' + $doel + '*')) {
         try {
             $act = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument ('-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "{0}" -Auto' -f $doel) -WorkingDirectory $app
-            Set-ScheduledTask -TaskName 'Clip-poster automatisch' -TaskPath $taak.TaskPath -Action $act -ErrorAction Stop | Out-Null
-            $taak = Get-ScheduledTask -TaskName 'Clip-poster automatisch' -ErrorAction Stop
+            Set-ScheduledTask -TaskName $KliplabTaaknaam -TaskPath $taak.TaskPath -Action $act -ErrorAction Stop | Out-Null
+            $taak = Get-ScheduledTask -TaskName $KliplabTaaknaam -ErrorAction Stop
         } catch { }
     }
     return $taak
@@ -1431,7 +1444,7 @@ Veld $kInstMappen 'OpnameMap' 'Map met hele opnames' 'Waar OBS je streams opslaa
 Veld $kInstMappen 'DataMap' 'Map voor Kliplab-gegevens' 'Geluid, kniplijsten en het logboek.' $true
 Veld $kInstMappen 'AiMap' 'Map voor AI-clips' 'Hier komen de geknipte momenten.' $true
 Veld $kInstMappen 'F9Map' 'Map voor eigen clips (F9)' '' $true
-Veld $kInstMappen 'SocialsMap' 'Map Clips voor socials' 'Staande clips en Vandaag posten.' $true
+Veld $kInstMappen 'SocialsMap' 'Map Socials' 'Staande clips en Vandaag posten.' $true
 Veld $kInstMappen 'ObsPad' 'OBS-programma' 'Meestal C:\Program Files\obs-studio\bin\64bit\obs64.exe' $false
 [void](Regel $kInstMappen (Knoppenrij @((Knop 'OBS koppelen' 'gewoon' { Invoke-ObsKoppelen }))))
 $lObsUitleg = Label-Maak 'Vult de opnamemap en het OBS-programma vanzelf in vanuit OBS, en stelt de verbinding voor de Live-check in.' $fKlein $cZacht
@@ -1530,7 +1543,7 @@ $clipsBoven = New-Object System.Windows.Forms.FlowLayoutPanel
 $clipsBoven.Dock = 'Top'; $clipsBoven.Height = 56; $clipsBoven.BackColor = $cAchter; $clipsBoven.Padding = '0,6,0,0'
 $script:cmbBron = Nieuwe-Keuze
 $cmbBron.Width = 320; $cmbBron.Font = $fBasis; $cmbBron.Margin = '0,8,8,0'
-'Nieuwe AI-clips (nog niet gesorteerd)', 'Alle AI-clips', 'F9-clips', 'Clips voor socials', 'Vandaag posten' | ForEach-Object { [void]$cmbBron.Items.Add($_) }
+'Nieuwe AI-clips (nog niet gesorteerd)', 'Alle AI-clips', 'F9-clips', 'Socials', 'Vandaag posten' | ForEach-Object { [void]$cmbBron.Items.Add($_) }
 $cmbBron.SelectedIndex = 0
 $cmbBron.Add_SelectedIndexChanged({ Ververs-Clips })
 $clipsBoven.Controls.Add($cmbBron)

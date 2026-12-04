@@ -14,9 +14,11 @@ try {
     }
 } catch { }
 }
-try {
-    $taak = Get-ScheduledTask -TaskName 'Clip-poster automatisch' -ErrorAction Stop
-    if (($taak.Actions | ForEach-Object { $_.Arguments }) -like ('*' + $app + '*')) {
-        Unregister-ScheduledTask -TaskName 'Clip-poster automatisch' -Confirm:$false
-    }
-} catch { }
+foreach ($tn in @('Kliplab automatisch posten', 'Clip-poster automatisch')) {   # nieuwe en oude naam
+    try {
+        $taak = Get-ScheduledTask -TaskName $tn -ErrorAction Stop
+        if (($taak.Actions | ForEach-Object { $_.Arguments }) -like ('*' + $app + '*')) {
+            Unregister-ScheduledTask -TaskName $tn -Confirm:$false
+        }
+    } catch { }
+}

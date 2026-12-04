@@ -162,7 +162,7 @@ function Koppel-Obs([string]$ObsMap = (Obs-Standaardmap), [switch]$ZetWebsocketA
 }
 
 # Poort en wachtwoord in de Live-check zetten. Het wachtwoord wordt versleuteld met Windows (DPAPI, alleen dit account).
-function Bewaar-ObsInLivecheck($koppeling, [string]$CfgBestand = (Join-Path $env:APPDATA 'StreamCheck\config.json')) {
+function Bewaar-ObsInLivecheck($koppeling, [string]$CfgBestand = (Join-Path $env:APPDATA 'Kliplab\Live-check\config.json')) {
     $cfg = $null
     if (Test-Path -LiteralPath $CfgBestand) { try { $cfg = [IO.File]::ReadAllText($CfgBestand, [Text.Encoding]::UTF8) | ConvertFrom-Json } catch { $cfg = $null } }
     if (-not $cfg) { $cfg = New-Object psobject }

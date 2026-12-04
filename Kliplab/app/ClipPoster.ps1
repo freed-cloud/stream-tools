@@ -4,7 +4,7 @@
 # Wat hij doet:
 # - Maakt zelf een wachtrij van alle clips die klaar zijn om te posten:
 #     * <clipsmap>\Vandaag posten   (video + .txt met dezelfde naam: gewone tekst, of YOUTUBE-TITEL / TEKST)
-#     * <clipsmap>\Replay ... - staand.mp4  (met "- tekst.txt"; de naam die OBS-replays krijgen)
+#     * <clipsmap>\Kliplab ... - staand.mp4  (met "- tekst.txt"; oudere clips heten nog "Replay ...")
 #   De titel komt uit de .txt, anders uit de naam in Videos\AI-clips\<game>, anders uit de tekst.
 # - Herkent de game aan de hashtags (instelbaar) en post games om en om, oud naar nieuw.
 # - Controleert de volgorde, dubbele clips, ontbrekende teksten en clips die nog muziek nodig hebben.
@@ -55,24 +55,25 @@ trap {
     break
 }
 Add-Type -AssemblyName System.Web
+. (Join-Path $PSScriptRoot 'kliplab-namen.ps1')                     # alles heet Kliplab (clips, mappen, taak)
 
 # ---------------------------------------------------------------- mappen
 # (CLIPPOSTER_TESTROOT is alleen voor testen: dan worden alle mappen daaronder gezocht.)
 if ($env:CLIPPOSTER_TESTROOT) {
     $Desktop  = Join-Path $env:CLIPPOSTER_TESTROOT 'Desktop'
     $VideosDir = Join-Path $env:CLIPPOSTER_TESTROOT 'Videos'
-    $AppDir   = Join-Path $env:CLIPPOSTER_TESTROOT 'AppData\ClipPoster'
+    $AppDir   = Kliplab-Gegevensmap 'Posten' 'ClipPoster' (Join-Path $env:CLIPPOSTER_TESTROOT 'AppData')
 } else {
     $Desktop  = [Environment]::GetFolderPath('Desktop')
     $VideosDir = [Environment]::GetFolderPath('MyVideos')
-    $AppDir   = Join-Path $env:APPDATA 'ClipPoster'
+    $AppDir   = Kliplab-Gegevensmap 'Posten' 'ClipPoster'   # vroeger %APPDATA%\ClipPoster
 }
 $ConfigFile = Join-Path $AppDir 'config.json'
 $SecretFile = Join-Path $AppDir 'client_secret.json'
 $TokenFile  = Join-Path $AppDir 'token.dat'
 $StatusFile = Join-Path $AppDir 'gepost-v4.json'
 $LogFile    = Join-Path $AppDir 'log.txt'
-$TaskName   = 'Clip-poster automatisch'
+$TaskName   = $KliplabTaaknaam   # vroeger 'Clip-poster automatisch' (wordt omgezet in Get-AutoTask)
 # Naam in vensters en meldingen: in de Kliplab-map (of als onderdeel van Kliplab) heet het Kliplab.
 $Merk = 'Clip-poster'; $MerkDe = 'de Clip-poster'; $MerkDeH = 'De Clip-poster'
 if ($AlsModule -or (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'Stream-app.ps1'))) { $Merk = 'Kliplab'; $MerkDe = 'Kliplab'; $MerkDeH = 'Kliplab' }
@@ -108,7 +109,7 @@ $DefaultCfg = [pscustomobject]@{
     Ingesteld     = $false
     # Naam van het YouTube-kanaal (alleen voor meldingen en het venster).
     KanaalNaam    = ''
-    # Map met de clips. Leeg = Bureaublad\Clips voor socials.
+    # Map met de clips. Leeg = Video's\Kliplab\Socials (oudere installaties: Bureaublad\Clips voor socials).
     ClipsMap      = ''
     Privacy       = 'public'
     # Vaste posttijden voor automatisch posten (4 per dag). Niet precies op het hele uur: minder druk bij YouTube.
@@ -119,7 +120,7 @@ $DefaultCfg = [pscustomobject]@{
     Rotatie       = @()
     # Moet elke clip een herkende game hebben? (Nee = onbekende games gaan als "Overig" mee.)
     GameVerplicht = $false
-    # Moet een clip in "Vandaag posten" een regel "Origineel: Replay ..." hebben? (Voorkomt dubbel posten
+    # Moet een clip in "Vandaag posten" een regel "Origineel: Kliplab ..." hebben? (Voorkomt dubbel posten
     # als dezelfde clip ook als OBS-replay in de clipsmap staat.)
     OrigineelVerplicht = $false
     # Streams waarvan clips van de muziek-game alleen met muziek eronder gepost worden (bijv. geluid met echo).
@@ -200,11 +201,16 @@ function Get-KliplabMap([string]$naam) {
     if ($env:CLIPPOSTER_TESTROOT -or $Merk -ne 'Kliplab') { return '' }
     try { return [string](Get-Content -LiteralPath (Join-Path $env:APPDATA 'Kliplab\instellingen.json') -Raw -Encoding UTF8 | ConvertFrom-Json).$naam } catch { return '' }
 }
+# Standaard clipsmap: Video's\Kliplab\Socials. Staat de oude map Bureaublad\Clips voor socials er nog, dan die.
+function Get-StandaardClipsmap {
+    $oud = Join-Path $Desktop 'Clips voor socials'
+    if ($env:CLIPPOSTER_TESTROOT -or (Test-Path -LiteralPath $oud)) { return $oud }
+    return (Join-Path $VideosDir 'Kliplab\Socials')
+}
 function Set-Folders {
     $m = [string]$script:Cfg.ClipsMap
     if (-not $m) { $m = Get-KliplabMap 'SocialsMap' }
-    if (-not $m -and -not $env:CLIPPOSTER_TESTROOT -and $Merk -eq 'Kliplab' -and -not (Test-Path -LiteralPath (Join-Path $Desktop 'Clips voor socials'))) { $m = Join-Path $VideosDir 'Kliplab\Clips voor socials' }
-    if (-not $m -or $env:CLIPPOSTER_TESTROOT) { $m = Join-Path $Desktop 'Clips voor socials' }
+    if (-not $m -or $env:CLIPPOSTER_TESTROOT) { $m = Get-StandaardClipsmap }
     $script:SocialsDir = $m
     $script:VandaagDir = Join-Path $m 'Vandaag posten'
     $script:GepostDir  = Join-Path $m 'Gepost'
@@ -293,9 +299,9 @@ function Unprotect-Text([string]$enc) {
 function Send-Phone([string]$title, [string]$msg, [string]$prio = 'default') { [void](Send-PhoneCore $title $msg $prio) }
 
 # ---------------------------------------------------------------- clips herkennen
-# Sleutel van een moment: "Replay 2026-11-19 16-47-23 moment 15" -> "2026-11-19 16-47-23 m15"
+# Sleutel van een moment: "Kliplab 2026-11-19 16-47-23 moment 15" -> "2026-11-19 16-47-23 m15" (oude naam: "Replay ...")
 function Get-MomentKey([string]$s) {
-    if ($s -match 'Replay (\d{4}-\d{2}-\d{2} \d{2}-\d{2}-\d{2})(?: moment (\d+))?') {
+    if ($s -match '(?:Kliplab|Replay) (\d{4}-\d{2}-\d{2} \d{2}-\d{2}-\d{2})(?: moment (\d+))?') {
         if ($Matches[2]) { return ('{0} m{1:D2}' -f $Matches[1], [int]$Matches[2]) }
         return $Matches[1]
     }
@@ -419,7 +425,7 @@ function Read-Text([string]$path) {
 }
 
 # Titels uit Videos\AI-clips\<game>\NN - Titel.mp4, gekoppeld aan het moment via de bestandsgrootte
-# van het origineel (Videos\AI-clips\Replay ... moment NN.mp4). Kleine verschillen (< 0,1%) mogen.
+# van het origineel (Videos\AI-clips\Kliplab ... moment NN.mp4). Kleine verschillen (< 0,1%) mogen.
 function Get-AiTitleIndex {
     $index = @{}
     if (-not (Test-Path -LiteralPath $AiDir)) { return $index }
@@ -432,7 +438,7 @@ function Get-AiTitleIndex {
     }
     $origs = @()
     foreach ($dir in @($AiDir, (Join-Path $AiDir '_Originelen'))) {
-        $origs += @(Get-ChildItem -LiteralPath $dir -Filter 'Replay *.mp4' -File -ErrorAction SilentlyContinue)
+        $origs += @(Get-ChildItem -LiteralPath $dir -Filter '*.mp4' -File -ErrorAction SilentlyContinue | Where-Object { Is-Clipnaam $_.Name })
     }
     # Eerst de beste (kleinste verschil) koppelingen, zodat elke titel maar één keer gebruikt wordt.
     $pairs = New-Object System.Collections.Generic.List[object]
@@ -459,14 +465,16 @@ function New-Clip {
     }
 }
 
-# Viraal-gegevens die Kliplab bij het maken van een staande clip bewaart ("Replay ... - info.json":
+# Viraal-gegevens die Kliplab bij het maken van een staande clip bewaart ("Kliplab ... - info.json":
 # score, soort moment, hooktekst, sterke start, ondertitels). $null = geen (bijv. een oudere clip).
 function Get-ClipInfo([string]$key) {
     $base = Get-OriginalName $key
-    if (-not $base -or $base -notlike 'Replay *') { return $null }
+    if (-not $base -or -not (Is-Clipnaam $base)) { return $null }
     foreach ($d in @($SocialsDir, $GepostDir)) {
-        $p = Join-Path $d ($base + ' - info.json')
-        if (Test-Path -LiteralPath $p) { $j = Load-Json $p $null; if ($j) { return $j } }
+        foreach ($b in @($base, ($base -replace '^Kliplab ', 'Replay '))) {
+            $p = Join-Path $d ($b + ' - info.json')
+            if (Test-Path -LiteralPath $p) { $j = Load-Json $p $null; if ($j) { return $j } }
+        }
     }
     return $null
 }
@@ -475,8 +483,10 @@ function Get-ClipInfo([string]$key) {
 function Find-Origineel([string]$base, [string[]]$mappen) {
     foreach ($m in @($mappen)) {
         if (-not $m) { continue }
-        $p = Join-Path $m ($base + '.mp4')
-        if (Test-Path -LiteralPath $p) { return $p }
+        foreach ($b in @($base, ($base -replace '^Kliplab ', 'Replay '))) {
+            $p = Join-Path $m ($b + '.mp4')
+            if (Test-Path -LiteralPath $p) { return $p }
+        }
     }
     return $null
 }
@@ -488,7 +498,7 @@ function Get-OpnieuwKandidaten([string[]]$mappen, [switch]$OokNieuwe) {
     foreach ($c in @(Get-AllClips)) {
         if ($c.Gepost) { continue }
         $base = Get-OriginalName $c.Key
-        if ($base -notlike 'Replay *') { continue }
+        if (-not (Is-Clipnaam $base)) { continue }
         if (-not $OokNieuwe) {
             $info = Load-Json (Join-Path $SocialsDir ($base + ' - info.json')) $null
             if ($info -and [string]$info.keuze) { continue }
@@ -522,7 +532,7 @@ function Get-AllClips {
         if (-not $c.Key) { $c.Key = Get-MomentKey $f.BaseName }
         if (-not $c.Key) {
             $c.Key = 'vandaag:' + $f.BaseName
-            if ($script:Cfg.OrigineelVerplicht -and -not $c.Probleem) { $c.Probleem = 'geen regel "Origineel: Replay ..." in de .txt (anders kan hij dubbel gepost worden)' }
+            if ($script:Cfg.OrigineelVerplicht -and -not $c.Probleem) { $c.Probleem = 'geen regel "Origineel: Kliplab ..." in de .txt (anders kan hij dubbel gepost worden)' }
         }
         $c.Game = Get-GameFromText $c.Text
         if (-not $c.Game) { $c.Game = Get-GameFromName $f.BaseName }
@@ -534,10 +544,10 @@ function Get-AllClips {
         $list.Add($c); $keys[$c.Key] = $true
     }
 
-    # 2. Staande clips in Clips voor socials
-    foreach ($f in (Get-ChildItem -LiteralPath $SocialsDir -Filter 'Replay * - staand.mp4' -File -ErrorAction SilentlyContinue)) {
+    # 2. Staande clips in de clipsmap (Socials)
+    foreach ($f in (Get-ChildItem -LiteralPath $SocialsDir -Filter '* - staand.mp4' -File -ErrorAction SilentlyContinue | Where-Object { Is-Clipnaam $_.Name })) {
         $c = New-Clip
-        $c.Mp4 = $f.FullName; $c.Bron = 'Clips voor socials'
+        $c.Mp4 = $f.FullName; $c.Bron = 'Socials'
         $c.Key = Get-MomentKey $f.BaseName
         if (-not $c.Key -or $keys.ContainsKey($c.Key)) { continue }   # dubbel: de versie in Vandaag posten wint
         $c.Txt = Join-Path $f.DirectoryName (($f.BaseName -replace '\s*-\s*staand$', '') + ' - tekst.txt')
@@ -1388,7 +1398,10 @@ function Update-CijfersWekelijks {
 # Naar welke socials gaat automatisch posten? (Voor knoppen en meldingen.)
 function Get-AutoPlatforms { if (Test-InstaAuto) { return 'YouTube en Instagram' } else { return 'alleen YouTube' } }
 
-function Get-AutoTask { try { return (Get-ScheduledTask -TaskName $TaskName -ErrorAction Stop) } catch { return $null } }
+function Get-AutoTask {
+    if (-not $env:CLIPPOSTER_TESTROOT) { [void](Zet-TaakOm) }   # oude naam 'Clip-poster automatisch' een keer omzetten
+    try { return (Get-ScheduledTask -TaskName $TaskName -ErrorAction Stop) } catch { return $null }
+}
 
 function Set-AutoTask([bool]$on, [switch]$HoudPauze) {
     if (-not $on) {
@@ -1416,12 +1429,15 @@ function Move-ToGepost($c) {
     if (-not (Test-Path -LiteralPath $GepostDir)) { New-Item -ItemType Directory -Path $GepostDir -Force | Out-Null }
     $paths = @($c.Mp4, $c.Txt)
     # Bij een clip uit Vandaag posten staat de staande versie (zonder muziek) van hetzelfde moment
-    # vaak nog in Clips voor socials. Die gaat mee, zodat hij niet blijft slingeren.
+    # vaak nog in de clipsmap. Die gaat mee, zodat hij niet blijft slingeren.
     if ($c.Key -match '^(\d{4}-\d{2}-\d{2} \d{2}-\d{2}-\d{2})(?: m(\d+))?$') {
-        $base = 'Replay ' + $Matches[1]; if ($Matches[2]) { $base += (' moment {0}' -f $Matches[2]) }
-        $paths += (Join-Path $SocialsDir ($base + ' - staand.mp4'))
-        $paths += (Join-Path $SocialsDir ($base + ' - tekst.txt'))
-        $paths += (Join-Path $SocialsDir ($base + ' - info.json'))
+        $eind = $Matches[1]; if ($Matches[2]) { $eind += (' moment {0}' -f $Matches[2]) }
+        foreach ($vv in @('Kliplab ', 'Replay ')) {
+            $base = $vv + $eind
+            $paths += (Join-Path $SocialsDir ($base + ' - staand.mp4'))
+            $paths += (Join-Path $SocialsDir ($base + ' - tekst.txt'))
+            $paths += (Join-Path $SocialsDir ($base + ' - info.json'))
+        }
     }
     foreach ($p in ($paths | Select-Object -Unique)) {
         if ($p -and (Test-Path -LiteralPath $p)) {
@@ -1517,7 +1533,7 @@ function Get-SafeFileName([string]$t) {
 
 function Get-OriginalName([string]$key) {
     if ($key -match '^(\d{4}-\d{2}-\d{2} \d{2}-\d{2}-\d{2})(?: m(\d+))?$') {
-        $n = 'Replay ' + $Matches[1]; if ($Matches[2]) { $n += (' moment {0}' -f $Matches[2]) }; return $n
+        $n = $KliplabVoorvoegsel + ' ' + $Matches[1]; if ($Matches[2]) { $n += (' moment {0}' -f $Matches[2]) }; return $n
     }
     return $key
 }
@@ -1963,7 +1979,7 @@ function Show-Settings([bool]$eerste) {
     $chkGame.Location = New-Object System.Drawing.Point(20, $script:fy); $chkGame.AutoSize = $true; $chkGame.ForeColor = $Kleur.Text
     $card.Controls.Add($chkGame); $script:fy += 28
     $chkOrig = New-Object System.Windows.Forms.CheckBox
-    $chkOrig.Text = 'Regel "Origineel: Replay ..." verplicht (tegen dubbel posten van OBS-replays)'; $chkOrig.Checked = [bool]$script:Cfg.OrigineelVerplicht
+    $chkOrig.Text = 'Regel "Origineel: Kliplab ..." verplicht (tegen dubbel posten van OBS-replays)'; $chkOrig.Checked = [bool]$script:Cfg.OrigineelVerplicht
     $chkOrig.Location = New-Object System.Drawing.Point(20, $script:fy); $chkOrig.AutoSize = $true; $chkOrig.ForeColor = $Kleur.Text
     $card.Controls.Add($chkOrig)
     $ok = New-Btn $d 'Opslaan' 404 (636 + $extraH) 240 46 $Kleur.Accent $Letter.Head
@@ -1989,7 +2005,7 @@ function Show-Settings([bool]$eerste) {
         $onbekend = @(($tbRot.Text -split ',') | ForEach-Object { $_.Trim() } | Where-Object { $_ } | Where-Object { $n = $_; -not @($games | Where-Object { $_.Naam -ieq $n }).Count })
         if ($onbekend.Count) { [System.Windows.Forms.MessageBox]::Show(('Bij "om en om posten" staat een game die niet in de lijst met games staat: {0}' -f ($onbekend -join ', ')), 'Instellingen') | Out-Null; return }
         $map = $tbMap.Text.Trim().Trim('"').Trim()
-        if (-not $map) { $map = Join-Path $Desktop 'Clips voor socials' }
+        if (-not $map) { $map = Get-StandaardClipsmap }
         if (-not [IO.Path]::IsPathRooted($map)) { [System.Windows.Forms.MessageBox]::Show('Kies een volledig pad voor de map met clips, bijvoorbeeld C:\Users\jij\Videos\Clips (of gebruik Bladeren).', 'Instellingen') | Out-Null; return }
         $map = [IO.Path]::GetFullPath($map).TrimEnd('\')
         try { if (-not (Test-Path -LiteralPath $map)) { New-Item -ItemType Directory -Path $map -Force | Out-Null } }
@@ -1998,7 +2014,7 @@ function Show-Settings([bool]$eerste) {
         $oudeTijden = (@($script:Cfg.Tijden) -join ',')
         $script:Cfg.KanaalNaam = $tbKanaal.Text.Trim()
         $script:Cfg.TwitchRegel = $tbRegel.Text.Trim()
-        $script:Cfg.ClipsMap = $(if ($map -eq (Join-Path $Desktop 'Clips voor socials')) { '' } else { $map })
+        $script:Cfg.ClipsMap = $(if ($map -eq (Get-StandaardClipsmap)) { '' } else { $map })
         $script:Cfg.Games = $games.ToArray()
         $script:Cfg.Rotatie = @(($tbRot.Text -split ',') | ForEach-Object { $_.Trim() } | Where-Object { $_ })
         $script:Cfg.Tijden = $tijden

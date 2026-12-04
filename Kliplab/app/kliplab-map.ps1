@@ -8,7 +8,7 @@ function Kliplab-Indeling([string]$KliplabMap) {
     return [ordered]@{
         AiMap      = (Join-Path $KliplabMap 'AI-clips')
         F9Map      = (Join-Path $KliplabMap 'F9-clips')
-        SocialsMap = (Join-Path $KliplabMap 'Clips voor socials')
+        SocialsMap = (Join-Path $KliplabMap 'Socials')
         DataMap    = (Join-Path $KliplabMap 'Werkbestanden')
     }
 }
@@ -67,7 +67,7 @@ function Verplaats-NaarKliplabmap($inst, [string]$KliplabMap) {
 }
 
 # De Clip-poster kan een eigen clipsmap hebben (ouder dan Kliplab 1.5). Wijst die naar de oude plek, zet hem dan om.
-function Zet-PosterClipsmap([string]$oud, [string]$nieuw, [string]$CfgBestand = (Join-Path (Join-Path $env:APPDATA 'ClipPoster') 'config.json')) {
+function Zet-PosterClipsmap([string]$oud, [string]$nieuw, [string]$CfgBestand = (Join-Path (Kliplab-Gegevensmap 'Posten' 'ClipPoster') 'config.json')) {
     if (-not (Test-Path -LiteralPath $CfgBestand)) { return $false }
     try { $c = [IO.File]::ReadAllText($CfgBestand, [Text.Encoding]::UTF8) | ConvertFrom-Json } catch { return $false }
     if (-not [string]$c.ClipsMap -or -not (Zelfde-Pad ([string]$c.ClipsMap) $oud)) { return $false }
