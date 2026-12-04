@@ -1162,6 +1162,9 @@ $InstaJob = {
     $g = 'https://graph.facebook.com/' + $versie
     $hc = $null; $fs = $null
     try {
+      # Instagram faalt soms eenmalig bij het verwerken van de upload (ProcessingFailedError):
+      # dan na een halve minuut een nieuwe container en nog een keer. Geldt voor de knop en voor automatisch posten.
+      for ($poging = 1; $true; $poging++) {
         try {
             $c = Invoke-RestMethod -Method Post -Uri ($g + '/' + $igId + '/media') -ContentType 'application/x-www-form-urlencoded; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes(
                 ('media_type=REELS&upload_type=resumable&share_to_feed={0}&caption={1}&access_token={2}' -f $(if ($feed) { 'true' } else { 'false' }), [Uri]::EscapeDataString($caption), [Uri]::EscapeDataString($token))))
@@ -1178,8 +1181,15 @@ $InstaJob = {
         [void]$req.Headers.TryAddWithoutValidation('file_size', [string]$size)
         $req.Content = New-Object System.Net.Http.StreamContent($fs)
         $resp = $hc.SendAsync($req).GetAwaiter().GetResult()
-        if (-not $resp.IsSuccessStatusCode) { throw ('uploaden gaf {0}: {1}' -f [int]$resp.StatusCode, $resp.Content.ReadAsStringAsync().GetAwaiter().GetResult()) }
         $fs.Dispose(); $fs = $null
+        if (-not $resp.IsSuccessStatusCode) {
+            $body = $resp.Content.ReadAsStringAsync().GetAwaiter().GetResult()
+            $hc.Dispose(); $hc = $null
+            if ($poging -lt 2 -and $body -match 'ProcessingFailed|retriable"?:\s*true') { Start-Sleep -Seconds 30; continue }
+            throw ('uploaden gaf {0}: {1}' -f [int]$resp.StatusCode, $body)
+        }
+        break
+      }
         $eind = (Get-Date).AddMinutes(15)
         while ($true) {
             Start-Sleep -Seconds 5
@@ -1361,11 +1371,7 @@ function Invoke-AutoPost {
         if ($out -like 'OK|*' -and -not $script:Cfg.AutoGepauzeerd -and $ki -and $ki.Auto -and (Test-InstaGekoppeld) -and -not [string](Get-State $c.Key).instagram) {
             Write-Log ('Instagram: uploaden [{0}] {1}' -f $c.Game, $c.Title)
             $iout = [string](& $InstaJob (Get-Geheim $ki 'Token') ([string]$ki.IgId) $c.Mp4 (Get-InstaCaption $c) $true $MetaVersie | Select-Object -Last 1)
-            # Instagram faalt soms eenmalig bij het verwerken (ProcessingFailedError): dan na een halve minuut nog een keer.
-            if ($iout -like 'FOUT|*' -and $iout -match 'ProcessingFailed|retriable"?:\s*true') {
-                Write-Log 'Instagram: verwerken mislukte, over 30 seconden nog een keer.'; Start-Sleep -Seconds 30
-                $iout = [string](& $InstaJob (Get-Geheim $ki 'Token') ([string]$ki.IgId) $c.Mp4 (Get-InstaCaption $c) $true $MetaVersie | Select-Object -Last 1)
-            }
+            # (Een eenmalige ProcessingFailedError probeert InstaJob zelf nog een keer.)
             [void](Complete-Insta $c $iout)
         }
     } finally { Exit-UploadLock }
