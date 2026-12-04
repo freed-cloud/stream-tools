@@ -1,4 +1,4 @@
-﻿# Stream-check: controleert voor het streamen of OBS, geluid, beeld en internet klaar zijn
+﻿# Kliplab Live-check: controleert voor het streamen of OBS, geluid, beeld en internet klaar zijn
 # Controleert voor het streamen of Windows, OBS en het geluid goed staan.
 # Werkt met Windows PowerShell 5.1 (standaard in Windows) en de OBS WebSocket (OBS 28 of nieuwer).
 
@@ -12,7 +12,9 @@ Add-Type -AssemblyName System.Drawing
 trap { [System.Windows.Forms.MessageBox]::Show("Er ging iets mis:`n`n$($_.Exception.Message)`n`nRegel $($_.InvocationInfo.ScriptLineNumber)", 'Fout') | Out-Null; break }
 
 # ---------------------------------------------------------------- instellingen
-$ConfigDir  = Join-Path $env:APPDATA 'StreamCheck'
+# Kliplab\Live-check in %APPDATA% (vroeger %APPDATA%\StreamCheck: wordt een keer verplaatst)
+. (Join-Path $PSScriptRoot 'kliplab-namen.ps1')
+$ConfigDir  = Kliplab-Gegevensmap 'Live-check' 'StreamCheck'
 $ConfigFile = Join-Path $ConfigDir 'config.json'
 
 function Get-DefaultConfig {
