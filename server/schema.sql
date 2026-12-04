@@ -1,0 +1,28 @@
+-- Kliplab-accounts (Cloudflare D1). Aanmaken: wrangler d1 execute kliplab --remote --file=schema.sql
+CREATE TABLE IF NOT EXISTS users (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  email TEXT NOT NULL UNIQUE,
+  pw_hash TEXT NOT NULL,
+  pw_zout TEXT NOT NULL,
+  pw_rondes INTEGER NOT NULL,
+  totp_enc TEXT NOT NULL,
+  totp_actief INTEGER NOT NULL DEFAULT 0,
+  laatste_stap INTEGER NOT NULL DEFAULT 0,
+  fouten INTEGER NOT NULL DEFAULT 0,
+  slot_tot INTEGER NOT NULL DEFAULT 0,
+  gemaakt INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS tokens (
+  hash TEXT PRIMARY KEY,
+  user_id INTEGER NOT NULL,
+  soort TEXT NOT NULL,
+  verloopt INTEGER NOT NULL,
+  pogingen INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS tokens_user ON tokens(user_id);
+CREATE TABLE IF NOT EXISTS herstelcodes (
+  user_id INTEGER NOT NULL,
+  hash TEXT NOT NULL,
+  gebruikt INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS herstel_user ON herstelcodes(user_id);

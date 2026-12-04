@@ -609,5 +609,30 @@ Save-Koppeling $InstaFile ([pscustomobject]@{ Soort = 'instagram'; IgId = '17841
 Check ((Get-InstaToken) -eq '') 'verlopen Instagram-token: opnieuw koppelen nodig'
 Remove-Item Env:CLIPPOSTER_TESTROOT
 
+
+"Kliplab-account (tweestapsverificatie)"
+$accSrc = Join-Path (Join-Path (Join-Path $repo 'Kliplab') 'app') 'account.ps1'
+$t=$null;$e=$null; [void][System.Management.Automation.Language.Parser]::ParseFile($accSrc,[ref]$t,[ref]$e)
+Check ($e.Count -eq 0) "account.ps1 syntax ($($e.Count) fouten)"
+$oudAppData = $env:APPDATA
+$env:APPDATA = Join-Path ([IO.Path]::GetTempPath()) 'kliplab-account-test'
+Remove-Item -Recurse -Force $env:APPDATA -ErrorAction SilentlyContinue
+$env:KLIPLAB_SERVER = 'http://127.0.0.1:9'          # niemand luistert: server onbereikbaar
+. $accSrc
+Check ((Account-Foutmelding @{ Status = 0; Data = $null }) -match 'niet bereikbaar') 'melding als de server onbereikbaar is'
+Check ((Account-Foutmelding @{ Status = 401; Data = [pscustomobject]@{ error_description = 'De code klopt niet.' } }) -eq 'De code klopt niet.') 'melding van de server wordt getoond'
+Check ((Invoke-KliplabAccount 'GET' '/account/status' $null '').Status -eq 0) 'onbereikbare server geeft status 0'
+Check (Kliplab-AccountPoort) 'nog nooit een account en geen server: Kliplab gaat open'
+Bewaar-Account 'a@b.nl' 'sessie-123' ((Nu-Ms) + 86400000)
+Check ((Account-Sessie (Lees-Account)) -eq 'sessie-123') 'sessie versleuteld bewaard en terug gelezen'
+Check (-not ((Get-Content -Raw -LiteralPath $script:AccountPad) -match 'sessie-123')) 'sessie staat niet leesbaar in account.json'
+Check (Kliplab-AccountPoort) 'geldige sessie en server tijdelijk onbereikbaar: Kliplab gaat open'
+Check ((Kliplab-AccountEmail) -eq 'a@b.nl') 'ingelogd e-mailadres'
+Kliplab-Uitloggen
+Check (-not (Account-Sessie (Lees-Account)) -and (Lees-Account).Email -eq 'a@b.nl') 'uitloggen wist de sessie, e-mailadres blijft voor de volgende keer'
+Remove-Item Env:KLIPLAB_SERVER
+Remove-Item -Recurse -Force $env:APPDATA -ErrorAction SilentlyContinue
+$env:APPDATA = $oudAppData
+
 ""
 if ($script:fails) { "MISLUKT: $script:fails test(s)"; exit 1 } else { 'ALLE TESTS GESLAAGD'; exit 0 }

@@ -725,9 +725,12 @@ function Get-CentraleConfig {
 }
 # Is de centrale koppeling klaar voor dit platform? ($veld = google_client_id, instagram_app_id of tiktok_client_key)
 function Test-Centraal([string]$veld) { $c = Get-CentraleConfig; return [bool]($c -and [string]$c.$veld) }
-function Invoke-KliplabServer([string]$pad, $body) {
+# $token (optioneel): sessie van het Kliplab-account, voor betaalde uitbreidingen.
+function Invoke-KliplabServer([string]$pad, $body, [string]$token = '') {
     $json = $body | ConvertTo-Json -Compress
-    return (Invoke-RestMethod -Method Post -Uri ($KliplabServer + $pad) -ContentType 'application/json; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes($json)) -TimeoutSec 30)
+    $p = @{ Method = 'Post'; Uri = ($KliplabServer + $pad); ContentType = 'application/json; charset=utf-8'; Body = ([Text.Encoding]::UTF8.GetBytes($json)); TimeoutSec = 30 }
+    if ($token) { $p.Headers = @{ Authorization = ('Bearer ' + $token) } }
+    return (Invoke-RestMethod @p)
 }
 
 # ---------------------------------------------------------------- inloggen bij YouTube (OAuth met PKCE)

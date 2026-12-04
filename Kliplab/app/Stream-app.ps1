@@ -102,6 +102,10 @@ if (-not $vrij) {
         # Geen venster te zien: toch openen (zonder slot).
     }
 }
+
+# Kliplab-account met tweestapsverificatie: eerst inloggen, dan pas het venster.
+. (Join-Path $app 'account.ps1')
+if (-not (Kliplab-AccountPoort)) { try { $script:vensterSlot.ReleaseMutex() } catch { }; exit 0 }
 $geluid  = Join-Path $root 'Geluid'
 $knippen = Join-Path $root 'Knippen'
 $aiMap   = [string]$Inst.AiMap
@@ -1259,7 +1263,21 @@ $lOpnieuw = Label-Maak 'Clips die al klaarstaan, maar nog zonder sterke start, h
 $script:lZoeker = Regel $kInstZoeker (Label-Maak '' $fBasis $cZacht)
 $script:kZoeker = Knop 'Installeren' 'gewoon' { Start-Zoeker-Installatie; Ververs-Instellingen }
 [void](Regel $kInstZoeker (Knoppenrij @($kZoeker)))
-foreach ($k in $kInstKanaal, $kInstViraal, $kInstMappen, $kInstZoeker) { [void](Regel $instRol $k) }
+$kInstAccount = Kaart 'Kliplab-account'
+$script:lAccount = Regel $kInstAccount (Label-Maak '' $fBasis $cZacht)
+$kUitloggen = Knop 'Uitloggen' 'gewoon' {
+    if (-not (Vraag 'Uitloggen? De volgende keer dat je Kliplab opent, log je opnieuw in met je wachtwoord en de code uit je authenticator-app.')) { return }
+    Kliplab-Uitloggen
+    $script:herstart = $true; $form.Close()
+}
+[void](Regel $kInstAccount (Knoppenrij @($kUitloggen)))
+function Ververs-Account {
+    $e = Kliplab-AccountEmail
+    if ($e) { $lAccount.Text = 'Ingelogd als ' + $e + '. Beveiligd met tweestapsverificatie (authenticator-app).'; $kUitloggen.Visible = $true }
+    else { $lAccount.Text = 'Nog geen account op deze pc. Zodra de Kliplab-server accounts aanbiedt, vraagt Kliplab je er een te maken.'; $kUitloggen.Visible = $false }
+}
+Ververs-Account
+foreach ($k in $kInstKanaal, $kInstViraal, $kInstMappen, $kInstZoeker, $kInstAccount) { [void](Regel $instRol $k) }
 
 $kOpslaan = Knop 'Opslaan' 'hoofd' {
     $n = Standaard-Instellingen

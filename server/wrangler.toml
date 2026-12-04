@@ -11,3 +11,13 @@ GOOGLE_CLIENT_ID = ""
 INSTAGRAM_APP_ID = ""
 TIKTOK_CLIENT_KEY = ""
 TIKTOK_DIRECT_POST = "false"
+
+# Kliplab-accounts (tweestapsverificatie). Eenmalig:
+#   wrangler d1 create kliplab            -> zet de database_id hieronder en haal de # weg
+#   wrangler d1 execute kliplab --remote --file=schema.sql
+#   wrangler secret put ACCOUNT_SLEUTEL   (32 willekeurige bytes als base64, bijv. uit: openssl rand -base64 32)
+# Zolang dit niet is ingesteld, geven de /account-routes 503 en werkt de rest gewoon.
+# [[d1_databases]]
+# binding = "DB"
+# database_name = "kliplab"
+# database_id = ""
