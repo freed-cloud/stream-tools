@@ -571,5 +571,43 @@ Check ((Lees-Sha256 $shaTekst 'Kliplab-Setup-1.6.0.exe') -eq '8bb3706199098cc6ff
 Check ((Lees-Sha256 $shaTekst 'Kliplab-Setup-1.7.2.exe') -eq 'abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789') 'controlecode met * en hoofdletters gelezen'
 Check ($null -eq (Lees-Sha256 $shaTekst 'Kliplab-Setup-9.9.9.exe')) 'geen controlecode voor onbekend bestand'
 
+"== Centrale koppeling (Kliplab-server)"
+$env:CLIPPOSTER_TESTROOT = New-TestRoot 'clipposter-test-centraal'
+. $src -GeenVenster
+# Geen server bereikbaar en geen client_secret.json: duidelijke melding in plaats van een vastloper.
+$KliplabServer = ''; $script:CentraalCfg = $null
+$f = ''; try { [void](Get-ClientSecret) } catch { $f = $_.Exception.Message }
+Check ($f -match 'YouTube is nog niet gekoppeld') 'zonder server en zonder eigen sleutel: melding'
+# Server geeft de openbare ID's: YouTube gebruikt de centrale Kliplab-koppeling.
+$script:CentraalCfg = [pscustomobject]@{ versie = 1; google_client_id = 'kliplab.apps.googleusercontent.com'; instagram_app_id = '123'; tiktok_client_key = 'aw123'; tiktok_direct_post = $false }
+$cl = Get-ClientSecret
+Check ($cl.Centraal -and $cl.client_id -eq 'kliplab.apps.googleusercontent.com' -and -not $cl.client_secret) 'YouTube centraal: client-ID van de server, geen geheim in de app'
+Check ((Test-Centraal 'instagram_app_id') -and -not (Test-Centraal 'onbekend')) 'Test-Centraal'
+# Eigen client_secret.json gaat voor (zoals bij de eigenaar).
+'{"installed":{"client_id":"eigen","client_secret":"geheim"}}' | Set-Content -LiteralPath $SecretFile
+Check ((Get-ClientSecret).client_id -eq 'eigen') 'eigen client_secret.json gaat voor de centrale koppeling'
+Remove-Item -LiteralPath $SecretFile
+# TikTok: centraal zonder audit = inbox; met audit en video.publish = direct; eigen sleutels = direct.
+Save-Koppeling $TikTokFile ([pscustomobject]@{ ClientKey = 'aw123'; Centraal = $true; Scope = 'user.info.basic,video.upload' })
+Check ((Get-TikTokModus) -eq 'inbox') 'TikTok centraal zonder audit: naar inbox'
+$script:CentraalCfg.tiktok_direct_post = $true
+Check ((Get-TikTokModus) -eq 'inbox') 'TikTok: audit klaar maar nog oude koppeling zonder video.publish: inbox'
+Save-Koppeling $TikTokFile ([pscustomobject]@{ ClientKey = 'aw123'; Centraal = $true; Scope = 'user.info.basic,video.upload,video.publish' })
+Check ((Get-TikTokModus) -eq 'direct') 'TikTok centraal na audit: direct posten'
+Save-Koppeling $TikTokFile ([pscustomobject]@{ ClientKey = 'eigen'; Goedgekeurd = $false })
+Check ((Get-TikTokModus) -eq 'direct') 'TikTok eigen sleutels: postvenster zoals eerst'
+Check ((Get-TikTokUitleg 'spam_risk_too_many_pending_share') -match 'inbox') 'uitleg bij volle TikTok-inbox'
+# Instagram: Instagram Login gebruikt graph.instagram.com, de oude koppeling graph.facebook.com.
+Check ((Get-InstaBasis ([pscustomobject]@{ Soort = 'instagram' })) -eq 'https://graph.instagram.com') 'Instagram Login: graph.instagram.com'
+Check ((Get-InstaBasis ([pscustomobject]@{ AppId = '1' })) -eq 'https://graph.facebook.com') 'oude Instagram-koppeling: graph.facebook.com'
+# Token dat nog lang geldig is: niet verlengen (geen internet nodig).
+$nu = (Get-Date).ToUniversalTime()
+Save-Koppeling $InstaFile ([pscustomobject]@{ Soort = 'instagram'; IgId = '17841'; IgNaam = 'test'; Token = (Protect-Text 'tok-123'); TokenVan = $nu.ToString('o'); TokenTot = $nu.AddDays(59).ToString('o'); Auto = $true })
+Check ((Get-InstaToken) -eq 'tok-123') 'Instagram-token gelezen zonder verlengen'
+Check (Test-InstaGekoppeld) 'Instagram Login telt als gekoppeld'
+Save-Koppeling $InstaFile ([pscustomobject]@{ Soort = 'instagram'; IgId = '17841'; Token = (Protect-Text 'oud'); TokenVan = $nu.AddDays(-70).ToString('o'); TokenTot = $nu.AddDays(-1).ToString('o') })
+Check ((Get-InstaToken) -eq '') 'verlopen Instagram-token: opnieuw koppelen nodig'
+Remove-Item Env:CLIPPOSTER_TESTROOT
+
 ""
 if ($script:fails) { "MISLUKT: $script:fails test(s)"; exit 1 } else { 'ALLE TESTS GESLAAGD'; exit 0 }

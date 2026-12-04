@@ -34,7 +34,7 @@ Let op: TikTok keurt geen app goed die alleen bedoeld is om je eigen accounts te
   - https://freddydenhaan.com/clip-poster/privacy.html
 - **Platform:** Desktop (Windows). Redirect URI: `http://127.0.0.1:53682/tiktok/` (deze vaste poort gebruikt Kliplab)
 - **Products:** Login Kit, Content Posting API (Direct Post aan)
-- **Scopes:** user.info.basic, video.publish (vraag geen video.upload aan: Kliplab gebruikt die niet, en een scope die je niet gebruikt is een bekende reden voor afkeuring)
+- **Scopes:** user.info.basic, video.upload, video.publish. Kliplab gebruikt video.upload (naar de inbox sturen) zolang de Direct Post-audit nog loopt, en video.publish daarna. Na de audit: zet `TIKTOK_DIRECT_POST = "true"` op de Kliplab-server (zie `server/README.md`).
 
 ## Uitleg voor de reviewer (Engels, plakken in "Explain how each product and scope works")
 
@@ -44,7 +44,9 @@ Let op: TikTok keurt geen app goed die alleen bedoeld is om je eigen accounts te
 >
 > **Content Posting API, video.publish (Direct Post):** the creator selects a clip and clicks "TikTok" (or "Post op alle socials"). Kliplab first calls creator_info/query and shows a posting screen with: the creator's nickname, a video preview, an editable title, a privacy level dropdown filled from privacy_level_options with no default selected, the comment/duet/stitch switches (off by default, disabled when the creator has them disabled), the commercial content disclosure ("Your brand" / "Branded content") and the music usage confirmation. The Post button stays disabled until the creator has chosen a privacy level. Nothing is ever posted automatically. After posting, Kliplab polls publish/status/fetch and tells the creator when the video is processed.
 >
-> Tokens are stored encrypted on the creator's own PC (Windows DPAPI). Kliplab has no server and does not collect data. Users can disconnect at any time in the app.
+> **Content Posting API, video.upload (Upload to inbox):** until the Direct Post audit is approved, Kliplab sends the selected clip to the creator's TikTok inbox. The creator gets a notification in the TikTok app and finishes the post there (caption, privacy, posting). Kliplab tells the creator this before uploading.
+>
+> Tokens are stored encrypted on the creator's own PC (Windows DPAPI). Kliplab uses a small server only to exchange the authorization code and refresh tokens with the client secret; it does not store tokens or collect data. Videos are uploaded directly from the creator's PC to TikTok. Users can disconnect at any time in the app.
 
 ## Demovideo (1 tot 2 minuten, schermopname met OBS)
 

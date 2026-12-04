@@ -709,6 +709,27 @@ function Get-Checks($all) {
     return $msgs.ToArray()
 }
 
+# ---------------------------------------------------------------- Kliplab-server (centrale koppeling)
+# Klanten hoeven geen eigen Google-, Meta- of TikTok-app te maken: Kliplab heeft er één van elk.
+# De geheime sleutels staan op de Kliplab-server; die ruilt alleen inlogcodes om voor tokens.
+# De tokens zelf blijven op deze pc (versleuteld). Is de server niet bereikbaar of nog niet ingesteld,
+# dan werkt alles zoals eerst met eigen sleutels.
+$KliplabServer = if ($env:KLIPLAB_SERVER) { $env:KLIPLAB_SERVER.TrimEnd('/') } else { 'https://kliplab.freddydenhaan.com' }
+$script:CentraalCfg = $null
+function Get-CentraleConfig {
+    if ($script:CentraalCfg) { return $script:CentraalCfg }
+    if (-not $KliplabServer) { return $null }
+    try { $script:CentraalCfg = Invoke-RestMethod -Uri ($KliplabServer + '/config') -TimeoutSec 8 }
+    catch { Write-Log ('Kliplab-server niet bereikbaar: ' + $_.Exception.Message); return $null }
+    return $script:CentraalCfg
+}
+# Is de centrale koppeling klaar voor dit platform? ($veld = google_client_id, instagram_app_id of tiktok_client_key)
+function Test-Centraal([string]$veld) { $c = Get-CentraleConfig; return [bool]($c -and [string]$c.$veld) }
+function Invoke-KliplabServer([string]$pad, $body) {
+    $json = $body | ConvertTo-Json -Compress
+    return (Invoke-RestMethod -Method Post -Uri ($KliplabServer + $pad) -ContentType 'application/json; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes($json)) -TimeoutSec 30)
+}
+
 # ---------------------------------------------------------------- inloggen bij YouTube (OAuth met PKCE)
 function ConvertTo-Base64Url([byte[]]$b) { [Convert]::ToBase64String($b).TrimEnd('=').Replace('+', '-').Replace('/', '_') }
 function New-RandomString([int]$bytes) {
@@ -718,7 +739,12 @@ function New-RandomString([int]$bytes) {
 }
 
 function Get-ClientSecret {
-    if (-not (Test-Path -LiteralPath $SecretFile)) { throw 'Nog geen client_secret.json. Klik op "YouTube instellen".' }
+    if (-not (Test-Path -LiteralPath $SecretFile)) {
+        # Geen eigen Google-project: dan de centrale Kliplab-koppeling.
+        $cfg = Get-CentraleConfig
+        if ($cfg -and [string]$cfg.google_client_id) { return [pscustomobject]@{ client_id = [string]$cfg.google_client_id; Centraal = $true } }
+        throw 'YouTube is nog niet gekoppeld, of de Kliplab-server is niet bereikbaar. Klik op "YouTube instellen".'
+    }
     $j = Get-Content -LiteralPath $SecretFile -Raw | ConvertFrom-Json
     if ($j.installed) { return $j.installed }
     throw 'client_secret.json is niet van het type "Desktop-app". Maak in Google Cloud een OAuth-client van het type Desktop-app.'
@@ -773,9 +799,14 @@ function Invoke-Login($client) {
     $query = [Web.HttpUtility]::ParseQueryString(($path -split '\?', 2)[1])
     if ($query['error']) { throw ('Google gaf geen toestemming: ' + $query['error']) }
     if ($query['state'] -ne $state) { throw 'Onverwacht antwoord van Google (state klopt niet).' }
-    $tok = Invoke-RestMethod -Method Post -Uri 'https://oauth2.googleapis.com/token' -Body @{
-        code = $query['code']; client_id = $client.client_id; client_secret = $client.client_secret
-        redirect_uri = $redirect; grant_type = 'authorization_code'; code_verifier = $verifier
+    if ($client.Centraal) {
+        try { $tok = Invoke-KliplabServer '/google/token' @{ code = $query['code']; code_verifier = $verifier; redirect_uri = $redirect } }
+        catch { throw ('Inloggen bij Google mislukt: ' + (Get-ApiFout $_)) }
+    } else {
+        $tok = Invoke-RestMethod -Method Post -Uri 'https://oauth2.googleapis.com/token' -Body @{
+            code = $query['code']; client_id = $client.client_id; client_secret = $client.client_secret
+            redirect_uri = $redirect; grant_type = 'authorization_code'; code_verifier = $verifier
+        }
     }
     if ([string]$tok.scope -notmatch 'youtube\.upload') { throw 'Je hebt bij Google het vinkje voor "video''s uploaden" uitgezet. Klik opnieuw op YouTube instellen en laat alle vinkjes aan staan.' }
     if ($tok.refresh_token) { Set-Content -LiteralPath $TokenFile -Value (Protect-Text $tok.refresh_token) }
@@ -787,9 +818,12 @@ function Get-AccessToken {
     if (Test-Path -LiteralPath $TokenFile) {
         try {
             $refresh = Unprotect-Text (Get-Content -LiteralPath $TokenFile -Raw).Trim()
-            $tok = Invoke-RestMethod -Method Post -Uri 'https://oauth2.googleapis.com/token' -Body @{
-                client_id = $client.client_id; client_secret = $client.client_secret
-                refresh_token = $refresh; grant_type = 'refresh_token'
+            if ($client.Centraal) { $tok = Invoke-KliplabServer '/google/refresh' @{ refresh_token = $refresh } }
+            else {
+                $tok = Invoke-RestMethod -Method Post -Uri 'https://oauth2.googleapis.com/token' -Body @{
+                    client_id = $client.client_id; client_secret = $client.client_secret
+                    refresh_token = $refresh; grant_type = 'refresh_token'
+                }
             }
             return $tok.access_token
         } catch {
@@ -937,16 +971,26 @@ function Save-TikTokToken($k, $tok) {
         Set-Prop $k 'RefreshTot' ((Get-Date).ToUniversalTime().AddSeconds([int]$tok.refresh_expires_in).ToString('o'))
     }
     if ($tok.open_id) { Set-Prop $k 'OpenId' ([string]$tok.open_id) }
+    if ($tok.scope) { Set-Prop $k 'Scope' ([string]$tok.scope) }
     Save-Koppeling $TikTokFile $k
 }
+# Zonder eigen sleutels: de centrale Kliplab-app. Tot TikTok de Direct Post-audit goedkeurt gaat de video naar de
+# TikTok-inbox van de maker (video.upload); de maker maakt de post af in de TikTok-app.
 function Connect-TikTok([string]$clientKey, [string]$clientSecret) {
     if (-not $script:HasGui) { throw 'TikTok koppelen kan alleen vanuit het venster.' }
-    $clientKey = $clientKey.Trim(); $clientSecret = $clientSecret.Trim()
-    if (-not $clientKey -or -not $clientSecret) { throw 'Vul de Client key en Client secret van je TikTok-app in.' }
+    $clientKey = ([string]$clientKey).Trim(); $clientSecret = ([string]$clientSecret).Trim()
+    $centraal = (-not $clientKey) -and (Test-Centraal 'tiktok_client_key')
+    $scopes = $TikTokScopes
+    if ($centraal) {
+        $cfg = Get-CentraleConfig
+        $clientKey = [string]$cfg.tiktok_client_key
+        $scopes = 'user.info.basic,video.upload' + $(if ($cfg.tiktok_direct_post) { ',video.publish' } else { '' })
+    }
+    elseif (-not $clientKey -or -not $clientSecret) { throw 'Vul de Client key en Client secret van je TikTok-app in.' }
     $verifier = New-TikTokVerifier
     $state = New-RandomString 16
     $q = [ordered]@{
-        client_key = $clientKey; scope = $TikTokScopes; response_type = 'code'; redirect_uri = $TikTokRedirect
+        client_key = $clientKey; scope = $scopes; response_type = 'code'; redirect_uri = $TikTokRedirect
         state = $state; code_challenge = (Get-TikTokChallenge $verifier); code_challenge_method = 'S256'
     }
     $qs = ($q.GetEnumerator() | ForEach-Object { '{0}={1}' -f $_.Key, [Uri]::EscapeDataString([string]$_.Value) }) -join '&'
@@ -956,15 +1000,18 @@ function Connect-TikTok([string]$clientKey, [string]$clientSecret) {
     if ($query['error']) { throw ('TikTok gaf geen toestemming: ' + $query['error'] + ' ' + $query['error_description']) }
     if ($query['state'] -ne $state) { throw 'Onverwacht antwoord van TikTok (state klopt niet).' }
     try {
-        $tok = Invoke-RestMethod -Method Post -Uri 'https://open.tiktokapis.com/v2/oauth/token/' -ContentType 'application/x-www-form-urlencoded' -Body @{
-            client_key = $clientKey; client_secret = $clientSecret; code = $query['code']; grant_type = 'authorization_code'
-            redirect_uri = $TikTokRedirect; code_verifier = $verifier
+        if ($centraal) { $tok = Invoke-KliplabServer '/tiktok/token' @{ code = $query['code']; code_verifier = $verifier; redirect_uri = $TikTokRedirect } }
+        else {
+            $tok = Invoke-RestMethod -Method Post -Uri 'https://open.tiktokapis.com/v2/oauth/token/' -ContentType 'application/x-www-form-urlencoded' -Body @{
+                client_key = $clientKey; client_secret = $clientSecret; code = $query['code']; grant_type = 'authorization_code'
+                redirect_uri = $TikTokRedirect; code_verifier = $verifier
+            }
         }
     } catch { throw ('TikTok-inlog mislukt: ' + (Get-ApiFout $_)) }
     if ($tok.error) { throw ('TikTok-inlog mislukt: ' + $tok.error + ' ' + $tok.error_description) }
-    if ([string]$tok.scope -notmatch 'video\.publish') { throw 'Je hebt bij TikTok geen toestemming gegeven om video''s te posten. Koppel opnieuw en laat alle vinkjes aan staan.' }
+    if ([string]$tok.scope -notmatch 'video\.(publish|upload)') { throw 'Je hebt bij TikTok geen toestemming gegeven om video''s te posten. Koppel opnieuw en laat alle vinkjes aan staan.' }
     $oud = Get-Koppeling $TikTokFile
-    $k = [pscustomobject]@{ ClientKey = $clientKey; Secret = (Protect-Text $clientSecret); Goedgekeurd = [bool]($oud -and $oud.Goedgekeurd); Naam = '' }
+    $k = [pscustomobject]@{ ClientKey = $clientKey; Secret = $(if ($centraal) { '' } else { Protect-Text $clientSecret }); Centraal = $centraal; Goedgekeurd = [bool]($oud -and $oud.Goedgekeurd -and -not $centraal); Naam = '' }
     Save-TikTokToken $k $tok
     try {
         $info = Get-TikTokCreator
@@ -984,8 +1031,11 @@ function Get-TikTokToken {
     $refresh = Get-Geheim $k 'Refresh'
     if (-not $refresh) { throw 'TikTok moet opnieuw gekoppeld worden (knop "Socials koppelen").' }
     try {
-        $tok = Invoke-RestMethod -Method Post -Uri 'https://open.tiktokapis.com/v2/oauth/token/' -ContentType 'application/x-www-form-urlencoded' -Body @{
-            client_key = [string]$k.ClientKey; client_secret = (Get-Geheim $k 'Secret'); grant_type = 'refresh_token'; refresh_token = $refresh
+        if ($k.Centraal) { $tok = Invoke-KliplabServer '/tiktok/refresh' @{ refresh_token = $refresh } }
+        else {
+            $tok = Invoke-RestMethod -Method Post -Uri 'https://open.tiktokapis.com/v2/oauth/token/' -ContentType 'application/x-www-form-urlencoded' -Body @{
+                client_key = [string]$k.ClientKey; client_secret = (Get-Geheim $k 'Secret'); grant_type = 'refresh_token'; refresh_token = $refresh
+            }
         }
     } catch {
         $f = Get-ApiFout $_
@@ -1010,9 +1060,18 @@ function Invoke-TikTokApi([string]$url, $body) {
 # Wie is ingelogd en wat mag hij nu? (Moet elke keer vers opgehaald worden als het postvenster opent.)
 function Get-TikTokCreator { return (Invoke-TikTokApi 'https://open.tiktokapis.com/v2/post/publish/creator_info/query/' $null) }
 function Get-TikTokStatus([string]$publishId) { return (Invoke-TikTokApi 'https://open.tiktokapis.com/v2/post/publish/status/fetch/' @{ publish_id = $publishId }) }
+# inbox = centrale koppeling zonder Direct Post (tot de TikTok-audit), direct = postvenster hieronder.
+function Get-TikTokModus {
+    $k = Get-Koppeling $TikTokFile
+    if (-not ($k -and $k.Centraal)) { return 'direct' }
+    $cfg = Get-CentraleConfig
+    if ($cfg -and $cfg.tiktok_direct_post -and ([string]$k.Scope -match 'video\.publish')) { return 'direct' }
+    return 'inbox'
+}
 # Uitleg in gewone taal bij foutcodes van TikTok.
 function Get-TikTokUitleg([string]$code) {
     switch -Regex ($code) {
+        'spam_risk_too_many_pending_share'   { return 'Er staan al 5 video''s in je TikTok-inbox die nog niet gepost zijn. Maak die eerst af in de TikTok-app.' }
         'spam_risk_too_many_posts'           { return 'Je hebt vandaag het maximum aantal posts via apps bereikt. Probeer het morgen opnieuw.' }
         'spam_risk_user_banned_from_posting' { return 'TikTok laat dit account nu niet posten.' }
         'reached_active_user_cap'            { return 'De app heeft vandaag het maximum aantal gebruikers bereikt. Probeer het later opnieuw.' }
@@ -1030,7 +1089,7 @@ function Get-TikTokUitleg([string]$code) {
 
 # Upload naar TikTok (draait als achtergrondtaak, zodat het venster blijft reageren).
 $TikTokJob = {
-    param($token, $path, $postInfoJson)
+    param($token, $path, $postInfoJson, $modus)
     $ProgressPreference = 'SilentlyContinue'
     try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 } catch { }
     Add-Type -AssemblyName System.Net.Http
@@ -1039,10 +1098,12 @@ $TikTokJob = {
         $size = (Get-Item -LiteralPath $path).Length
         $mb = 1024 * 1024
         if ($size -le 64 * $mb) { $chunk = $size; $count = 1 } else { $chunk = 10 * $mb; $count = [int][math]::Floor($size / $chunk) }
-        $post = $postInfoJson | ConvertFrom-Json
-        $body = @{ post_info = $post; source_info = @{ source = 'FILE_UPLOAD'; video_size = $size; chunk_size = $chunk; total_chunk_count = $count } } | ConvertTo-Json -Depth 5 -Compress
+        $bron = @{ source = 'FILE_UPLOAD'; video_size = $size; chunk_size = $chunk; total_chunk_count = $count }
+        # inbox: video gaat naar de TikTok-inbox van de maker (geen post_info; de maker kiest alles in de TikTok-app).
+        if ($modus -eq 'inbox') { $initUrl = 'https://open.tiktokapis.com/v2/post/publish/inbox/video/init/'; $body = @{ source_info = $bron } | ConvertTo-Json -Depth 5 -Compress }
+        else { $initUrl = 'https://open.tiktokapis.com/v2/post/publish/video/init/'; $body = @{ post_info = ($postInfoJson | ConvertFrom-Json); source_info = $bron } | ConvertTo-Json -Depth 5 -Compress }
         try {
-            $init = Invoke-RestMethod -Method Post -Uri 'https://open.tiktokapis.com/v2/post/publish/video/init/' -Headers @{ Authorization = "Bearer $token" } `
+            $init = Invoke-RestMethod -Method Post -Uri $initUrl -Headers @{ Authorization = "Bearer $token" } `
                 -ContentType 'application/json; charset=UTF-8' -Body ([Text.Encoding]::UTF8.GetBytes($body))
         } catch {
             $d = if ($_.ErrorDetails -and $_.ErrorDetails.Message) { $_.ErrorDetails.Message } else { $_.Exception.Message }
@@ -1147,10 +1208,72 @@ function Connect-Instagram([string]$appId, [string]$appSecret) {
     return $k
 }
 
+# ---------- Instagram via de centrale Kliplab-app ("Instagram API met Instagram Login").
+# Geen Facebook-pagina en geen eigen Meta-app nodig: alleen een professioneel Instagram-account (Creator of Bedrijf).
+# Het token geldt 60 dagen en wordt vanzelf verlengd zolang Kliplab gebruikt wordt.
+$InstaCentraalScopes = 'instagram_business_basic,instagram_business_content_publish'
+function ConvertFrom-IsoTijd([string]$t) {
+    $d = [datetime]::MinValue
+    if ($t) { [void][datetime]::TryParse($t, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::RoundtripKind, [ref]$d) }
+    return $d.ToUniversalTime()
+}
+function Connect-InstagramCentraal {
+    if (-not $script:HasGui) { throw 'Instagram koppelen kan alleen vanuit het venster.' }
+    $cfg = Get-CentraleConfig
+    if (-not ($cfg -and [string]$cfg.instagram_app_id)) { throw 'De Kliplab-server is niet bereikbaar. Controleer je internet en probeer het opnieuw.' }
+    $koppel = New-KoppelListener $false
+    # De poort gaat mee in "state": de terugpagina op de Kliplab-server stuurt het antwoord naar die poort op deze pc.
+    $state = (New-RandomString 16) + '.' + $koppel.Poort
+    $q = [ordered]@{ client_id = [string]$cfg.instagram_app_id; redirect_uri = ($KliplabServer + '/terug/instagram'); response_type = 'code'; scope = $InstaCentraalScopes; state = $state }
+    $qs = ($q.GetEnumerator() | ForEach-Object { '{0}={1}' -f $_.Key, [Uri]::EscapeDataString([string]$_.Value) }) -join '&'
+    Start-Process ('https://www.instagram.com/oauth/authorize?' + $qs)
+    $query = Receive-OAuthCode 'Instagram' $koppel
+    if ($query['error']) { throw ('Geen toestemming gegeven: ' + $query['error_description']) }
+    if ($query['state'] -ne $state) { throw 'Onverwacht antwoord van Instagram (state klopt niet).' }
+    try { $tok = Invoke-KliplabServer '/instagram/token' @{ code = $query['code'] } } catch { throw ('Koppelen met Instagram mislukt: ' + (Get-ApiFout $_)) }
+    if (-not $tok.access_token) { throw 'Koppelen met Instagram mislukt: geen token ontvangen.' }
+    try { $me = Invoke-RestMethod -Uri ('https://graph.instagram.com/' + $MetaVersie + '/me') -Body @{ fields = 'user_id,username,account_type'; access_token = [string]$tok.access_token } }
+    catch { throw ('Instagram-account ophalen mislukt: ' + (Get-ApiFout $_)) }
+    $nu = (Get-Date).ToUniversalTime()
+    $oud = Get-Koppeling $InstaFile
+    $k = [pscustomobject]@{
+        Soort = 'instagram'; IgId = $(if ($me.user_id) { [string]$me.user_id } else { [string]$me.id }); IgNaam = [string]$me.username; Pagina = ''
+        Token = (Protect-Text ([string]$tok.access_token)); TokenVan = $nu.ToString('o')
+        TokenTot = $nu.AddSeconds($(if ($tok.expires_in) { [int]$tok.expires_in } else { 5184000 })).ToString('o')
+        Auto = $(if ($oud -and ($oud.PSObject.Properties.Name -contains 'Auto')) { [bool]$oud.Auto } else { $true })
+    }
+    Save-Koppeling $InstaFile $k
+    Write-Log ('Instagram gekoppeld (Instagram Login): @' + $k.IgNaam)
+    return $k
+}
+# Token om mee te posten. Bij Instagram Login: verlengen als het minder dan 50 dagen geldig is (mag pas na 24 uur).
+function Get-InstaToken {
+    $k = Get-Koppeling $InstaFile
+    $tok = Get-Geheim $k 'Token'
+    if (-not $tok -or [string]$k.Soort -ne 'instagram') { return $tok }
+    $nu = (Get-Date).ToUniversalTime()
+    $tot = ConvertFrom-IsoTijd ([string]$k.TokenTot); $van = ConvertFrom-IsoTijd ([string]$k.TokenVan)
+    if ($k.TokenTot -and $tot -lt $nu) { Write-Log 'Instagram: koppeling verlopen, opnieuw koppelen nodig.'; return '' }
+    if ((($tot - $nu).TotalDays -lt 50) -and (($nu - $van).TotalHours -gt 24)) {
+        try {
+            $r = Invoke-RestMethod -Uri 'https://graph.instagram.com/refresh_access_token' -Body @{ grant_type = 'ig_refresh_token'; access_token = $tok }
+            if ($r.access_token) {
+                $tok = [string]$r.access_token
+                Set-Prop $k 'Token' (Protect-Text $tok); Set-Prop $k 'TokenVan' $nu.ToString('o')
+                Set-Prop $k 'TokenTot' $nu.AddSeconds([int]$r.expires_in).ToString('o'); Save-Koppeling $InstaFile $k
+                Write-Log 'Instagram: koppeling verlengd.'
+            }
+        } catch { Write-Log ('Instagram: verlengen lukte niet: ' + (Get-ApiFout $_)) }
+    }
+    return $tok
+}
+# Instagram Login gebruikt graph.instagram.com, de oude koppeling via Facebook graph.facebook.com.
+function Get-InstaBasis($k) { if ($k -and [string]$k.Soort -eq 'instagram') { return 'https://graph.instagram.com' } else { return 'https://graph.facebook.com' } }
+
 # Upload naar Instagram als Reel (achtergrondtaak): container maken, bestand uploaden, wachten tot Instagram
 # klaar is met verwerken, publiceren. Geeft OK|media-id|link of FOUT|melding.
 $InstaJob = {
-    param($token, $igId, $path, $caption, [bool]$feed, $versie)
+    param($token, $igId, $path, $caption, [bool]$feed, $versie, $basis)
     $ProgressPreference = 'SilentlyContinue'
     try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 } catch { }
     Add-Type -AssemblyName System.Net.Http
@@ -1159,7 +1282,7 @@ $InstaJob = {
         try { $j = $d | ConvertFrom-Json; if ($j.error.message) { $d = [string]$j.error.message } } catch { }
         return $d
     }
-    $g = 'https://graph.facebook.com/' + $versie
+    $g = $(if ($basis) { $basis } else { 'https://graph.facebook.com' }) + '/' + $versie
     $hc = $null; $fs = $null
     try {
         try {
@@ -1360,11 +1483,11 @@ function Invoke-AutoPost {
         $ki = Get-Koppeling $InstaFile
         if ($out -like 'OK|*' -and -not $script:Cfg.AutoGepauzeerd -and $ki -and $ki.Auto -and (Test-InstaGekoppeld) -and -not [string](Get-State $c.Key).instagram) {
             Write-Log ('Instagram: uploaden [{0}] {1}' -f $c.Game, $c.Title)
-            $iout = [string](& $InstaJob (Get-Geheim $ki 'Token') ([string]$ki.IgId) $c.Mp4 (Get-InstaCaption $c) $true $MetaVersie | Select-Object -Last 1)
+            $iout = [string](& $InstaJob (Get-InstaToken) ([string]$ki.IgId) $c.Mp4 (Get-InstaCaption $c) $true $MetaVersie (Get-InstaBasis $ki) | Select-Object -Last 1)
             # Instagram faalt soms eenmalig bij het verwerken (ProcessingFailedError): dan na een halve minuut nog een keer.
             if ($iout -like 'FOUT|*' -and $iout -match 'ProcessingFailed|retriable"?:\s*true') {
                 Write-Log 'Instagram: verwerken mislukte, over 30 seconden nog een keer.'; Start-Sleep -Seconds 30
-                $iout = [string](& $InstaJob (Get-Geheim $ki 'Token') ([string]$ki.IgId) $c.Mp4 (Get-InstaCaption $c) $true $MetaVersie | Select-Object -Last 1)
+                $iout = [string](& $InstaJob (Get-InstaToken) ([string]$ki.IgId) $c.Mp4 (Get-InstaCaption $c) $true $MetaVersie (Get-InstaBasis $ki) | Select-Object -Last 1)
             }
             [void](Complete-Insta $c $iout)
         }
@@ -2071,7 +2194,29 @@ function New-Vink($parent, [string]$text, [int]$x, [int]$y) {
 # Postvenster voor TikTok. Volgt de eisen van TikTok voor Direct Post (Content Sharing Guidelines):
 # vers opgehaalde accountgegevens, zichtbaarheid zonder standaardkeuze, interacties standaard uit,
 # bekendmaking van reclame, toestemmingstekst met links, voorbeeld, pas uploaden na de klik op Posten.
+function Send-TikTokInbox($c) {
+    $msg = "Kliplab stuurt de video naar je TikTok-inbox.`n`nDaarna: open TikTok op je telefoon, tik op de melding, plak de tekst (die staat op je klembord), kies wie het mag zien en post.`n`nDoorgaan?"
+    if ([System.Windows.Forms.MessageBox]::Show($msg, 'TikTok', 'OKCancel') -ne 'OK') { return $false }
+    try { $token = Get-TikTokToken } catch { [System.Windows.Forms.MessageBox]::Show($_.Exception.Message, 'TikTok') | Out-Null; return $false }
+    if ($c.Text) { Set-Clipboard -Value $c.Text }
+    Write-Log ('TikTok: naar inbox ' + (Split-Path $c.Mp4 -Leaf))
+    $job = Start-Job -ScriptBlock $TikTokJob -ArgumentList $token, $c.Mp4, '{}', 'inbox'
+    try {
+        while ($job.State -eq 'Running' -or $job.State -eq 'NotStarted') { Start-Sleep -Milliseconds 200; [System.Windows.Forms.Application]::DoEvents() }
+        $out = [string](Receive-Job $job | Select-Object -Last 1)
+    } finally { Remove-Job $job -Force -ErrorAction SilentlyContinue }
+    if ($out -like 'OK|*') {
+        Write-Log 'TikTok: video staat in de inbox.'
+        [System.Windows.Forms.MessageBox]::Show('De video staat in je TikTok-inbox. Open TikTok op je telefoon en tik op de melding om de post af te maken.', 'TikTok') | Out-Null
+        return $true
+    }
+    $f = $out -replace '^FOUT\|', ''; $u = Get-TikTokUitleg $f
+    Write-Log ('TikTok: inbox mislukt: ' + $f)
+    [System.Windows.Forms.MessageBox]::Show(('Naar TikTok sturen lukte niet.' + "`n`n" + $(if ($u) { $u } else { $f })), 'TikTok') | Out-Null
+    return $false
+}
 function Show-TikTokPost($c) {
+    if ((Get-TikTokModus) -eq 'inbox') { return (Send-TikTokInbox $c) }
     try { $info = Get-TikTokCreator }
     catch {
         $f = [string]$_.Exception.Message; $u = Get-TikTokUitleg $f
@@ -2268,7 +2413,7 @@ function Show-TikTokPost($c) {
         $btnPost.Enabled = $false; $lblVoort.ForeColor = $Kleur.Text
         $script:ttStart = Get-Date
         Write-Log ('TikTok: uploaden ' + (Split-Path $c.Mp4 -Leaf) + ' (' + $post.privacy_level + ')')
-        $script:ttJob = Start-Job -ScriptBlock $TikTokJob -ArgumentList $token, $c.Mp4, ($post | ConvertTo-Json -Compress)
+        $script:ttJob = Start-Job -ScriptBlock $TikTokJob -ArgumentList $token, $c.Mp4, ($post | ConvertTo-Json -Compress), 'direct'
         $ttTimer.Start()
     })
     $btnAnn.Add_Click({ $d.Close() })
@@ -2331,13 +2476,13 @@ function Show-InstaPost($c) {
         }
     })
     $btnPost.Add_Click({
-        $tok = Get-Geheim (Get-Koppeling $InstaFile) 'Token'
-        if (-not $tok) { $lblVoort.Text = 'Instagram moet opnieuw gekoppeld worden.'; return }
+        $tok = Get-InstaToken
+        if (-not $tok) { $lblVoort.Text = 'Instagram moet opnieuw gekoppeld worden (knop "Socials koppelen").'; return }
         $tb.Enabled = $false; $chkFeed.Enabled = $false; $btnPost.Enabled = $false
         $lblVoort.ForeColor = $Kleur.Text
         $script:igStart = Get-Date
         Write-Log ('Instagram: uploaden ' + (Split-Path $c.Mp4 -Leaf))
-        $script:igJob = Start-Job -ScriptBlock $InstaJob -ArgumentList $tok, ([string]$k.IgId), $c.Mp4, $tb.Text.Trim(), ([bool]$chkFeed.Checked), $MetaVersie
+        $script:igJob = Start-Job -ScriptBlock $InstaJob -ArgumentList $tok, ([string]$k.IgId), $c.Mp4, $tb.Text.Trim(), ([bool]$chkFeed.Checked), $MetaVersie, (Get-InstaBasis $k)
         $igTimer.Start()
     })
     $btnAnn.Add_Click({ $d.Close() })
@@ -2354,7 +2499,7 @@ function Show-InstaPost($c) {
 function Show-Socials {
     $d = New-Object System.Windows.Forms.Form
     $d.Text = 'Socials koppelen - Kliplab'
-    $d.ClientSize = New-Object System.Drawing.Size(700, 720)
+    $d.ClientSize = New-Object System.Drawing.Size(700, 750)
     $d.StartPosition = 'CenterParent'; $d.FormBorderStyle = 'FixedDialog'; $d.MaximizeBox = $false; $d.MinimizeBox = $false
     $d.BackColor = $Kleur.Bg; $d.ForeColor = $Kleur.Text; $d.Font = $Letter.Body
 
@@ -2363,20 +2508,22 @@ function Show-Socials {
         $null = New-Lbl $cd $titel 20 14 $Letter.Big $Kleur.Text
         return $cd
     }
+    $script:EigenCtl = New-Object System.Collections.ArrayList
     function New-Invoer($parent, [string]$label, [int]$x, [int]$y, [int]$w, [bool]$geheim) {
-        $null = New-Lbl $parent $label $x $y $Letter.Badge $Kleur.Muted
+        [void]$script:EigenCtl.Add((New-Lbl $parent $label $x $y $Letter.Badge $Kleur.Muted))
         $t = New-Object System.Windows.Forms.TextBox
         $t.Location = New-Object System.Drawing.Point($x, ($y + 18)); $t.Size = New-Object System.Drawing.Size($w, 28)
         Set-Input $t; if ($geheim) { $t.UseSystemPasswordChar = $true }
-        $parent.Controls.Add($t); return $t
+        $parent.Controls.Add($t); [void]$script:EigenCtl.Add($t); return $t
     }
     function New-Redirect($parent, [string]$tekst, [string]$uri, [int]$y) {
-        $null = New-Lbl $parent $tekst 20 $y $Letter.Small $Kleur.Muted
+        [void]$script:EigenCtl.Add((New-Lbl $parent $tekst 20 $y $Letter.Small $Kleur.Muted))
         $t = New-Object System.Windows.Forms.TextBox
         $t.Location = New-Object System.Drawing.Point(20, ($y + 20)); $t.Size = New-Object System.Drawing.Size(500, 28); $t.ReadOnly = $true
         Set-Input $t; $t.Text = $uri; $parent.Controls.Add($t)
         $b = New-Btn $parent 'Kopiëren' 528 ($y + 19) 120 30 $Kleur.Input $null
         $b.Tag = $uri; $b.Add_Click({ param($s, $e) Set-Clipboard -Value ([string]$s.Tag) })
+        [void]$script:EigenCtl.Add($t); [void]$script:EigenCtl.Add($b)
     }
 
     # --- TikTok
@@ -2386,6 +2533,7 @@ function Show-Socials {
     $tbSec = New-Invoer $tt 'CLIENT SECRET' 340 80 308 $true
     New-Redirect $tt 'Zet deze Redirect URI bij Login Kit > Desktop in je TikTok-app:' $TikTokRedirect 136
     $chkOk = New-Vink $tt 'Mijn TikTok-app is goedgekeurd door TikTok (audit gehaald): openbaar posten mag' 20 196
+    [void]$script:EigenCtl.Add($chkOk)
     $btnTtK = New-Btn $tt 'TikTok koppelen' 20 236 200 40 $Kleur.Black $null
     $btnTtU = New-Btn $tt 'Ontkoppelen' 228 236 140 40 $Kleur.Input $null
     $lnkTt = New-Object System.Windows.Forms.LinkLabel
@@ -2407,9 +2555,18 @@ function Show-Socials {
     $lnkIg.Location = New-Object System.Drawing.Point(20, 278); $lnkIg.LinkColor = $Kleur.Accent; $lnkIg.BackColor = $Kleur.Card
     $lnkIg.Add_LinkClicked({ Start-Process ($HandleidingUrl + '#instagram') }); $ig.Controls.Add($lnkIg)
 
-    $lblSt = New-Lbl $d '' 16 676 $Letter.Small $Kleur.Text
+    # Standaard koppelt Kliplab via de centrale Kliplab-apps (alleen inloggen). Eigen app-sleutels zijn voor ontwikkelaars.
+    $kt0 = Get-Koppeling $TikTokFile; $ki0 = Get-Koppeling $InstaFile
+    $heeftEigen = [bool](($kt0 -and $kt0.ClientKey -and -not $kt0.Centraal) -or ($ki0 -and $ki0.AppId -and [string]$ki0.Soort -ne 'instagram'))
+    $centraalOk = (Test-Centraal 'tiktok_client_key') -or (Test-Centraal 'instagram_app_id')
+    $chkEigen = New-Vink $d 'Eigen app-sleutels gebruiken (voor ontwikkelaars)' 20 672
+    $chkEigen.Checked = ($heeftEigen -or -not $centraalOk)
+    $toonEigen = { foreach ($ctl in $script:EigenCtl) { $ctl.Visible = [bool]$chkEigen.Checked } }
+    $chkEigen.Add_Click({ & $toonEigen })
+    & $toonEigen
+    $lblSt = New-Lbl $d '' 16 706 $Letter.Small $Kleur.Text
     $lblSt.AutoSize = $false; $lblSt.Size = New-Object System.Drawing.Size(500, 36)
-    $btnKlaar = New-Btn $d 'Klaar' 544 672 140 40 $Kleur.Card $null
+    $btnKlaar = New-Btn $d 'Klaar' 544 702 140 40 $Kleur.Card $null
     $btnKlaar.Add_Click({ $d.Close() })
 
     $ververs = {
@@ -2422,7 +2579,7 @@ function Show-Socials {
         $tbSec.Text = ''; $tbSec.Tag = $(if ($kt) { 'bewaard' } else { '' })
         $ki = Get-Koppeling $InstaFile
         if (Test-InstaGekoppeld) {
-            $lblIg.Text = ('Gekoppeld: @{0} (pagina "{1}")' -f [string]$ki.IgNaam, [string]$ki.Pagina); $lblIg.ForeColor = $Kleur.Green
+            $lblIg.Text = $(if ($ki.Pagina) { 'Gekoppeld: @{0} (pagina "{1}")' -f [string]$ki.IgNaam, [string]$ki.Pagina } else { 'Gekoppeld: @' + [string]$ki.IgNaam }); $lblIg.ForeColor = $Kleur.Green
             $btnIgK.Text = 'Opnieuw koppelen'; $btnIgU.Enabled = $true
         } else { $lblIg.Text = 'Niet gekoppeld.'; $lblIg.ForeColor = $Kleur.Muted; $btnIgK.Text = 'Instagram koppelen'; $btnIgU.Enabled = [bool]$ki }
         if ($ki) { $tbApp.Text = [string]$ki.AppId; $chkAuto.Checked = [bool]$ki.Auto }
@@ -2432,7 +2589,9 @@ function Show-Socials {
     $btnTtK.Add_Click({
         $sec = $tbSec.Text
         if (-not $sec) { $sec = Get-Geheim (Get-Koppeling $TikTokFile) 'Secret' }
-        try { $lblSt.Text = 'Log in bij TikTok in je browser en geef toestemming...'; [void](Connect-TikTok $tbKey.Text $sec); $lblSt.Text = 'TikTok is gekoppeld.' }
+        if (-not $chkEigen.Checked) { $sec = '' }
+        $key = $(if ($chkEigen.Checked) { $tbKey.Text } else { '' })
+        try { $lblSt.Text = 'Log in bij TikTok in je browser en geef toestemming...'; [void](Connect-TikTok $key $sec); $lblSt.Text = 'TikTok is gekoppeld.' }
         catch { $lblSt.ForeColor = $Kleur.Amber; $lblSt.Text = $_.Exception.Message }
         & $ververs
     })
@@ -2447,7 +2606,10 @@ function Show-Socials {
     $btnIgK.Add_Click({
         $sec = $tbAppS.Text
         if (-not $sec) { $sec = Get-Geheim (Get-Koppeling $InstaFile) 'Secret' }
-        try { $lblSt.Text = 'Log in bij Facebook in je browser, kies je pagina en Instagram-account en geef toestemming...'; [void](Connect-Instagram $tbApp.Text $sec); $lblSt.Text = 'Instagram is gekoppeld.' }
+        try {
+            if ($chkEigen.Checked) { $lblSt.Text = 'Log in bij Facebook in je browser, kies je pagina en Instagram-account en geef toestemming...'; [void](Connect-Instagram $tbApp.Text $sec) }
+            else { $lblSt.Text = 'Log in bij Instagram in je browser en geef toestemming...'; [void](Connect-InstagramCentraal) }
+            $lblSt.Text = 'Instagram is gekoppeld.' }
         catch { $lblSt.ForeColor = $Kleur.Amber; $lblSt.Text = $_.Exception.Message }
         & $ververs
     })
@@ -2585,14 +2747,20 @@ function Open-Clipsmap {
 }
 function Invoke-InstellingenKnop { if (Show-Settings $false) { Set-Status 'Instellingen opgeslagen.'; Refresh-List } }
 function Connect-YouTube {
-    $msg = "YouTube koppelen (eenmalig, ongeveer 10 minuten):`n`n1. Maak in Google Cloud een gratis project met de YouTube Data API v3.`n2. Maak een OAuth-client van het type 'Desktop-app' en download het bestand client_secret.json.`n3. Kies dat bestand zo meteen hier.`n4. Log in bij Google en kies het kanaal {0}.`n`nStap voor stap met plaatjes: Ja = handleiding openen in je browser.`nNee = ik heb client_secret.json al, verder." -f (Get-KanaalTekst)
-    $a = [System.Windows.Forms.MessageBox]::Show($msg, 'YouTube koppelen', 'YesNoCancel')
-    if ($a -eq 'Cancel') { return }
-    if ($a -eq 'Yes') { Start-Process $HandleidingUrl; return }
-    $dlg = New-Object System.Windows.Forms.OpenFileDialog
-    $dlg.Filter = 'client_secret (*.json)|*.json'
-    if ($dlg.ShowDialog() -ne 'OK') { return }
-    Copy-Item -LiteralPath $dlg.FileName -Destination $SecretFile -Force
+    # Geen eigen Google-project nodig: dan logt de klant direct in via de centrale Kliplab-koppeling.
+    if (-not (Test-Path -LiteralPath $SecretFile) -and (Test-Centraal 'google_client_id')) {
+        $msg = "Je browser opent zo.`n`nLog in bij Google, kies het kanaal {0} en laat alle vinkjes aan staan." -f (Get-KanaalTekst)
+        if ([System.Windows.Forms.MessageBox]::Show($msg, 'YouTube koppelen', 'OKCancel') -ne 'OK') { return }
+    } else {
+        $msg = "YouTube koppelen (eenmalig, ongeveer 10 minuten):`n`n1. Maak in Google Cloud een gratis project met de YouTube Data API v3.`n2. Maak een OAuth-client van het type 'Desktop-app' en download het bestand client_secret.json.`n3. Kies dat bestand zo meteen hier.`n4. Log in bij Google en kies het kanaal {0}.`n`nStap voor stap met plaatjes: Ja = handleiding openen in je browser.`nNee = ik heb client_secret.json al, verder." -f (Get-KanaalTekst)
+        $a = [System.Windows.Forms.MessageBox]::Show($msg, 'YouTube koppelen', 'YesNoCancel')
+        if ($a -eq 'Cancel') { return }
+        if ($a -eq 'Yes') { Start-Process $HandleidingUrl; return }
+        $dlg = New-Object System.Windows.Forms.OpenFileDialog
+        $dlg.Filter = 'client_secret (*.json)|*.json'
+        if ($dlg.ShowDialog() -ne 'OK') { return }
+        Copy-Item -LiteralPath $dlg.FileName -Destination $SecretFile -Force
+    }
     Remove-Item -LiteralPath $TokenFile -ErrorAction SilentlyContinue
     try {
         $tok = Get-AccessToken

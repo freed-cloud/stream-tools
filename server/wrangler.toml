@@ -1,0 +1,13 @@
+name = "kliplab-server"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+# Openbare ID's (niet geheim). De geheimen zet je met:
+#   npx wrangler secret put GOOGLE_CLIENT_SECRET
+#   npx wrangler secret put INSTAGRAM_APP_SECRET
+#   npx wrangler secret put TIKTOK_CLIENT_SECRET
+[vars]
+GOOGLE_CLIENT_ID = ""
+INSTAGRAM_APP_ID = ""
+TIKTOK_CLIENT_KEY = ""
+TIKTOK_DIRECT_POST = "false"
