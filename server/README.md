@@ -20,11 +20,11 @@ Daardoor blijft de server gratis, ook bij veel gebruikers.
 2. Vul de openbare ID's in `wrangler.toml` in.
 3. Zet de geheimen:
    `wrangler secret put GOOGLE_CLIENT_SECRET`, `wrangler secret put INSTAGRAM_APP_SECRET`, `wrangler secret put TIKTOK_CLIENT_SECRET`
-4. `wrangler deploy`, en koppel het domein `kliplab.freddydenhaan.com` aan de Worker (Workers > Settings > Domains).
+4. `wrangler deploy`. De Worker draait op `https://kliplab.freddy-fdh.workers.dev` (Cloudflare, gratis). Een eigen domein kan later via Workers > Settings > Domains.
    Een ander adres? Zet dan `$KliplabServer` in `Kliplab/app/ClipPoster.ps1` op dat adres.
 5. Zet bij de platforms deze terug-adressen:
    - Google (OAuth-client type *Desktop*): niets nodig, loopback mag altijd.
-   - Instagram (Meta-app > Instagram > API setup with Instagram login > Business login settings): `https://kliplab.freddydenhaan.com/terug/instagram`
+   - Instagram (Meta-app > Instagram > API setup with Instagram login > Business login settings): `https://kliplab.freddy-fdh.workers.dev/terug/instagram`
    - TikTok (Login Kit > Desktop): `http://127.0.0.1:53682/tiktok/`
 6. Na de TikTok Direct Post-audit: `TIKTOK_DIRECT_POST = "true"` en opnieuw `wrangler deploy`.
 

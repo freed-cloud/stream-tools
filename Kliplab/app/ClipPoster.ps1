@@ -714,7 +714,7 @@ function Get-Checks($all) {
 # De geheime sleutels staan op de Kliplab-server; die ruilt alleen inlogcodes om voor tokens.
 # De tokens zelf blijven op deze pc (versleuteld). Is de server niet bereikbaar of nog niet ingesteld,
 # dan werkt alles zoals eerst met eigen sleutels.
-$KliplabServer = if ($env:KLIPLAB_SERVER) { $env:KLIPLAB_SERVER.TrimEnd('/') } else { 'https://kliplab.freddydenhaan.com' }
+$KliplabServer = if ($env:KLIPLAB_SERVER) { $env:KLIPLAB_SERVER.TrimEnd('/') } else { 'https://kliplab.freddy-fdh.workers.dev' }
 $script:CentraalCfg = $null
 function Get-CentraleConfig {
     if ($script:CentraalCfg) { return $script:CentraalCfg }
