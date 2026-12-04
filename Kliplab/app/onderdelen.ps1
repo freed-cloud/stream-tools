@@ -20,7 +20,7 @@ function Kliplab-Standaardmappen {
         DataMap    = (Join-Path $k 'Werkbestanden')
         AiMap      = (Join-Path $k 'AI-clips')
         F9Map      = (Join-Path $k 'F9-clips')
-        SocialsMap = (Join-Path $k 'Clips voor socials')
+        SocialsMap = (Join-Path $k 'Socials')
     }
 }
 

@@ -7,6 +7,7 @@
 
 # Mappen uit de Kliplab-instellingen (%APPDATA%\Kliplab\instellingen.json), anders de standaard
 . (Join-Path $PSScriptRoot 'onderdelen.ps1')
+. (Join-Path $PSScriptRoot 'kliplab-namen.ps1')     # clips heten "Kliplab ..." (oude kniplijsten: "Replay ...")
 $std = Kliplab-Standaardmappen
 $cfg = $null
 try { $cfg = Get-Content -LiteralPath (Join-Path $env:APPDATA 'Kliplab\instellingen.json') -Raw -Encoding UTF8 | ConvertFrom-Json } catch { }
@@ -189,11 +190,12 @@ function Knip-Momenten {
             $start = 0.0; $duur = 0.0
             if (-not [double]::TryParse($delen[0].Trim(), [System.Globalization.NumberStyles]::Float, $inv, [ref]$start)) { continue }
             if (-not [double]::TryParse($delen[1].Trim(), [System.Globalization.NumberStyles]::Float, $inv, [ref]$duur)) { continue }
-            $naam = $delen[2].Trim()
-            if ($naam -notmatch '^Replay [A-Za-z0-9 \-]+\.mp4$') { continue }   # alleen veilige namen
+            $naam = Kliplab-Clipnaam $delen[2].Trim()
+            if ($naam -notmatch '^Kliplab [A-Za-z0-9 \-]+\.mp4$') { continue }   # alleen veilige namen
             if ($duur -le 0 -or $duur -gt 180) { continue }
             $doel = Join-Path $aiMap $naam
             if (Test-Path -LiteralPath $doel) { continue }
+            if (Test-Path -LiteralPath (Join-Path $aiMap ($naam -replace '^Kliplab ', 'Replay '))) { continue }   # oude naam
             if (Test-Path -LiteralPath (Join-Path $videos $naam)) { continue }
             Zeg ('Knippen: ' + $naam)
             $tijdelijk = Join-Path $knippen ($naam + '.bezig.mp4')
@@ -219,7 +221,7 @@ function Knip-Momenten {
 
 function Sorteer-Clips {
     $clips = Get-ChildItem -LiteralPath $videos -File |
-        Where-Object { $_.Name -match '^Replay .+\.mp4$' }
+        Where-Object { $_.Name -match '^Replay .+\.mp4$' }   # OBS-replays houden hun OBS-naam ("Replay ...")
     foreach ($c in $clips) {
         if ($c.LastWriteTime -gt (Get-Date).AddMinutes(-2)) { continue }    # wordt nog geschreven
         if ($c.Name -match ' moment \d{2}\.mp4$') { $map = $aiMap; $soort = 'AI-clips' } else { $map = $f9Map; $soort = 'F9-clips' }
@@ -227,7 +229,7 @@ function Sorteer-Clips {
         if (Test-Path -LiteralPath $doel) { continue }                      # nooit iets overschrijven
         try {
             Move-Item -LiteralPath $c.FullName -Destination $doel -ErrorAction Stop
-            Zeg ('Verplaatst naar ' + $soort + ': ' + $c.Name)
+            Zeg ('Verplaatst naar ' + $soort + ': ' + (Split-Path -Leaf $doel))
         } catch {
             if (-not $gemeld.ContainsKey('verplaats ' + $c.Name)) {
                 $gemeld['verplaats ' + $c.Name] = $true
@@ -311,7 +313,7 @@ function Zoek-Momenten {
                 $van = [math]::Max(0.0, [double]$m.moment_begin - [double]$m.start)
                 $tot = [math]::Max($van, [double]$m.moment_eind - [double]$m.start)
                 $soortM = ([string]$m.soort -replace '[^A-Za-z ]', '').Trim()
-                $regels += (([double]$m.start).ToString('0.0', $inv) + ';' + $duur.ToString('0.0', $inv) + ';Replay ' + $naam + ' moment ' + $i.ToString('00') + '.mp4' +
+                $regels += (([double]$m.start).ToString('0.0', $inv) + ';' + $duur.ToString('0.0', $inv) + ';Kliplab ' + $naam + ' moment ' + $i.ToString('00') + '.mp4' +
                     ';' + $soortM + ';' + $van.ToString('0.0', $inv) + ';' + $tot.ToString('0.0', $inv) + ';' + ([double]$m.score).ToString('0.000', $inv))
                 $i++
             }
