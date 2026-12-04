@@ -124,3 +124,16 @@ jobs:
           git commit -q -m "Schermafbeeldingen van ${{ github.sha }}"
           $doel = if ('${{ github.ref_name }}' -eq 'main') { 'schermafbeeldingen' } else { 'schermafbeeldingen-pr' }
           git push -f origin "HEAD:$doel"
+
+  server:
+    name: Kliplab-server (Node)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Tests
+        working-directory: server
+        run: npm test
