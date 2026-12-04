@@ -158,7 +158,10 @@ Get-Checks $all2 | % { "   - $_" }
 $cl = $all2 | ? Key -eq $c.Key
 (Get-State $c.Key).tiktok = $true; Save-Status
 Move-ToGepost $cl
-Check (-not (Test-Path -LiteralPath $cl.Mp4) -and (Test-Path -LiteralPath (Join-Path $GepostDir (Split-Path $cl.Mp4 -Leaf)))) 'video verplaatst'
+$kluisPad = Join-Path $GepostDir ((Split-Path $cl.Mp4 -Leaf) + '.kliplab')
+Check (-not (Test-Path -LiteralPath $cl.Mp4) -and (Test-Path -LiteralPath $kluisPad)) 'video verplaatst naar Gepost, versleuteld in de kluis'
+Check (-not (Test-Path -LiteralPath (Join-Path $GepostDir (Split-Path $cl.Mp4 -Leaf)))) 'geen onversleutelde kopie in Gepost'
+Check ((Get-NextVandaagNr) -ge 1) 'volgnummer telt ook kluisbestanden'
 Check (Test-Path -LiteralPath (Join-Path $GepostDir (Split-Path $cl.Txt -Leaf))) 'tekst verplaatst'
 
 "== Instellingen en status bewaard"
@@ -608,6 +611,70 @@ Check (Test-InstaGekoppeld) 'Instagram Login telt als gekoppeld'
 Save-Koppeling $InstaFile ([pscustomobject]@{ Soort = 'instagram'; IgId = '17841'; Token = (Protect-Text 'oud'); TokenVan = $nu.AddDays(-70).ToString('o'); TokenTot = $nu.AddDays(-1).ToString('o') })
 Check ((Get-InstaToken) -eq '') 'verlopen Instagram-token: opnieuw koppelen nodig'
 Remove-Item Env:CLIPPOSTER_TESTROOT
+
+
+"Kluis (versleutelde geposte clips)"
+$kluisSrc = Join-Path (Join-Path (Join-Path $repo 'Kliplab') 'app') 'kluis.ps1'
+$t=$null;$e=$null; [void][System.Management.Automation.Language.Parser]::ParseFile($kluisSrc,[ref]$t,[ref]$e)
+Check ($e.Count -eq 0) "kluis.ps1 syntax ($($e.Count) fouten)"
+$env:CLIPPOSTER_TESTROOT = Join-Path ([IO.Path]::GetTempPath()) 'kliplab-kluis-test'
+Remove-Item -Recurse -Force $env:CLIPPOSTER_TESTROOT -ErrorAction SilentlyContinue
+New-Item -ItemType Directory -Force $env:CLIPPOSTER_TESTROOT | Out-Null
+$script:KluisHoofd = $null
+. $kluisSrc
+$kd = $env:CLIPPOSTER_TESTROOT
+$ok = $true
+foreach ($n in 0, 1, 16, 17, 1048576, 2097159) {
+    $b = New-Object byte[] $n; (New-Object Random $n).NextBytes($b); [IO.File]::WriteAllBytes((Join-Path $kd 'a.mp4'), $b)
+    Kluis-Versleutel (Join-Path $kd 'a.mp4') (Join-Path $kd 'a.kliplab')
+    Kluis-Ontsleutel (Join-Path $kd 'a.kliplab') (Join-Path $kd 'b.mp4')
+    if (-not [Linq.Enumerable]::SequenceEqual([byte[]][IO.File]::ReadAllBytes((Join-Path $kd 'b.mp4')), [byte[]]$b)) { $ok = $false }
+}
+Check $ok 'versleutelen en terug geeft precies hetzelfde bestand (0 B tot 2 MB)'
+Check ((Test-KluisBestand (Join-Path $kd 'a.kliplab')) -and -not (Test-KluisBestand (Join-Path $kd 'a.mp4'))) 'kluisbestand herkend'
+Check (Test-Path -LiteralPath $script:KluisSleutelPad) 'kluissleutel bewaard'
+Check (-not ((Get-Content -Raw -LiteralPath $script:KluisSleutelPad) -match [regex]::Escape([Convert]::ToBase64String($script:KluisHoofd)))) 'kluissleutel staat niet leesbaar op schijf'
+$x = [IO.File]::ReadAllBytes((Join-Path $kd 'a.kliplab')); $x[200] = $x[200] -bxor 1; [IO.File]::WriteAllBytes((Join-Path $kd 'c.kliplab'), $x)
+$geweigerd = $false; try { Kluis-Ontsleutel (Join-Path $kd 'c.kliplab') (Join-Path $kd 'c.mp4') } catch { $geweigerd = $true }
+Check ($geweigerd -and -not (Test-Path -LiteralPath (Join-Path $kd 'c.mp4'))) 'veranderd kluisbestand wordt geweigerd'
+[IO.File]::WriteAllBytes((Join-Path $kd 'clip.mp4'), [byte[]](1..200))
+$kp = Kluis-Opbergen (Join-Path $kd 'clip.mp4')
+Check ($kp -like '*clip.mp4.kliplab' -and -not (Test-Path -LiteralPath (Join-Path $kd 'clip.mp4'))) 'opbergen: alleen nog de versleutelde versie'
+$bk = Kluis-Bekijkpad $kp
+Check ((Split-Path -Leaf $bk) -eq 'clip.mp4' -and (Get-Item -LiteralPath $bk).Length -eq 200) 'bekijken: tijdelijke kopie'
+Kluis-Opruimen
+Check (-not (Test-Path -LiteralPath $bk)) 'tijdelijke kopie opgeruimd'
+$tz = Kluis-Terugzetten $kp
+Check ((Split-Path -Leaf $tz) -eq 'clip.mp4' -and -not (Test-Path -LiteralPath $kp)) 'terugzetten uit de kluis'
+$script:KluisHoofd = $null; Remove-Item -LiteralPath $script:KluisSleutelPad
+$geweigerd = $false; try { Kluis-Ontsleutel (Join-Path $kd 'a.kliplab') (Join-Path $kd 'd.mp4') } catch { $geweigerd = $true }
+Check $geweigerd 'andere sleutel (andere pc of account): geweigerd'
+Remove-Item -Recurse -Force $kd -ErrorAction SilentlyContinue
+Remove-Item Env:CLIPPOSTER_TESTROOT
+
+"Kliplab-account (tweestapsverificatie)"
+$accSrc = Join-Path (Join-Path (Join-Path $repo 'Kliplab') 'app') 'account.ps1'
+$t=$null;$e=$null; [void][System.Management.Automation.Language.Parser]::ParseFile($accSrc,[ref]$t,[ref]$e)
+Check ($e.Count -eq 0) "account.ps1 syntax ($($e.Count) fouten)"
+$oudAppData = $env:APPDATA
+$env:APPDATA = Join-Path ([IO.Path]::GetTempPath()) 'kliplab-account-test'
+Remove-Item -Recurse -Force $env:APPDATA -ErrorAction SilentlyContinue
+$env:KLIPLAB_SERVER = 'http://127.0.0.1:9'          # niemand luistert: server onbereikbaar
+. $accSrc
+Check ((Account-Foutmelding @{ Status = 0; Data = $null }) -match 'niet bereikbaar') 'melding als de server onbereikbaar is'
+Check ((Account-Foutmelding @{ Status = 401; Data = [pscustomobject]@{ error_description = 'De code klopt niet.' } }) -eq 'De code klopt niet.') 'melding van de server wordt getoond'
+Check ((Invoke-KliplabAccount 'GET' '/account/status' $null '').Status -eq 0) 'onbereikbare server geeft status 0'
+Check (Kliplab-AccountPoort) 'nog nooit een account en geen server: Kliplab gaat open'
+Bewaar-Account 'a@b.nl' 'sessie-123' ((Nu-Ms) + 86400000)
+Check ((Account-Sessie (Lees-Account)) -eq 'sessie-123') 'sessie versleuteld bewaard en terug gelezen'
+Check (-not ((Get-Content -Raw -LiteralPath $script:AccountPad) -match 'sessie-123')) 'sessie staat niet leesbaar in account.json'
+Check (Kliplab-AccountPoort) 'geldige sessie en server tijdelijk onbereikbaar: Kliplab gaat open'
+Check ((Kliplab-AccountEmail) -eq 'a@b.nl') 'ingelogd e-mailadres'
+Kliplab-Uitloggen
+Check (-not (Account-Sessie (Lees-Account)) -and (Lees-Account).Email -eq 'a@b.nl') 'uitloggen wist de sessie, e-mailadres blijft voor de volgende keer'
+Remove-Item Env:KLIPLAB_SERVER
+Remove-Item -Recurse -Force $env:APPDATA -ErrorAction SilentlyContinue
+$env:APPDATA = $oudAppData
 
 ""
 if ($script:fails) { "MISLUKT: $script:fails test(s)"; exit 1 } else { 'ALLE TESTS GESLAAGD'; exit 0 }

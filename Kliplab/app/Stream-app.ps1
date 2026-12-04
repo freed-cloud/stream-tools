@@ -102,12 +102,19 @@ if (-not $vrij) {
         # Geen venster te zien: toch openen (zonder slot).
     }
 }
+
+# Kliplab-account met tweestapsverificatie: eerst inloggen, dan pas het venster.
+. (Join-Path $app 'account.ps1')
+. (Join-Path $app 'kluis.ps1')                                    # geposte clips versleuteld bewaren
+try { Kluis-Opruimen } catch { }
+if (-not (Kliplab-AccountPoort)) { try { $script:vensterSlot.ReleaseMutex() } catch { }; exit 0 }
 $geluid  = Join-Path $root 'Geluid'
 $knippen = Join-Path $root 'Knippen'
 $aiMap   = [string]$Inst.AiMap
 $f9Map   = [string]$Inst.F9Map
 $socials = [string]$Inst.SocialsMap
 $posten  = Join-Path $socials 'Vandaag posten'
+$gepost  = Join-Path $socials 'Gepost'                               # hier staat de kluis (.mp4.kliplab)
 $logboek = Join-Path $hulp 'clip-hulp-logboek.txt'
 $kortLijst = Join-Path $hulp 'korte-opnames.txt'
 $startBat  = Join-Path $root 'Start clip-hulp.bat'
@@ -1259,7 +1266,21 @@ $lOpnieuw = Label-Maak 'Clips die al klaarstaan, maar nog zonder sterke start, h
 $script:lZoeker = Regel $kInstZoeker (Label-Maak '' $fBasis $cZacht)
 $script:kZoeker = Knop 'Installeren' 'gewoon' { Start-Zoeker-Installatie; Ververs-Instellingen }
 [void](Regel $kInstZoeker (Knoppenrij @($kZoeker)))
-foreach ($k in $kInstKanaal, $kInstViraal, $kInstMappen, $kInstZoeker) { [void](Regel $instRol $k) }
+$kInstAccount = Kaart 'Kliplab-account'
+$script:lAccount = Regel $kInstAccount (Label-Maak '' $fBasis $cZacht)
+$kUitloggen = Knop 'Uitloggen' 'gewoon' {
+    if (-not (Vraag 'Uitloggen? De volgende keer dat je Kliplab opent, log je opnieuw in met je wachtwoord en de code uit je authenticator-app.')) { return }
+    Kliplab-Uitloggen
+    $script:herstart = $true; $form.Close()
+}
+[void](Regel $kInstAccount (Knoppenrij @($kUitloggen)))
+function Ververs-Account {
+    $e = Kliplab-AccountEmail
+    if ($e) { $lAccount.Text = 'Ingelogd als ' + $e + '. Beveiligd met tweestapsverificatie (authenticator-app).'; $kUitloggen.Visible = $true }
+    else { $lAccount.Text = 'Nog geen account op deze pc. Zodra de Kliplab-server accounts aanbiedt, vraagt Kliplab je er een te maken.'; $kUitloggen.Visible = $false }
+}
+Ververs-Account
+foreach ($k in $kInstKanaal, $kInstViraal, $kInstMappen, $kInstZoeker, $kInstAccount) { [void](Regel $instRol $k) }
 
 $kOpslaan = Knop 'Opslaan' 'hoofd' {
     $n = Standaard-Instellingen
@@ -1337,7 +1358,7 @@ $clipsBoven.Dock = 'Top'; $clipsBoven.Height = 56; $clipsBoven.BackColor = $cAch
 $script:cmbBron = New-Object System.Windows.Forms.ComboBox
 $cmbBron.DropDownStyle = 'DropDownList'; $cmbBron.FlatStyle = 'Flat'; $cmbBron.BackColor = $cKaart2; $cmbBron.ForeColor = $cTekst
 $cmbBron.Width = 320; $cmbBron.Font = $fBasis; $cmbBron.Margin = '0,8,8,0'
-'Nieuwe AI-clips (nog niet gesorteerd)', 'Alle AI-clips', 'F9-clips', 'Clips voor socials', 'Vandaag posten' | ForEach-Object { [void]$cmbBron.Items.Add($_) }
+'Nieuwe AI-clips (nog niet gesorteerd)', 'Alle AI-clips', 'F9-clips', 'Clips voor socials', 'Vandaag posten', 'Kluis (geposte clips, versleuteld)' | ForEach-Object { [void]$cmbBron.Items.Add($_) }
 $cmbBron.SelectedIndex = 0
 $cmbBron.Add_SelectedIndexChanged({ Ververs-Clips })
 $clipsBoven.Controls.Add($cmbBron)
@@ -1347,12 +1368,24 @@ $clipsRechts = New-Object System.Windows.Forms.FlowLayoutPanel
 $clipsRechts.Dock = 'Right'; $clipsRechts.Width = 260; $clipsRechts.FlowDirection = 'TopDown'; $clipsRechts.WrapContents = $false
 $clipsRechts.BackColor = $cAchter; $clipsRechts.Padding = '16,0,0,0'; $clipsRechts.AutoScroll = $true; Donker $clipsRechts
 function Breed($k) { $k.AutoSize = $false; $k.Width = 236; $k.Margin = '0,0,0,8'; return $k }
-$clipsRechts.Controls.Add((Breed (Knop 'Afspelen' 'hoofd' { Gekozen-Clips | Select-Object -First 1 | ForEach-Object { Invoke-Item -LiteralPath $_ } })))
+$clipsRechts.Controls.Add((Breed (Knop 'Afspelen' 'hoofd' {
+    Gekozen-Clips | Select-Object -First 1 | ForEach-Object {
+        if ($_ -like '*.kliplab') {
+            # Uit de kluis: tijdelijk ontsleutelen; Kliplab ruimt die kopie op bij afsluiten en bij de volgende start.
+            try { Invoke-Item -LiteralPath (Kluis-Bekijkpad $_) } catch { Meld ('Openen uit de kluis lukt niet: ' + $_.Exception.Message) }
+        } else { Invoke-Item -LiteralPath $_ }
+    }
+})))
 $clipsRechts.Controls.Add((Breed (Knop 'Laat zien in map' 'gewoon' { Gekozen-Clips | Select-Object -First 1 | ForEach-Object { Start-Process explorer.exe -ArgumentList ('/select,"' + $_ + '"') } })))
 $clipsRechts.Controls.Add((Breed (Knop 'Kopie naar Vandaag posten' 'gewoon' {
     $g = Gekozen-Clips; if ($g.Count -eq 0) { return }
     New-Item -ItemType Directory -Force -Path $posten | Out-Null
-    foreach ($p in $g) { Copy-Item -LiteralPath $p -Destination (Vrije-Pad $posten (Split-Path -Leaf $p)) }
+    foreach ($p in $g) {
+        if ($p -like '*.kliplab') {
+            $naam = (Split-Path -Leaf $p) -replace '(\.\d{8}-\d{6})?\.kliplab$', ''
+            try { Kluis-Ontsleutel $p (Vrije-Pad $posten $naam) } catch { Meld ('Uit de kluis halen lukt niet: ' + $_.Exception.Message); return }
+        } else { Copy-Item -LiteralPath $p -Destination (Vrije-Pad $posten (Split-Path -Leaf $p)) }
+    }
     Meld ($g.Count.ToString() + ' clip(s) gekopieerd naar Vandaag posten.')
 })))
 $lSpel = Label-Maak 'Verplaats naar spelmap' $fKlein $cZacht; $lSpel.Margin = '0,12,0,4'; $clipsRechts.Controls.Add($lSpel)
@@ -1362,6 +1395,7 @@ $clipsRechts.Controls.Add($cmbSpel)
 $clipsRechts.Controls.Add((Breed (Knop 'Verplaatsen' 'gewoon' {
     $g = Gekozen-Clips; $spel = $cmbSpel.Text.Trim()
     if ($g.Count -eq 0 -or $spel -eq '') { return }
+    if (Kluis-Gekozen) { return }
     if ($spel -match '[\\/:*?"<>|]') { Meld 'Die mapnaam kan niet.'; return }
     $doelMap = Join-Path $aiMap $spel
     New-Item -ItemType Directory -Force -Path $doelMap | Out-Null
@@ -1370,6 +1404,7 @@ $clipsRechts.Controls.Add((Breed (Knop 'Verplaatsen' 'gewoon' {
 })))
 $lExtra = Label-Maak 'Naam' $fKlein $cZacht; $lExtra.Margin = '0,12,0,4'; $clipsRechts.Controls.Add($lExtra)
 $clipsRechts.Controls.Add((Breed (Knop 'Markeer: muziek eronder' 'gewoon' {
+    if (Kluis-Gekozen) { return }
     foreach ($p in (Gekozen-Clips)) {
         $f = Get-Item -LiteralPath $p
         if ($f.BaseName -match ' - MUZIEK$') { continue }
@@ -1379,6 +1414,7 @@ $clipsRechts.Controls.Add((Breed (Knop 'Markeer: muziek eronder' 'gewoon' {
 })))
 $clipsRechts.Controls.Add((Breed (Knop 'Andere naam geven' 'gewoon' {
     $g = Gekozen-Clips; if ($g.Count -ne 1) { Meld 'Kies 1 clip.'; return }
+    if (Kluis-Gekozen) { return }
     $f = Get-Item -LiteralPath $g[0]
     $nieuw = [Microsoft.VisualBasic.Interaction]::InputBox('Nieuwe naam (zonder .mp4):', 'Andere naam', $f.BaseName)
     $nieuw = $nieuw.Trim()
@@ -1389,6 +1425,19 @@ $clipsRechts.Controls.Add((Breed (Knop 'Andere naam geven' 'gewoon' {
     Rename-Item -LiteralPath $f.FullName -NewName ($nieuw + $f.Extension)
     $tekst = Join-Path $f.DirectoryName ($f.BaseName + '.txt')
     if (Test-Path -LiteralPath $tekst) { Rename-Item -LiteralPath $tekst -NewName ($nieuw + '.txt') -ErrorAction SilentlyContinue }
+    Ververs-Clips
+})))
+$lKluis = Label-Maak 'Kluis' $fKlein $cZacht; $lKluis.Margin = '0,12,0,4'; $clipsRechts.Controls.Add($lKluis)
+$clipsRechts.Controls.Add((Breed (Knop 'Terugzetten uit kluis' 'gewoon' {
+    $g = @(Gekozen-Clips | Where-Object { $_ -like '*.kliplab' }); if ($g.Count -eq 0) { Meld 'Kies een clip uit de kluis.'; return }
+    if (-not (Vraag ($g.Count.ToString() + ' clip(s) weer als gewone video in de map Gepost zetten? Dan zijn ze niet meer versleuteld.'))) { return }
+    foreach ($p in $g) { try { [void](Kluis-Terugzetten $p) } catch { Meld $_.Exception.Message } }
+    Ververs-Clips
+})))
+$clipsRechts.Controls.Add((Breed (Knop 'Geposte clips in kluis zetten' 'gewoon' {
+    if (-not (Test-Path -LiteralPath $gepost)) { Meld 'Er zijn nog geen geposte clips.'; return }
+    $form.UseWaitCursor = $true; [System.Windows.Forms.Application]::DoEvents()
+    try { $n = Kluis-MapOpbergen $gepost; Meld ($n.ToString() + ' geposte clip(s) versleuteld in de kluis gezet.') } catch { Meld ('Kluis: ' + $_.Exception.Message) } finally { $form.UseWaitCursor = $false }
     Ververs-Clips
 })))
 $lWeg = Label-Maak ' ' $fKlein $cZacht; $lWeg.Margin = '0,12,0,4'; $clipsRechts.Controls.Add($lWeg)
@@ -1406,6 +1455,7 @@ $pClips.Controls.Add($clipsBoven)
 $clipsMidden.BringToFront()
 
 function Gekozen-Clips { return @($lvClips.SelectedItems | ForEach-Object { [string]$_.Tag }) }
+function Kluis-Gekozen { if (@(Gekozen-Clips | Where-Object { $_ -like '*.kliplab' }).Count) { Meld 'Dit kan niet met clips in de kluis. Zet ze eerst terug of maak een kopie naar Vandaag posten.'; return $true }; return $false }
 function Ververs-Clips {
     $lvClips.BeginUpdate(); $lvClips.Items.Clear()
     $lijst = @()
@@ -1415,6 +1465,7 @@ function Ververs-Clips {
         2 { $lijst = Get-ChildItem -LiteralPath $f9Map -File -Filter '*.mp4' -Recurse -ErrorAction SilentlyContinue }
         3 { $lijst = Get-ChildItem -LiteralPath $socials -File -Filter '*.mp4' -Recurse -ErrorAction SilentlyContinue }
         4 { $lijst = Get-ChildItem -LiteralPath $posten -File -Filter '*.mp4' -ErrorAction SilentlyContinue }
+        5 { $lijst = Get-ChildItem -LiteralPath $gepost -File -Filter '*.kliplab' -ErrorAction SilentlyContinue }
     }
     foreach ($f in ($lijst | Sort-Object LastWriteTime -Descending)) {
         $it = New-Object System.Windows.Forms.ListViewItem($f.Name)
@@ -1604,6 +1655,7 @@ $form.Add_Shown({
 $script:herstart = $false
 $form.Add_FormClosed({
     $timer.Stop()
+    try { Kluis-Opruimen } catch { }
     try { $script:updateTimer.Stop(); if ($script:updateJob) { Remove-Job $script:updateJob -Force -ErrorAction SilentlyContinue } } catch { }
     try { $script:ytTimer.Stop(); if ($script:ytJob) { Stop-Job $script:ytJob -ErrorAction SilentlyContinue; Exit-UploadLock } } catch { }
     if ($script:herstart) {

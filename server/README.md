@@ -13,6 +13,19 @@ Daardoor blijft de server gratis, ook bij veel gebruikers.
 | `POST /tiktok/token`, `/tiktok/refresh` | Idem voor TikTok (redirect `http://127.0.0.1:53682/tiktok/`) |
 | `GET /terug/instagram` | https-terugpagina voor Instagram, stuurt door naar 127.0.0.1:poort uit `state` |
 | `POST /instagram/token` | Instagram-code omruilen voor een token van 60 dagen (verlengen doet de app zelf) |
+| `POST /account/registreer`, `/account/registreer/bevestig` | Kliplab-account maken: wachtwoord, daarna authenticator-app koppelen met QR-code (tweestapsverificatie staat altijd aan), 10 herstelcodes |
+| `POST /account/login`, `/account/login/code` | Inloggen: wachtwoord, dan code uit de authenticator-app of een herstelcode. Geeft een sessie van 30 dagen |
+| `GET /account/ik`, `POST /account/uitloggen` | Sessie controleren of beeindigen (`Authorization: Bearer <sessie>`) |
+
+## Accounts en tweestapsverificatie
+
+De accounts staan in Cloudflare D1 (gratis laag). Wachtwoorden worden gehasht (PBKDF2-SHA256, 100.000 rondes, eigen zout),
+de geheimen van de authenticator-app versleuteld met `ACCOUNT_SLEUTEL` (AES-GCM), en van sessies en herstelcodes staat
+alleen een SHA-256 opgeslagen. Na 5 mislukte pogingen gaat een account 15 minuten op slot; een gebruikte code werkt geen
+tweede keer. Andere routes controleren een sessie met `sessieGebruiker(request, env)` uit `src/account.js`.
+Posten en koppelen (`/google`, `/tiktok`, `/instagram`, `/config`) blijven werken zonder sessie.
+
+Nog niet gebouwd (heeft e-mail versturen nodig): e-mailadres bevestigen en wachtwoord vergeten.
 
 ## Instellen (eenmalig)
 
@@ -28,7 +41,9 @@ Daardoor blijft de server gratis, ook bij veel gebruikers.
    - TikTok (Login Kit > Desktop): `http://127.0.0.1:53682/tiktok/`
 6. Na de TikTok Direct Post-audit: `TIKTOK_DIRECT_POST = "true"` en opnieuw `wrangler deploy`.
 
-Tests: `npm test` (Node 22, geen pakketten nodig).
+Tests: `npm test` (Node 22.5 of nieuwer, geen pakketten nodig). De QR-code komt van `src/vendor/uqr.js` (MIT, ongewijzigd overgenomen).
+
+Accounts aanzetten: zie het blok `d1_databases` onderaan `wrangler.toml` (database maken, `schema.sql` uitvoeren, `ACCOUNT_SLEUTEL` zetten).
 
 ## Limieten van de platforms (niet van Kliplab)
 

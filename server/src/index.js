@@ -5,6 +5,8 @@
 // Instellen (Cloudflare): wrangler secret put GOOGLE_CLIENT_SECRET / INSTAGRAM_APP_SECRET / TIKTOK_CLIENT_SECRET
 // en de openbare ID's in wrangler.toml [vars].
 
+import { account } from './account.js';
+
 const TIKTOK_REDIRECT = 'http://127.0.0.1:53682/tiktok/';
 const GOOGLE_REDIRECT = /^http:\/\/127\.0\.0\.1:\d{2,5}\/?$/;
 
@@ -22,6 +24,7 @@ export async function route(request, env, doFetch = fetch) {
   const url = new URL(request.url);
   const p = url.pathname.replace(/\/+$/, '') || '/';
 
+  if (p === '/account' || p.startsWith('/account/')) return account(request, env, p);
   if (request.method === 'GET' && p === '/') return new Response('Kliplab-server', { headers: { 'content-type': 'text/plain; charset=utf-8' } });
   if (request.method === 'GET' && p === '/config') return json(publicConfig(env));
   if (request.method === 'GET' && p === '/terug/instagram') return instagramTerug(url);
