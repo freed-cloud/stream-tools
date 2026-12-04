@@ -12,7 +12,7 @@ Daardoor blijft de server gratis, ook bij veel gebruikers.
 | `POST /google/token`, `/google/refresh` | Google-code of refresh-token omruilen (redirect alleen 127.0.0.1) |
 | `POST /tiktok/token`, `/tiktok/refresh` | Idem voor TikTok (redirect `http://127.0.0.1:53682/tiktok/`) |
 | `GET /terug/instagram` | https-terugpagina voor Instagram, stuurt door naar 127.0.0.1:poort uit `state` |
-| `POST /instagram/token` | Instagram-code omruilen voor een token van 60 dagen (verlengen doet de app zelf) |
+| `POST /instagram/token` | Meta-code (Unified login) omruilen voor een token dat niet verloopt |
 
 ## Instellen (eenmalig)
 
@@ -24,7 +24,9 @@ Daardoor blijft de server gratis, ook bij veel gebruikers.
    Een ander adres? Zet dan `$KliplabServer` in `Kliplab/app/ClipPoster.ps1` op dat adres.
 5. Zet bij de platforms deze terug-adressen:
    - Google (OAuth-client type *Desktop*): niets nodig, loopback mag altijd.
-   - Instagram (Meta-app > Instagram > API setup with Instagram login > Business login settings): `https://kliplab.freddy-fdh.workers.dev/terug/instagram`
+   - Instagram (Meta-app, eigendom van een bedrijfsportfolio > Use cases > Instagram > API setup with Unified login > Create new configuration):
+     redirect `https://kliplab.freddy-fdh.workers.dev/terug/instagram`, token dat niet verloopt, rechten om content te publiceren.
+     Zet de configuratie-ID in `INSTAGRAM_CONFIG_ID` (wrangler.toml). Nieuwe Meta-apps kunnen de oudere Instagram Login niet meer instellen.
    - TikTok (Login Kit > Desktop): `http://127.0.0.1:53682/tiktok/`
 6. Na de TikTok Direct Post-audit: `TIKTOK_DIRECT_POST = "true"` en opnieuw `wrangler deploy`.
 
