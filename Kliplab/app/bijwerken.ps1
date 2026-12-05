@@ -29,6 +29,12 @@ function Kies-KliplabUpdate($releases, [string]$huidig) {
 }
 
 # De SHA256-code voor $bestand uit de tekst van SHA256.txt (regels "<hash>  <naam>"). Geeft $null als hij er niet in staat.
+# Inhoud van een download als tekst: bytes (Windows PowerShell 5.1 bij octet-stream) of al tekst.
+function Lees-Tekst($inhoud) {
+    if ($inhoud -is [byte[]]) { return [System.Text.Encoding]::UTF8.GetString($inhoud).TrimStart([char]0xFEFF) }
+    return [string]$inhoud
+}
+
 function Lees-Sha256([string]$tekst, [string]$bestand) {
     foreach ($regel in ($tekst -split "`r?`n")) {
         $m = [regex]::Match($regel.Trim(), '^([0-9a-fA-F]{64})\s+\*?(.+)$')
@@ -52,7 +58,9 @@ function Download-KliplabUpdate($update) {
     New-Item -ItemType Directory -Force -Path $map | Out-Null
     $doel = Join-Path $map $update.SetupNaam
     $kop = @{ 'User-Agent' = 'Kliplab' }
-    $shaTekst = [string](Invoke-WebRequest -Uri $update.ShaUrl -Headers $kop -UseBasicParsing -TimeoutSec 30).Content
+    # GitHub levert release-bestanden als application/octet-stream: Windows PowerShell 5.1 geeft dan bytes terug,
+    # en [string] van bytes is een rij getallen. Daarom zelf als tekst lezen.
+    $shaTekst = Lees-Tekst (Invoke-WebRequest -Uri $update.ShaUrl -Headers $kop -UseBasicParsing -TimeoutSec 30).Content
     $verwacht = Lees-Sha256 $shaTekst $update.SetupNaam
     if (-not $verwacht) { throw 'In SHA256.txt staat geen controlecode voor de installer.' }
     Invoke-WebRequest -Uri $update.SetupUrl -Headers $kop -OutFile $doel -UseBasicParsing -TimeoutSec 600

@@ -571,6 +571,8 @@ Check ($null -eq (Kies-KliplabUpdate @() '1.6.0')) 'geen releases: geen update'
 Check ((Kies-KliplabUpdate $rels '1.9.0') -eq $null) 'nieuwere eigen versie dan GitHub: geen update'
 $shaTekst = "8bb3706199098cc6ff633eb890876e149dc96de79a7b994a879865ef7cbf426a  Kliplab-Setup-1.6.0.exe`r`nABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789 *Kliplab-Setup-1.7.2.exe`n"
 Check ((Lees-Sha256 $shaTekst 'Kliplab-Setup-1.6.0.exe') -eq '8bb3706199098cc6ff633eb890876e149dc96de79a7b994a879865ef7cbf426a') 'controlecode gelezen'
+$shaBytes = [System.Text.Encoding]::UTF8.GetBytes($shaTekst)
+Check ((Lees-Sha256 (Lees-Tekst $shaBytes) 'Kliplab-Setup-1.6.0.exe') -eq '8bb3706199098cc6ff633eb890876e149dc96de79a7b994a879865ef7cbf426a') 'controlecode gelezen uit bytes (download in PS 5.1)'
 Check ((Lees-Sha256 $shaTekst 'Kliplab-Setup-1.7.2.exe') -eq 'abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789') 'controlecode met * en hoofdletters gelezen'
 Check ($null -eq (Lees-Sha256 $shaTekst 'Kliplab-Setup-9.9.9.exe')) 'geen controlecode voor onbekend bestand'
 
