@@ -22,7 +22,7 @@ try {
 } catch { }
 
 # ---------- paden ----------
-$KliplabVersie = '1.7.1'
+$KliplabVersie = '1.7.2'
 $app     = $PSScriptRoot                                           # programmabestanden
 . (Join-Path $app 'onderdelen.ps1')                                # standaardmappen, ffmpeg en Python zoeken
 . (Join-Path $app 'bijwerken.ps1')                                 # nieuwe versie zoeken en veilig installeren
