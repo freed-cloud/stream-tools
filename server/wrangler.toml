@@ -8,6 +8,7 @@ compatibility_date = "2026-12-01"
 #   npx wrangler secret put TIKTOK_CLIENT_SECRET
 [vars]
 GOOGLE_CLIENT_ID = ""
-INSTAGRAM_APP_ID = ""
+INSTAGRAM_APP_ID = "4784482478446622"
+INSTAGRAM_CONFIG_ID = ""
 TIKTOK_CLIENT_KEY = ""
 TIKTOK_DIRECT_POST = "false"

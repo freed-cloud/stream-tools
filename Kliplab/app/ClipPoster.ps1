@@ -714,7 +714,7 @@ function Get-Checks($all) {
 # De geheime sleutels staan op de Kliplab-server; die ruilt alleen inlogcodes om voor tokens.
 # De tokens zelf blijven op deze pc (versleuteld). Is de server niet bereikbaar of nog niet ingesteld,
 # dan werkt alles zoals eerst met eigen sleutels.
-$KliplabServer = if ($env:KLIPLAB_SERVER) { $env:KLIPLAB_SERVER.TrimEnd('/') } else { 'https://kliplab.freddydenhaan.com' }
+$KliplabServer = if ($env:KLIPLAB_SERVER) { $env:KLIPLAB_SERVER.TrimEnd('/') } else { 'https://kliplab.freddy-fdh.workers.dev' }
 $script:CentraalCfg = $null
 function Get-CentraleConfig {
     if ($script:CentraalCfg) { return $script:CentraalCfg }
@@ -1208,10 +1208,10 @@ function Connect-Instagram([string]$appId, [string]$appSecret) {
     return $k
 }
 
-# ---------- Instagram via de centrale Kliplab-app ("Instagram API met Instagram Login").
+# ---------- Instagram via de centrale Kliplab-app (Meta "Unified login" = Facebook Login for Business met config_id).
 # Geen Facebook-pagina en geen eigen Meta-app nodig: alleen een professioneel Instagram-account (Creator of Bedrijf).
-# Het token geldt 60 dagen en wordt vanzelf verlengd zolang Kliplab gebruikt wordt.
-$InstaCentraalScopes = 'instagram_business_basic,instagram_business_content_publish'
+# De rechten staan in de configuratie bij Meta (config_id). Het token (Business Integration System User) verloopt
+# standaard niet. Posten gaat via graph.facebook.com, net als bij de oude koppeling.
 function ConvertFrom-IsoTijd([string]$t) {
     $d = [datetime]::MinValue
     if ($t) { [void][datetime]::TryParse($t, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::RoundtripKind, [ref]$d) }
@@ -1220,38 +1220,49 @@ function ConvertFrom-IsoTijd([string]$t) {
 function Connect-InstagramCentraal {
     if (-not $script:HasGui) { throw 'Instagram koppelen kan alleen vanuit het venster.' }
     $cfg = Get-CentraleConfig
-    if (-not ($cfg -and [string]$cfg.instagram_app_id)) { throw 'De Kliplab-server is niet bereikbaar. Controleer je internet en probeer het opnieuw.' }
+    if (-not ($cfg -and [string]$cfg.instagram_app_id -and [string]$cfg.instagram_config_id)) { throw 'De Kliplab-server is niet bereikbaar. Controleer je internet en probeer het opnieuw.' }
     $koppel = New-KoppelListener $false
     # De poort gaat mee in "state": de terugpagina op de Kliplab-server stuurt het antwoord naar die poort op deze pc.
     $state = (New-RandomString 16) + '.' + $koppel.Poort
-    $q = [ordered]@{ client_id = [string]$cfg.instagram_app_id; redirect_uri = ($KliplabServer + '/terug/instagram'); response_type = 'code'; scope = $InstaCentraalScopes; state = $state }
+    $q = [ordered]@{
+        client_id = [string]$cfg.instagram_app_id; redirect_uri = ($KliplabServer + '/terug/instagram'); config_id = [string]$cfg.instagram_config_id
+        response_type = 'code'; override_default_response_type = 'true'; state = $state
+    }
     $qs = ($q.GetEnumerator() | ForEach-Object { '{0}={1}' -f $_.Key, [Uri]::EscapeDataString([string]$_.Value) }) -join '&'
-    Start-Process ('https://www.instagram.com/oauth/authorize?' + $qs)
+    Start-Process ('https://www.facebook.com/' + $MetaVersie + '/dialog/oauth?' + $qs)
     $query = Receive-OAuthCode 'Instagram' $koppel
     if ($query['error']) { throw ('Geen toestemming gegeven: ' + $query['error_description']) }
     if ($query['state'] -ne $state) { throw 'Onverwacht antwoord van Instagram (state klopt niet).' }
     try { $tok = Invoke-KliplabServer '/instagram/token' @{ code = $query['code'] } } catch { throw ('Koppelen met Instagram mislukt: ' + (Get-ApiFout $_)) }
     if (-not $tok.access_token) { throw 'Koppelen met Instagram mislukt: geen token ontvangen.' }
-    try { $me = Invoke-RestMethod -Uri ('https://graph.instagram.com/' + $MetaVersie + '/me') -Body @{ fields = 'user_id,username,account_type'; access_token = [string]$tok.access_token } }
+    try { $accounts = @((Invoke-RestMethod -Uri ('https://graph.facebook.com/' + $MetaVersie + '/me/assigned_instagram_accounts') -Body @{ fields = 'id,username'; access_token = [string]$tok.access_token }).data) }
     catch { throw ('Instagram-account ophalen mislukt: ' + (Get-ApiFout $_)) }
+    $acc = $accounts | Where-Object { $_.id } | Select-Object -First 1
+    if (-not $acc) { throw 'Je hebt bij het inloggen geen Instagram-account gedeeld met Kliplab. Klik opnieuw op Instagram koppelen en kies je Instagram-account.' }
     $nu = (Get-Date).ToUniversalTime()
     $oud = Get-Koppeling $InstaFile
     $k = [pscustomobject]@{
-        Soort = 'instagram'; IgId = $(if ($me.user_id) { [string]$me.user_id } else { [string]$me.id }); IgNaam = [string]$me.username; Pagina = ''
+        Soort = 'unified'; IgId = [string]$acc.id; IgNaam = [string]$acc.username; Pagina = ''
         Token = (Protect-Text ([string]$tok.access_token)); TokenVan = $nu.ToString('o')
-        TokenTot = $nu.AddSeconds($(if ($tok.expires_in) { [int]$tok.expires_in } else { 5184000 })).ToString('o')
+        TokenTot = $(if ([int]$tok.expires_in -gt 0) { $nu.AddSeconds([int]$tok.expires_in).ToString('o') } else { '' })
         Auto = $(if ($oud -and ($oud.PSObject.Properties.Name -contains 'Auto')) { [bool]$oud.Auto } else { $true })
     }
     Save-Koppeling $InstaFile $k
-    Write-Log ('Instagram gekoppeld (Instagram Login): @' + $k.IgNaam)
+    Write-Log ('Instagram gekoppeld (Unified login): @' + $k.IgNaam)
     return $k
 }
-# Token om mee te posten. Bij Instagram Login: verlengen als het minder dan 50 dagen geldig is (mag pas na 24 uur).
+# Token om mee te posten. Unified login: verloopt meestal niet (anders opnieuw koppelen na TokenTot).
+# Oude Instagram Login-koppeling (Soort 'instagram'): verlengen als het minder dan 50 dagen geldig is (mag pas na 24 uur).
 function Get-InstaToken {
     $k = Get-Koppeling $InstaFile
     $tok = Get-Geheim $k 'Token'
-    if (-not $tok -or [string]$k.Soort -ne 'instagram') { return $tok }
+    if (-not $tok) { return $tok }
     $nu = (Get-Date).ToUniversalTime()
+    if ([string]$k.Soort -eq 'unified') {
+        if ($k.TokenTot -and (ConvertFrom-IsoTijd ([string]$k.TokenTot)) -lt $nu) { Write-Log 'Instagram: koppeling verlopen, opnieuw koppelen nodig.'; return '' }
+        return $tok
+    }
+    if ([string]$k.Soort -ne 'instagram') { return $tok }
     $tot = ConvertFrom-IsoTijd ([string]$k.TokenTot); $van = ConvertFrom-IsoTijd ([string]$k.TokenVan)
     if ($k.TokenTot -and $tot -lt $nu) { Write-Log 'Instagram: koppeling verlopen, opnieuw koppelen nodig.'; return '' }
     if ((($tot - $nu).TotalDays -lt 50) -and (($nu - $van).TotalHours -gt 24)) {
@@ -1267,7 +1278,7 @@ function Get-InstaToken {
     }
     return $tok
 }
-# Instagram Login gebruikt graph.instagram.com, de oude koppeling via Facebook graph.facebook.com.
+# Alleen de oude Instagram Login-koppeling gebruikt graph.instagram.com; Unified login en de koppeling via een Facebook-pagina graph.facebook.com.
 function Get-InstaBasis($k) { if ($k -and [string]$k.Soort -eq 'instagram') { return 'https://graph.instagram.com' } else { return 'https://graph.facebook.com' } }
 
 # Upload naar Instagram als Reel (achtergrondtaak): container maken, bestand uploaden, wachten tot Instagram
