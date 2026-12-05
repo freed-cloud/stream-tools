@@ -755,16 +755,6 @@ function Get-ClientSecret {
     throw 'client_secret.json is niet van het type "Desktop-app". Maak in Google Cloud een OAuth-client van het type Desktop-app.'
 }
 
-# Naam van het kanaal als de inlog bij een ander kanaal hoort dan waar Kliplab naar post, anders $null.
-# Niets te vergelijken (nog geen kanaal bekend, YouTube koppelen loopt, of geen antwoord): ook $null.
-function Get-VerkeerdKanaal([string]$accessToken) {
-    if ($script:KanaalVrij -or -not [string]$script:Cfg.KanaalId) { return $null }
-    $kan = $null
-    try { $kan = @((Invoke-RestMethod -Uri 'https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true' -Headers @{ Authorization = ('Bearer ' + $accessToken) }).items) | Select-Object -First 1 } catch { return $null }
-    if ($kan -and [string]$kan.id -ne [string]$script:Cfg.KanaalId) { return [string]$kan.snippet.title }
-    return $null
-}
-
 function Invoke-Login($client) {
     if (-not $script:HasGui) { throw ('Opnieuw inloggen nodig: open ' + $MerkDe + ' en klik op "YouTube instellen".') }
     $verifier  = New-RandomString 48
@@ -824,17 +814,42 @@ function Invoke-Login($client) {
         }
     }
     if ([string]$tok.scope -notmatch 'youtube\.upload') { throw 'Je hebt bij Google het vinkje voor "video''s uploaden" uitgezet. Klik opnieuw op YouTube instellen en laat alle vinkjes aan staan.' }
-    # Bij opnieuw inloggen vanuit Posten: eerst kijken of het goede kanaal gekozen is, anders niets bewaren en niet uploaden.
-    # (YouTube koppelen zet KanaalVrij aan en vraagt zelf of je naar een ander kanaal wilt posten.)
-    $fout = Get-VerkeerdKanaal $tok.access_token
-    if ($fout) { throw ('Je koos bij Google het kanaal "{0}". Kliplab post naar {1}. Klik opnieuw op Posten en kies bij Google het kanaal {1}.' -f $fout, (Get-KanaalTekst)) }
-    # Goed kanaal gekozen: een pauze die door een verkeerd kanaal kwam mag weg.
-    if (-not $script:KanaalVrij -and $script:Cfg.AutoGepauzeerd -and [string]$script:Cfg.AutoReden -match 'kanaal') { $script:Cfg.AutoGepauzeerd = $false; $script:Cfg.AutoReden = ''; Save-Cfg }
     if ($tok.refresh_token) { Set-Content -LiteralPath $TokenFile -Value (Protect-Text $tok.refresh_token) }
     return $tok.access_token
 }
 
-function Get-AccessToken {
+# Bij welk YouTube-kanaal hoort deze inlog? $null als dat niet op te vragen is.
+function Get-YouTubeKanaal([string]$token) {
+    try { return (@((Invoke-RestMethod -Uri 'https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true' -Headers @{ Authorization = "Bearer $token" }).items) | Select-Object -First 1) }
+    catch { return $null }
+}
+
+# Vóór elke upload: hoort de inlog bij het ingestelde kanaal? Zo niet, dan wordt er niets geüpload.
+# (Eerder werd dat pas ná de upload gezien, en dan stond de clip al op het verkeerde kanaal.)
+function Assert-YouTubeKanaal([string]$token) {
+    if (-not $script:Cfg.KanaalId) { return }
+    $kan = Get-YouTubeKanaal $token
+    # Niet op te vragen (oude inlog zonder leesrecht, of storing): dan vangt de controle na de upload het nog op.
+    if (-not $kan) { return }
+    if ([string]$kan.id -eq [string]$script:Cfg.KanaalId) {
+        # Goed kanaal: een pauze die door een verkeerd kanaal kwam mag weg.
+        if ($script:Cfg.AutoGepauzeerd -and [string]$script:Cfg.AutoReden -match 'kanaal') { $script:Cfg.AutoGepauzeerd = $false; $script:Cfg.AutoReden = ''; Save-Cfg }
+        return
+    }
+    # Deze inlog is voor posten onbruikbaar: weggooien, zodat de volgende keer opnieuw ingelogd wordt.
+    Remove-Item -LiteralPath $TokenFile -ErrorAction SilentlyContinue
+    $msg = ('Je bent bij Google ingelogd op het kanaal "{0}", maar {1} post naar {2}. Er is niets geüpload. Klik op YouTube koppelen en kies {2}.' -f [string]$kan.snippet.title, $MerkDe, (Get-KanaalTekst))
+    Write-Log $msg
+    throw $msg
+}
+
+function Get-AccessToken([switch]$ZonderKanaalCheck) {
+    $tok = Get-AccessTokenRuw
+    if (-not $ZonderKanaalCheck) { Assert-YouTubeKanaal $tok }
+    return $tok
+}
+
+function Get-AccessTokenRuw {
     $client = Get-ClientSecret
     if (Test-Path -LiteralPath $TokenFile) {
         try {
@@ -846,11 +861,7 @@ function Get-AccessToken {
                     refresh_token = $refresh; grant_type = 'refresh_token'
                 }
             }
-            $fout = Get-VerkeerdKanaal $tok.access_token
-            if (-not $fout) { return $tok.access_token }
-            # Bewaarde inlog hoort bij een ander kanaal: weggooien en opnieuw laten inloggen (of melden in de taak).
-            Remove-Item -LiteralPath $TokenFile -ErrorAction SilentlyContinue
-            Write-Log ('YouTube was gekoppeld aan "{0}" in plaats van {1}. Kliplab vraagt je opnieuw in te loggen.' -f $fout, (Get-KanaalTekst))
+            return $tok.access_token
         } catch {
             # Alleen bij een echte afwijzing de inlog weggooien (niet bij geen internet).
             # Google geeft bij een verlopen of ingetrokken koppeling 400/401 terug. Windows PowerShell 5.1 vult
@@ -1431,6 +1442,8 @@ function Complete-Upload([string]$key, [string]$game, [string]$out, [string]$wan
     if ($script:Cfg.KanaalId -and $parts[3] -and $parts[3] -ne $script:Cfg.KanaalId) {
         # Verkeerd kanaal: NIET als gepost tellen, zodat de clip in de wachtrij blijft voor het goede kanaal.
         $s.verkeerd = $parts[1]; Save-Status
+        # Deze inlog hoort bij het verkeerde kanaal: weggooien, zodat de volgende upload er niet ook heen gaat.
+        Remove-Item -LiteralPath $TokenFile -ErrorAction SilentlyContinue
         $script:Cfg.AutoGepauzeerd = $true
         $script:Cfg.AutoReden = ('Upload ging naar kanaal "{0}" in plaats van {1} (video https://youtube.com/shorts/{2}). Klik op YouTube koppelen en kies het goede kanaal.' -f $parts[4], (Get-KanaalTekst), $parts[1])
         Save-Cfg
@@ -2810,8 +2823,7 @@ function Connect-YouTube {
     }
     Remove-Item -LiteralPath $TokenFile -ErrorAction SilentlyContinue
     try {
-        $script:KanaalVrij = $true
-        try { $tok = Get-AccessToken } finally { $script:KanaalVrij = $false }
+        $tok = Get-AccessToken -ZonderKanaalCheck
         Reload-Cfg
         $kan = $null
         try { $kan = @((Invoke-RestMethod -Uri 'https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true' -Headers @{ Authorization = "Bearer $tok" }).items) | Select-Object -First 1 } catch { }
@@ -2819,7 +2831,8 @@ function Connect-YouTube {
             $naam = [string]$kan.snippet.title
             if ($script:Cfg.KanaalId -and $script:Cfg.KanaalId -ne $kan.id) {
                 $a = [System.Windows.Forms.MessageBox]::Show(("Je bent ingelogd op het kanaal ""{0}"".`n`nTot nu toe postte $($MerkDe) naar ""{1}"".`n`nVoortaan naar ""{0}"" posten?" -f $naam, (Get-KanaalTekst)), 'Ander kanaal', 'YesNo')
-                if ($a -ne 'Yes') { Set-Status 'Niets veranderd. Klik opnieuw op YouTube koppelen en kies het goede kanaal.'; Refresh-List; return }
+                # Deze inlog hoort bij het verkeerde kanaal: weggooien, zodat er niet per ongeluk naartoe geüpload wordt.
+                if ($a -ne 'Yes') { Remove-Item -LiteralPath $TokenFile -ErrorAction SilentlyContinue; Set-Status 'Niets veranderd. Klik opnieuw op YouTube koppelen en kies het goede kanaal.'; Refresh-List; return }
             }
             $script:Cfg.KanaalId = [string]$kan.id; $script:Cfg.KanaalNaam = $naam
         }

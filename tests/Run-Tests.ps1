@@ -105,12 +105,27 @@ Check (($all2 | ? Key -eq $c.Key).Gepost) 'na upload gemarkeerd'
 Check (-not ($q4.Key -contains $c.Key)) 'niet meer in de wachtrij'
 Check ($q4[0].Game -ne $c.Game) 'volgende is andere game'
 Check (-not $script:Cfg.AutoGepauzeerd) 'goed kanaal: geen pauze'
+Set-Content -LiteralPath $TokenFile -Value 'nep'
 $m2 = Complete-Upload $q4[0].Key $q4[0].Game 'OK|zzz|public|UCandere|Freddy Den Haan'
 $m2
 Check ($script:Cfg.AutoGepauzeerd) 'verkeerd kanaal: pauze'
+Check (-not (Test-Path -LiteralPath $TokenFile)) 'verkeerd kanaal na upload: inlog weggegooid'
 $all3 = @(Get-AllClips); $q5 = @(Get-Queue $all3)
 Check ($q5.Key -contains $q4[0].Key) 'verkeerd kanaal: clip blijft in de wachtrij'
 $script:Cfg.AutoGepauzeerd = $false; $script:Cfg.AutoReden=''; Save-Cfg
+
+"== Kanaal controleren vóór de upload (nep-antwoord van Google)"
+Set-Content -LiteralPath $TokenFile -Value 'nep'
+function Get-YouTubeKanaal([string]$token) { [pscustomobject]@{ id = 'UCandere'; snippet = [pscustomobject]@{ title = 'Freddy Den Haan' } } }
+$fout = ''; try { Assert-YouTubeKanaal 'tok' } catch { $fout = $_.Exception.Message }
+Check ($fout -match 'Freddy Den Haan' -and $fout -match 'niets geüpload') 'verkeerd kanaal: upload tegengehouden'
+Check (-not (Test-Path -LiteralPath $TokenFile)) 'verkeerd kanaal: inlog weggegooid'
+function Get-YouTubeKanaal([string]$token) { [pscustomobject]@{ id = 'UC0EU7Am-oiUnpg_yv9FHJkQ'; snippet = [pscustomobject]@{ title = 'playingparentsnl' } } }
+$fout = ''; try { Assert-YouTubeKanaal 'tok' } catch { $fout = $_.Exception.Message }
+Check (-not $fout) 'goed kanaal: upload mag'
+function Get-YouTubeKanaal([string]$token) { $null }
+$fout = ''; try { Assert-YouTubeKanaal 'tok' } catch { $fout = $_.Exception.Message }
+Check (-not $fout) 'kanaal niet op te vragen: controle na upload vangt het op'
 
 "== Dubbel posten voorkomen (taak post terwijl venster open is)"
 $voor = @(Get-Queue (Get-AllClips))[0]
