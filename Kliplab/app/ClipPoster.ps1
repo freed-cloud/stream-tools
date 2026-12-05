@@ -77,6 +77,8 @@ $TaskName   = 'Clip-poster automatisch'
 $Merk = 'Clip-poster'; $MerkDe = 'de Clip-poster'; $MerkDeH = 'De Clip-poster'
 if ($AlsModule -or (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'Stream-app.ps1'))) { $Merk = 'Kliplab'; $MerkDe = 'Kliplab'; $MerkDeH = 'Kliplab' }
 if (-not (Test-Path -LiteralPath $AppDir)) { New-Item -ItemType Directory -Path $AppDir -Force | Out-Null }
+# Kluis: geposte clips worden versleuteld bewaard (alleen via Kliplab te openen).
+if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'kluis.ps1')) { . (Join-Path $PSScriptRoot 'kluis.ps1') }
 
 function Write-Log([string]$t) {
     $line = '{0}  {1}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $t
@@ -725,9 +727,12 @@ function Get-CentraleConfig {
 }
 # Is de centrale koppeling klaar voor dit platform? ($veld = google_client_id, instagram_app_id of tiktok_client_key)
 function Test-Centraal([string]$veld) { $c = Get-CentraleConfig; return [bool]($c -and [string]$c.$veld) }
-function Invoke-KliplabServer([string]$pad, $body) {
+# $token (optioneel): sessie van het Kliplab-account, voor betaalde uitbreidingen.
+function Invoke-KliplabServer([string]$pad, $body, [string]$token = '') {
     $json = $body | ConvertTo-Json -Compress
-    return (Invoke-RestMethod -Method Post -Uri ($KliplabServer + $pad) -ContentType 'application/json; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes($json)) -TimeoutSec 30)
+    $p = @{ Method = 'Post'; Uri = ($KliplabServer + $pad); ContentType = 'application/json; charset=utf-8'; Body = ([Text.Encoding]::UTF8.GetBytes($json)); TimeoutSec = 30 }
+    if ($token) { $p.Headers = @{ Authorization = ('Bearer ' + $token) } }
+    return (Invoke-RestMethod @p)
 }
 
 # ---------------------------------------------------------------- inloggen bij YouTube (OAuth met PKCE)
@@ -1504,6 +1509,8 @@ function Invoke-AutoPost {
         }
     } finally { Exit-UploadLock }
     Update-CijfersWekelijks
+    # Oudere geposte clips (van voor de kluis) stukje bij beetje in de kluis zetten.
+    if (Get-Command Kluis-MapOpbergen -ErrorAction SilentlyContinue) { try { $nk = Kluis-MapOpbergen $GepostDir 10; if ($nk) { Write-Log ('Kluis: {0} geposte clips versleuteld.' -f $nk) } } catch { Write-Log ('Kluis: ' + $_.Exception.Message) } }
 }
 
 # Een keer per week de cijfers ophalen, zodat de beste posttijd vanzelf meegaat met wat werkt.
@@ -1564,6 +1571,8 @@ function Move-ToGepost($c) {
                 $dest = Join-Path $GepostDir ('{0} ({1}){2}' -f [IO.Path]::GetFileNameWithoutExtension($p), (Get-Date -Format 'yyyyMMdd-HHmmss'), [IO.Path]::GetExtension($p))
             }
             Move-Item -LiteralPath $p -Destination $dest
+            # De video zelf gaat versleuteld de kluis in. Lukt dat niet, dan blijft hij gewoon in Gepost staan.
+            if ($dest -like '*.mp4' -and (Get-Command Kluis-Opbergen -ErrorAction SilentlyContinue)) { try { [void](Kluis-Opbergen $dest) } catch { Write-Log ('Kluis: versleutelen mislukt voor ' + (Split-Path $dest -Leaf) + ': ' + $_.Exception.Message) } }
         }
     }
 }
@@ -1633,7 +1642,7 @@ function Test-HasAudio([string]$ffmpeg, [string]$path) {
 function Get-NextVandaagNr {
     $max = 0
     foreach ($d in @($VandaagDir, $GepostDir, $InstaDir)) {
-        foreach ($f in (Get-ChildItem -LiteralPath $d -Filter '*.mp4' -File -ErrorAction SilentlyContinue)) {
+        foreach ($f in (Get-ChildItem -LiteralPath $d -Filter '*.mp4*' -File -ErrorAction SilentlyContinue)) {   # ook .mp4.kliplab (kluis)
             if ($f.Name -match '^(\d+)\s*-') { $max = [math]::Max($max, [int]$Matches[1]) }
         }
     }
