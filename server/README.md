@@ -57,3 +57,19 @@ Met één centrale app per platform tellen sommige limieten voor alle gebruikers
   5 openstaande video's per 24 uur per account ([upload naar inbox](https://developers.tiktok.com/doc/content-posting-api-reference-upload-video)).
   TikTok zet daarnaast zelf een dagmaximum per account.
 - **Cloudflare Workers (gratis):** 100.000 verzoeken per dag. Kliplab gebruikt er per gebruiker per dag maar een paar.
+
+## Abonnement (Paddle)
+
+Freemium: de basis van Kliplab (clips maken, posten, koppelen) is gratis en onbeperkt. Alleen betaalde uitbreidingen vragen een abonnement;
+zo'n route checkt dat met `heeftAbonnement(request, env)`. Paddle regelt betalen en btw; de server onthoudt per Kliplab-account alleen de status.
+
+| Route | Wat |
+|---|---|
+| `GET /abonnement` (sessie) | `{ actief, status, tot }`. Actief bij `active`, `trialing` en `past_due` (Paddle probeert de betaling dan nog opnieuw) |
+| `POST /abonnement/kopen` (sessie) | Maakt een Paddle-transactie met `custom_data.kliplab_user` en geeft de betaal-url |
+| `POST /abonnement/paddle` | Webhook van Paddle. Handtekening (`Paddle-Signature`, max. 5 minuten oud) is verplicht; een oudere gebeurtenis overschrijft nooit een nieuwere |
+
+Instellen: in Paddle (eerst sandbox) een product met maandprijs, een standaard betaallink (Checkout settings) en een webhook naar
+`https://kliplab.freddy-fdh.workers.dev/abonnement/paddle` voor `subscription.*`. Dan `PADDLE_PRICE_ID` in `wrangler.toml`,
+`wrangler secret put PADDLE_API_KEY` en `wrangler secret put PADDLE_WEBHOOK_SECRET`, de tabel `abonnementen` uit `schema.sql` aanmaken,
+en na het testen `PADDLE_SANDBOX = "false"`.
