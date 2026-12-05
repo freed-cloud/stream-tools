@@ -10,6 +10,7 @@ $script:foutLog = Join-Path $env:APPDATA 'Kliplab\kliplab-fout.txt'
 trap {
     $t = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss') + '  ' + $_.Exception.Message + '  (regel ' + $_.InvocationInfo.ScriptLineNumber + ')'
     try { Add-Content -LiteralPath $script:foutLog -Value $t -Encoding UTF8 } catch { }
+    if ($env:KLIPLAB_ROOKTEST) { try { Add-Content -LiteralPath $env:KLIPLAB_ROOKTEST -Value ('FOUT ' + $t) -Encoding UTF8 } catch { }; [Environment]::Exit(1) }
     try { [System.Windows.Forms.MessageBox]::Show(('Kliplab kwam een fout tegen:' + [Environment]::NewLine + [Environment]::NewLine + $t), 'Kliplab') | Out-Null } catch { }
     break
 }
@@ -1628,6 +1629,30 @@ $timer.Add_Tick({
     if ($paginas['Overzicht'].Visible) { try { Ververs-Start } catch { } }
     if ($paginas['Instellingen'].Visible -or $script:zoekerBezig) { try { Ververs-Instellingen } catch { } }
 })
+# Rooktest (GitHub Actions): elke pagina openen op verschillende venstergroottes en dan sluiten.
+# Fouten (ook uit Resize- en Layout-events) komen in het bestand uit KLIPLAB_ROOKTEST; dan exitcode 1.
+if ($env:KLIPLAB_ROOKTEST) {
+    $script:rookTimer = New-Object System.Windows.Forms.Timer
+    $script:rookTimer.Interval = 1500
+    $script:rookTimer.Add_Tick({
+        $script:rookTimer.Stop()
+        $fouten = @()
+        foreach ($maat in @('760,560', '1024,700', '1440,900', '1920,1050', '900,1000')) {
+            foreach ($naam in @($paginas.Keys)) {
+                try {
+                    $form.WindowState = 'Normal'; $form.Size = $maat; Toon-Pagina $naam
+                    [System.Windows.Forms.Application]::DoEvents()
+                } catch { $fouten += ('{0} op {1}: {2} (regel {3})' -f $naam, $maat, $_.Exception.Message, $_.InvocationInfo.ScriptLineNumber) }
+            }
+        }
+        try { $form.WindowState = 'Maximized'; [System.Windows.Forms.Application]::DoEvents() } catch { $fouten += ('maximaal: ' + $_.Exception.Message) }
+        $regels = @('Paginas: ' + (@($paginas.Keys) -join ', ')) + @($fouten | ForEach-Object { 'FOUT ' + $_ })
+        if (-not $fouten) { $regels += 'OK' }
+        Set-Content -LiteralPath $env:KLIPLAB_ROOKTEST -Value $regels -Encoding UTF8
+        $form.Close()
+    })
+    $form.Add_Shown({ $script:rookTimer.Start() })
+}
 $form.Add_Shown({
     # Oude opstart-snelkoppeling (via Start clip-hulp.bat) omzetten naar de nieuwe, zonder zwart venster
     try {

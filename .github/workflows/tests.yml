@@ -85,6 +85,11 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v5
+      - name: Kliplab-hoofdvenster - alle pagina's op verschillende groottes
+        shell: powershell
+        run: |
+          powershell -NoProfile -STA -ExecutionPolicy Bypass -File tests\Rooktest-Kliplab.ps1
+          exit $LASTEXITCODE
       - name: Posten openen met testclips (DrawToBitmap)
         shell: powershell
         run: |

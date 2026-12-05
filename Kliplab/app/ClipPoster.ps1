@@ -755,6 +755,16 @@ function Get-ClientSecret {
     throw 'client_secret.json is niet van het type "Desktop-app". Maak in Google Cloud een OAuth-client van het type Desktop-app.'
 }
 
+# Naam van het kanaal als de inlog bij een ander kanaal hoort dan waar Kliplab naar post, anders $null.
+# Niets te vergelijken (nog geen kanaal bekend, YouTube koppelen loopt, of geen antwoord): ook $null.
+function Get-VerkeerdKanaal([string]$accessToken) {
+    if ($script:KanaalVrij -or -not [string]$script:Cfg.KanaalId) { return $null }
+    $kan = $null
+    try { $kan = @((Invoke-RestMethod -Uri 'https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true' -Headers @{ Authorization = ('Bearer ' + $accessToken) }).items) | Select-Object -First 1 } catch { return $null }
+    if ($kan -and [string]$kan.id -ne [string]$script:Cfg.KanaalId) { return [string]$kan.snippet.title }
+    return $null
+}
+
 function Invoke-Login($client) {
     if (-not $script:HasGui) { throw ('Opnieuw inloggen nodig: open ' + $MerkDe + ' en klik op "YouTube instellen".') }
     $verifier  = New-RandomString 48
@@ -814,6 +824,12 @@ function Invoke-Login($client) {
         }
     }
     if ([string]$tok.scope -notmatch 'youtube\.upload') { throw 'Je hebt bij Google het vinkje voor "video''s uploaden" uitgezet. Klik opnieuw op YouTube instellen en laat alle vinkjes aan staan.' }
+    # Bij opnieuw inloggen vanuit Posten: eerst kijken of het goede kanaal gekozen is, anders niets bewaren en niet uploaden.
+    # (YouTube koppelen zet KanaalVrij aan en vraagt zelf of je naar een ander kanaal wilt posten.)
+    $fout = Get-VerkeerdKanaal $tok.access_token
+    if ($fout) { throw ('Je koos bij Google het kanaal "{0}". Kliplab post naar {1}. Klik opnieuw op Posten en kies bij Google het kanaal {1}.' -f $fout, (Get-KanaalTekst)) }
+    # Goed kanaal gekozen: een pauze die door een verkeerd kanaal kwam mag weg.
+    if (-not $script:KanaalVrij -and $script:Cfg.AutoGepauzeerd -and [string]$script:Cfg.AutoReden -match 'kanaal') { $script:Cfg.AutoGepauzeerd = $false; $script:Cfg.AutoReden = ''; Save-Cfg }
     if ($tok.refresh_token) { Set-Content -LiteralPath $TokenFile -Value (Protect-Text $tok.refresh_token) }
     return $tok.access_token
 }
@@ -830,7 +846,11 @@ function Get-AccessToken {
                     refresh_token = $refresh; grant_type = 'refresh_token'
                 }
             }
-            return $tok.access_token
+            $fout = Get-VerkeerdKanaal $tok.access_token
+            if (-not $fout) { return $tok.access_token }
+            # Bewaarde inlog hoort bij een ander kanaal: weggooien en opnieuw laten inloggen (of melden in de taak).
+            Remove-Item -LiteralPath $TokenFile -ErrorAction SilentlyContinue
+            Write-Log ('YouTube was gekoppeld aan "{0}" in plaats van {1}. Kliplab vraagt je opnieuw in te loggen.' -f $fout, (Get-KanaalTekst))
         } catch {
             # Alleen bij een echte afwijzing de inlog weggooien (niet bij geen internet).
             # Google geeft bij een verlopen of ingetrokken koppeling 400/401 terug. Windows PowerShell 5.1 vult
@@ -2790,7 +2810,8 @@ function Connect-YouTube {
     }
     Remove-Item -LiteralPath $TokenFile -ErrorAction SilentlyContinue
     try {
-        $tok = Get-AccessToken
+        $script:KanaalVrij = $true
+        try { $tok = Get-AccessToken } finally { $script:KanaalVrij = $false }
         Reload-Cfg
         $kan = $null
         try { $kan = @((Invoke-RestMethod -Uri 'https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true' -Headers @{ Authorization = "Bearer $tok" }).items) | Select-Object -First 1 } catch { }
