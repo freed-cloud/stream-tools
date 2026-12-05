@@ -833,8 +833,14 @@ function Get-AccessToken {
             return $tok.access_token
         } catch {
             # Alleen bij een echte afwijzing de inlog weggooien (niet bij geen internet).
+            # Google geeft bij een verlopen of ingetrokken koppeling 400/401 terug. Windows PowerShell 5.1 vult
+            # ErrorDetails niet altijd, dus ook naar de statuscode kijken.
             $msg = [string]$_.ErrorDetails.Message
-            if ($msg -match 'invalid_grant|unauthorized_client|invalid_client') { Remove-Item -LiteralPath $TokenFile -ErrorAction SilentlyContinue }
+            $status = 0; try { $status = [int]$_.Exception.Response.StatusCode } catch { }
+            if ($msg -match 'invalid_grant|unauthorized_client|invalid_client' -or $status -in 400, 401) {
+                Remove-Item -LiteralPath $TokenFile -ErrorAction SilentlyContinue
+                Write-Log 'YouTube-koppeling is verlopen. Kliplab vraagt je opnieuw in te loggen.'
+            }
             else { throw ('Geen verbinding met Google: ' + $_.Exception.Message) }
         }
     }
