@@ -687,7 +687,7 @@ function Get-Checks($all) {
     }
     foreach ($c in ($all | Where-Object { $_.Probleem })) { $msgs.Add(('Overgeslagen: {0} ({1})' -f (Split-Path $c.Mp4 -Leaf), $c.Probleem)) }
     $m = @($all | Where-Object { $_.MuziekNodig -and -not $_.Gepost })
-    if ($m.Count) { $msgs.Add(('{0} clips van een stream met slecht geluid worden overgeslagen tot er muziek onder zit (knop "Muziek eronder").' -f $m.Count)) }
+    if ($m.Count) { $msgs.Add(('{0} clips van een stream met slecht geluid worden overgeslagen tot er muziek onder zit (Posten > Meer > Muziek onder clips zetten).' -f $m.Count)) }
     $zw = @($all | Where-Object { $_.Zwak -and -not $_.Gepost -and -not $_.Probleem })
     if ($zw.Count) { $msgs.Add(('{0} zwakke clips (viraal-score onder {1}) gaan niet vanzelf online. Wil je er toch een posten, kies hem dan bij Overgeslagen.' -f $zw.Count, [int]$script:Cfg.MinScore)) }
     $per = @{}
@@ -838,7 +838,7 @@ function Assert-YouTubeKanaal([string]$token) {
     }
     # Deze inlog is voor posten onbruikbaar: weggooien, zodat de volgende keer opnieuw ingelogd wordt.
     Remove-Item -LiteralPath $TokenFile -ErrorAction SilentlyContinue
-    $msg = ('Je bent bij Google ingelogd op het kanaal "{0}", maar {1} post naar {2}. Er is niets geüpload. Klik op YouTube koppelen en kies {2}.' -f [string]$kan.snippet.title, $MerkDe, (Get-KanaalTekst))
+    $msg = ('Je bent bij Google ingelogd op het kanaal "{0}", maar {1} post naar {2}. Er is niets geüpload. Klik bij Instellingen > Koppelingen op YouTube koppelen en kies {2}.' -f [string]$kan.snippet.title, $MerkDe, (Get-KanaalTekst))
     Write-Log $msg
     throw $msg
 }
@@ -1065,13 +1065,13 @@ function Connect-TikTok([string]$clientKey, [string]$clientSecret) {
 }
 function Get-TikTokToken {
     $k = Get-Koppeling $TikTokFile
-    if (-not $k) { throw 'TikTok is nog niet gekoppeld (knop "Socials koppelen").' }
+    if (-not $k) { throw 'TikTok is nog niet gekoppeld (Instellingen > Koppelingen > Instagram en TikTok koppelen).' }
     $tot = [datetime]::MinValue
     if ($k.AccessTot) { [void][datetime]::TryParse([string]$k.AccessTot, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::RoundtripKind, [ref]$tot) }
     $acc = Get-Geheim $k 'Access'
     if ($acc -and $tot.ToUniversalTime() -gt (Get-Date).ToUniversalTime().AddMinutes(5)) { return $acc }
     $refresh = Get-Geheim $k 'Refresh'
-    if (-not $refresh) { throw 'TikTok moet opnieuw gekoppeld worden (knop "Socials koppelen").' }
+    if (-not $refresh) { throw 'TikTok moet opnieuw gekoppeld worden (Instellingen > Koppelingen > Instagram en TikTok koppelen).' }
     try {
         if ($k.Centraal) { $tok = Invoke-KliplabServer '/tiktok/refresh' @{ refresh_token = $refresh } }
         else {
@@ -1081,7 +1081,7 @@ function Get-TikTokToken {
         }
     } catch {
         $f = Get-ApiFout $_
-        if ($f -match 'invalid_grant|invalid_client|access_token_invalid') { Set-Prop $k 'Refresh' ''; Save-Koppeling $TikTokFile $k; throw 'TikTok moet opnieuw gekoppeld worden (knop "Socials koppelen").' }
+        if ($f -match 'invalid_grant|invalid_client|access_token_invalid') { Set-Prop $k 'Refresh' ''; Save-Koppeling $TikTokFile $k; throw 'TikTok moet opnieuw gekoppeld worden (Instellingen > Koppelingen > Instagram en TikTok koppelen).' }
         throw ('Geen verbinding met TikTok: ' + $f)
     }
     if ($tok.error) {
@@ -1445,7 +1445,7 @@ function Complete-Upload([string]$key, [string]$game, [string]$out, [string]$wan
         # Deze inlog hoort bij het verkeerde kanaal: weggooien, zodat de volgende upload er niet ook heen gaat.
         Remove-Item -LiteralPath $TokenFile -ErrorAction SilentlyContinue
         $script:Cfg.AutoGepauzeerd = $true
-        $script:Cfg.AutoReden = ('Upload ging naar kanaal "{0}" in plaats van {1} (video https://youtube.com/shorts/{2}). Klik op YouTube koppelen en kies het goede kanaal.' -f $parts[4], (Get-KanaalTekst), $parts[1])
+        $script:Cfg.AutoReden = ('Upload ging naar kanaal "{0}" in plaats van {1} (video https://youtube.com/shorts/{2}). Klik bij Instellingen > Koppelingen op YouTube koppelen en kies het goede kanaal.' -f $parts[4], (Get-KanaalTekst), $parts[1])
         Save-Cfg
         $msg = 'LET OP: ' + $script:Cfg.AutoReden + ' Posten staat op pauze.'
         Write-Log $msg
@@ -1807,7 +1807,7 @@ function Get-YouTubeAnalytics([string]$token, [string]$van) {
 function Get-AnalyticsUitleg($err) {
     $m = ([string]$err.ErrorDetails.Message + ' ' + [string]$err.Exception.Message)
     if ($m -match 'SCOPE_INSUFFICIENT|insufficient authentication scopes|insufficientPermissions') {
-        return 'nog geen toestemming. Klik een keer op "YouTube koppelen" en laat alle vinkjes aan (nieuw: kijkcijfers bekijken).'
+        return 'nog geen toestemming. Klik een keer op "YouTube koppelen" (Instellingen > Koppelingen) en laat alle vinkjes aan (nieuw: kijkcijfers bekijken).'
     }
     if ($m -match 'accessNotConfigured|SERVICE_DISABLED|has not been used in project|is disabled') {
         return 'de YouTube Analytics API staat nog uit in je Google-project. Zet hem aan op https://console.cloud.google.com/apis/library/youtubeanalytics.googleapis.com (zelfde project als bij YouTube koppelen) en probeer het over een paar minuten opnieuw.'
@@ -2492,7 +2492,7 @@ function Show-TikTokPost($c) {
 # Postvenster voor Instagram (Reel).
 function Show-InstaPost($c) {
     $k = Get-Koppeling $InstaFile
-    if (-not (Test-InstaGekoppeld)) { [System.Windows.Forms.MessageBox]::Show('Koppel eerst Instagram (knop "Socials koppelen").', 'Instagram') | Out-Null; return $false }
+    if (-not (Test-InstaGekoppeld)) { [System.Windows.Forms.MessageBox]::Show('Koppel eerst Instagram (Instellingen > Koppelingen > Instagram en TikTok koppelen).', 'Instagram') | Out-Null; return $false }
     $script:igGepost = $false; $script:igJob = $null; $script:igStart = $null
     $d = New-Object System.Windows.Forms.Form
     $d.Text = 'Posten naar Instagram - Kliplab'
@@ -2536,7 +2536,7 @@ function Show-InstaPost($c) {
     })
     $btnPost.Add_Click({
         $tok = Get-InstaToken
-        if (-not $tok) { $lblVoort.Text = 'Instagram moet opnieuw gekoppeld worden (knop "Socials koppelen").'; return }
+        if (-not $tok) { $lblVoort.Text = 'Instagram moet opnieuw gekoppeld worden (Instellingen > Koppelingen > Instagram en TikTok koppelen).'; return }
         $tb.Enabled = $false; $chkFeed.Enabled = $false; $btnPost.Enabled = $false
         $lblVoort.ForeColor = $Kleur.Text
         $script:igStart = Get-Date
@@ -2749,7 +2749,7 @@ function Invoke-AutoKnop {
     try {
         if (Get-AutoTask) { Set-AutoTask $false; Set-Status 'Automatisch posten staat uit.' }
         else {
-            if (-not (Test-Path -LiteralPath $TokenFile)) { Set-Status 'Koppel eerst YouTube (knop "YouTube koppelen" onderaan).'; return }
+            if (-not (Test-Path -LiteralPath $TokenFile)) { Set-Status 'Koppel eerst YouTube (Instellingen > Koppelingen > YouTube koppelen).'; return }
             Set-AutoTask $true
             if ((Test-InstaGekoppeld) -and -not (Test-InstaAuto) -and $script:HasGui) {
                 if ([System.Windows.Forms.MessageBox]::Show('Ook automatisch op Instagram posten (als Reel), direct na YouTube?', $Merk, 'YesNo') -eq 'Yes') { Set-InstaAuto $true }
@@ -2785,7 +2785,7 @@ function Show-Cijfers {
         Reload-Cfg; Set-Prop $script:Cfg 'CijfersDatum' (Get-Date -Format 'yyyy-MM-dd'); Save-Cfg
         $txtS = Format-Stats $rows; Set-Status ''; [System.Windows.Forms.MessageBox]::Show($txtS, 'Cijfers') | Out-Null
     }
-    catch { Set-Status ('Cijfers ophalen mislukt: ' + $_.Exception.Message + ' (log eventueel opnieuw in via YouTube koppelen.)') }
+    catch { Set-Status ('Cijfers ophalen mislukt: ' + $_.Exception.Message + ' (log eventueel opnieuw in via Instellingen > Koppelingen > YouTube koppelen.)') }
 }
 function Show-Telefoon {
     $topic = [string]$script:Cfg.NtfyTopic

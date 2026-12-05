@@ -237,13 +237,6 @@ function Lees-Json([string]$pad) {
     if (-not (Test-Path -LiteralPath $pad)) { return $null }
     try { return (Get-Content -LiteralPath $pad -Raw -Encoding UTF8 | ConvertFrom-Json) } catch { return $null }
 }
-function Open-Obs {
-    $p = Get-Process -Name obs64 -ErrorAction SilentlyContinue | Select-Object -First 1
-    if ($p) { $null = (New-Object -ComObject WScript.Shell).AppActivate($p.Id); return }
-    $exe = [string]$Inst.ObsPad
-    if (-not (Test-Path -LiteralPath $exe)) { Meld ('OBS niet gevonden op ' + $exe); return }
-    Start-Process -FilePath $exe -WorkingDirectory (Split-Path -Parent $exe)
-}
 
 
 # ---------- momenten-zoeker (Python) ----------
@@ -510,10 +503,11 @@ function Toon-Pagina([string]$naam) {
         if ($k -eq $naam) { $navKnoppen[$k].BackColor = $cKaart2; $navKnoppen[$k].ForeColor = $cTekst; $navKnoppen[$k].Font = $fVet }
         else { $navKnoppen[$k].BackColor = $cZij; $navKnoppen[$k].ForeColor = $cZacht; $navKnoppen[$k].Font = $fBasis }
     }
-    switch ($naam) { 'Aan de slag' { [void](Ververs-AanDeSlag) } 'Overzicht' { Ververs-Start } 'Live-check' { Ververs-Live } 'Clips' { Ververs-Clips } 'Posten' { Ververs-Posten } 'Opslag' { Ververs-Opslag } 'Logboek' { Ververs-Log } 'Instellingen' { Ververs-Instellingen } }
+    switch ($naam) { 'Aan de slag' { [void](Ververs-AanDeSlag) } 'Overzicht' { Ververs-Start } 'Clips' { Ververs-Clips } 'Posten' { Ververs-Posten } 'Opslag' { Ververs-Opslag } 'Logboek' { Ververs-Log } 'Instellingen' { Ververs-Instellingen } }
 }
-# Opslag en Logboek staan niet in het menu (knoppen op Overzicht); Aan de slag verdwijnt als alles klaar is.
-foreach ($naam in 'Aan de slag', 'Overzicht', 'Clips', 'Posten', 'Live-check', 'Instellingen') {
+# Opslag en Logboek staan niet in het menu (knoppen op Overzicht en Instellingen); Aan de slag verdwijnt als alles klaar is.
+# De Live-check staat als kaart op Overzicht.
+foreach ($naam in 'Aan de slag', 'Overzicht', 'Clips', 'Posten', 'Instellingen') {
     $b = New-Object System.Windows.Forms.Button
     $b.Text = '   ' + $naam; $b.TextAlign = 'MiddleLeft'; $b.FlatStyle = 'Flat'; $b.FlatAppearance.BorderSize = 0
     $b.FlatAppearance.MouseOverBackColor = $cKaart2
@@ -566,26 +560,25 @@ $raster = Scroll-Vlak $pStart 3
 $raster.ColumnStyles.Clear()
 foreach ($pct in 34, 33, 33) { [void]$raster.ColumnStyles.Add((New-Object System.Windows.Forms.ColumnStyle('Percent', $pct))) }
 
-# Kaart: clip-hulp
+# Kaart: clip-hulp. Een knop die wisselt tussen Starten en Stoppen.
 $kHulp = Kaart 'Clip-hulp'
 $script:lblHulp = Regel $kHulp (Label-Maak '' $fGroot $cZacht)
-$script:knopHulpStart = Knop 'Starten' 'hoofd' { Start-ClipHulp; Start-Sleep -Seconds 2; Ververs-Start }
-$script:knopHulpStop = Knop 'Stoppen' 'gewoon' { if (Vraag 'Clip-hulp stoppen? Een clip die nu geknipt wordt, wordt de volgende keer opnieuw gemaakt.') { Stop-ClipHulp; Start-Sleep -Seconds 1; Ververs-Start } }
-[void](Regel $kHulp (Knoppenrij @($knopHulpStart, $knopHulpStop)))
-# Alleen de knop die nu zin heeft licht op; de andere is grijs en doet niets.
-function Zet-HulpKnoppen([bool]$draait) {
-    foreach ($k in @(@($knopHulpStart, (-not $draait)), @($knopHulpStop, $draait))) {
-        $knop = $k[0]; $aan = [bool]$k[1]
-        $knop.Enabled = $aan
-        if ($aan -and $knop -eq $knopHulpStart) { $knop.BackColor = $cAccent; $knop.ForeColor = $cAchter; $knop.FlatAppearance.BorderSize = 0 }
-        elseif ($aan) { $knop.BackColor = $cKaart2; $knop.ForeColor = $cTekst; $knop.FlatAppearance.BorderSize = 1 }
-        else { $knop.BackColor = $cKaart; $knop.ForeColor = $cZacht; $knop.FlatAppearance.BorderSize = 1 }
+$script:knopHulp = Knop 'Starten' 'hoofd' {
+    if (Clip-Hulp-Draait) {
+        if (-not (Vraag 'Clip-hulp stoppen? Een clip die nu geknipt wordt, wordt de volgende keer opnieuw gemaakt.')) { return }
+        Stop-ClipHulp; Start-Sleep -Seconds 1
+    } else { Start-ClipHulp; Start-Sleep -Seconds 2 }
+    Ververs-Start
+}
+[void](Regel $kHulp (Knoppenrij @($knopHulp)))
+function Zet-HulpKnop([bool]$draait) {
+    if ($draait) {
+        $knopHulp.Text = 'Stoppen'; $knopHulp.BackColor = $cKaart2; $knopHulp.ForeColor = $cTekst
+        $knopHulp.FlatAppearance.BorderSize = 1; $knopHulp.FlatAppearance.BorderColor = (Kleur '#333944')
+    } else {
+        $knopHulp.Text = 'Starten'; $knopHulp.BackColor = $cAccent; $knopHulp.ForeColor = $cAchter; $knopHulp.FlatAppearance.BorderSize = 0
     }
 }
-$script:chkOpstart = Nieuw-Vinkje 'Vanzelf starten met de computer' $cZacht
-$chkOpstart.Checked = (Test-Path -LiteralPath $opstartLnk)
-$chkOpstart.Add_Click({ try { Zet-Opstarten $chkOpstart.Checked } catch { Meld ('Dat lukte niet: ' + $_.Exception.Message) } })
-[void](Regel $kHulp $chkOpstart)
 
 # Kaart: laatste stream
 $kStream = Kaart 'Laatste stream'
@@ -599,26 +592,30 @@ $script:lblOpslagKlein = Regel $kOpslag (Label-Maak '' $fBasis $cZacht)
 [void](Regel $kOpslag (Knoppenrij @((Knop 'Opslag bekijken' 'gewoon' { Toon-Pagina 'Opslag' }))))
 [void](Regel $raster @($kHulp, $kStream, $kOpslag))
 
+# Kaart: Live-check (breed). Het venster van de check heeft zelf ook "Open OBS" en de OBS-instellingen.
+$kLive = Kaart 'Live-check: klaar om live te gaan?'
+[void](Regel $kLive (Label-Maak 'Controleert Windows-update, je headset, internet, OBS, de apparaten in OBS, of iets gedempt staat, of er geluid binnenkomt en of de PlayStation beeld geeft. Praat even tijdens het meten en ga pas live als alles groen is.' $fBasis $cZacht))
+$script:lblLive = Regel $kLive (Label-Maak '' $fBasis $cTekst)
+[void](Regel $kLive (Knoppenrij @((Knop 'Check alles' 'hoofd' { Start-Tool 'StreamCheck.ps1' }))))
+[void](Regel $raster $kLive)
+
 # Kaart: status (breed)
 $kStatus = Kaart 'Waar staat het systeem?'
 $script:lblStatus = Regel $kStatus (Label-Maak '' $fBasis $cTekst)
-[void](Regel $kStatus (Knoppenrij @(
-    (Knop 'Logboek bekijken' 'gewoon' { Toon-Pagina 'Logboek' }),
-    (Knop 'Stappenplan' 'gewoon' { Toon-Pagina 'Aan de slag' })
-)))
 [void](Regel $raster $kStatus)
 
-# Kaart: mappen
+# Kaart: mappen. Alle Kliplab-mappen staan bij elkaar; de clips zelf kies je op de pagina Clips.
 $kMappen = Kaart 'Mappen'
-[void](Regel $kMappen (Knoppenrij @(
-    (Knop 'AI-clips' 'gewoon' { Open-Map $aiMap }),
-    (Knop 'F9-clips' 'gewoon' { Open-Map $f9Map }),
-    (Knop 'Clips voor socials' 'gewoon' { Open-Map $socials }),
-    (Knop 'Vandaag posten' 'gewoon' { Open-Map $posten }),
-    (Knop 'Hele opnames' 'gewoon' { Open-Map $videos }),
-    (Knop 'Werkbestanden' 'gewoon' { Open-Map $root })
-)))
+[void](Regel $kMappen (Label-Maak 'Opnames, clips en werkbestanden staan in de Kliplab-map. Losse clips bekijken en sorteren doe je bij Clips.' $fBasis $cZacht))
+[void](Regel $kMappen (Knoppenrij @((Knop 'Kliplab-map openen' 'gewoon' { Open-Map (Kliplab-Hoofdmap) }))))
 [void](Regel $raster $kMappen)
+
+# De map waar de Kliplab-mappen samen in staan (normaal Video's\Kliplab). Staan ze verspreid, dan de clipsmap.
+function Kliplab-Hoofdmap {
+    $ouders = @(@($aiMap, $f9Map, $socials, $root) | Where-Object { $_ } | ForEach-Object { Split-Path -Parent $_ } | Select-Object -Unique)
+    if ($ouders.Count -eq 1 -and (Test-Path -LiteralPath $ouders[0])) { return $ouders[0] }
+    return $socials
+}
 
 function Laatste-Stream {
     $g = Get-ChildItem -LiteralPath $geluid -File -Filter '*.m4a' -ErrorAction SilentlyContinue |
@@ -627,7 +624,7 @@ function Laatste-Stream {
 }
 function Ververs-Start {
     $draait = Clip-Hulp-Draait
-    Zet-HulpKnoppen $draait
+    Zet-HulpKnop $draait
     if ($draait) {
         $lblHulp.Text = 'Draait'; $lblHulp.ForeColor = $cAccent
         $zijPunt.ForeColor = $cAccent; $zijTekst.Text = 'Draait op deze pc'
@@ -663,42 +660,24 @@ function Ververs-Start {
     $lblOpslagGroot.Text = [string][math]::Round($totaal / 1GB) + ' GB aan hele opnames'
     $vrij = Vrij-GB
     if ($vrij -ne $null) { $lblOpslagKlein.Text = 'Nog ' + $vrij + ' GB vrij op de schijf' }
-    $chkOpstart.Checked = (Test-Path -LiteralPath $opstartLnk)
+    try { $chkOpstart.Checked = (Test-Path -LiteralPath $opstartLnk) } catch { }
+    Ververs-Live
 }
 
-# ===== Live-check =====
-$pLive = Nieuwe-Pagina 'Live-check'
-[void](Kopregel $pLive 'Voor je live gaat' 'Klaar om live te gaan?')
-$rLive = Scroll-Vlak $pLive 2
-$rLive.ColumnStyles.Clear()
-foreach ($pct in 60, 40) { [void]$rLive.ColumnStyles.Add((New-Object System.Windows.Forms.ColumnStyle('Percent', $pct))) }
-$kCheck = Kaart 'Stream-check'
-[void](Regel $kCheck (Label-Maak "Controleert Windows-update, je headset, internet, OBS, de apparaten in OBS, of iets gedempt staat, of er geluid binnenkomt en of de PlayStation beeld geeft.`r`nPraat even tijdens het meten." $fBasis $cZacht))
-[void](Regel $kCheck (Knoppenrij @(
-    (Knop 'Check alles' 'hoofd' { Start-Tool 'StreamCheck.ps1' }),
-    (Knop 'OBS openen' 'gewoon' { Open-Obs; Start-Sleep -Seconds 2; Ververs-Live })
-)))
-$kObs = Kaart 'OBS'
-$script:lObsGroot = Regel $kObs (Label-Maak '' $fGroot $cZacht)
-$script:lObsKlein = Regel $kObs (Label-Maak '' $fBasis $cZacht)
-[void](Regel $rLive @($kCheck, $kObs))
-$kTip = Kaart 'Waarom deze check?'
-[void](Regel $kTip (Label-Maak 'Op 20 november had de stream ruim 7 uur geen geluid, omdat een Windows-update de headset een nieuw apparaat-ID gaf. Deze check vangt dat vooraf. Ga pas live als alles groen is.' $fBasis $cZacht))
-[void](Regel $rLive $kTip)
+# ===== Live-check (kaart op Overzicht) =====
 function Ververs-Live {
-    if (Get-Process -Name obs64 -ErrorAction SilentlyContinue) { $lObsGroot.Text = 'Draait'; $lObsGroot.ForeColor = $cAccent }
-    else { $lObsGroot.Text = 'Staat uit'; $lObsGroot.ForeColor = $cRood }
     $t = @()
+    $t += $(if (Get-Process -Name obs64 -ErrorAction SilentlyContinue) { 'OBS: draait' } else { 'OBS: staat uit (in de check zit een knop Open OBS)' })
     $cfg = Lees-Json (Join-Path $checkApp 'config.json')
-    if (-not $cfg -or -not $cfg.PasswordEnc) { $t += 'Eerste keer: open Check alles, klik Instellingen en vul het OBS WebSocket-wachtwoord in.' }
+    if (-not $cfg -or -not $cfg.PasswordEnc) { $t += 'Eerste keer: klik Check alles, dan Instellingen, en vul het OBS WebSocket-wachtwoord in.' }
     try {
         $cv = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
         $build = '{0}.{1}' -f $cv.CurrentBuild, $cv.UBR
         if ($cfg -and $cfg.LastOkBuild -and [string]$cfg.LastOkBuild -ne $build) { $t += 'Windows is bijgewerkt sinds je laatste goede check. Check extra goed.' }
         elseif ($cfg -and $cfg.LastOkBuild) { $t += 'Windows is niet veranderd sinds je laatste goede check.' }
     } catch { }
-    if (-not (Zoek-Tool 'StreamCheck.ps1')) { $t += 'StreamCheck.ps1 niet gevonden in Stream-tools op je bureaublad.' }
-    $lObsKlein.Text = ($t -join "`r`n`r`n")
+    if (-not (Zoek-Tool 'StreamCheck.ps1')) { $t += 'StreamCheck.ps1 niet gevonden. Installeer Kliplab opnieuw.' }
+    $lblLive.Text = ($t -join "`r`n")
 }
 
 # ===== Posten =====
@@ -811,26 +790,36 @@ namespace Kliplab {
 }
 '@
 } catch { }
-$script:menuMeer = New-Object System.Windows.Forms.ContextMenuStrip
-$menuMeer.BackColor = $cKaart2; $menuMeer.ForeColor = $cTekst; $menuMeer.Font = $fBasis; $menuMeer.ShowImageMargin = $false
-try { $menuMeer.Renderer = New-Object System.Windows.Forms.ToolStripProfessionalRenderer((New-Object Kliplab.MenuKleuren($cKaart2, $cRand, (Kleur '#2C3340')))) } catch { }
-function Meer-Item([string]$tekst, [scriptblock]$actie) {
-    if ($tekst -eq '-') { [void]$menuMeer.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator)); return }
+# Een donker uitklapmenu onder een knop (Meer, Alleen op, Koppelingen).
+function Nieuw-Menu {
+    $m = New-Object System.Windows.Forms.ContextMenuStrip
+    $m.BackColor = $cKaart2; $m.ForeColor = $cTekst; $m.Font = $fBasis; $m.ShowImageMargin = $false
+    try { $m.Renderer = New-Object System.Windows.Forms.ToolStripProfessionalRenderer((New-Object Kliplab.MenuKleuren($cKaart2, $cRand, (Kleur '#2C3340')))) } catch { }
+    return $m
+}
+function Menu-Item($menu, [string]$tekst, [scriptblock]$actie) {
+    if ($tekst -eq '-') { [void]$menu.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator)); return }
     $i = New-Object System.Windows.Forms.ToolStripMenuItem($tekst)
     $i.ForeColor = $cTekst; $i.Padding = '8,4,8,4'; $i.Add_Click($actie)
-    [void]$menuMeer.Items.Add($i)
+    [void]$menu.Items.Add($i)
+    return $i
 }
-Meer-Item 'YouTube koppelen' { Poster-Doe { Connect-YouTube; Refresh-List } }
-Meer-Item 'Socials koppelen' { Poster-Doe { Invoke-Socials } }
-Meer-Item 'Instellingen posten' { Poster-Doe { Invoke-InstellingenKnop } }
-Meer-Item '-' $null
-Meer-Item 'Muziek' { Poster-Doe { Invoke-MuziekKnop } }
-Meer-Item 'Controle' { Poster-Doe { Show-Controle } }
-Meer-Item 'Cijfers' { Poster-Doe { Show-Cijfers } }
-Meer-Item 'Telefoon' { Poster-Doe { Show-Telefoon } }
-Meer-Item 'Opruimen' { Poster-Doe { Invoke-Opruimen } }
-Meer-Item 'Clipsmap' { Poster-Doe { Open-Clipsmap } }
-$rijPost.Controls.Add((Knop ('Meer  ' + [char]0x25BE) 'gewoon' { param($s, $e) $menuMeer.Show($s, (New-Object System.Drawing.Point(0, $s.Height))) }))
+function Menu-Knop([string]$tekst, $menu) {
+    $k = Knop ($tekst + '  ' + [char]0x25BE) 'gewoon' { param($s, $e) $s.Tag.Show($s, (New-Object System.Drawing.Point(0, $s.Height))) }
+    $k.Tag = $menu
+    return $k
+}
+# Meer: wat je niet elke dag nodig hebt. Koppelen, telefoon en posttijden staan bij Instellingen > Koppelingen.
+$script:menuMeer = Nieuw-Menu
+[void](Menu-Item $menuMeer 'TikTok-ronde (alle clips die nog naar TikTok moeten)' { Poster-Doe { Invoke-TikTokRonde } })
+[void](Menu-Item $menuMeer 'Gekozen clip opnieuw maken' { Poster-Doe { Invoke-OpnieuwKnop } })
+[void](Menu-Item $menuMeer 'Alle oude clips opnieuw maken (sterke start, hooktekst, ondertitels)' { Poster-Doe { Vraag-WachtrijOpnieuw $false }; try { Ververs-Posten } catch { } })
+[void](Menu-Item $menuMeer 'Muziek onder clips zetten' { Poster-Doe { Invoke-MuziekKnop } })
+[void](Menu-Item $menuMeer '-' $null)
+[void](Menu-Item $menuMeer 'Cijfers van YouTube' { Poster-Doe { Show-Cijfers } })
+[void](Menu-Item $menuMeer 'Controle van de wachtrij' { Poster-Doe { Show-Controle } })
+[void](Menu-Item $menuMeer 'Opruimen (geposte clips naar Gepost)' { Poster-Doe { Invoke-Opruimen } })
+$rijPost.Controls.Add((Menu-Knop 'Meer' $menuMeer))
 $rPost.Controls.Add($rijPost, 0, 0); $rPost.SetColumnSpan($rijPost, 2)
 
 # --- wachtrij (links)
@@ -883,15 +872,15 @@ $cmbPriv.Font = $fBasis; $cmbPriv.Width = 220; $cmbPriv.Margin = '0,0,0,10'
 # Per platform: staat deze clip er al op?
 $script:lPlatform = Regel $clipStapel (Label-Maak '' $fBasis $cTekst)
 $lPlatform.Margin = '0,4,0,8'
-# Een knop voor alles, en per platform een eigen knop.
+# Een knop voor alles; een los platform kies je onder "Alleen op".
 $script:knopAlles = Knop 'Post op alle socials' 'hoofd' { $c = Get-Selected; if ($c) { Post-Alles $c } }
-$script:knopYt = Knop 'YouTube' 'gewoon' { $c = Get-Selected; if ($c) { Post-YouTube $c $false } }
-$script:knopIg = Knop 'Instagram' 'gewoon' { Poster-Doe { Invoke-PostInsta } }
-$script:knopTt = Knop 'TikTok' 'gewoon' { Poster-Doe { Invoke-PostTikTok } }
-$script:knopTtKlaar = Knop 'Staat al op TikTok' 'gewoon' { Poster-Doe { Invoke-TikTokKlaar } }
-$rijClip = Knoppenrij @($knopAlles, $knopYt, $knopIg, $knopTt, $knopTtKlaar,
-    (Knop 'TikTok-ronde' 'gewoon' { Poster-Doe { Invoke-TikTokRonde } }),
-    (Knop 'Opnieuw maken' 'gewoon' { Poster-Doe { Invoke-OpnieuwKnop } }))
+$script:menuAlleen = Nieuw-Menu
+$script:miYt = Menu-Item $menuAlleen 'YouTube' { $c = Get-Selected; if ($c) { Post-YouTube $c $false } }
+$script:miIg = Menu-Item $menuAlleen 'Instagram' { Poster-Doe { Invoke-PostInsta } }
+$script:miTt = Menu-Item $menuAlleen 'TikTok' { Poster-Doe { Invoke-PostTikTok } }
+$script:miTtKlaar = Menu-Item $menuAlleen 'Staat al op TikTok (zelf geplaatst)' { Poster-Doe { Invoke-TikTokKlaar } }
+$script:knopAlleen = Menu-Knop 'Alleen op' $menuAlleen
+$rijClip = Knoppenrij @($knopAlles, $knopAlleen)
 # Knoppen en status staan vast onder het scrollvak, zodat ze altijd in beeld en binnen het vak blijven.
 $rijClip.Margin = '0,10,12,0'
 [void](Regel $kClip $rijClip)
@@ -987,8 +976,9 @@ function Refresh-List {
         if ($taak -and $script:Cfg.AutoGepauzeerd) { $knopAuto.Text = 'Automatisch: op pauze' }
         elseif ($taak) { $knopAuto.Text = 'Automatisch: aan (' + $(if (Test-InstaAuto) { 'YouTube + Instagram' } else { 'YouTube' }) + ')' }
         else { $knopAuto.Text = 'Automatisch posten: uit' }
-        $knopTt.Text = $(if (Test-TikTokGekoppeld) { 'TikTok' } else { 'TikTok klaarzetten' })
-        $knopIg.Enabled = (Test-InstaGekoppeld)
+        $miTt.Text = $(if (Test-TikTokGekoppeld) { 'TikTok' } else { 'TikTok klaarzetten (zelf uploaden)' })
+        $miIg.Enabled = (Test-InstaGekoppeld)
+        $miIg.Text = $(if (Test-InstaGekoppeld) { 'Instagram' } else { 'Instagram (eerst koppelen bij Instellingen)' })
         Toon-Platforms
         if ($script:Cfg.AutoGepauzeerd) { Set-Status ('LET OP: ' + $script:Cfg.AutoReden) }
         if (Test-Path -LiteralPath $LogFile) {
@@ -1042,7 +1032,7 @@ function Post-YouTube($c, [bool]$daarna) {
         $meta = New-UploadMeta $tbPTitel.Text $tbPTekst.Text $priv
         $c.Title = $tbPTitel.Text.Trim(); $c.Text = $tbPTekst.Text
         if (-not (Enter-UploadLock)) { Set-Status 'Er loopt al een upload (misschien automatisch posten). Probeer het over een paar minuten opnieuw.'; return }
-        $knopYt.Enabled = $false; $knopAlles.Enabled = $false; $knopPostNu.Enabled = $false; $knopPostNu.Text = 'Bezig met posten...'
+        $miYt.Enabled = $false; $knopAlles.Enabled = $false; $knopPostNu.Enabled = $false; $knopPostNu.Text = 'Bezig met posten...'
         $script:ytClip = $c; $script:ytDaarna = $daarna
         $script:ytJob = Start-Job -ScriptBlock $UploadJob -ArgumentList $token, $c.Mp4, $meta
         $script:ytTimer.Start()
@@ -1069,7 +1059,7 @@ $script:ytTimer.Add_Tick({
     } catch { Set-Status ('Er ging iets mis na het uploaden: ' + $_.Exception.Message) }
     finally {
         $script:ytJob = $null
-        $knopYt.Enabled = $true; $knopAlles.Enabled = $true; $knopPostNu.Enabled = $true; $knopPostNu.Text = 'Post volgende clip'
+        $miYt.Enabled = $true; $knopAlles.Enabled = $true; $knopPostNu.Enabled = $true; $knopPostNu.Text = 'Post volgende clip'
         Refresh-List
     }
 })
@@ -1083,7 +1073,7 @@ function Post-Rest($c) {
         Reload-State; $st = Get-State $c.Key
         if (-not $st.tiktok) {
             if (Test-TikTokGekoppeld) { if (Show-TikTokPost $c) { $msg += 'Ook op TikTok gezet.' } }
-            else { Prepare-TikTok $c; $msg += 'TikTok staat klaar: sleep de video naar de uploadpagina en plak de tekst (Ctrl+V). Daarna: Staat al op TikTok.' }
+            else { Prepare-TikTok $c; $msg += 'TikTok staat klaar: sleep de video naar de uploadpagina en plak de tekst (Ctrl+V). Daarna: Alleen op > Staat al op TikTok.' }
         }
         Reload-State; $st = Get-State $c.Key
         $c.Gepost = [bool]([string]$st.youtube); $c.TikTok = [bool]$st.tiktok
@@ -1113,7 +1103,7 @@ function Toon-Platforms {
         $ig = $(if ([string]$st.instagram) { $VINK + ' staat erop' } elseif (Test-InstaGekoppeld) { 'nog niet' } else { 'niet gekoppeld' })
         $tt = $(if ($st.tiktok) { $VINK + ' staat erop' } elseif (Test-TikTokGekoppeld) { $(if ([bool](Get-Koppeling $TikTokFile).Goedgekeurd) { 'nog niet' } else { 'nog niet (app nog niet goedgekeurd: alleen "Alleen ik")' }) } else { 'nog niet (zelf uploaden)' })
         $lPlatform.Text = ('YouTube:  {0}' -f $yt) + "`r`n" + ('Instagram:  {0}' -f $ig) + "`r`n" + ('TikTok:  {0}' -f $tt)
-        $knopTtKlaar.Visible = -not $st.tiktok
+        $miTtKlaar.Available = -not $st.tiktok
     } catch { $lPlatform.Text = '' }
 }
 # Menu onder de knop Automatisch posten: aan/uit, Instagram mee, tijden.
@@ -1187,10 +1177,8 @@ Nieuwe-Stap 'Clip-hulp met Windows laten starten' 'Dan maakt Kliplab na elke str
     { Test-Path -LiteralPath $opstartLnk } { Zet-Opstarten $true; Start-ClipHulp; Ververs-AanDeSlag }
 Nieuwe-Stap 'YouTube koppelen' 'Alleen inloggen bij Google, je browser opent vanzelf.' 'Koppelen' $false `
     { $script:posterGeladen -and (Test-Path -LiteralPath $TokenFile) } { Poster-Doe { Connect-YouTube }; Ververs-AanDeSlag }
-Nieuwe-Stap 'Instagram koppelen' 'Clips als Reel op Instagram, ook automatisch.' 'Koppelen' $true `
-    { $script:posterGeladen -and (Test-InstaGekoppeld) } { Poster-Doe { Invoke-Socials }; Ververs-AanDeSlag }
-Nieuwe-Stap 'TikTok koppelen' 'Post clips met een klik naar TikTok.' 'Koppelen' $true `
-    { $script:posterGeladen -and (Test-TikTokGekoppeld) } { Poster-Doe { Invoke-Socials }; Ververs-AanDeSlag }
+Nieuwe-Stap 'Instagram en TikTok koppelen' 'Clips als Reel op Instagram (ook automatisch) en met een klik naar TikTok.' 'Koppelen' $true `
+    { $script:posterGeladen -and (Test-InstaGekoppeld) -and (Test-TikTokGekoppeld) } { Poster-Doe { Invoke-Socials }; Ververs-AanDeSlag }
 Nieuwe-Stap 'Automatisch posten' 'Kliplab zet op vaste tijden de volgende clip online, ook als het venster dicht is.' 'Aanzetten' $false `
     { $script:posterGeladen -and [bool](Get-AutoTask) } { Poster-Doe { Invoke-AutoKnop }; Ververs-AanDeSlag }
 Nieuwe-Stap 'Meldingen op je telefoon' 'Een seintje bij elke post en als er iets misgaat.' 'Instellen' $true `
@@ -1220,9 +1208,11 @@ $kInstMappen = Kaart 'Mappen en programma''s' -Kolommen 2
 $kInstViraal = Kaart 'Viraal' -Kolommen 2
 $kInstZoeker = Kaart 'Onderdelen (ffmpeg en momenten-zoeker)'
 $script:velden = @{}
+$script:veldDelen = @{}   # label, uitleg, invoervak en knop per veld (om velden te kunnen verbergen)
 function Veld($kaart, [string]$sleutel, [string]$label, [string]$uitleg, [bool]$map) {
-    $l = Label-Maak $label $fVet $cTekst; $l.Margin = '0,6,0,2'; [void](Regel $kaart $l)
-    if ($uitleg) { $u = Label-Maak $uitleg $fKlein $cZacht; $u.Margin = '0,0,0,4'; [void](Regel $kaart $u) }
+    $delen = @()
+    $l = Label-Maak $label $fVet $cTekst; $l.Margin = '0,6,0,2'; [void](Regel $kaart $l); $delen += $l
+    if ($uitleg) { $u = Label-Maak $uitleg $fKlein $cZacht; $u.Margin = '0,0,0,4'; [void](Regel $kaart $u); $delen += $u }
     $t = New-Object System.Windows.Forms.TextBox
     $t.BackColor = $cKaart2; $t.ForeColor = $cTekst; $t.BorderStyle = 'FixedSingle'; $t.Font = $fBasis
     $t.Anchor = 'Left,Right'; $t.Margin = '0,2,12,10'
@@ -1235,8 +1225,9 @@ function Veld($kaart, [string]$sleutel, [string]$label, [string]$uitleg, [bool]$
             if ($d.ShowDialog() -eq 'OK') { $velden[[string]$s.Tag].Text = $d.SelectedPath }
         }
         $b.Tag = $sleutel; $b.Margin = '0,0,0,8'
-        [void](Regel $kaart @($t, $b))
-    } else { [void](Regel $kaart $t -Los) }
+        [void](Regel $kaart @($t, $b)); $delen += $t; $delen += $b
+    } else { [void](Regel $kaart $t -Los); $delen += $t }
+    $veldDelen[$sleutel] = $delen
 }
 Veld $kInstKanaal 'Namen' 'Jullie namen' 'Voor de begroeting, bijvoorbeeld "Sam & Lisa".' $false
 Veld $kInstKanaal 'Kanaal' 'Kanaalnaam' 'Je Twitch-naam, zonder @. Komt als @naam en #naam bij je clips.' $false
@@ -1246,11 +1237,19 @@ Veld $kInstKanaal 'Games' 'Games die je speelt' 'Gescheiden door komma. Hiermee 
 $script:chkWatermerk = Nieuw-Vinkje 'Kanaalnaam in beeld zetten (@kanaal onderin elke staande clip)' $cTekst
 [void](Regel $kInstKanaal $chkWatermerk)
 Veld $kInstMappen 'OpnameMap' 'Map met hele opnames' 'Waar OBS je streams opslaat.' $true
-Veld $kInstMappen 'DataMap' 'Map voor Kliplab-gegevens' 'Geluid, kniplijsten en het logboek.' $true
+Veld $kInstMappen 'SocialsMap' 'Map Clips voor socials' 'Staande clips, Vandaag posten en de kluis met geposte clips.' $true
+# De andere mappen staan goed in de Kliplab-map; alleen tonen als je ze zelf wilt kiezen.
+$script:chkMappen = Nieuw-Vinkje 'Andere mappen zelf kiezen (AI-clips, F9-clips, werkbestanden, OBS-programma)' $cZacht
+[void](Regel $kInstMappen $chkMappen)
 Veld $kInstMappen 'AiMap' 'Map voor AI-clips' 'Hier komen de geknipte momenten.' $true
 Veld $kInstMappen 'F9Map' 'Map voor eigen clips (F9)' '' $true
-Veld $kInstMappen 'SocialsMap' 'Map Clips voor socials' 'Staande clips en Vandaag posten.' $true
+Veld $kInstMappen 'DataMap' 'Map voor Kliplab-gegevens' 'Geluid, kniplijsten en het logboek.' $true
 Veld $kInstMappen 'ObsPad' 'OBS-programma' 'Meestal C:\Program Files\obs-studio\bin\64bit\obs64.exe' $false
+function Toon-AndereMappen([bool]$aan) {
+    foreach ($k in 'AiMap', 'F9Map', 'DataMap', 'ObsPad') { foreach ($c in $veldDelen[$k]) { $c.Visible = $aan } }
+}
+$chkMappen.Add_CheckedChanged({ Toon-AndereMappen $chkMappen.Checked })
+Toon-AndereMappen $false
 $lVU = Label-Maak 'TikTok, Shorts en Reels laten een clip vooral zien als kijkers in de eerste seconden blijven en hem afkijken.' $fKlein $cZacht
 [void](Regel $kInstViraal $lVU)
 $script:chkSterk = Nieuw-Vinkje 'Sterke start: de clip begint bij de actie (bij een laat hoogtepunt eerst 2 seconden daarvan), maximaal 35 seconden' $cTekst
@@ -1260,10 +1259,7 @@ $script:chkHook = Nieuw-Vinkje 'Hooktekst groot in beeld in de eerste 3 seconden
 $script:chkOnder = Nieuw-Vinkje 'Ondertitels in beeld, woord voor woord (op deze pc, eenmalig ongeveer 0,5 GB download)' $cTekst
 [void](Regel $kInstViraal $chkOnder)
 Veld $kInstViraal 'MinScore' 'Minimale viraal-score' 'Elke clip krijgt een score van 0 tot 100. Lager dan dit gaat niet vanzelf online (wel met de hand). 0 = alles posten.' $false
-$kOpnieuw = Knop 'Wachtrij opnieuw maken' 'gewoon' { Poster-Doe { Vraag-WachtrijOpnieuw $false }; try { Ververs-Posten } catch { } }
-[void](Regel $kInstViraal (Knoppenrij @($kOpnieuw)))
-$lOpnieuw = Label-Maak 'Clips die al klaarstaan, maar nog zonder sterke start, hooktekst en ondertitels, opnieuw laten maken.' $fKlein $cZacht
-[void](Regel $kInstViraal $lOpnieuw)
+[void](Regel $kInstViraal (Label-Maak 'Clips die al klaarstaan opnieuw laten maken met deze instellingen: Posten > Meer > Alle oude clips opnieuw maken.' $fKlein $cZacht))
 
 $script:lZoeker = Regel $kInstZoeker (Label-Maak '' $fBasis $cZacht)
 $script:kZoeker = Knop 'Installeren' 'gewoon' { Start-Zoeker-Installatie; Ververs-Instellingen }
@@ -1282,7 +1278,38 @@ function Ververs-Account {
     else { $lAccount.Text = 'Nog geen account op deze pc. Zodra de Kliplab-server accounts aanbiedt, vraagt Kliplab je er een te maken.'; $kUitloggen.Visible = $false }
 }
 Ververs-Account
-foreach ($k in $kInstKanaal, $kInstViraal, $kInstMappen, $kInstZoeker, $kInstAccount) { [void](Regel $instRol $k) }
+# Koppelingen: alles wat met je accounts bij YouTube, Instagram, TikTok en je telefoon te maken heeft.
+$kInstKoppel = Kaart 'Koppelingen'
+$script:lKoppel = Regel $kInstKoppel (Label-Maak '' $fBasis $cZacht)
+$script:menuKoppel = Nieuw-Menu
+[void](Menu-Item $menuKoppel 'YouTube koppelen' { Poster-Doe { Connect-YouTube; Refresh-List }; Ververs-Koppelingen })
+[void](Menu-Item $menuKoppel 'Instagram en TikTok koppelen' { Poster-Doe { Invoke-Socials }; Ververs-Koppelingen })
+[void](Menu-Item $menuKoppel 'Meldingen op je telefoon' { Poster-Doe { Show-Telefoon }; Ververs-Koppelingen })
+[void](Menu-Item $menuKoppel 'Posttijden en regels' { Poster-Doe { Invoke-InstellingenKnop } })
+[void](Regel $kInstKoppel (Knoppenrij @((Menu-Knop 'Koppelingen' $menuKoppel))))
+function Ververs-Koppelingen {
+    if (-not $script:posterGeladen) { $lKoppel.Text = 'Posten werkt nu niet: ' + $script:posterFout; return }
+    try {
+        $yt = $(if (Test-Path -LiteralPath $TokenFile) { 'gekoppeld' } else { 'nog niet gekoppeld' })
+        $ig = $(if (Test-InstaGekoppeld) { 'gekoppeld' } else { 'nog niet gekoppeld' })
+        $tt = $(if (Test-TikTokGekoppeld) { 'gekoppeld' } else { 'nog niet gekoppeld (clips zelf uploaden)' })
+        $tel = $(if ($script:Cfg.TelefoonIngesteld) { 'aan' } else { 'nog niet ingesteld' })
+        $tijden = (@($script:Cfg.Tijden) -join ', ')
+        $lKoppel.Text = ('YouTube: {0}' -f $yt) + "`r`n" + ('Instagram: {0}' -f $ig) + "`r`n" + ('TikTok: {0}' -f $tt) + "`r`n" +
+            ('Meldingen op je telefoon: {0}' -f $tel) + "`r`n" + ('Posttijden: {0}' -f $tijden)
+    } catch { $lKoppel.Text = '' }
+}
+# Deze pc: clip-hulp met Windows starten, en opslag en logboek bekijken.
+$kInstPc = Kaart 'Deze pc'
+$script:chkOpstart = Nieuw-Vinkje 'Clip-hulp vanzelf starten met de computer (dan maakt Kliplab na elke stream clips)' $cTekst
+$chkOpstart.Checked = (Test-Path -LiteralPath $opstartLnk)
+$chkOpstart.Add_Click({ try { Zet-Opstarten $chkOpstart.Checked } catch { Meld ('Dat lukte niet: ' + $_.Exception.Message) } })
+[void](Regel $kInstPc $chkOpstart)
+[void](Regel $kInstPc (Knoppenrij @(
+    (Knop 'Opslag' 'gewoon' { Toon-Pagina 'Opslag' }),
+    (Knop 'Logboek' 'gewoon' { Toon-Pagina 'Logboek' })
+)))
+foreach ($k in $kInstKanaal, $kInstKoppel, $kInstViraal, $kInstMappen, $kInstPc, $kInstZoeker, $kInstAccount) { [void](Regel $instRol $k) }
 
 $kOpslaan = Knop 'Opslaan' 'hoofd' {
     $n = Standaard-Instellingen
@@ -1317,9 +1344,14 @@ function Vul-Velden {
     }
     $chkWatermerk.Checked = [bool]$Inst.Watermerk
     $chkSterk.Checked = [bool]$Inst.SterkeStart; $chkHook.Checked = [bool]$Inst.Hooktekst; $chkOnder.Checked = [bool]$Inst.Ondertitels
+    # Wijkt een van de andere mappen af van de standaard, laat ze dan meteen zien.
+    $std = Standaard-Instellingen
+    $chkMappen.Checked = [bool](@('AiMap', 'F9Map', 'DataMap', 'ObsPad') | Where-Object { [string]$Inst[$_] -and [string]$Inst[$_] -ne [string]$std[$_] })
 }
 Vul-Velden
 function Ververs-Instellingen {
+    Ververs-Koppelingen
+    try { $chkOpstart.Checked = (Test-Path -LiteralPath $opstartLnk) } catch { }
     $st = Zoeker-Installatie-Status
     if ($script:zoekerBezig -or $st -like 'STAP*') {
         if ($st -like 'KLAAR*' -or $st -like 'MISLUKT*') { $script:zoekerBezig = $false; [void](Zoeker-Klaar -Opnieuw) }
@@ -1352,7 +1384,7 @@ $clipsMidden.Dock = 'Fill'; $clipsMidden.BackColor = $cKaart; $clipsMidden.Paddi
 Rond $clipsMidden 16
 $script:lvClips = Lijst 0
 [void]$lvClips.Columns.Add('Naam', 400); [void]$lvClips.Columns.Add('Map', 150); [void]$lvClips.Columns.Add('MB', 60); [void]$lvClips.Columns.Add('Datum', 110)
-$lvClips.Add_DoubleClick({ Gekozen-Clips | Select-Object -First 1 | ForEach-Object { Invoke-Item -LiteralPath $_ } })
+$lvClips.Add_DoubleClick({ Clip-Afspelen })
 $clipsMidden.Controls.Add($lvClips)
 
 $clipsBoven = New-Object System.Windows.Forms.FlowLayoutPanel
@@ -1364,22 +1396,21 @@ $cmbBron.Width = 320; $cmbBron.Font = $fBasis; $cmbBron.Margin = '0,8,8,0'
 $cmbBron.SelectedIndex = 0
 $cmbBron.Add_SelectedIndexChanged({ Ververs-Clips })
 $clipsBoven.Controls.Add($cmbBron)
-$clipsBoven.Controls.Add((Knop 'Vernieuwen' 'gewoon' { Ververs-Clips }))
 
 $clipsRechts = New-Object System.Windows.Forms.FlowLayoutPanel
 $clipsRechts.Dock = 'Right'; $clipsRechts.Width = 260; $clipsRechts.FlowDirection = 'TopDown'; $clipsRechts.WrapContents = $false
 $clipsRechts.BackColor = $cAchter; $clipsRechts.Padding = '16,0,0,0'; $clipsRechts.AutoScroll = $true; Donker $clipsRechts
 function Breed($k) { $k.AutoSize = $false; $k.Width = 236; $k.Margin = '0,0,0,8'; return $k }
-$clipsRechts.Controls.Add((Breed (Knop 'Afspelen' 'hoofd' {
+function Clip-Afspelen {
     Gekozen-ClipsMeld | Select-Object -First 1 | ForEach-Object {
         if ($_ -like '*.kliplab') {
             # Uit de kluis: tijdelijk ontsleutelen; Kliplab ruimt die kopie op bij afsluiten en bij de volgende start.
             try { Invoke-Item -LiteralPath (Kluis-Bekijkpad $_) } catch { Meld ('Openen uit de kluis lukt niet: ' + $_.Exception.Message) }
         } else { Invoke-Item -LiteralPath $_ }
     }
-})))
-$clipsRechts.Controls.Add((Breed (Knop 'Laat zien in map' 'gewoon' { Gekozen-ClipsMeld | Select-Object -First 1 | ForEach-Object { Start-Process explorer.exe -ArgumentList ('/select,"' + $_ + '"') } })))
-$clipsRechts.Controls.Add((Breed (Knop 'Kopie naar Vandaag posten' 'gewoon' {
+}
+$clipsRechts.Controls.Add((Breed (Knop 'Afspelen' 'hoofd' { Clip-Afspelen })))
+$clipsRechts.Controls.Add((Breed (Knop 'Klaarzetten om te posten' 'gewoon' {
     $g = @(Gekozen-ClipsMeld); if ($g.Count -eq 0) { return }
     New-Item -ItemType Directory -Force -Path $posten | Out-Null
     foreach ($p in $g) {
@@ -1391,17 +1422,23 @@ $clipsRechts.Controls.Add((Breed (Knop 'Kopie naar Vandaag posten' 'gewoon' {
             catch { Meld ('Kopiëren lukt niet: ' + $_.Exception.Message); return }
         }
     }
-    Meld ($g.Count.ToString() + ' clip(s) gekopieerd naar Vandaag posten.')
+    Meld ($g.Count.ToString() + ' clip(s) als kopie in Vandaag posten gezet. Ze komen vanzelf in de wachtrij bij Posten.')
 })))
-$lSpel = Label-Maak 'Verplaats naar spelmap' $fKlein $cZacht; $lSpel.Margin = '0,12,0,4'; $clipsRechts.Controls.Add($lSpel)
-$script:cmbSpel = New-Object System.Windows.Forms.ComboBox
-$cmbSpel.FlatStyle = 'Flat'; $cmbSpel.BackColor = $cKaart2; $cmbSpel.ForeColor = $cTekst; $cmbSpel.Width = 236; $cmbSpel.Margin = '0,0,0,8'
-$clipsRechts.Controls.Add($cmbSpel)
-$clipsRechts.Controls.Add((Breed (Knop 'Verplaatsen' 'gewoon' {
+$clipsRechts.Controls.Add((Breed (Knop 'Naar prullenbak' 'gevaar' {
     $g = @(Gekozen-ClipsMeld); if ($g.Count -eq 0) { return }
-    $spel = $cmbSpel.Text.Trim()
-    if ($spel -eq '') { Meld 'Kies of typ eerst een spelmap (boven de knop Verplaatsen).'; return }
+    if (-not (Vraag ($g.Count.ToString() + ' clip(s) naar de prullenbak? Je kunt ze daar nog terughalen.'))) { return }
+    $mis = @()
+    foreach ($p in $g) { try { Naar-Prullenbak $p } catch { $mis += (Split-Path -Leaf $p) } }
+    if ($mis.Count) { Meld ('Niet naar de prullenbak (misschien in gebruik): ' + ($mis -join ', ')) }
+    Ververs-Clips
+})))
+
+# Minder vaak nodig: onder Meer.
+function Clip-Verplaatsen([string]$spel) {
+    $g = @(Gekozen-ClipsMeld); if ($g.Count -eq 0) { return }
     if (Kluis-Gekozen) { return }
+    $spel = ([string]$spel).Trim()
+    if ($spel -eq '') { return }
     if ($spel -match '[\\/:*?"<>|]') { Meld 'Die mapnaam kan niet.'; return }
     $doelMap = Join-Path $aiMap $spel
     New-Item -ItemType Directory -Force -Path $doelMap | Out-Null
@@ -1409,22 +1446,46 @@ $clipsRechts.Controls.Add((Breed (Knop 'Verplaatsen' 'gewoon' {
     foreach ($p in $g) { try { Move-Item -LiteralPath $p -Destination (Vrije-Pad $doelMap (Split-Path -Leaf $p)) -ErrorAction Stop } catch { $mis += (Split-Path -Leaf $p) } }
     if ($mis.Count) { Meld ('Niet verplaatst (misschien in gebruik): ' + ($mis -join ', ')) }
     Ververs-Clips
-})))
-$lExtra = Label-Maak 'Naam' $fKlein $cZacht; $lExtra.Margin = '0,12,0,4'; $clipsRechts.Controls.Add($lExtra)
-$clipsRechts.Controls.Add((Breed (Knop 'Markeer: muziek eronder' 'gewoon' {
-    $g = @(Gekozen-ClipsMeld); if ($g.Count -eq 0) { return }
-    if (Kluis-Gekozen) { return }
-    foreach ($p in $g) {
-        try {
-            $f = Get-Item -LiteralPath $p -ErrorAction Stop
-            if ($f.BaseName -match ' - MUZIEK$') { continue }
-            Rename-Item -LiteralPath $p -NewName (Split-Path -Leaf (Vrije-Pad $f.DirectoryName ($f.BaseName + ' - MUZIEK' + $f.Extension))) -ErrorAction Stop
-        } catch { Meld ('Markeren lukt niet voor ' + (Split-Path -Leaf $p) + ': ' + $_.Exception.Message) }
+}
+# Spellen uit Instellingen plus de spelmappen die al bestaan; "GTA 6", "gta6" en "Gta 6" tellen als één.
+function Spel-Namen {
+    $spellen = [ordered]@{}
+    foreach ($sp in @(@($Inst.Games) + @(Get-ChildItem -LiteralPath $aiMap -Directory -ErrorAction SilentlyContinue |
+        Where-Object { $_.Name -notlike '_*' } | ForEach-Object { $_.Name }))) {
+        $sp = ([string]$sp).Trim(); if (-not $sp) { continue }
+        $sleutel = ($sp.ToLowerInvariant() -replace '[^a-z0-9]', '')
+        if (-not $spellen.Contains($sleutel)) { $spellen[$sleutel] = $sp }
     }
-    Ververs-Clips
-})))
-$clipsRechts.Controls.Add((Breed (Knop 'Andere naam geven' 'gewoon' {
-    $g = Gekozen-Clips; if ($g.Count -ne 1) { Meld 'Kies 1 clip.'; return }
+    return @($spellen.Values | Sort-Object)
+}
+$script:menuClips = Nieuw-Menu
+$script:miVerplaats = New-Object System.Windows.Forms.ToolStripMenuItem('Verplaatsen naar spelmap')
+$miVerplaats.ForeColor = $cTekst; $miVerplaats.Padding = '8,4,8,4'
+$miVerplaats.DropDown.BackColor = $cKaart2
+try { $miVerplaats.DropDown.Renderer = $menuClips.Renderer } catch { }
+[void]$menuClips.Items.Add($miVerplaats)
+# Bij het openen de spellen opnieuw invullen, zodat een nieuwe spelmap er meteen bij staat.
+function Vul-SpelMenu {
+    $miVerplaats.DropDownItems.Clear()
+    foreach ($sp in (Spel-Namen)) {
+        $i = New-Object System.Windows.Forms.ToolStripMenuItem($sp)
+        $i.ForeColor = $cTekst; $i.Tag = $sp
+        $i.Add_Click({ param($s, $e) Clip-Verplaatsen ([string]$s.Tag) })
+        [void]$miVerplaats.DropDownItems.Add($i)
+    }
+    $n = New-Object System.Windows.Forms.ToolStripMenuItem('Nieuwe spelmap...')
+    $n.ForeColor = $cTekst
+    $n.Add_Click({
+        if (-not @(Gekozen-ClipsMeld).Count) { return }
+        $spel = [Microsoft.VisualBasic.Interaction]::InputBox('Naam van het spel (wordt een map in AI-clips):', 'Nieuwe spelmap', '')
+        Clip-Verplaatsen $spel
+    })
+    [void]$miVerplaats.DropDownItems.Add($n)
+}
+$menuClips.Add_Opening({ Vul-SpelMenu })
+[void](Menu-Item $menuClips 'Andere naam geven' {
+    $g = @(Gekozen-ClipsMeld); if ($g.Count -eq 0) { return }
+    if ($g.Count -ne 1) { Meld 'Kies 1 clip.'; return }
     if (Kluis-Gekozen) { return }
     $f = Get-Item -LiteralPath $g[0]
     $nieuw = [Microsoft.VisualBasic.Interaction]::InputBox('Nieuwe naam (zonder .mp4):', 'Andere naam', $f.BaseName)
@@ -1437,29 +1498,31 @@ $clipsRechts.Controls.Add((Breed (Knop 'Andere naam geven' 'gewoon' {
     $tekst = Join-Path $f.DirectoryName ($f.BaseName + '.txt')
     if (Test-Path -LiteralPath $tekst) { Rename-Item -LiteralPath $tekst -NewName ($nieuw + '.txt') -ErrorAction SilentlyContinue }
     Ververs-Clips
-})))
-$lKluis = Label-Maak 'Kluis' $fKlein $cZacht; $lKluis.Margin = '0,12,0,4'; $clipsRechts.Controls.Add($lKluis)
-$clipsRechts.Controls.Add((Breed (Knop 'Terugzetten uit kluis' 'gewoon' {
-    $g = @(Gekozen-Clips | Where-Object { $_ -like '*.kliplab' }); if ($g.Count -eq 0) { Meld 'Kies een clip uit de kluis.'; return }
+})
+[void](Menu-Item $menuClips 'Markeren: muziek eronder' {
+    $g = @(Gekozen-ClipsMeld); if ($g.Count -eq 0) { return }
+    if (Kluis-Gekozen) { return }
+    foreach ($p in $g) {
+        try {
+            $f = Get-Item -LiteralPath $p -ErrorAction Stop
+            if ($f.BaseName -match ' - MUZIEK$') { continue }
+            Rename-Item -LiteralPath $p -NewName (Split-Path -Leaf (Vrije-Pad $f.DirectoryName ($f.BaseName + ' - MUZIEK' + $f.Extension))) -ErrorAction Stop
+        } catch { Meld ('Markeren lukt niet voor ' + (Split-Path -Leaf $p) + ': ' + $_.Exception.Message) }
+    }
+    Ververs-Clips
+})
+[void](Menu-Item $menuClips 'Laat zien in map' { Gekozen-ClipsMeld | Select-Object -First 1 | ForEach-Object { Start-Process explorer.exe -ArgumentList ('/select,"' + $_ + '"') } })
+[void](Menu-Item $menuClips '-' $null)
+[void](Menu-Item $menuClips 'Terugzetten uit kluis' {
+    $g = @(Gekozen-Clips | Where-Object { $_ -like '*.kliplab' }); if ($g.Count -eq 0) { Meld 'Kies eerst een clip uit de kluis (keuzelijst bovenaan: Kluis).'; return }
     if (-not (Vraag ($g.Count.ToString() + ' clip(s) weer als gewone video in de map Gepost zetten? Dan zijn ze niet meer versleuteld.'))) { return }
     foreach ($p in $g) { try { [void](Kluis-Terugzetten $p) } catch { Meld $_.Exception.Message } }
     Ververs-Clips
-})))
-$clipsRechts.Controls.Add((Breed (Knop 'Geposte clips in kluis zetten' 'gewoon' {
-    if (-not (Test-Path -LiteralPath $gepost)) { Meld 'Er zijn nog geen geposte clips.'; return }
-    $form.UseWaitCursor = $true; [System.Windows.Forms.Application]::DoEvents()
-    try { $n = Kluis-MapOpbergen $gepost; Meld ($n.ToString() + ' geposte clip(s) versleuteld in de kluis gezet.') } catch { Meld ('Kluis: ' + $_.Exception.Message) } finally { $form.UseWaitCursor = $false }
-    Ververs-Clips
-})))
-$lWeg = Label-Maak ' ' $fKlein $cZacht; $lWeg.Margin = '0,12,0,4'; $clipsRechts.Controls.Add($lWeg)
-$clipsRechts.Controls.Add((Breed (Knop 'Naar prullenbak' 'gevaar' {
-    $g = @(Gekozen-ClipsMeld); if ($g.Count -eq 0) { return }
-    if (-not (Vraag ($g.Count.ToString() + ' clip(s) naar de prullenbak? Je kunt ze daar nog terughalen.'))) { return }
-    $mis = @()
-    foreach ($p in $g) { try { Naar-Prullenbak $p } catch { $mis += (Split-Path -Leaf $p) } }
-    if ($mis.Count) { Meld ('Niet naar de prullenbak (misschien in gebruik): ' + ($mis -join ', ')) }
-    Ververs-Clips
-})))
+})
+$clipsRechts.Controls.Add((Breed (Menu-Knop 'Meer' $menuClips)))
+$lKluisUitleg = Label-Maak 'Geposte clips gaan vanzelf versleuteld in de kluis. Alleen Kliplab kan ze openen.' $fKlein $cZacht
+$lKluisUitleg.MaximumSize = New-Object System.Drawing.Size(236, 0); $lKluisUitleg.Margin = '0,12,0,0'
+$clipsRechts.Controls.Add($lKluisUitleg)
 
 $pClips.Controls.Add($clipsMidden)
 $pClips.Controls.Add($clipsRechts)
@@ -1472,6 +1535,7 @@ function Gekozen-Clips { return @($lvClips.SelectedItems | ForEach-Object { [str
 function Gekozen-ClipsMeld { $g = @(Gekozen-Clips); if (-not $g.Count) { Meld 'Kies eerst een clip in de lijst.' }; return $g }
 function Kluis-Gekozen { if (@(Gekozen-Clips | Where-Object { $_ -like '*.kliplab' }).Count) { Meld 'Dit kan niet met clips in de kluis. Zet ze eerst terug of maak een kopie naar Vandaag posten.'; return $true }; return $false }
 function Ververs-Clips {
+    $gekozen = @(Gekozen-Clips)   # na het verversen dezelfde clips weer kiezen
     $lvClips.BeginUpdate(); $lvClips.Items.Clear()
     $lijst = @()
     switch ($cmbBron.SelectedIndex) {
@@ -1489,19 +1553,9 @@ function Ververs-Clips {
         [void]$it.SubItems.Add($f.LastWriteTime.ToString('dd-MM HH:mm'))
         $it.Tag = $f.FullName
         [void]$lvClips.Items.Add($it)
+        if ($gekozen -contains $f.FullName) { $it.Selected = $true }
     }
     $lvClips.EndUpdate(); Rek-Kolom $lvClips
-    $cmbSpel.Items.Clear()
-    # Eén keer per spel: "GTA 6", "gta6" en "Gta 6" zijn hetzelfde. De schrijfwijze uit Instellingen wint.
-    $spellen = [ordered]@{}
-    foreach ($sp in @(@($Inst.Games) + @(Get-ChildItem -LiteralPath $aiMap -Directory -ErrorAction SilentlyContinue |
-        Where-Object { $_.Name -notlike '_*' } | ForEach-Object { $_.Name }))) {
-        $sp = ([string]$sp).Trim(); if (-not $sp) { continue }
-        $sleutel = ($sp.ToLowerInvariant() -replace '[^a-z0-9]', '')
-        if (-not $spellen.Contains($sleutel)) { $spellen[$sleutel] = $sp }
-    }
-    foreach ($sp in @($spellen.Values | Sort-Object)) { [void]$cmbSpel.Items.Add($sp) }
-    if ($cmbSpel.Items.Count -gt 0) { $cmbSpel.SelectedIndex = 0 }
 }
 
 # ===== Opslag =====
@@ -1518,7 +1572,6 @@ $opsRechts.Dock = 'Right'; $opsRechts.Width = 260; $opsRechts.FlowDirection = 'T
 $opsRechts.BackColor = $cAchter; $opsRechts.Padding = '16,0,0,0'
 $script:lblRuimte = Label-Maak '' $fBasis $cZacht; $lblRuimte.AutoSize = $false; $lblRuimte.Size = '236,60'; $lblRuimte.Margin = '0,0,0,8'
 $opsRechts.Controls.Add($lblRuimte)
-$opsRechts.Controls.Add((Breed (Knop 'Vernieuwen' 'gewoon' { Ververs-Opslag })))
 $opsRechts.Controls.Add((Breed (Knop 'Kies alle geknipte' 'gewoon' { foreach ($it in $lvOpn.Items) { $it.Selected = ($it.SubItems[2].Text -like 'geknipt*') }; [void]$lvOpn.Focus() })))
 $opsRechts.Controls.Add((Breed (Knop 'Gekozen naar prullenbak' 'gevaar' {
     $g = @($lvOpn.SelectedItems); if ($g.Count -eq 0) { return }
@@ -1544,6 +1597,7 @@ function Opname-Status($f) {
     return 'nog niet verwerkt'
 }
 function Ververs-Opslag {
+    $gekozen = @($lvOpn.SelectedItems | ForEach-Object { [string]$_.Tag })
     $lvOpn.BeginUpdate(); $lvOpn.Items.Clear(); $totaal = 0
     $opn = Get-ChildItem -LiteralPath $videos -File | Where-Object { $_.Name -match $opnamePatroon } | Sort-Object Name -Descending
     foreach ($f in $opn) {
@@ -1554,6 +1608,7 @@ function Ververs-Opslag {
         if ($st -like 'geknipt*') { $it.ForeColor = $cAccent }
         $it.Tag = $f.FullName; $totaal += $f.Length
         [void]$lvOpn.Items.Add($it)
+        if ($gekozen -contains $f.FullName) { $it.Selected = $true }
     }
     $lvOpn.EndUpdate(); Rek-Kolom $lvOpn
     $tekst = 'Samen ' + [math]::Round($totaal / 1GB) + ' GB'
@@ -1575,7 +1630,6 @@ $txtLog.BorderStyle = 'None'; $txtLog.Dock = 'Fill'; Donker $txtLog
 $logMidden.Controls.Add($txtLog)
 $logBoven = New-Object System.Windows.Forms.FlowLayoutPanel
 $logBoven.Dock = 'Top'; $logBoven.Height = 56; $logBoven.BackColor = $cAchter
-$logBoven.Controls.Add((Knop 'Vernieuwen' 'gewoon' { Ververs-Log }))
 $logBoven.Controls.Add((Knop 'Hele logboek openen' 'gewoon' { if (Test-Path -LiteralPath $logboek) { Invoke-Item -LiteralPath $logboek } }))
 $pLog.Controls.Add($logMidden)
 $pLog.Controls.Add($logBoven)
@@ -1641,6 +1695,14 @@ $timer.Interval = 15000
 $timer.Add_Tick({
     if ($paginas['Overzicht'].Visible) { try { Ververs-Start } catch { } }
     if ($paginas['Instellingen'].Visible -or $script:zoekerBezig) { try { Ververs-Instellingen } catch { } }
+    if ($paginas['Logboek'].Visible) { try { Ververs-Log } catch { } }
+})
+# Geen Vernieuwen-knoppen meer: terug in het venster = lijsten bijwerken (de gekozen clips blijven gekozen).
+$form.Add_Activated({
+    if ($env:KLIPLAB_ROOKTEST) { return }
+    if ($paginas['Clips'].Visible) { try { Ververs-Clips } catch { } }
+    elseif ($paginas['Opslag'].Visible) { try { Ververs-Opslag } catch { } }
+    elseif ($paginas['Logboek'].Visible) { try { Ververs-Log } catch { } }
 })
 # Rooktest (GitHub Actions): elke pagina openen op verschillende venstergroottes en dan sluiten.
 # Fouten (ook uit Resize- en Layout-events) komen in het bestand uit KLIPLAB_ROOKTEST; dan exitcode 1.
@@ -1659,10 +1721,22 @@ if ($env:KLIPLAB_ROOKTEST) {
             }
         }
         try { $form.WindowState = 'Maximized'; [System.Windows.Forms.Application]::DoEvents() } catch { $fouten += ('maximaal: ' + $_.Exception.Message) }
-        $regels = @('Paginas: ' + (@($paginas.Keys) -join ', ')) + @($fouten | ForEach-Object { 'FOUT ' + $_ })
+        # Kliktest (alleen in de test): elke knop aanklikken en schermafbeeldingen maken. Daarna Opslaan, dat het venster sluit.
+        $kliktest = $env:KLIPLAB_KLIKTEST -and $env:KLIPLAB_SCHERMDIR -and (Test-Path -LiteralPath $env:KLIPLAB_KLIKTEST)
+        $verslag = @()
+        if ($kliktest) {
+            try { . $env:KLIPLAB_KLIKTEST; $verslag = @($script:klikRegels); $fouten += @($script:klikFouten) }
+            catch { $fouten += ('kliktest: ' + $_.Exception.Message + ' (regel ' + $_.InvocationInfo.ScriptLineNumber + ')') }
+        }
+        $regels = @('Paginas: ' + (@($paginas.Keys) -join ', ')) + $verslag + @($fouten | ForEach-Object { 'FOUT ' + $_ })
         if (-not $fouten) { $regels += 'OK' }
         Set-Content -LiteralPath $env:KLIPLAB_ROOKTEST -Value $regels -Encoding UTF8
-        $form.Close()
+        if ($kliktest) {
+            Toon-Pagina 'Instellingen'
+            $script:klikSluiter.Start()   # de melding "Opgeslagen" sluiten
+            $kOpslaan.PerformClick()
+        }
+        if ($form.Visible) { $form.Close() }
     })
     $form.Add_Shown({ $script:rookTimer.Start() })
 }
