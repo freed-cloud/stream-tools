@@ -7,7 +7,7 @@ try { Add-Type -AssemblyName System.Windows.Forms, System.Drawing -ErrorAction S
 try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch { }
 
 if (-not (Get-Variable KliplabServer -Scope Script -ErrorAction SilentlyContinue) -or -not $script:KliplabServer) {
-    $script:KliplabServer = if ($env:KLIPLAB_SERVER) { $env:KLIPLAB_SERVER.TrimEnd('/') } else { 'https://kliplab.freddydenhaan.com' }
+    $script:KliplabServer = if ($env:KLIPLAB_SERVER) { $env:KLIPLAB_SERVER.TrimEnd('/') } else { 'https://kliplab.freddy-fdh.workers.dev' }
 }
 $script:AccountPad = Join-Path (Join-Path $env:APPDATA 'Kliplab') 'account.json'
 

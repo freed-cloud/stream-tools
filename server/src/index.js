@@ -69,7 +69,9 @@ export function publicConfig(env) {
   return {
     versie: 1,
     google_client_id: env.GOOGLE_CLIENT_ID || '',
+    // Meta-app-ID en de configuratie-ID van "API setup with Unified login" (Facebook Login for Business).
     instagram_app_id: env.INSTAGRAM_APP_ID || '',
+    instagram_config_id: env.INSTAGRAM_CONFIG_ID || '',
     tiktok_client_key: env.TIKTOK_CLIENT_KEY || '',
     // true zodra TikTok de Direct Post-audit heeft goedgekeurd; tot dan gaat TikTok via de inbox.
     tiktok_direct_post: env.TIKTOK_DIRECT_POST === 'true',
@@ -92,21 +94,20 @@ function instagramTerug(url) {
   return new Response(null, { status: 302, headers: { location: doel.toString(), 'cache-control': 'no-store' } });
 }
 
+// Instagram via Meta "Unified login" (Facebook Login for Business met config_id). De code wordt omgeruild
+// voor een Business Integration System User-token; dat verloopt standaard niet.
+// Nieuwe Meta-apps kunnen de oudere "Instagram Login" (api.instagram.com) niet meer instellen.
+const META_VERSIE = 'v23.0';
 async function instagramToken(doFetch, env, url, body) {
   if (!body.code) return fout('invalid_request', 'code is nodig.');
-  const redirect = `${url.origin}/terug/instagram`;
-  const kort = await doFetch('https://api.instagram.com/oauth/access_token', {
-    method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ client_id: env.INSTAGRAM_APP_ID, client_secret: env.INSTAGRAM_APP_SECRET, grant_type: 'authorization_code', redirect_uri: redirect, code: String(body.code).replace(/#_$/, '') }),
+  const q = new URLSearchParams({
+    client_id: env.INSTAGRAM_APP_ID, client_secret: env.INSTAGRAM_APP_SECRET,
+    redirect_uri: `${url.origin}/terug/instagram`, code: String(body.code).replace(/#_$/, ''),
   });
-  const k = await kort.json().catch(() => ({}));
-  const kd = Array.isArray(k.data) ? k.data[0] || {} : k;
-  if (!kort.ok || !kd.access_token) return json(k, kort.ok ? 400 : kort.status);
-  const q = new URLSearchParams({ grant_type: 'ig_exchange_token', client_secret: env.INSTAGRAM_APP_SECRET, access_token: kd.access_token });
-  const lang = await doFetch(`https://graph.instagram.com/access_token?${q}`);
-  const l = await lang.json().catch(() => ({}));
-  if (!lang.ok || !l.access_token) return json(l, lang.ok ? 400 : lang.status);
-  return json({ access_token: l.access_token, expires_in: l.expires_in, user_id: String(kd.user_id || ''), permissions: kd.permissions || '' });
+  const r = await doFetch(`https://graph.facebook.com/${META_VERSIE}/oauth/access_token?${q}`);
+  const t = await r.json().catch(() => ({}));
+  if (!r.ok || !t.access_token) return json(t, r.ok ? 400 : r.status);
+  return json({ access_token: t.access_token, token_type: t.token_type || '', expires_in: t.expires_in || 0 });
 }
 
 async function proxyForm(doFetch, target, fields) {

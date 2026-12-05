@@ -4,7 +4,7 @@ import { route } from '../src/index.js';
 
 const env = {
   GOOGLE_CLIENT_ID: 'g-id', GOOGLE_CLIENT_SECRET: 'g-geheim',
-  INSTAGRAM_APP_ID: 'ig-id', INSTAGRAM_APP_SECRET: 'ig-geheim',
+  INSTAGRAM_APP_ID: 'ig-id', INSTAGRAM_APP_SECRET: 'ig-geheim', INSTAGRAM_CONFIG_ID: 'cfg-1',
   TIKTOK_CLIENT_KEY: 'tt-key', TIKTOK_CLIENT_SECRET: 'tt-geheim', TIKTOK_DIRECT_POST: 'false',
 };
 const base = 'https://kliplab.example';
@@ -24,6 +24,7 @@ test('config geeft alleen openbare ID\'s', async () => {
   const r = await route(new Request(base + '/config'), env);
   const j = await r.json();
   assert.equal(j.google_client_id, 'g-id');
+  assert.equal(j.instagram_config_id, 'cfg-1');
   assert.equal(j.tiktok_direct_post, false);
   assert.ok(!JSON.stringify(j).includes('geheim'));
 });
@@ -73,19 +74,25 @@ test('instagram terugpagina stuurt door naar de poort uit state', async () => {
   assert.equal(fout.status, 400);
 });
 
-test('instagram token: korte code wordt lang token', async () => {
-  const f = nepFetch([
-    { body: { data: [{ access_token: 'kort', user_id: 123, permissions: 'instagram_business_basic' }] } },
-    { body: { access_token: 'lang', token_type: 'bearer', expires_in: 5184000 } },
-  ]);
+test('instagram token (Unified login): code wordt omgeruild bij graph.facebook.com', async () => {
+  const f = nepFetch([{ body: { access_token: 'bisu', token_type: 'bearer' } }]);
   const r = await route(post('/instagram/token', { code: 'c#_' }), env, f);
   const j = await r.json();
   assert.equal(r.status, 200);
-  assert.equal(j.access_token, 'lang');
-  assert.equal(j.user_id, '123');
-  assert.equal(f.calls[0].body.redirect_uri, base + '/terug/instagram');
-  assert.equal(f.calls[0].body.code, 'c');
-  assert.ok(f.calls[1].url.startsWith('https://graph.instagram.com/access_token?'));
+  assert.equal(j.access_token, 'bisu');
+  assert.equal(j.expires_in, 0);
+  const u = new URL(f.calls[0].url);
+  assert.equal(u.host, 'graph.facebook.com');
+  assert.equal(u.pathname, '/v23.0/oauth/access_token');
+  assert.equal(u.searchParams.get('client_secret'), 'ig-geheim');
+  assert.equal(u.searchParams.get('redirect_uri'), base + '/terug/instagram');
+  assert.equal(u.searchParams.get('code'), 'c');
+});
+
+test('instagram token: fout van Meta gaat door', async () => {
+  const f = nepFetch([{ status: 400, body: { error: { message: 'Invalid code' } } }]);
+  const r = await route(post('/instagram/token', { code: 'x' }), env, f);
+  assert.equal(r.status, 400);
 });
 
 test('onbekende route en GET op een POST-route geven 404', async () => {

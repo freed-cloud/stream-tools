@@ -12,7 +12,7 @@ Daardoor blijft de server gratis, ook bij veel gebruikers.
 | `POST /google/token`, `/google/refresh` | Google-code of refresh-token omruilen (redirect alleen 127.0.0.1) |
 | `POST /tiktok/token`, `/tiktok/refresh` | Idem voor TikTok (redirect `http://127.0.0.1:53682/tiktok/`) |
 | `GET /terug/instagram` | https-terugpagina voor Instagram, stuurt door naar 127.0.0.1:poort uit `state` |
-| `POST /instagram/token` | Instagram-code omruilen voor een token van 60 dagen (verlengen doet de app zelf) |
+| `POST /instagram/token` | Meta-code (Unified login) omruilen voor een token dat niet verloopt |
 | `POST /account/registreer`, `/account/registreer/bevestig` | Kliplab-account maken: wachtwoord, daarna authenticator-app koppelen met QR-code (tweestapsverificatie staat altijd aan), 10 herstelcodes |
 | `POST /account/login`, `/account/login/code` | Inloggen: wachtwoord, dan code uit de authenticator-app of een herstelcode. Geeft een sessie van 30 dagen |
 | `GET /account/ik`, `POST /account/uitloggen` | Sessie controleren of beeindigen (`Authorization: Bearer <sessie>`) |
@@ -33,11 +33,13 @@ Nog niet gebouwd (heeft e-mail versturen nodig): e-mailadres bevestigen en wacht
 2. Vul de openbare ID's in `wrangler.toml` in.
 3. Zet de geheimen:
    `wrangler secret put GOOGLE_CLIENT_SECRET`, `wrangler secret put INSTAGRAM_APP_SECRET`, `wrangler secret put TIKTOK_CLIENT_SECRET`
-4. `wrangler deploy`, en koppel het domein `kliplab.freddydenhaan.com` aan de Worker (Workers > Settings > Domains).
+4. `wrangler deploy`. De Worker draait op `https://kliplab.freddy-fdh.workers.dev` (Cloudflare, gratis). Een eigen domein kan later via Workers > Settings > Domains.
    Een ander adres? Zet dan `$KliplabServer` in `Kliplab/app/ClipPoster.ps1` op dat adres.
 5. Zet bij de platforms deze terug-adressen:
    - Google (OAuth-client type *Desktop*): niets nodig, loopback mag altijd.
-   - Instagram (Meta-app > Instagram > API setup with Instagram login > Business login settings): `https://kliplab.freddydenhaan.com/terug/instagram`
+   - Instagram (Meta-app, eigendom van een bedrijfsportfolio > Use cases > Instagram > API setup with Unified login > Create new configuration):
+     redirect `https://kliplab.freddy-fdh.workers.dev/terug/instagram`, token dat niet verloopt, rechten om content te publiceren.
+     Zet de configuratie-ID in `INSTAGRAM_CONFIG_ID` (wrangler.toml). Nieuwe Meta-apps kunnen de oudere Instagram Login niet meer instellen.
    - TikTok (Login Kit > Desktop): `http://127.0.0.1:53682/tiktok/`
 6. Na de TikTok Direct Post-audit: `TIKTOK_DIRECT_POST = "true"` en opnieuw `wrangler deploy`.
 

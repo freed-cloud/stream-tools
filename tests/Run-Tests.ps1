@@ -582,7 +582,7 @@ $KliplabServer = ''; $script:CentraalCfg = $null
 $f = ''; try { [void](Get-ClientSecret) } catch { $f = $_.Exception.Message }
 Check ($f -match 'YouTube is nog niet gekoppeld') 'zonder server en zonder eigen sleutel: melding'
 # Server geeft de openbare ID's: YouTube gebruikt de centrale Kliplab-koppeling.
-$script:CentraalCfg = [pscustomobject]@{ versie = 1; google_client_id = 'kliplab.apps.googleusercontent.com'; instagram_app_id = '123'; tiktok_client_key = 'aw123'; tiktok_direct_post = $false }
+$script:CentraalCfg = [pscustomobject]@{ versie = 1; google_client_id = 'kliplab.apps.googleusercontent.com'; instagram_app_id = '123'; instagram_config_id = 'cfg'; tiktok_client_key = 'aw123'; tiktok_direct_post = $false }
 $cl = Get-ClientSecret
 Check ($cl.Centraal -and $cl.client_id -eq 'kliplab.apps.googleusercontent.com' -and -not $cl.client_secret) 'YouTube centraal: client-ID van de server, geen geheim in de app'
 Check ((Test-Centraal 'instagram_app_id') -and -not (Test-Centraal 'onbekend')) 'Test-Centraal'
@@ -603,6 +603,10 @@ Check ((Get-TikTokUitleg 'spam_risk_too_many_pending_share') -match 'inbox') 'ui
 # Instagram: Instagram Login gebruikt graph.instagram.com, de oude koppeling graph.facebook.com.
 Check ((Get-InstaBasis ([pscustomobject]@{ Soort = 'instagram' })) -eq 'https://graph.instagram.com') 'Instagram Login: graph.instagram.com'
 Check ((Get-InstaBasis ([pscustomobject]@{ AppId = '1' })) -eq 'https://graph.facebook.com') 'oude Instagram-koppeling: graph.facebook.com'
+Check ((Get-InstaBasis ([pscustomobject]@{ Soort = 'unified' })) -eq 'https://graph.facebook.com') 'Unified login: graph.facebook.com'
+Save-Koppeling $InstaFile ([pscustomobject]@{ Soort = 'unified'; IgId = '17841'; IgNaam = 'test'; Token = (Protect-Text 'bisu-1'); TokenVan = (Get-Date).ToUniversalTime().ToString('o'); TokenTot = ''; Auto = $true })
+Check ((Get-InstaToken) -eq 'bisu-1') 'Unified login: token zonder einddatum gelezen'
+Check (Test-InstaGekoppeld) 'Unified login telt als gekoppeld'
 # Token dat nog lang geldig is: niet verlengen (geen internet nodig).
 $nu = (Get-Date).ToUniversalTime()
 Save-Koppeling $InstaFile ([pscustomobject]@{ Soort = 'instagram'; IgId = '17841'; IgNaam = 'test'; Token = (Protect-Text 'tok-123'); TokenVan = $nu.ToString('o'); TokenTot = $nu.AddDays(59).ToString('o'); Auto = $true })
