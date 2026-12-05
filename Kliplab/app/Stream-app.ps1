@@ -22,7 +22,7 @@ try {
 } catch { }
 
 # ---------- paden ----------
-$KliplabVersie = '1.7.3'
+$KliplabVersie = '1.7.4'
 $app     = $PSScriptRoot                                           # programmabestanden
 . (Join-Path $app 'onderdelen.ps1')                                # standaardmappen, ffmpeg en Python zoeken
 . (Join-Path $app 'bijwerken.ps1')                                 # nieuwe versie zoeken en veilig installeren
@@ -1184,7 +1184,7 @@ Nieuwe-Stap 'Onderdelen installeren' 'ffmpeg (knippen) en de momenten-zoeker. Ga
     { [bool](Zoeker-Klaar) } { if (-not $script:zoekerBezig -and -not (Zoeker-Klaar -Opnieuw)) { Start-Zoeker-Installatie }; Toon-Pagina 'Instellingen'; Ververs-Instellingen }
 Nieuwe-Stap 'Clip-hulp met Windows laten starten' 'Dan maakt Kliplab na elke stream vanzelf clips.' 'Aanzetten' $false `
     { Test-Path -LiteralPath $opstartLnk } { Zet-Opstarten $true; Start-ClipHulp; Ververs-AanDeSlag }
-Nieuwe-Stap 'YouTube koppelen' 'Met een eigen gratis Google-project; de uitleg opent vanzelf.' 'Koppelen' $false `
+Nieuwe-Stap 'YouTube koppelen' 'Alleen inloggen bij Google, je browser opent vanzelf.' 'Koppelen' $false `
     { $script:posterGeladen -and (Test-Path -LiteralPath $TokenFile) } { Poster-Doe { Connect-YouTube }; Ververs-AanDeSlag }
 Nieuwe-Stap 'Instagram koppelen' 'Clips als Reel op Instagram, ook automatisch.' 'Koppelen' $true `
     { $script:posterGeladen -and (Test-InstaGekoppeld) } { Poster-Doe { Invoke-Socials }; Ververs-AanDeSlag }

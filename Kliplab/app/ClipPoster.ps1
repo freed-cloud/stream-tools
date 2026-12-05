@@ -2774,7 +2774,8 @@ function Open-Clipsmap {
 function Invoke-InstellingenKnop { if (Show-Settings $false) { Set-Status 'Instellingen opgeslagen.'; Refresh-List } }
 function Connect-YouTube {
     # Geen eigen Google-project nodig: dan logt de klant direct in via de centrale Kliplab-koppeling.
-    if (-not (Test-Path -LiteralPath $SecretFile) -and (Test-Centraal 'google_client_id')) {
+    # Ook met een bestaand eigen client_secret.json (oude installaties) alleen nog inloggen, geen uitleg over Google Cloud.
+    if ((Test-Path -LiteralPath $SecretFile) -or (Test-Centraal 'google_client_id')) {
         $msg = "Je browser opent zo.`n`nLog in bij Google, kies het kanaal {0} en laat alle vinkjes aan staan." -f (Get-KanaalTekst)
         if ([System.Windows.Forms.MessageBox]::Show($msg, 'YouTube koppelen', 'OKCancel') -ne 'OK') { return }
     } else {
