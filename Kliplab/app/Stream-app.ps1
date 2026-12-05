@@ -10,6 +10,7 @@ $script:foutLog = Join-Path $env:APPDATA 'Kliplab\kliplab-fout.txt'
 trap {
     $t = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss') + '  ' + $_.Exception.Message + '  (regel ' + $_.InvocationInfo.ScriptLineNumber + ')'
     try { Add-Content -LiteralPath $script:foutLog -Value $t -Encoding UTF8 } catch { }
+    if ($env:KLIPLAB_ROOKTEST) { try { Add-Content -LiteralPath $env:KLIPLAB_ROOKTEST -Value ('FOUT ' + $t) -Encoding UTF8 } catch { }; [Environment]::Exit(1) }
     try { [System.Windows.Forms.MessageBox]::Show(('Kliplab kwam een fout tegen:' + [Environment]::NewLine + [Environment]::NewLine + $t), 'Kliplab') | Out-Null } catch { }
     break
 }
@@ -22,7 +23,7 @@ try {
 } catch { }
 
 # ---------- paden ----------
-$KliplabVersie = '1.7.3'
+$KliplabVersie = '1.7.4'
 $app     = $PSScriptRoot                                           # programmabestanden
 . (Join-Path $app 'onderdelen.ps1')                                # standaardmappen, ffmpeg en Python zoeken
 . (Join-Path $app 'bijwerken.ps1')                                 # nieuwe versie zoeken en veilig installeren
@@ -1184,7 +1185,7 @@ Nieuwe-Stap 'Onderdelen installeren' 'ffmpeg (knippen) en de momenten-zoeker. Ga
     { [bool](Zoeker-Klaar) } { if (-not $script:zoekerBezig -and -not (Zoeker-Klaar -Opnieuw)) { Start-Zoeker-Installatie }; Toon-Pagina 'Instellingen'; Ververs-Instellingen }
 Nieuwe-Stap 'Clip-hulp met Windows laten starten' 'Dan maakt Kliplab na elke stream vanzelf clips.' 'Aanzetten' $false `
     { Test-Path -LiteralPath $opstartLnk } { Zet-Opstarten $true; Start-ClipHulp; Ververs-AanDeSlag }
-Nieuwe-Stap 'YouTube koppelen' 'Met een eigen gratis Google-project; de uitleg opent vanzelf.' 'Koppelen' $false `
+Nieuwe-Stap 'YouTube koppelen' 'Alleen inloggen bij Google, je browser opent vanzelf.' 'Koppelen' $false `
     { $script:posterGeladen -and (Test-Path -LiteralPath $TokenFile) } { Poster-Doe { Connect-YouTube }; Ververs-AanDeSlag }
 Nieuwe-Stap 'Instagram koppelen' 'Clips als Reel op Instagram, ook automatisch.' 'Koppelen' $true `
     { $script:posterGeladen -and (Test-InstaGekoppeld) } { Poster-Doe { Invoke-Socials }; Ververs-AanDeSlag }
@@ -1370,22 +1371,25 @@ $clipsRechts.Dock = 'Right'; $clipsRechts.Width = 260; $clipsRechts.FlowDirectio
 $clipsRechts.BackColor = $cAchter; $clipsRechts.Padding = '16,0,0,0'; $clipsRechts.AutoScroll = $true; Donker $clipsRechts
 function Breed($k) { $k.AutoSize = $false; $k.Width = 236; $k.Margin = '0,0,0,8'; return $k }
 $clipsRechts.Controls.Add((Breed (Knop 'Afspelen' 'hoofd' {
-    Gekozen-Clips | Select-Object -First 1 | ForEach-Object {
+    Gekozen-ClipsMeld | Select-Object -First 1 | ForEach-Object {
         if ($_ -like '*.kliplab') {
             # Uit de kluis: tijdelijk ontsleutelen; Kliplab ruimt die kopie op bij afsluiten en bij de volgende start.
             try { Invoke-Item -LiteralPath (Kluis-Bekijkpad $_) } catch { Meld ('Openen uit de kluis lukt niet: ' + $_.Exception.Message) }
         } else { Invoke-Item -LiteralPath $_ }
     }
 })))
-$clipsRechts.Controls.Add((Breed (Knop 'Laat zien in map' 'gewoon' { Gekozen-Clips | Select-Object -First 1 | ForEach-Object { Start-Process explorer.exe -ArgumentList ('/select,"' + $_ + '"') } })))
+$clipsRechts.Controls.Add((Breed (Knop 'Laat zien in map' 'gewoon' { Gekozen-ClipsMeld | Select-Object -First 1 | ForEach-Object { Start-Process explorer.exe -ArgumentList ('/select,"' + $_ + '"') } })))
 $clipsRechts.Controls.Add((Breed (Knop 'Kopie naar Vandaag posten' 'gewoon' {
-    $g = Gekozen-Clips; if ($g.Count -eq 0) { return }
+    $g = @(Gekozen-ClipsMeld); if ($g.Count -eq 0) { return }
     New-Item -ItemType Directory -Force -Path $posten | Out-Null
     foreach ($p in $g) {
         if ($p -like '*.kliplab') {
             $naam = (Split-Path -Leaf $p) -replace '(\.\d{8}-\d{6})?\.kliplab$', ''
             try { Kluis-Ontsleutel $p (Vrije-Pad $posten $naam) } catch { Meld ('Uit de kluis halen lukt niet: ' + $_.Exception.Message); return }
-        } else { Copy-Item -LiteralPath $p -Destination (Vrije-Pad $posten (Split-Path -Leaf $p)) }
+        } else {
+            try { Copy-Item -LiteralPath $p -Destination (Vrije-Pad $posten (Split-Path -Leaf $p)) -ErrorAction Stop }
+            catch { Meld ('Kopiëren lukt niet: ' + $_.Exception.Message); return }
+        }
     }
     Meld ($g.Count.ToString() + ' clip(s) gekopieerd naar Vandaag posten.')
 })))
@@ -1394,22 +1398,28 @@ $script:cmbSpel = New-Object System.Windows.Forms.ComboBox
 $cmbSpel.FlatStyle = 'Flat'; $cmbSpel.BackColor = $cKaart2; $cmbSpel.ForeColor = $cTekst; $cmbSpel.Width = 236; $cmbSpel.Margin = '0,0,0,8'
 $clipsRechts.Controls.Add($cmbSpel)
 $clipsRechts.Controls.Add((Breed (Knop 'Verplaatsen' 'gewoon' {
-    $g = Gekozen-Clips; $spel = $cmbSpel.Text.Trim()
-    if ($g.Count -eq 0 -or $spel -eq '') { return }
+    $g = @(Gekozen-ClipsMeld); if ($g.Count -eq 0) { return }
+    $spel = $cmbSpel.Text.Trim()
+    if ($spel -eq '') { Meld 'Kies of typ eerst een spelmap (boven de knop Verplaatsen).'; return }
     if (Kluis-Gekozen) { return }
     if ($spel -match '[\\/:*?"<>|]') { Meld 'Die mapnaam kan niet.'; return }
     $doelMap = Join-Path $aiMap $spel
     New-Item -ItemType Directory -Force -Path $doelMap | Out-Null
-    foreach ($p in $g) { Move-Item -LiteralPath $p -Destination (Vrije-Pad $doelMap (Split-Path -Leaf $p)) }
+    $mis = @()
+    foreach ($p in $g) { try { Move-Item -LiteralPath $p -Destination (Vrije-Pad $doelMap (Split-Path -Leaf $p)) -ErrorAction Stop } catch { $mis += (Split-Path -Leaf $p) } }
+    if ($mis.Count) { Meld ('Niet verplaatst (misschien in gebruik): ' + ($mis -join ', ')) }
     Ververs-Clips
 })))
 $lExtra = Label-Maak 'Naam' $fKlein $cZacht; $lExtra.Margin = '0,12,0,4'; $clipsRechts.Controls.Add($lExtra)
 $clipsRechts.Controls.Add((Breed (Knop 'Markeer: muziek eronder' 'gewoon' {
+    $g = @(Gekozen-ClipsMeld); if ($g.Count -eq 0) { return }
     if (Kluis-Gekozen) { return }
-    foreach ($p in (Gekozen-Clips)) {
-        $f = Get-Item -LiteralPath $p
-        if ($f.BaseName -match ' - MUZIEK$') { continue }
-        Rename-Item -LiteralPath $p -NewName (Split-Path -Leaf (Vrije-Pad $f.DirectoryName ($f.BaseName + ' - MUZIEK' + $f.Extension)))
+    foreach ($p in $g) {
+        try {
+            $f = Get-Item -LiteralPath $p -ErrorAction Stop
+            if ($f.BaseName -match ' - MUZIEK$') { continue }
+            Rename-Item -LiteralPath $p -NewName (Split-Path -Leaf (Vrije-Pad $f.DirectoryName ($f.BaseName + ' - MUZIEK' + $f.Extension))) -ErrorAction Stop
+        } catch { Meld ('Markeren lukt niet voor ' + (Split-Path -Leaf $p) + ': ' + $_.Exception.Message) }
     }
     Ververs-Clips
 })))
@@ -1443,9 +1453,11 @@ $clipsRechts.Controls.Add((Breed (Knop 'Geposte clips in kluis zetten' 'gewoon' 
 })))
 $lWeg = Label-Maak ' ' $fKlein $cZacht; $lWeg.Margin = '0,12,0,4'; $clipsRechts.Controls.Add($lWeg)
 $clipsRechts.Controls.Add((Breed (Knop 'Naar prullenbak' 'gevaar' {
-    $g = Gekozen-Clips; if ($g.Count -eq 0) { return }
+    $g = @(Gekozen-ClipsMeld); if ($g.Count -eq 0) { return }
     if (-not (Vraag ($g.Count.ToString() + ' clip(s) naar de prullenbak? Je kunt ze daar nog terughalen.'))) { return }
-    foreach ($p in $g) { try { Naar-Prullenbak $p } catch { } }
+    $mis = @()
+    foreach ($p in $g) { try { Naar-Prullenbak $p } catch { $mis += (Split-Path -Leaf $p) } }
+    if ($mis.Count) { Meld ('Niet naar de prullenbak (misschien in gebruik): ' + ($mis -join ', ')) }
     Ververs-Clips
 })))
 
@@ -1456,6 +1468,8 @@ $pClips.Controls.Add($clipsBoven)
 $clipsMidden.BringToFront()
 
 function Gekozen-Clips { return @($lvClips.SelectedItems | ForEach-Object { [string]$_.Tag }) }
+# Zelfde, maar met een melding als er niets gekozen is (anders lijkt de knop niets te doen).
+function Gekozen-ClipsMeld { $g = @(Gekozen-Clips); if (-not $g.Count) { Meld 'Kies eerst een clip in de lijst.' }; return $g }
 function Kluis-Gekozen { if (@(Gekozen-Clips | Where-Object { $_ -like '*.kliplab' }).Count) { Meld 'Dit kan niet met clips in de kluis. Zet ze eerst terug of maak een kopie naar Vandaag posten.'; return $true }; return $false }
 function Ververs-Clips {
     $lvClips.BeginUpdate(); $lvClips.Items.Clear()
@@ -1628,6 +1642,30 @@ $timer.Add_Tick({
     if ($paginas['Overzicht'].Visible) { try { Ververs-Start } catch { } }
     if ($paginas['Instellingen'].Visible -or $script:zoekerBezig) { try { Ververs-Instellingen } catch { } }
 })
+# Rooktest (GitHub Actions): elke pagina openen op verschillende venstergroottes en dan sluiten.
+# Fouten (ook uit Resize- en Layout-events) komen in het bestand uit KLIPLAB_ROOKTEST; dan exitcode 1.
+if ($env:KLIPLAB_ROOKTEST) {
+    $script:rookTimer = New-Object System.Windows.Forms.Timer
+    $script:rookTimer.Interval = 1500
+    $script:rookTimer.Add_Tick({
+        $script:rookTimer.Stop()
+        $fouten = @()
+        foreach ($maat in @('760,560', '1024,700', '1440,900', '1920,1050', '900,1000')) {
+            foreach ($naam in @($paginas.Keys)) {
+                try {
+                    $form.WindowState = 'Normal'; $form.Size = $maat; Toon-Pagina $naam
+                    [System.Windows.Forms.Application]::DoEvents()
+                } catch { $fouten += ('{0} op {1}: {2} (regel {3})' -f $naam, $maat, $_.Exception.Message, $_.InvocationInfo.ScriptLineNumber) }
+            }
+        }
+        try { $form.WindowState = 'Maximized'; [System.Windows.Forms.Application]::DoEvents() } catch { $fouten += ('maximaal: ' + $_.Exception.Message) }
+        $regels = @('Paginas: ' + (@($paginas.Keys) -join ', ')) + @($fouten | ForEach-Object { 'FOUT ' + $_ })
+        if (-not $fouten) { $regels += 'OK' }
+        Set-Content -LiteralPath $env:KLIPLAB_ROOKTEST -Value $regels -Encoding UTF8
+        $form.Close()
+    })
+    $form.Add_Shown({ $script:rookTimer.Start() })
+}
 $form.Add_Shown({
     # Oude opstart-snelkoppeling (via Start clip-hulp.bat) omzetten naar de nieuwe, zonder zwart venster
     try {
