@@ -90,6 +90,9 @@ function Bestandsnaam([string]$pagina) { return 'kliplab-' + (($pagina.ToLowerIn
 # Een klik uitvoeren en opschrijven wat er gebeurde: welke meldingen opengingen en of er een fout was.
 function Klik([string]$pagina, [string]$wat, [scriptblock]$actie) {
     $script:klikGezien.Clear()
+    # Op Clips en Opslag voor elke klik weer de eerste regel kiezen (een vorige klik kan de clip verplaatst hebben).
+    if ($pagina -eq 'Clips' -and $lvClips.Items.Count) { $lvClips.SelectedItems.Clear(); $lvClips.Items[0].Selected = $true }
+    if ($pagina -eq 'Opslag' -and $lvOpn.Items.Count -and -not $lvOpn.SelectedItems.Count) { $lvOpn.Items[0].Selected = $true }
     $voor = $global:Error.Count
     $fout = ''
     try { & $actie } catch { $fout = $_.Exception.Message }
@@ -155,7 +158,11 @@ function Test-Pagina([string]$pagina) {
         }
         if (-not $k.Enabled) { $script:klikRegels.Add(('UIT        {0} > {1}: knop staat uit (grijs)' -f $pagina, $tekst)); continue }
         Klik $pagina $tekst { $k.PerformClick() }
-        if (-not $paginas[$pagina].Visible) { Toon-Pagina $pagina }   # een knop die naar een andere pagina gaat
+        if ($k.Text.Trim() -ne $tekst) { $script:klikRegels.Add(('NA KLIK    {0} > {1}: knop heet nu "{2}"' -f $pagina, $tekst, $k.Text.Trim())) }
+        if (-not $paginas[$pagina].Visible) {   # een knop die naar een andere pagina gaat
+            $script:klikRegels.Add(('NA KLIK    {0} > {1}: opent pagina {2}' -f $pagina, $tekst, (@($paginas.Keys | Where-Object { $paginas[$_].Visible }) -join ',')))
+            Toon-Pagina $pagina
+        }
     }
 }
 function Test-Menu([string]$pagina, [string]$pad, $items) {
@@ -195,10 +202,13 @@ foreach ($pagina in $volgorde) {
     if ($pagina -eq 'Opslag') { Toon-Pagina 'Opslag'; if ($lvOpn.Items.Count) { $lvOpn.Items[0].Selected = $true } }
     Test-Pagina $pagina
 }
-# Instellingen ook met de andere mappen open (vinkje).
-Toon-Pagina 'Instellingen'; $chkMappen.Checked = $true; [System.Windows.Forms.Application]::DoEvents()
+# Instellingen met het vinkje "Andere mappen zelf kiezen" uit en aan.
+Toon-Pagina 'Instellingen'
+foreach ($aan in $false, $true) {
+    $chkMappen.Checked = $aan; [System.Windows.Forms.Application]::DoEvents()
+    $script:klikRegels.Add(('KNOPPEN    Instellingen, andere mappen {0}: {1} zichtbaar' -f $(if ($aan) { 'open' } else { 'dicht' }), @(Alle-Knoppen $paginas['Instellingen']).Count))
+}
 Bewaar-Scherm 'kliplab-instellingen-alle-mappen'
-$script:klikRegels.Add(('KNOPPEN    Instellingen (alle mappen open): {0} zichtbaar' -f @(Alle-Knoppen $paginas['Instellingen']).Count))
 $chkMappen.Checked = $false
 Toon-Pagina 'Overzicht'
 $script:klikSluiter.Stop()

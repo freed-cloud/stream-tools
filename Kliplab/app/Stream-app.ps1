@@ -1712,6 +1712,16 @@ if ($env:KLIPLAB_ROOKTEST) {
     $script:rookTimer.Add_Tick({
         $script:rookTimer.Stop()
         $fouten = @()
+        # Eerst een schermafbeelding van Instellingen zoals hij opent, voor het testen van venstergroottes.
+        if ($env:KLIPLAB_SCHERMDIR) {
+            try {
+                New-Item -ItemType Directory -Force -Path $env:KLIPLAB_SCHERMDIR | Out-Null
+                $form.Size = '1240,800'; Toon-Pagina 'Instellingen'; [System.Windows.Forms.Application]::DoEvents()
+                $bmp = New-Object System.Drawing.Bitmap($form.Width, $form.Height)
+                $form.DrawToBitmap($bmp, (New-Object System.Drawing.Rectangle(0, 0, $form.Width, $form.Height)))
+                $bmp.Save((Join-Path $env:KLIPLAB_SCHERMDIR 'kliplab-instellingen-bij-openen.png'), [System.Drawing.Imaging.ImageFormat]::Png); $bmp.Dispose()
+            } catch { }
+        }
         foreach ($maat in @('760,560', '1024,700', '1440,900', '1920,1050', '900,1000')) {
             foreach ($naam in @($paginas.Keys)) {
                 try {
