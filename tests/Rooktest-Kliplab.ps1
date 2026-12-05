@@ -20,6 +20,8 @@ function Draai([string]$naam, [string]$appdata, [string]$testRoot, [switch]$Klik
     $env:KLIPLAB_SCHERMDIR = $(if ($Klik) { Join-Path $repo 'schermafbeeldingen' } else { '' })
     $env:KLIPLAB_ROOKTEST = $uit
     $env:KLIPLAB_GEEN_UPDATECHECK = '1'
+    # Sinds de Kliplab-server accounts aanbiedt, vraagt Kliplab eerst om in te loggen. De test slaat dat over.
+    $env:KLIPLAB_TESTROOT = $basis; $env:KLIPLAB_GEEN_ACCOUNT = '1'
     $env:CLIPPOSTER_TESTROOT = $testRoot
     $p = Start-Process powershell.exe -ArgumentList @('-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', $stream) -PassThru -NoNewWindow -RedirectStandardError (Join-Path $basis "$naam-stderr.txt")
     $null = $p.Handle
