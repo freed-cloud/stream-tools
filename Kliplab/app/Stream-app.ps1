@@ -22,7 +22,7 @@ try {
 } catch { }
 
 # ---------- paden ----------
-$KliplabVersie = '1.7.0'
+$KliplabVersie = '1.7.1'
 $app     = $PSScriptRoot                                           # programmabestanden
 . (Join-Path $app 'onderdelen.ps1')                                # standaardmappen, ffmpeg en Python zoeken
 . (Join-Path $app 'bijwerken.ps1')                                 # nieuwe versie zoeken en veilig installeren
@@ -856,10 +856,11 @@ $script:pClip = New-Object System.Windows.Forms.Panel
 $pClip.Dock = 'Fill'; $pClip.BackColor = $cKaart; $pClip.AutoScroll = $true; $pClip.Margin = '0,0,0,0'
 Dubbel $pClip   # gewone (lichte) schuifbalk: die is op de donkere kaart beter te zien
 # Nooit breder dan het vak: dan lopen invoervakken niet buiten beeld en komt er geen schuifbalk opzij.
-$pClip.Add_Resize({ param($s, $e) $clipStapel.MaximumSize = New-Object System.Drawing.Size([Math]::Max(200, $s.ClientSize.Width), 0) })
+$pClip.Add_Resize({ param($s, $e) if ($clipStapel) { $clipStapel.MaximumSize = New-Object System.Drawing.Size([Math]::Max(200, $s.ClientSize.Width), 0) } })
 [void](Regel $kClip $pClip -Vul)
 $clipStapel = Stapel
 $clipStapel.Padding = '0,0,12,0'
+$clipStapel.MaximumSize = New-Object System.Drawing.Size([Math]::Max(200, $pClip.ClientSize.Width), 0)
 $pClip.Controls.Add($clipStapel)
 function Post-Invoer([int]$h) {
     $t = New-Object System.Windows.Forms.TextBox
