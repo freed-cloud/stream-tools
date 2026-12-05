@@ -26,3 +26,11 @@ CREATE TABLE IF NOT EXISTS herstelcodes (
   gebruikt INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS herstel_user ON herstelcodes(user_id);
+CREATE TABLE IF NOT EXISTS abonnementen (
+  user_id INTEGER PRIMARY KEY,
+  paddle_id TEXT NOT NULL,
+  klant_id TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL,
+  tot TEXT,
+  bijgewerkt INTEGER NOT NULL
+);

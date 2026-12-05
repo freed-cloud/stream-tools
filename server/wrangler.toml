@@ -11,6 +11,9 @@ GOOGLE_CLIENT_ID = ""
 INSTAGRAM_APP_ID = ""
 TIKTOK_CLIENT_KEY = ""
 TIKTOK_DIRECT_POST = "false"
+# Abonnement (Paddle). Geheimen: wrangler secret put PADDLE_API_KEY / PADDLE_WEBHOOK_SECRET
+PADDLE_PRICE_ID = ""
+PADDLE_SANDBOX = "true"
 
 # Kliplab-accounts (tweestapsverificatie). Eenmalig:
 #   wrangler d1 create kliplab            -> zet de database_id hieronder en haal de # weg
