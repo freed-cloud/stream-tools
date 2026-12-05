@@ -1,5 +1,6 @@
 // Kliplab-abonnement via Paddle (Billing). Paddle regelt betalen en btw; deze server onthoudt alleen
-// per Kliplab-account de status van het abonnement, zodat de app kan vragen: "mag deze gebruiker Kliplab gebruiken?".
+// per Kliplab-account de status van het abonnement. Freemium: de basis (clips maken, posten, koppelen) blijft gratis
+// en onbeperkt; alleen betaalde uitbreidingen vragen een actief abonnement (heeftAbonnement).
 //
 // Routes:
 //   GET  /abonnement            (sessie)  -> { actief, status, tot }
@@ -23,6 +24,13 @@ export async function abonnement(request, env, pad) {
   if (pad === '/abonnement' && request.method === 'GET') return json(await status(env, gebruiker.id));
   if (pad === '/abonnement/kopen' && request.method === 'POST') return kopen(env, gebruiker);
   return json({ error: 'not_found' }, 404);
+}
+
+// Voor betaalde uitbreidingen: true bij een geldige sessie met actief abonnement. De gratis basis (posten, koppelen) gebruikt dit niet.
+export async function heeftAbonnement(request, env) {
+  if (!env.DB) return false;
+  const g = await sessieGebruiker(request, env);
+  return !!g && (await status(env, g.id)).actief;
 }
 
 export async function status(env, userId) {

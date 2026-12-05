@@ -95,3 +95,9 @@ test('kopen: maakt Paddle-transactie met Kliplab-gebruiker en geeft de betaal-ur
   const fout = await _kopen(env, { id: 8 }, async () => new Response('{}', { status: 400 }));
   assert.equal(fout.status, 502);
 });
+
+test('heeftAbonnement: alleen met sessie en actief abonnement', async () => {
+  const { heeftAbonnement } = await import('../src/abonnement.js');
+  assert.equal(await heeftAbonnement(new Request(base + '/x'), { DB: nepD1() }), false);
+  assert.equal(await heeftAbonnement(new Request(base + '/x'), {}), false);
+});

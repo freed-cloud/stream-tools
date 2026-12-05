@@ -60,7 +60,8 @@ Met één centrale app per platform tellen sommige limieten voor alle gebruikers
 
 ## Abonnement (Paddle)
 
-Kliplab is een abonnement. Paddle regelt betalen en btw; de server onthoudt per Kliplab-account alleen de status.
+Freemium: de basis van Kliplab (clips maken, posten, koppelen) is gratis en onbeperkt. Alleen betaalde uitbreidingen vragen een abonnement;
+zo'n route checkt dat met `heeftAbonnement(request, env)`. Paddle regelt betalen en btw; de server onthoudt per Kliplab-account alleen de status.
 
 | Route | Wat |
 |---|---|
