@@ -22,7 +22,7 @@ try {
 } catch { }
 
 # ---------- paden ----------
-$KliplabVersie = '1.7.3'
+$KliplabVersie = '1.7.4'
 $app     = $PSScriptRoot                                           # programmabestanden
 . (Join-Path $app 'onderdelen.ps1')                                # standaardmappen, ffmpeg en Python zoeken
 . (Join-Path $app 'bijwerken.ps1')                                 # nieuwe versie zoeken en veilig installeren
@@ -1370,22 +1370,25 @@ $clipsRechts.Dock = 'Right'; $clipsRechts.Width = 260; $clipsRechts.FlowDirectio
 $clipsRechts.BackColor = $cAchter; $clipsRechts.Padding = '16,0,0,0'; $clipsRechts.AutoScroll = $true; Donker $clipsRechts
 function Breed($k) { $k.AutoSize = $false; $k.Width = 236; $k.Margin = '0,0,0,8'; return $k }
 $clipsRechts.Controls.Add((Breed (Knop 'Afspelen' 'hoofd' {
-    Gekozen-Clips | Select-Object -First 1 | ForEach-Object {
+    Gekozen-ClipsMeld | Select-Object -First 1 | ForEach-Object {
         if ($_ -like '*.kliplab') {
             # Uit de kluis: tijdelijk ontsleutelen; Kliplab ruimt die kopie op bij afsluiten en bij de volgende start.
             try { Invoke-Item -LiteralPath (Kluis-Bekijkpad $_) } catch { Meld ('Openen uit de kluis lukt niet: ' + $_.Exception.Message) }
         } else { Invoke-Item -LiteralPath $_ }
     }
 })))
-$clipsRechts.Controls.Add((Breed (Knop 'Laat zien in map' 'gewoon' { Gekozen-Clips | Select-Object -First 1 | ForEach-Object { Start-Process explorer.exe -ArgumentList ('/select,"' + $_ + '"') } })))
+$clipsRechts.Controls.Add((Breed (Knop 'Laat zien in map' 'gewoon' { Gekozen-ClipsMeld | Select-Object -First 1 | ForEach-Object { Start-Process explorer.exe -ArgumentList ('/select,"' + $_ + '"') } })))
 $clipsRechts.Controls.Add((Breed (Knop 'Kopie naar Vandaag posten' 'gewoon' {
-    $g = Gekozen-Clips; if ($g.Count -eq 0) { return }
+    $g = @(Gekozen-ClipsMeld); if ($g.Count -eq 0) { return }
     New-Item -ItemType Directory -Force -Path $posten | Out-Null
     foreach ($p in $g) {
         if ($p -like '*.kliplab') {
             $naam = (Split-Path -Leaf $p) -replace '(\.\d{8}-\d{6})?\.kliplab$', ''
             try { Kluis-Ontsleutel $p (Vrije-Pad $posten $naam) } catch { Meld ('Uit de kluis halen lukt niet: ' + $_.Exception.Message); return }
-        } else { Copy-Item -LiteralPath $p -Destination (Vrije-Pad $posten (Split-Path -Leaf $p)) }
+        } else {
+            try { Copy-Item -LiteralPath $p -Destination (Vrije-Pad $posten (Split-Path -Leaf $p)) -ErrorAction Stop }
+            catch { Meld ('Kopiëren lukt niet: ' + $_.Exception.Message); return }
+        }
     }
     Meld ($g.Count.ToString() + ' clip(s) gekopieerd naar Vandaag posten.')
 })))
@@ -1394,22 +1397,28 @@ $script:cmbSpel = New-Object System.Windows.Forms.ComboBox
 $cmbSpel.FlatStyle = 'Flat'; $cmbSpel.BackColor = $cKaart2; $cmbSpel.ForeColor = $cTekst; $cmbSpel.Width = 236; $cmbSpel.Margin = '0,0,0,8'
 $clipsRechts.Controls.Add($cmbSpel)
 $clipsRechts.Controls.Add((Breed (Knop 'Verplaatsen' 'gewoon' {
-    $g = Gekozen-Clips; $spel = $cmbSpel.Text.Trim()
-    if ($g.Count -eq 0 -or $spel -eq '') { return }
+    $g = @(Gekozen-ClipsMeld); if ($g.Count -eq 0) { return }
+    $spel = $cmbSpel.Text.Trim()
+    if ($spel -eq '') { Meld 'Kies of typ eerst een spelmap (boven de knop Verplaatsen).'; return }
     if (Kluis-Gekozen) { return }
     if ($spel -match '[\\/:*?"<>|]') { Meld 'Die mapnaam kan niet.'; return }
     $doelMap = Join-Path $aiMap $spel
     New-Item -ItemType Directory -Force -Path $doelMap | Out-Null
-    foreach ($p in $g) { Move-Item -LiteralPath $p -Destination (Vrije-Pad $doelMap (Split-Path -Leaf $p)) }
+    $mis = @()
+    foreach ($p in $g) { try { Move-Item -LiteralPath $p -Destination (Vrije-Pad $doelMap (Split-Path -Leaf $p)) -ErrorAction Stop } catch { $mis += (Split-Path -Leaf $p) } }
+    if ($mis.Count) { Meld ('Niet verplaatst (misschien in gebruik): ' + ($mis -join ', ')) }
     Ververs-Clips
 })))
 $lExtra = Label-Maak 'Naam' $fKlein $cZacht; $lExtra.Margin = '0,12,0,4'; $clipsRechts.Controls.Add($lExtra)
 $clipsRechts.Controls.Add((Breed (Knop 'Markeer: muziek eronder' 'gewoon' {
+    $g = @(Gekozen-ClipsMeld); if ($g.Count -eq 0) { return }
     if (Kluis-Gekozen) { return }
-    foreach ($p in (Gekozen-Clips)) {
-        $f = Get-Item -LiteralPath $p
-        if ($f.BaseName -match ' - MUZIEK$') { continue }
-        Rename-Item -LiteralPath $p -NewName (Split-Path -Leaf (Vrije-Pad $f.DirectoryName ($f.BaseName + ' - MUZIEK' + $f.Extension)))
+    foreach ($p in $g) {
+        try {
+            $f = Get-Item -LiteralPath $p -ErrorAction Stop
+            if ($f.BaseName -match ' - MUZIEK$') { continue }
+            Rename-Item -LiteralPath $p -NewName (Split-Path -Leaf (Vrije-Pad $f.DirectoryName ($f.BaseName + ' - MUZIEK' + $f.Extension))) -ErrorAction Stop
+        } catch { Meld ('Markeren lukt niet voor ' + (Split-Path -Leaf $p) + ': ' + $_.Exception.Message) }
     }
     Ververs-Clips
 })))
@@ -1443,9 +1452,11 @@ $clipsRechts.Controls.Add((Breed (Knop 'Geposte clips in kluis zetten' 'gewoon' 
 })))
 $lWeg = Label-Maak ' ' $fKlein $cZacht; $lWeg.Margin = '0,12,0,4'; $clipsRechts.Controls.Add($lWeg)
 $clipsRechts.Controls.Add((Breed (Knop 'Naar prullenbak' 'gevaar' {
-    $g = Gekozen-Clips; if ($g.Count -eq 0) { return }
+    $g = @(Gekozen-ClipsMeld); if ($g.Count -eq 0) { return }
     if (-not (Vraag ($g.Count.ToString() + ' clip(s) naar de prullenbak? Je kunt ze daar nog terughalen.'))) { return }
-    foreach ($p in $g) { try { Naar-Prullenbak $p } catch { } }
+    $mis = @()
+    foreach ($p in $g) { try { Naar-Prullenbak $p } catch { $mis += (Split-Path -Leaf $p) } }
+    if ($mis.Count) { Meld ('Niet naar de prullenbak (misschien in gebruik): ' + ($mis -join ', ')) }
     Ververs-Clips
 })))
 
@@ -1456,6 +1467,8 @@ $pClips.Controls.Add($clipsBoven)
 $clipsMidden.BringToFront()
 
 function Gekozen-Clips { return @($lvClips.SelectedItems | ForEach-Object { [string]$_.Tag }) }
+# Zelfde, maar met een melding als er niets gekozen is (anders lijkt de knop niets te doen).
+function Gekozen-ClipsMeld { $g = @(Gekozen-Clips); if (-not $g.Count) { Meld 'Kies eerst een clip in de lijst.' }; return $g }
 function Kluis-Gekozen { if (@(Gekozen-Clips | Where-Object { $_ -like '*.kliplab' }).Count) { Meld 'Dit kan niet met clips in de kluis. Zet ze eerst terug of maak een kopie naar Vandaag posten.'; return $true }; return $false }
 function Ververs-Clips {
     $lvClips.BeginUpdate(); $lvClips.Items.Clear()
