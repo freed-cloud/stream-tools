@@ -59,6 +59,7 @@ if (Test-Path (Join-Path $repo 'schermafbeeldingen')) {
 public struct RECT { public int L, T, R, B; }
 [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
 [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+[DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr h, IntPtr hdc, uint f);
 '@
         Add-Type -AssemblyName System.Drawing
         $lc = $null
@@ -70,7 +71,8 @@ public struct RECT { public int L, T, R, B; }
             [void][RookTest.Venster]::SetForegroundWindow($lc.MainWindowHandle); Start-Sleep -Milliseconds 800
             $r = New-Object RookTest.Venster+RECT; [void][RookTest.Venster]::GetWindowRect($lc.MainWindowHandle, [ref]$r)
             $bmp = New-Object System.Drawing.Bitmap(($r.R - $r.L), ($r.B - $r.T))
-            $g = [System.Drawing.Graphics]::FromImage($bmp); $g.CopyFromScreen($r.L, $r.T, 0, 0, $bmp.Size); $g.Dispose()
+            # PrintWindow tekent het venster zelf, ook als er een ander venster (bijvoorbeeld Kladblok) overheen staat.
+            $g = [System.Drawing.Graphics]::FromImage($bmp); $hdc = $g.GetHdc(); [void][RookTest.Venster]::PrintWindow($lc.MainWindowHandle, $hdc, 2); $g.ReleaseHdc($hdc); $g.Dispose()
             $bmp.Save((Join-Path $repo 'schermafbeeldingen\kliplab-live-check-venster.png'), [System.Drawing.Imaging.ImageFormat]::Png); $bmp.Dispose()
             Write-Host ('Live-check-venster vastgelegd: ' + $lc.MainWindowTitle)
         } else { Write-Host 'Live-check-venster niet gevonden (geen schermafbeelding).' }

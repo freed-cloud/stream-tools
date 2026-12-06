@@ -566,18 +566,34 @@ function Scroll-Vlak($pagina, [int]$kolommen = 1) {
 function Rek-Kolom($lv) {
     $i = [int]$lv.Tag
     if ($lv.Columns.Count -le $i) { return }
-    $rest = 0
-    for ($n = 0; $n -lt $lv.Columns.Count; $n++) { if ($n -ne $i) { $rest += $lv.Columns[$n].Width } }
     # Reken vanaf de buitenmaat (zonder rand gelijk aan de lijst met schuifbalk) en houd ruimte voor de
     # schuifbalk zodra er meer regels zijn dan passen. Zo komt er nooit een horizontale schuifbalk bij,
     # ook niet als Windows de verticale balk pas na het vullen toont.
-    $w = $lv.Width - $rest - 4
+    $ruimte = $lv.Width - 4
     if ($lv.Items.Count -gt 0) {
         $boven = 32; $hoog = 30
         try { if ($lv.IsHandleCreated) { $r0 = $lv.GetItemRect(0); if ($r0.Height -gt 0) { $boven = $r0.Top; $hoog = $r0.Height } } } catch { }
-        if (($boven + $lv.Items.Count * $hoog) -gt $lv.Height) { $w -= [System.Windows.Forms.SystemInformation]::VerticalScrollBarWidth }
+        if (($boven + $lv.Items.Count * $hoog) -gt $lv.Height) { $ruimte -= [System.Windows.Forms.SystemInformation]::VerticalScrollBarWidth }
     }
-    if ($w -lt 120) { $w = 120 }
+    # De andere kolommen houden hun eigen breedte (bewaard in Tag). Is de lijst smal, dan worden ze naar
+    # verhouding smaller, zodat de rekkolom leesbaar blijft en alle kolommen in beeld blijven.
+    $rest = 0
+    for ($n = 0; $n -lt $lv.Columns.Count; $n++) {
+        if ($n -eq $i) { continue }
+        if ($null -eq $lv.Columns[$n].Tag) { $lv.Columns[$n].Tag = $lv.Columns[$n].Width }
+        $rest += [int]$lv.Columns[$n].Tag
+    }
+    $min = 160
+    $factor = 1.0
+    if ($rest -gt 0 -and ($ruimte - $rest) -lt $min) { $factor = [Math]::Max(0.45, ($ruimte - $min) / $rest) }
+    $gebruikt = 0
+    for ($n = 0; $n -lt $lv.Columns.Count; $n++) {
+        if ($n -eq $i) { continue }
+        $b = [int][Math]::Floor([int]$lv.Columns[$n].Tag * $factor)
+        if ($lv.Columns[$n].Width -ne $b) { $lv.Columns[$n].Width = $b }
+        $gebruikt += $b
+    }
+    $w = [Math]::Max(80, $ruimte - $gebruikt)
     if ($lv.Columns[$i].Width -ne $w) { $lv.Columns[$i].Width = $w }
 }
 function Lijst([int]$rek = 0) {
