@@ -196,6 +196,8 @@ if (-not $script:Cfg.NtfyTopic) {
 }
 # Naam voor in meldingen: de kanaalnaam, of "je kanaal".
 function Get-KanaalTekst { if ([string]$script:Cfg.KanaalNaam) { return [string]$script:Cfg.KanaalNaam } else { return 'je eigen kanaal' } }
+# "het kanaal X" of "je eigen kanaal" (anders staat er "kies het kanaal je eigen kanaal").
+function Get-KanaalKeuze { if ([string]$script:Cfg.KanaalNaam) { return ('het kanaal ' + [string]$script:Cfg.KanaalNaam) } else { return 'je eigen kanaal' } }
 
 # Mappen (de clipsmap is instelbaar).
 # Als onderdeel van Kliplab: dezelfde mappen als in Kliplab > Instellingen (SocialsMap en AiMap).
@@ -783,7 +785,7 @@ function Invoke-Login($client) {
     }
     $qs = ($q.GetEnumerator() | ForEach-Object { '{0}={1}' -f $_.Key, [Uri]::EscapeDataString([string]$_.Value) }) -join '&'
     Start-Process ('https://accounts.google.com/o/oauth2/v2/auth?' + $qs)
-    Set-Status ('Log in bij Google in je browser. Kies het kanaal {0} en geef toestemming...' -f (Get-KanaalTekst))
+    Set-Status ('Log in bij Google in je browser. Kies {0} en geef toestemming...' -f (Get-KanaalKeuze))
     $first = $null
     $end = [DateTime]::UtcNow.AddMinutes(5)
     try {
@@ -2825,10 +2827,10 @@ function Connect-YouTube {
     # Geen eigen Google-project nodig: dan logt de klant direct in via de centrale Kliplab-koppeling.
     # Ook met een bestaand eigen client_secret.json (oude installaties) alleen nog inloggen, geen uitleg over Google Cloud.
     if ((Test-Path -LiteralPath $SecretFile) -or (Test-Centraal 'google_client_id')) {
-        $msg = "Je browser opent zo.`n`nLog in bij Google, kies het kanaal {0} en laat alle vinkjes aan staan." -f (Get-KanaalTekst)
+        $msg = "Je browser opent zo.`n`nLog in bij Google, kies {0} en laat alle vinkjes aan staan." -f (Get-KanaalKeuze)
         if ([System.Windows.Forms.MessageBox]::Show($msg, 'YouTube koppelen', 'OKCancel') -ne 'OK') { return }
     } else {
-        $msg = "YouTube koppelen (eenmalig, ongeveer 10 minuten):`n`n1. Maak in Google Cloud een gratis project met de YouTube Data API v3.`n2. Maak een OAuth-client van het type 'Desktop-app' en download het bestand client_secret.json.`n3. Kies dat bestand zo meteen hier.`n4. Log in bij Google en kies het kanaal {0}.`n`nStap voor stap met plaatjes: Ja = handleiding openen in je browser.`nNee = ik heb client_secret.json al, verder." -f (Get-KanaalTekst)
+        $msg = "YouTube koppelen (eenmalig, ongeveer 10 minuten):`n`n1. Maak in Google Cloud een gratis project met de YouTube Data API v3.`n2. Maak een OAuth-client van het type 'Desktop-app' en download het bestand client_secret.json.`n3. Kies dat bestand zo meteen hier.`n4. Log in bij Google en kies {0}.`n`nStap voor stap met plaatjes: Ja = handleiding openen in je browser.`nNee = ik heb client_secret.json al, verder." -f (Get-KanaalKeuze)
         $a = [System.Windows.Forms.MessageBox]::Show($msg, 'YouTube koppelen', 'YesNoCancel')
         if ($a -eq 'Cancel') { return }
         if ($a -eq 'Yes') { Start-Process $HandleidingUrl; return }

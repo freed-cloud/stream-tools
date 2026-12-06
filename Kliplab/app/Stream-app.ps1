@@ -155,27 +155,29 @@ if (-not $Inst.NamenOmgezet) {
 $opnamePatroon = '^\d{4}-\d{2}-\d{2} \d{2}-\d{2}-\d{2}\.(mp4|mkv|mov|flv|ts)$'
 $VINK = [string][char]0x2713
 
-# ---------- kleuren en letters (stijl Nachtstudio) ----------
+# ---------- kleuren en letters (stijl Nachtstudio Neon) ----------
+# Bijna zwart met een koele blauwe tint, kaarten met een dunne gloedrand en een verloop van limoen naar cyaan.
 function Kleur([string]$hex) { return [System.Drawing.ColorTranslator]::FromHtml($hex) }
-$cAchter  = Kleur '#0B0C0F'
-$cZij     = Kleur '#0F1115'
-$cKaart   = Kleur '#15171C'
-$cKaart2  = Kleur '#1A1D23'
-$cRand    = Kleur '#2A2F38'
-$cTekst   = Kleur '#F2F4F7'
-$cZacht   = Kleur '#A9B1BE'
+$cAchter  = Kleur '#07090D'
+$cZij     = Kleur '#0A0D12'
+$cKaart   = Kleur '#10141B'
+$cKaart2  = Kleur '#171C25'
+$cRand    = Kleur '#222A37'
+$cTekst   = Kleur '#F2F5FA'
+$cZacht   = Kleur '#9AA6B8'
 $cAccent  = Kleur '#C8F560'
-$cAccentD = Kleur '#232A14'
+$cAccentD = Kleur '#1C2412'
+$cCyaan   = Kleur '#38E1F0'      # tweede accent: eind van het verloop
 $cRood    = Kleur '#FF8A7A'
 $cPaars   = Kleur '#A78BFA'
-$cZweef   = Kleur '#232731'      # knop onder de muis
+$cZweef   = Kleur '#1E2532'      # knop onder de muis
 $cAccentL = Kleur '#D7FA86'      # hoofdknop onder de muis
-$cSelectie = Kleur '#26301A'     # gekozen regel in een lijst
+$cSelectie = Kleur '#1A2A22'     # gekozen regel in een lijst
 $fBasis   = New-Object System.Drawing.Font('Segoe UI', 10)
 $fKlein   = New-Object System.Drawing.Font('Segoe UI', 9)
 $fVet     = New-Object System.Drawing.Font('Segoe UI Semibold', 10)
 $fKop     = New-Object System.Drawing.Font('Segoe UI Semibold', 13)
-$fTitel   = New-Object System.Drawing.Font('Segoe UI Semibold', 22)
+$fTitel   = New-Object System.Drawing.Font('Segoe UI Semibold', 24)
 $fGroot   = New-Object System.Drawing.Font('Segoe UI Semibold', 16)
 $bKop     = New-Object System.Drawing.SolidBrush($cKaart2)
 
@@ -328,6 +330,52 @@ function Rond($c, [int]$r) {
     $c.Add_Resize($zet)
     & $zet $c $null
 }
+# Dunne, gladde rand om een afgeronde kaart, met bovenaan een lichtlijn van limoen naar cyaan (de 'neon'-look).
+function Gloed-Rand($c, [int]$r, [switch]$Licht) {
+    $rand = $cRand; $a1 = $cAccent; $a2 = $cCyaan; $licht = [bool]$Licht
+    $teken = {
+        param($s, $e)
+        if ($s.Width -lt 8 -or $s.Height -lt 8) { return }
+        $g = $e.Graphics; $g.SmoothingMode = 'AntiAlias'
+        $d = $r * 2; $w = $s.Width - 1; $h = $s.Height - 1
+        $p = New-Object System.Drawing.Drawing2D.GraphicsPath
+        $p.AddArc(0, 0, $d, $d, 180, 90); $p.AddArc($w - $d, 0, $d, $d, 270, 90)
+        $p.AddArc($w - $d, $h - $d, $d, $d, 0, 90); $p.AddArc(0, $h - $d, $d, $d, 90, 90); $p.CloseFigure()
+        $pen = New-Object System.Drawing.Pen($rand, 1); $g.DrawPath($pen, $p); $pen.Dispose(); $p.Dispose()
+        if ($licht) {
+            # Lichtlijn bovenaan: fel in het midden-links, vervaagt naar de randen.
+            $vak = New-Object System.Drawing.Rectangle($r, 0, [Math]::Max(2, $w - $d), 2)
+            $vb = New-Object System.Drawing.Drawing2D.LinearGradientBrush($vak, $a1, $a2, 0.0)
+            $mix = New-Object System.Drawing.Drawing2D.ColorBlend(4)
+            $mix.Colors = @([System.Drawing.Color]::FromArgb(0, $a1), [System.Drawing.Color]::FromArgb(200, $a1), [System.Drawing.Color]::FromArgb(160, $a2), [System.Drawing.Color]::FromArgb(0, $a2))
+            $mix.Positions = [single[]]@(0.0, 0.25, 0.7, 1.0)
+            $vb.InterpolationColors = $mix
+            $g.SmoothingMode = 'None'
+            $g.FillRectangle($vb, $r, 0, $w - $d, 1); $vb.Dispose()
+        }
+    }.GetNewClosure()
+    $c.Add_Paint($teken)
+    $c.Add_Resize({ param($s, $e) $s.Invalidate() })
+}
+# Hoofdknop: verloop van limoen naar cyaan met donkere tekst. Wisselt een knop van stijl (BackColor), dan tekent hij weer gewoon.
+function Verloop-Knop($k) {
+    $a1 = $cAccent; $a2 = $cCyaan; $l1 = $cAccentL; $l2 = Kleur '#7AF0F8'; $grijs = Kleur '#3A4150'
+    $k.Add_Paint({
+        param($s, $e)
+        if ($s.BackColor.ToArgb() -ne $a1.ToArgb()) { return }
+        $vak = $s.ClientRectangle
+        if ($vak.Width -lt 2 -or $vak.Height -lt 2) { return }
+        $onder = $vak.Contains($s.PointToClient([System.Windows.Forms.Cursor]::Position))
+        if (-not $s.Enabled) { $vb = New-Object System.Drawing.SolidBrush($grijs) }
+        elseif ($onder) { $vb = New-Object System.Drawing.Drawing2D.LinearGradientBrush($vak, $l1, $l2, 0.0) }
+        else { $vb = New-Object System.Drawing.Drawing2D.LinearGradientBrush($vak, $a1, $a2, 0.0) }
+        $e.Graphics.FillRectangle($vb, $vak); $vb.Dispose()
+        [System.Windows.Forms.TextRenderer]::DrawText($e.Graphics, $s.Text, $s.Font, $vak, $s.ForeColor,
+            [System.Windows.Forms.TextFormatFlags]'VerticalCenter, HorizontalCenter, NoPrefix, WordBreak')
+    }.GetNewClosure())
+    $k.Add_MouseEnter({ param($s, $e) $s.Invalidate() })
+    $k.Add_MouseLeave({ param($s, $e) $s.Invalidate() })
+}
 function Knop([string]$tekst, [string]$soort, [scriptblock]$actie) {
     $k = New-Object System.Windows.Forms.Button
     $k.Text = $tekst; $k.FlatStyle = 'Flat'; $k.Font = $fVet; $k.Height = 40; $k.Cursor = 'Hand'
@@ -336,8 +384,9 @@ function Knop([string]$tekst, [string]$soort, [scriptblock]$actie) {
     switch ($soort) {
         'hoofd'  { $k.BackColor = $cAccent; $k.ForeColor = $cAchter; $k.FlatAppearance.BorderSize = 0; $k.FlatAppearance.MouseOverBackColor = $cAccentL; $k.FlatAppearance.MouseDownBackColor = $cAccent }
         'gevaar' { $k.BackColor = $cKaart2; $k.ForeColor = $cRood; $k.FlatAppearance.BorderColor = (Kleur '#5A2A26'); $k.FlatAppearance.MouseOverBackColor = $cZweef }
-        default  { $k.BackColor = $cKaart2; $k.ForeColor = $cTekst; $k.FlatAppearance.BorderColor = (Kleur '#333944'); $k.FlatAppearance.MouseOverBackColor = $cZweef }
+        default  { $k.BackColor = $cKaart2; $k.ForeColor = $cTekst; $k.FlatAppearance.BorderColor = (Kleur '#2C3545'); $k.FlatAppearance.MouseOverBackColor = $cZweef }
     }
+    Verloop-Knop $k
     Rond $k 8
     $k.Add_Click($actie)
     return $k
@@ -499,6 +548,7 @@ function Kaart([string]$titel, [switch]$Vast, [int]$Kolommen = 1) {
     if ($Vast) { $p.AutoSize = $false }
     if ($titel) { $t = Label-Maak $titel $fKop $cTekst; $t.Margin = '0,0,0,8'; [void](Regel $p $t) }
     Rond $p 16
+    Gloed-Rand $p 16 -Licht:([bool]$titel)
     return $p
 }
 # Pagina-inhoud die als geheel scrollt als het venster te klein is.
@@ -617,7 +667,7 @@ function Toon-Pagina([string]$naam) {
 foreach ($naam in 'Aan de slag', 'Overzicht', 'Clips', 'Posten', 'Instellingen') {
     $b = New-Object System.Windows.Forms.Button
     $b.Text = $naam; $b.TextAlign = 'MiddleLeft'; $b.FlatStyle = 'Flat'; $b.FlatAppearance.BorderSize = 0
-    $b.FlatAppearance.MouseOverBackColor = $cKaart2
+    $b.FlatAppearance.MouseOverBackColor = $cKaart2; $b.FlatAppearance.BorderColor = $cZij; $b.TabStop = $false
     $b.Size = '198,42'; $b.Margin = '0,0,0,4'; $b.Cursor = 'Hand'
     $b.Padding = $(if ($fIcoon) { '38,0,0,0' } else { '12,0,0,0' })
     $b.Tag = $naam
@@ -626,7 +676,14 @@ foreach ($naam in 'Aan de slag', 'Overzicht', 'Clips', 'Posten', 'Instellingen')
     $b.Add_Paint({
         param($s, $e)
         $actief = ([string]$s.Tag -eq $script:huidigePagina)
-        if ($actief) { $a = New-Object System.Drawing.SolidBrush($cAccent); $e.Graphics.FillRectangle($a, 0, 11, 3, $s.Height - 22); $a.Dispose() }
+        if ($actief) {
+            # Zachte gloed van links naar rechts en een streepje van limoen naar cyaan.
+            $vak = $s.ClientRectangle
+            $gl = New-Object System.Drawing.Drawing2D.LinearGradientBrush($vak, [System.Drawing.Color]::FromArgb(34, $cAccent), [System.Drawing.Color]::FromArgb(0, $cCyaan), 0.0)
+            $e.Graphics.FillRectangle($gl, $vak); $gl.Dispose()
+            $st = New-Object System.Drawing.Rectangle(0, 10, 3, [Math]::Max(2, $s.Height - 20))
+            $a = New-Object System.Drawing.Drawing2D.LinearGradientBrush($st, $cAccent, $cCyaan, 90.0); $e.Graphics.FillRectangle($a, $st); $a.Dispose()
+        }
         if ($script:fIcoon) {
             $vak = New-Object System.Drawing.Rectangle(10, 0, 22, $s.Height)
             [System.Windows.Forms.TextRenderer]::DrawText($e.Graphics, [string][char]$navIcoon[[string]$s.Tag], $script:fIcoon, $vak,
@@ -639,6 +696,7 @@ foreach ($naam in 'Aan de slag', 'Overzicht', 'Clips', 'Posten', 'Instellingen')
 $script:zijStatus = New-Object System.Windows.Forms.Panel
 $zijStatus.BackColor = $cKaart; $zijStatus.Height = 78; $zijStatus.Dock = 'Bottom'
 Rond $zijStatus 12
+Gloed-Rand $zijStatus 12
 $script:zijPunt = Label-Maak ([string][char]0x25CF) $fVet $cZacht; $zijPunt.Location = '12,12'; $zijStatus.Controls.Add($zijPunt)
 $script:zijTitel = Label-Maak 'Clip-hulp' $fVet $cTekst; $zijTitel.Location = '30,12'; $zijStatus.Controls.Add($zijTitel)
 $script:zijTekst = Label-Maak '' $fKlein $cZacht; $zijTekst.Location = '14,38'; $zijTekst.AutoSize = $false; $zijTekst.Size = '176,36'; $zijTekst.AutoEllipsis = $true
@@ -662,8 +720,11 @@ function Kopregel($pagina, [string]$klein, [string]$groot) {
     $k.Dock = 'Top'; $k.Height = 78; $k.BackColor = $cAchter
     # Kop altijd op dezelfde plek, ook op pagina's met binnenrand (lijst-pagina's).
     $x = 8 - $pagina.Padding.Left
-    $a = Label-Maak $klein $fKlein $cZacht; $a.Location = New-Object System.Drawing.Point($x, 0); $k.Controls.Add($a)
-    $b = Label-Maak $groot $fTitel $cTekst; $b.Location = New-Object System.Drawing.Point(($x - 4), 18); $k.Controls.Add($b)
+    $streep = New-Object System.Windows.Forms.Panel; $streep.Location = New-Object System.Drawing.Point($x, 6); $streep.Size = '22,3'
+    $streep.Add_Paint({ param($s, $e) $vb = New-Object System.Drawing.Drawing2D.LinearGradientBrush($s.ClientRectangle, $cAccent, $cCyaan, 0.0); $e.Graphics.FillRectangle($vb, $s.ClientRectangle); $vb.Dispose() })
+    $k.Controls.Add($streep)
+    $a = Label-Maak $klein $fKlein (Kleur '#8FE3EC'); $a.Location = New-Object System.Drawing.Point(($x + 28), 0); $k.Controls.Add($a)
+    $b = Label-Maak $groot $fTitel $cTekst; $b.Location = New-Object System.Drawing.Point(($x - 4), 16); $k.Controls.Add($b)
     $pagina.Controls.Add($k)
     return $b
 }
@@ -693,7 +754,7 @@ $script:knopHulp = Knop 'Starten' 'hoofd' {
 function Zet-HulpKnop([bool]$draait) {
     if ($draait) {
         $knopHulp.Text = 'Stoppen'; $knopHulp.BackColor = $cKaart2; $knopHulp.ForeColor = $cTekst
-        $knopHulp.FlatAppearance.BorderSize = 1; $knopHulp.FlatAppearance.BorderColor = (Kleur '#333944')
+        $knopHulp.FlatAppearance.BorderSize = 1; $knopHulp.FlatAppearance.BorderColor = (Kleur '#2C3545')
     } else {
         $knopHulp.Text = 'Starten'; $knopHulp.BackColor = $cAccent; $knopHulp.ForeColor = $cAchter; $knopHulp.FlatAppearance.BorderSize = 0
     }
@@ -1575,6 +1636,7 @@ $pClips.Padding = '8,0,8,8'
 $clipsMidden = New-Object System.Windows.Forms.Panel
 $clipsMidden.Dock = 'Fill'; $clipsMidden.BackColor = $cKaart; $clipsMidden.Padding = '12,12,12,12'
 Rond $clipsMidden 16
+Gloed-Rand $clipsMidden 16
 $script:lvClips = Lijst 0
 [void]$lvClips.Columns.Add('Naam', 400); [void]$lvClips.Columns.Add('Map', 150); [void]$lvClips.Columns.Add('MB', 60); [void]$lvClips.Columns.Add('Datum', 110)
 $lvClips.Add_DoubleClick({ Clip-Afspelen })
