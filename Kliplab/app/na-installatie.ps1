@@ -35,13 +35,15 @@ try {
     Log 'Opstarten met de computer ingesteld.'
 } catch { Log ('Opstarten: ' + $_.Exception.Message) }
 
-# 3. Automatisch posten (Clip-poster) laten wijzen naar de geinstalleerde Clip-poster
+# 3. Automatisch posten laten wijzen naar de geinstalleerde Kliplab (en de taak de naam 'Kliplab automatisch posten' geven)
 try {
-    $taak = Get-ScheduledTask -TaskName 'Clip-poster automatisch' -ErrorAction Stop
+    . (Join-Path $app 'kliplab-namen.ps1')
+    if (Zet-TaakOm) { Log ('Taak hernoemd naar ' + $KliplabTaaknaam + '.') }
+    $taak = Get-ScheduledTask -TaskName $KliplabTaaknaam -ErrorAction Stop
     $nieuw = Join-Path $app 'ClipPoster.ps1'
     $act = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument ('-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "{0}" -Auto' -f $nieuw) -WorkingDirectory $app
-    Set-ScheduledTask -TaskName 'Clip-poster automatisch' -TaskPath $taak.TaskPath -Action $act | Out-Null
-    Log 'Automatisch posten wijst nu naar de geinstalleerde Clip-poster.'
+    Set-ScheduledTask -TaskName $KliplabTaaknaam -TaskPath $taak.TaskPath -Action $act | Out-Null
+    Log 'Automatisch posten wijst nu naar de geinstalleerde Kliplab.'
 } catch { Log ('Automatisch posten: niet aangepast (' + $_.Exception.Message + ')') }
 
 # 4. Oude snelkoppeling "Stream-app" op het bureaublad weghalen (alleen die van Kliplab zelf)

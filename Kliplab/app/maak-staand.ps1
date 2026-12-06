@@ -20,7 +20,7 @@
 #  9. Zet de naam op verwerkt.txt (ook overgeslagen clips, met de reden erbij).
 # Opnieuw maken: Kliplab zet per clip een briefje in "Hulp\opnieuw". Zo'n clip wordt opnieuw gemaakt en
 # pas als de nieuwe versie klaar is, gaat de oude (met tekst en eventuele muziekversie) naar
-# "Clips voor socials\_Oude versies". Lukt het niet of is de clip nu saai, dan blijft de oude staan.
+# "Socials\_Oude versies". Lukt het niet of is de clip nu saai, dan blijft de oude staan.
 # Originele clips worden nooit veranderd, verplaatst of verwijderd.
 #
 # Gebruik:
@@ -36,6 +36,7 @@ try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::
 
 # ---------- mappen uit de Kliplab-instellingen ----------
 . (Join-Path $PSScriptRoot 'onderdelen.ps1')
+. (Join-Path $PSScriptRoot 'kliplab-namen.ps1')     # clips heten "Kliplab ..." (oudere: "Replay ...")
 # (KLIPLAB_TESTROOT is alleen voor testen: dan staan alle mappen daaronder.)
 if ($env:KLIPLAB_TESTROOT) {
     $v = Join-Path $env:KLIPLAB_TESTROOT 'Videos'
@@ -278,7 +279,7 @@ function Zoek-Titel($clip) {
     if (-not (Test-Path -LiteralPath $aiMap)) { return $null }
     foreach ($d in (Get-ChildItem -LiteralPath $aiMap -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -notlike '_*' })) {
         foreach ($f in (Get-ChildItem -LiteralPath $d.FullName -File -Filter '*.mp4' -Recurse -ErrorAction SilentlyContinue)) {
-            if ($f.Length -eq $clip.Grootte -and $f.Name -notlike 'Replay *') {
+            if ($f.Length -eq $clip.Grootte -and -not (Is-Clipnaam $f.Name)) {
                 $titel = ($f.BaseName -replace '^\d+\s*-\s*', '') -replace '\s*-\s*MUZIEK\s*$', ''
                 return [pscustomobject]@{ Titel = $titel; Game = $d.Name }
             }
@@ -515,7 +516,7 @@ function Lees-Momentinfo {
             if ($r.StartsWith('#')) { continue }
             $d = $r.Split(';')
             if ($d.Count -lt 7) { continue }
-            $naam = ($d[2].Trim() -replace '\.mp4$', '')
+            $naam = Kliplab-Clipnaam ($d[2].Trim() -replace '\.mp4$', '')
             $info[$naam] = [pscustomobject]@{ Soort = $d[3].Trim(); Van = (Getal $d[4]); Tot = (Getal $d[5]); Score = (Getal $d[6]) }
         }
     }
@@ -600,7 +601,7 @@ function Zoek-Vandaagversies([string]$naam) {
         $m = [regex]::Match($raw, '(?im)^\s*Origineel\s*:\s*(.+?)\s*$')
         if (-not $m.Success) { continue }
         $o = ($m.Groups[1].Value -replace '\.mp4$', '' -replace '\s+-\s+staand$', '').Trim()
-        if ($o -ne $naam) { continue }
+        if ((Kliplab-Clipnaam $o) -ne (Kliplab-Clipnaam $naam)) { continue }
         $mp4 = Join-Path $t.DirectoryName ($t.BaseName + '.mp4')
         if (Test-Path -LiteralPath $mp4) { $uit += $mp4 }
         $uit += $t.FullName
@@ -648,7 +649,7 @@ if (-not (Test-Path -LiteralPath $socials) -or -not (Test-Path -LiteralPath $lij
 
 # Niet tijdens het streamen/opnemen: dan krijgt OBS alle rekenkracht.
 $opname = Get-ChildItem -LiteralPath $opnameMap -File -ErrorAction SilentlyContinue |
-    Where-Object { $_.Extension -match '^\.(mp4|mkv|mov|flv|ts)$' -and $_.Name -notlike 'Replay *' -and $_.LastWriteTime -gt (Get-Date).AddMinutes(-3) } |
+    Where-Object { $_.Extension -match '^\.(mp4|mkv|mov|flv|ts)$' -and -not (Is-Clipnaam $_.Name) -and $_.LastWriteTime -gt (Get-Date).AddMinutes(-3) } |
     Select-Object -First 1
 if ($opname) { Zeg-Eenmalig 'Staande clips: er wordt opgenomen. Ik wacht tot de stream klaar is.'; return }
 
@@ -656,20 +657,27 @@ if ($opname) { Zeg-Eenmalig 'Staande clips: er wordt opgenomen. Ik wacht tot de 
 $gedaan = @{}
 foreach ($r in [IO.File]::ReadAllLines($lijstPad)) {
     $n = ($r -replace '\s*\(.*$', '').Trim()
-    if ($n -like 'Replay *') { $gedaan[$n] = $true }
+    if (Is-Clipnaam $n) { $gedaan[(Kliplab-Clipnaam $n)] = $true }
 }
 
 # Clips die opnieuw gemaakt moeten worden (een briefje per clip, gezet door Kliplab)
 $opnieuw = @{}
-foreach ($f in @(Get-ChildItem -LiteralPath $opnieuwMap -File -Filter 'Replay *.txt' -ErrorAction SilentlyContinue)) { $opnieuw[$f.BaseName] = $true }
+foreach ($f in @(Get-ChildItem -LiteralPath $opnieuwMap -File -Filter '*.txt' -ErrorAction SilentlyContinue | Where-Object { Is-Clipnaam $_.Name })) {
+    if ($f.Name -like 'Replay *') {   # briefje met de oude naam: omzetten
+        $nw = Join-Path $opnieuwMap (Kliplab-Clipnaam $f.Name)
+        try { if (Test-Path -LiteralPath $nw) { Remove-Item -LiteralPath $f.FullName } else { Move-Item -LiteralPath $f.FullName -Destination $nw } } catch { }
+    }
+    $opnieuw[(Kliplab-Clipnaam $f.BaseName)] = $true
+}
 
 # Nieuwe clips zoeken
 $gezien = @{}
 $nieuw = New-Object System.Collections.ArrayList
 foreach ($m in @($f9Map, $aiMap, (Join-Path $aiMap '_Originelen'), $opnameMap)) {
     if (-not (Test-Path -LiteralPath $m)) { continue }
-    foreach ($f in (Get-ChildItem -LiteralPath $m -File -Filter 'Replay *.mp4' -ErrorAction SilentlyContinue)) {
-        $n = $f.BaseName
+    foreach ($f in (Get-ChildItem -LiteralPath $m -File -Filter '*.mp4' -ErrorAction SilentlyContinue | Where-Object { Is-Clipnaam $_.Name })) {
+        $n = Kliplab-Clipnaam $f.BaseName   # de staande clip krijgt altijd een Kliplab-naam
+        $oudeN = $n -replace '^Kliplab ', 'Replay '
         if ($n -match '\s-\s(staand|tekst)$') { continue }
         if ($gezien.ContainsKey($n)) { continue }
         $gezien[$n] = $true
@@ -677,6 +685,7 @@ foreach ($m in @($f9Map, $aiMap, (Join-Path $aiMap '_Originelen'), $opnameMap)) 
         if (-not $isOpnieuw) {
             if ($gedaan.ContainsKey($n)) { continue }
             if (Test-Path -LiteralPath (Join-Path $socials ($n + ' - staand.mp4'))) { continue }
+            if ($gedaan.ContainsKey($oudeN) -or (Test-Path -LiteralPath (Join-Path $socials ($oudeN + ' - staand.mp4')))) { continue }
         }
         if ($f.LastWriteTime -gt (Get-Date).AddMinutes(-2)) { continue }     # wordt nog geschreven
         $soort = 'F9-clip'; if ($n -match ' moment \d+$') { $soort = 'AI-clip' }
@@ -854,13 +863,15 @@ foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $M
     }
     if ($clip.Opnieuw) {
         # Pas wisselen als de oude versie niet net gepost wordt; anders de volgende keer opnieuw proberen.
-        $oud = @($doel) + @(Zoek-Vandaagversies $n | Where-Object { $_ -like '*.mp4' })
+        $oud = @($doel, (Join-Path $socials (($n -replace '^Kliplab ', 'Replay ') + ' - staand.mp4'))) + @(Zoek-Vandaagversies $n | Where-Object { $_ -like '*.mp4' })
         if (@($oud | Where-Object { In-Gebruik $_ }).Count) {
             Zeg ('  Opnieuw maken van ' + $n + ' wacht: de oude versie is nu in gebruik (wordt misschien net gepost). Ik probeer het straks opnieuw.')
             Remove-Item -LiteralPath $tmp -ErrorAction SilentlyContinue; continue
         }
         $weg = 0
-        foreach ($p in @($doel, $txt, $infoPad) + @(Zoek-Vandaagversies $n)) {
+        $oudeN = $n -replace '^Kliplab ', 'Replay '   # oude versie met de oude naam gaat ook weg
+        $oudeNaam = @((Join-Path $socials ($oudeN + ' - staand.mp4')), (Join-Path $socials ($oudeN + ' - tekst.txt')), (Join-Path $socials ($oudeN + ' - info.json')))
+        foreach ($p in @($doel, $txt, $infoPad) + $oudeNaam + @(Zoek-Vandaagversies $n)) {
             if (-not (Test-Path -LiteralPath $p)) { continue }
             try { Wegzetten $p; $weg++ } catch { Zeg ('  Wegzetten lukte niet: ' + $p + ' (' + $_.Exception.Message + ')') }
         }

@@ -1,4 +1,4 @@
-﻿# Stream-check: controleert voor het streamen of OBS, geluid, beeld en internet klaar zijn
+﻿# Kliplab Live-check: controleert voor het streamen of OBS, geluid, beeld en internet klaar zijn
 # Controleert voor het streamen of Windows, OBS en het geluid goed staan.
 # Werkt met Windows PowerShell 5.1 (standaard in Windows) en de OBS WebSocket (OBS 28 of nieuwer).
 
@@ -12,7 +12,9 @@ Add-Type -AssemblyName System.Drawing
 trap { [System.Windows.Forms.MessageBox]::Show("Er ging iets mis:`n`n$($_.Exception.Message)`n`nRegel $($_.InvocationInfo.ScriptLineNumber)", 'Fout') | Out-Null; break }
 
 # ---------------------------------------------------------------- instellingen
-$ConfigDir  = Join-Path $env:APPDATA 'StreamCheck'
+# Kliplab\Live-check in %APPDATA% (vroeger %APPDATA%\StreamCheck: wordt een keer verplaatst)
+. (Join-Path $PSScriptRoot 'kliplab-namen.ps1')
+$ConfigDir  = Kliplab-Gegevensmap 'Live-check' 'StreamCheck'
 $ConfigFile = Join-Path $ConfigDir 'config.json'
 
 function Get-DefaultConfig {
@@ -59,6 +61,9 @@ function Unprotect-Text([string]$enc) {
 }
 
 $script:Cfg = Load-Config
+# OBS automatisch koppelen (zelfde map als Kliplab); de Live-check werkt ook zonder.
+$obsKoppeling = Join-Path $PSScriptRoot 'obs-koppeling.ps1'
+if (Test-Path -LiteralPath $obsKoppeling) { . $obsKoppeling }
 
 # ---------------------------------------------------------------- Windows-geluid (standaardapparaten)
 $audioCode = @'
@@ -172,7 +177,9 @@ function Connect-Obs {
     $identify = @{ rpcVersion = 1; eventSubscriptions = 65536 }   # 65536 = geluidsmeters
     if ($hello.d.authentication) {
         $pw = Unprotect-Text $script:Cfg.PasswordEnc
-        if (-not $pw) { throw 'OBS vraagt een wachtwoord. Vul het in via Instellingen.' }
+        # Geen wachtwoord ingevuld: dan het wachtwoord uit de OBS-instellingen zelf gebruiken (OBS koppelen).
+        if (-not $pw -and (Get-Command Lees-ObsWebsocket -ErrorAction SilentlyContinue)) { try { $pw = (Lees-ObsWebsocket).Wachtwoord } catch { } }
+        if (-not $pw) { throw 'OBS vraagt een wachtwoord. Klik in Kliplab op OBS koppelen, of vul het in via Instellingen.' }
         $secret = Get-Sha256Base64 ($pw + $hello.d.authentication.salt)
         $identify.authentication = Get-Sha256Base64 ($secret + $hello.d.authentication.challenge)
     }

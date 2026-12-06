@@ -234,7 +234,7 @@ Check (($info -join ' ') -match 'audio') 'nieuwe video heeft geluid'
 $d = (Get-MediaDuration $ff $nieuw.FullName)
 Check ($d -gt 7 -and $d -lt 9) "lengte gelijk aan origineel ($d s) ondanks kortere muziek"
 $txt = Get-Content ($nieuw.FullName -replace '\.mp4$','.txt') -Raw
-Check ($txt -match 'YOUTUBE-TITEL:' -and $txt -match 'Origineel: Replay 2026-11-19 16-47-23 moment 01') 'tekstbestand met titel en origineel'
+Check ($txt -match 'YOUTUBE-TITEL:' -and $txt -match 'Origineel: Kliplab 2026-11-19 16-47-23 moment 01') 'tekstbestand met titel en origineel (Kliplab-naam)'
 $zonder = Get-ChildItem $VandaagDir -Filter '16 - *.mp4' | Select-Object -First 1
 $i2 = (Invoke-Native (Find-Ffprobe $ff) @('-v','error','-show_entries','stream=codec_type','-of','csv=p=0',$zonder.FullName)).Out
 Check (($i2 -join ' ') -match 'audio') 'clip zonder geluid krijgt muziek'
@@ -454,7 +454,7 @@ $env:KLIPLAB_TESTROOT = $kroot
     Check ((Bereken-Score $null $null) -eq -1 -and (Bereken-Score $null ([pscustomobject]@{ viraal = 7 })) -eq 67) 'zonder analyse: alleen Claude, of onbekend'
     Check ((Score-Label 75) -eq 'Top' -and (Score-Label 50) -eq 'Goed' -and (Score-Label 10) -eq 'Zwak' -and (Score-Label -1) -eq '') 'labels'
     $mi = Lees-Momentinfo
-    Check ($mi['Replay 2026-12-01 20-00-00 moment 01'].Soort -eq 'lachen of gillen' -and $mi['Replay 2026-12-01 20-00-00 moment 01'].Van -eq 18 -and -not $mi.ContainsKey('Replay 2026-12-01 20-00-00 moment 03')) 'kniplijst: nieuw formaat gelezen, oud formaat genegeerd'
+    Check ($mi['Kliplab 2026-12-01 20-00-00 moment 01'].Soort -eq 'lachen of gillen' -and $mi['Kliplab 2026-12-01 20-00-00 moment 01'].Van -eq 18 -and -not $mi.ContainsKey('Kliplab 2026-12-01 20-00-00 moment 03')) 'kniplijst: nieuw formaat gelezen, oud formaat genegeerd, oude naam omgezet'
 }
 
 "== Echte clip maken (ffmpeg en Python met numpy nodig)"
@@ -491,11 +491,11 @@ if (-not $ffmpegCmd -or -not $ffprobeCmd -or -not $pyNumpy) {
     $shell = (Get-Process -Id $PID).Path
     # Eerst een proef: er mag niets gemaakt worden.
     $proef = (Invoke-Native $shell @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $staand, '-Ffmpeg', $ff, '-Ffprobe', $fp, '-Python', $pyNumpy, '-Max', '1', '-Proef')).Out
-    Check (($proef -match 'Zou maken') -and -not (Test-Path -LiteralPath (Join-Path $kSoc 'Replay 2026-12-01 20-00-00 moment 01 - staand.mp4'))) 'proef: laat zien wat er zou gebeuren, maakt niets'
+    Check (($proef -match 'Zou maken') -and -not (Test-Path -LiteralPath (Join-Path $kSoc 'Kliplab 2026-12-01 20-00-00 moment 01 - staand.mp4'))) 'proef: laat zien wat er zou gebeuren, maakt niets'
     $uit = (Invoke-Native $shell @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $staand, '-Ffmpeg', $ff, '-Ffprobe', $fp, '-Python', $pyNumpy, '-Max', '1')).Out
     ($uit -split "`n") | % { "     $_" }
-    $video = Join-Path $kSoc 'Replay 2026-12-01 20-00-00 moment 01 - staand.mp4'
-    $info = Load-Json (Join-Path $kSoc 'Replay 2026-12-01 20-00-00 moment 01 - info.json') $null
+    $video = Join-Path $kSoc 'Kliplab 2026-12-01 20-00-00 moment 01 - staand.mp4'
+    $info = Load-Json (Join-Path $kSoc 'Kliplab 2026-12-01 20-00-00 moment 01 - info.json') $null
     Check (Test-Path -LiteralPath $video) 'staande clip gemaakt'
     $duur = 0.0; [void][double]::TryParse(((Invoke-Native $fp @('-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', $video)).Out).Trim(), [Globalization.NumberStyles]::Float, [Globalization.CultureInfo]::InvariantCulture, [ref]$duur)
     Check ($duur -ge 10 -and $duur -le 36) "lengte tussen 10 en 36 seconden ($duur s, was 30)"
@@ -503,7 +503,7 @@ if (-not $ffmpegCmd -or -not $ffprobeCmd -or -not $pyNumpy) {
     Check ($info -and [int]$info.score -ge 0 -and $info.hook -eq 'Mama leert papa autorijden') "info.json: viraal-score $($info.score) en hooktekst (titel, want geen Claude-sleutel)"
     Check ([math]::Abs([double]$info.duur - $duur) -lt 0.6) 'lengte in info.json klopt met de video'
     Check ((Get-Content -LiteralPath (Join-Path $kSoc 'verwerkt.txt') -Raw) -match 'moment 01 \(hoogtepunt eerst, ondertitels, viraal-score \d+\)') 'verwerkt.txt'
-    Check (Test-Path -LiteralPath (Join-Path $kSoc 'Replay 2026-12-01 20-00-00 moment 01 - tekst.txt')) 'tekst.txt'
+    Check (Test-Path -LiteralPath (Join-Path $kSoc 'Kliplab 2026-12-01 20-00-00 moment 01 - tekst.txt')) 'tekst.txt'
     # Staat de hooktekst echt in beeld? Na 1 seconde: limoengroene balk op de hoogte van de hooktekst.
     $tmpPng = Join-Path $kroot 'beeld.rgb'
     $null = Invoke-Native $ff @('-v', 'error', '-y', '-ss', '1', '-i', $video, '-frames:v', '1', '-vf', 'scale=108:192', '-f', 'rawvideo', '-pix_fmt', 'rgb24', $tmpPng)
@@ -512,8 +512,8 @@ if (-not $ffmpegCmd -or -not $ffprobeCmd -or -not $pyNumpy) {
     Check ($groen -ge 40) "hooktekst staat in beeld ($groen limoengroene puntjes)"
     # Lukt viraal.py niet (hier: een programma dat geen Python is), dan komt de clip er zoals vroeger.
     $uit2 = (Invoke-Native $shell @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $staand, '-Ffmpeg', $ff, '-Ffprobe', $fp, '-Python', $fp, '-Max', '1')).Out
-    $info2 = Load-Json (Join-Path $kSoc 'Replay 2026-12-01 20-00-00 moment 02 - info.json') $null
-    Check ((Test-Path -LiteralPath (Join-Path $kSoc 'Replay 2026-12-01 20-00-00 moment 02 - staand.mp4')) -and $info2 -and $info2.teaser -eq $false -and [int]$info2.score -eq -1) 'zonder viraal.py: clip zoals vroeger, score onbekend'
+    $info2 = Load-Json (Join-Path $kSoc 'Kliplab 2026-12-01 20-00-00 moment 02 - info.json') $null
+    Check ((Test-Path -LiteralPath (Join-Path $kSoc 'Kliplab 2026-12-01 20-00-00 moment 02 - staand.mp4')) -and $info2 -and $info2.teaser -eq $false -and [int]$info2.score -eq -1) 'zonder viraal.py: clip zoals vroeger, score onbekend'
     Check ($uit2 -match 'zoals vroeger') 'en dat staat in het logboek'
     # De Clip-poster leest de score van de nieuwe clip.
     $env:CLIPPOSTER_TESTROOT = $kroot
@@ -523,7 +523,7 @@ if (-not $ffmpegCmd -or -not $ffprobeCmd -or -not $pyNumpy) {
     Check ($nieuwe -and $nieuwe.Score -eq [int]$info.score -and $nieuwe.Soort -eq 'lachen of gillen') 'Clip-poster ziet de viraal-score van de nieuwe clip'
 
     "== Opnieuw maken (clips die al klaarstaan)"
-    $b01 = 'Replay 2026-12-01 20-00-00 moment 01'; $b02 = 'Replay 2026-12-01 20-00-00 moment 02'
+    $b01 = 'Kliplab 2026-12-01 20-00-00 moment 01'; $b02 = 'Kliplab 2026-12-01 20-00-00 moment 02'   # originelen heten nog "Replay ..." (oude naam)
     $kand = @(Get-OpnieuwKandidaten @($kAi))
     Check (($kand.Key -contains '2026-12-01 20-00-00 m02') -and -not ($kand.Key -contains '2026-12-01 20-00-00 m01')) 'kandidaten: clip zonder viraal-stap wel, clip met viraal-stap niet'
     Check (@(Get-OpnieuwKandidaten @($kAi) -OokNieuwe).Count -eq 2) 'met -OokNieuwe allebei'
@@ -547,12 +547,12 @@ if (-not $ffmpegCmd -or -not $ffprobeCmd -or -not $pyNumpy) {
     Check ((Test-Path -LiteralPath (Join-Path $oudeMap ($b02 + ' - staand.mp4'))) -and (Test-Path -LiteralPath (Join-Path $oudeMap ($b02 + ' - tekst.txt'))) -and (Test-Path -LiteralPath (Join-Path $oudeMap ($b02 + ' - info.json')))) 'oude clip, tekst en info staan in _Oude versies'
     Check ((Test-Path -LiteralPath (Join-Path $oudeMap '07 - Oude titel - GTA 6.mp4')) -and (Test-Path -LiteralPath (Join-Path $oudeMap '07 - Oude titel - GTA 6.txt')) -and -not (Test-Path -LiteralPath $muziekMp4)) 'oude muziekversie uit Vandaag posten naar _Oude versies'
     Check (-not (Test-Path -LiteralPath (Join-Path $kOpn ($b02 + '.txt')))) 'briefje weg na opnieuw maken'
-    Check ((-not (Test-Path -LiteralPath (Join-Path $kOpn 'Replay 2026-12-01 20-00-00 moment 77.txt'))) -and ($uit3 -match 'origineel van Replay 2026-12-01 20-00-00 moment 77 is niet gevonden')) 'briefje zonder origineel weg, met melding'
+    Check ((-not (Test-Path -LiteralPath (Join-Path $kOpn 'Replay 2026-12-01 20-00-00 moment 77.txt'))) -and (-not (Test-Path -LiteralPath (Join-Path $kOpn 'Kliplab 2026-12-01 20-00-00 moment 77.txt'))) -and ($uit3 -match 'origineel van Kliplab 2026-12-01 20-00-00 moment 77 is niet gevonden')) 'briefje (oude naam) zonder origineel weg, met melding'
     Check ((Get-Content -LiteralPath (Join-Path $kSoc 'verwerkt.txt') -Raw) -match 'moment 02 \(opnieuw gemaakt, ') 'verwerkt.txt: opnieuw gemaakt'
     $nieuw02 = Get-Item -LiteralPath (Join-Path $kSoc ($b02 + ' - staand.mp4'))
     Check ($nieuw02.LastWriteTime -lt (Get-Date).AddMinutes(-5)) 'nieuwe versie meteen klaar om te posten (tijd teruggezet)'
     $na = @(Get-AllClips) | ? Key -eq '2026-12-01 20-00-00 m02'
-    Check ($na.Bron -eq 'Clips voor socials' -and $na.Score -ge 0) "na: de nieuwe versie staat in de wachtrij, met viraal-score $($na.Score)"
+    Check ($na.Bron -eq 'Socials' -and $na.Score -ge 0) "na: de nieuwe versie staat in de wachtrij, met viraal-score $($na.Score)"
     if ($env:OS -eq 'Windows_NT') { Check (Test-FileReady $na.Mp4) 'de Clip-poster mag de nieuwe versie meteen posten' }
     # Wordt de oude versie net gepost (bestand open)? Dan niet wisselen en het briefje laten staan.
     $s01 = Join-Path $kSoc ($b01 + ' - staand.mp4'); $voorTijd = (Get-Item -LiteralPath $s01).LastWriteTime
@@ -590,6 +590,109 @@ $shaBytes = [System.Text.Encoding]::UTF8.GetBytes($shaTekst)
 Check ((Lees-Sha256 (Lees-Tekst $shaBytes) 'Kliplab-Setup-1.6.0.exe') -eq '8bb3706199098cc6ff633eb890876e149dc96de79a7b994a879865ef7cbf426a') 'controlecode gelezen uit bytes (download in PS 5.1)'
 Check ((Lees-Sha256 $shaTekst 'Kliplab-Setup-1.7.2.exe') -eq 'abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789') 'controlecode met * en hoofdletters gelezen'
 Check ($null -eq (Lees-Sha256 $shaTekst 'Kliplab-Setup-9.9.9.exe')) 'geen controlecode voor onbekend bestand'
+
+"=================== OBS koppelen ==================="
+& {
+    . (Join-Path (Join-Path (Join-Path $repo 'Kliplab') 'app') 'obs-koppeling.ps1')
+    $o = Join-Path ([IO.Path]::GetTempPath()) 'kliplab-obs-test'
+    Remove-Item -Recurse -Force $o -ErrorAction SilentlyContinue
+    $prof = Join-Path (Join-Path (Join-Path $o 'basic') 'profiles') 'Mijn stream'
+    New-Item -ItemType Directory -Force $prof, (Join-Path (Join-Path $o 'basic') 'profiles' | Join-Path -ChildPath 'Ander') | Out-Null
+    # OBS 31 en nieuwer: gekozen profiel in user.ini (met BOM, zoals OBS het schrijft)
+    [IO.File]::WriteAllText((Join-Path $o 'user.ini'), "[General]`r`nLanguage=nl-NL`r`n`r`n[Basic]`r`nProfile=Mijn stream`r`nProfileDir=Mijn stream`r`n", (New-Object Text.UTF8Encoding($true)))
+    [IO.File]::WriteAllText((Join-Path $prof 'basic.ini'), "[Output]`r`nMode=Advanced`r`n`r`n[SimpleOutput]`r`nFilePath=C:/Users/Sam/Videos`r`n`r`n[AdvOut]`r`nRecType=Standard`r`nRecFilePath=D:/Opnames/Stream/`r`nRecRB=true`r`n")
+    $op = Lees-ObsOpname $o
+    $sep = [IO.Path]::DirectorySeparatorChar
+    Check ($op.Profiel -eq 'Mijn stream' -and $op.Modus -eq 'Advanced') 'gekozen OBS-profiel uit user.ini (OBS 31)'
+    Check ($op.Map -eq ('D:' + $sep + 'Opnames' + $sep + 'Stream') -and $op.ReplayBuffer) "opnamemap uit geavanceerde uitvoer ($($op.Map)), replay-buffer aan"
+    # Oudere OBS: global.ini, eenvoudige uitvoer, replay-buffer uit, andere bestandsnaam
+    Remove-Item (Join-Path $o 'user.ini')
+    [IO.File]::WriteAllText((Join-Path $o 'global.ini'), "[Basic]`r`nProfile=Mijn stream`r`n")
+    [IO.File]::WriteAllText((Join-Path $prof 'basic.ini'), "[Output]`r`nMode=Simple`r`nFilenameFormatting=%CCYY%MM%DD`r`n`r`n[SimpleOutput]`r`nFilePath=C:/Users/Sam/Videos`r`n")
+    $op = Lees-ObsOpname $o
+    Check ($op.Map -eq ('C:' + $sep + 'Users' + $sep + 'Sam' + $sep + 'Videos') -and -not $op.ReplayBuffer) 'opnamemap uit eenvoudige uitvoer (global.ini, oudere OBS)'
+    # WebSocket staat uit en het bestand bestaat nog niet: Kliplab zet hem aan met een wachtwoord
+    $ws = Lees-ObsWebsocket $o
+    Check (-not $ws.Gevonden -and -not $ws.Aan) 'geen WebSocket-instellingen: niet gevonden'
+    $k = Koppel-Obs -ObsMap $o -ZetWebsocketAan -ObsExe ''
+    Check ($k.WebsocketGewijzigd -and $k.Websocket.Aan -and $k.Websocket.WachtwoordNodig -and $k.Websocket.Wachtwoord.Length -eq 20 -and $k.Websocket.Poort -eq 4455) 'WebSocket aangezet, met nieuw wachtwoord van 20 tekens'
+    Check (@($k.LetOp | Where-Object { $_ -match 'replay-buffer' }).Count -eq 1 -and @($k.LetOp | Where-Object { $_ -match '%CCYY%MM%DD' }).Count -eq 1) 'let op: replay-buffer uit en andere bestandsnaam'
+    # Bestaand wachtwoord en eigen poort blijven staan, andere instellingen ook
+    $wsPad = Obs-WebsocketBestand $o
+    [IO.File]::WriteAllText($wsPad, '{"alerts_enabled":true,"auth_required":true,"first_load":false,"server_enabled":false,"server_password":"geheim123","server_port":4460}')
+    $ws = Zet-ObsWebsocketAan $o
+    $j = Get-Content -LiteralPath $wsPad -Raw | ConvertFrom-Json
+    Check ($ws.Aan -and $ws.Wachtwoord -eq 'geheim123' -and $ws.Poort -eq 4460 -and $j.alerts_enabled -eq $true) 'bestaand wachtwoord, poort en andere instellingen blijven staan'
+    $b = [IO.File]::ReadAllBytes($wsPad)
+    Check ($b[0] -eq [byte][char]'{') 'config.json zonder BOM (zoals OBS hem schrijft)'
+    Check ((Obs-Profielmap (Join-Path $o 'bestaat-niet')) -eq $null) 'geen OBS-map: geen profiel'
+    Remove-Item -Recurse -Force $o -ErrorAction SilentlyContinue
+}
+
+"=================== Alles in een Kliplab-map ==================="
+& {
+    . (Join-Path (Join-Path (Join-Path $repo 'Kliplab') 'app') 'kliplab-map.ps1')
+    $t = Join-Path ([IO.Path]::GetTempPath()) 'kliplab-map-test'
+    Remove-Item -Recurse -Force $t -ErrorAction SilentlyContinue
+    $v = Join-Path $t 'Videos'; $bureau = Join-Path $t 'Desktop'; $km = Join-Path $v 'Kliplab'
+    $inst = [ordered]@{ OpnameMap = $v; DataMap = (Join-Path $v 'Hele streams'); AiMap = (Join-Path $v 'AI-clips'); F9Map = (Join-Path $v 'F9-clips'); SocialsMap = (Join-Path $bureau 'Clips voor socials') }
+    foreach ($d in @((Join-Path $inst.AiMap 'GTA 6'), (Join-Path $inst.DataMap 'Hulp'), (Join-Path $inst.SocialsMap 'Vandaag posten'))) { New-Item -ItemType Directory -Force $d | Out-Null }
+    Set-Content -LiteralPath (Join-Path (Join-Path $inst.AiMap 'GTA 6') 'Replay 2026-12-01 20-00-00 moment 01.mp4') -Value 'x'
+    Set-Content -LiteralPath (Join-Path (Join-Path $inst.SocialsMap 'Vandaag posten') '01 - Test - GTA 6.mp4') -Value 'x'
+    Set-Content -LiteralPath (Join-Path $v '2026-12-01 20-00-00.mkv') -Value 'x'
+    New-Item -ItemType Directory -Force $km | Out-Null; New-Item -ItemType Directory -Force (Join-Path $km 'AI-clips') | Out-Null   # lege doelmap mag
+    $te = @(Kliplab-TeVerplaatsen $inst $km)
+    Check ($te.Count -eq 4 -and @($te | Where-Object { -not $_.Bestaat }).Count -eq 1) 'vier mappen buiten de Kliplab-map, waarvan een (F9-clips) nog niet bestaat'
+    $res = @(Verplaats-NaarKliplabmap $inst $km)
+    Check (@($res | Where-Object { -not $_.Gelukt }).Count -eq 0) ('alles verplaatst ' + (@($res | Where-Object { -not $_.Gelukt } | ForEach-Object { $_.Fout }) -join '; '))
+    Check ((Test-Path -LiteralPath (Join-Path (Join-Path (Join-Path $km 'AI-clips') 'GTA 6') 'Replay 2026-12-01 20-00-00 moment 01.mp4')) -and (Test-Path -LiteralPath (Join-Path (Join-Path (Join-Path $km 'Socials') 'Vandaag posten') '01 - Test - GTA 6.mp4')) -and (Test-Path -LiteralPath (Join-Path (Join-Path $km 'Werkbestanden') 'Hulp'))) 'clips, Vandaag posten en werkbestanden staan in de Kliplab-map'
+    Check ((Test-Path -LiteralPath (Join-Path $v '2026-12-01 20-00-00.mkv')) -and $inst.OpnameMap -eq $v) 'OBS-opnames blijven waar ze zijn'
+    Check ($inst.AiMap -eq (Join-Path $km 'AI-clips') -and $inst.SocialsMap -eq (Join-Path $km 'Socials') -and $inst.DataMap -eq (Join-Path $km 'Werkbestanden') -and $inst.F9Map -eq (Join-Path $km 'F9-clips')) 'instellingen wijzen naar de nieuwe mappen'
+    Check (@(Kliplab-TeVerplaatsen $inst $km).Count -eq 0) 'daarna niets meer te verplaatsen'
+    # Doelmap met inhoud: niet overschrijven, oude map blijft staan
+    $inst2 = [ordered]@{ F9Map = (Join-Path $v 'Eigen F9') }
+    New-Item -ItemType Directory -Force $inst2.F9Map | Out-Null; Set-Content -LiteralPath (Join-Path $inst2.F9Map 'a.mp4') -Value 'x'
+    Set-Content -LiteralPath (Join-Path (Join-Path $km 'F9-clips') 'b.mp4') -Value 'x' -ErrorAction SilentlyContinue
+    if (-not (Test-Path -LiteralPath (Join-Path $km 'F9-clips'))) { New-Item -ItemType Directory -Force (Join-Path $km 'F9-clips') | Out-Null; Set-Content -LiteralPath (Join-Path (Join-Path $km 'F9-clips') 'b.mp4') -Value 'x' }
+    $res2 = @(Verplaats-NaarKliplabmap $inst2 $km)
+    Check ($res2.Count -eq 1 -and -not $res2[0].Gelukt -and (Test-Path -LiteralPath (Join-Path $inst2.F9Map 'a.mp4')) -and $inst2.F9Map -eq (Join-Path $v 'Eigen F9')) 'doelmap niet leeg: niets overschreven, instelling ongewijzigd'
+    # Clip-poster met eigen clipsmap op de oude plek
+    $pc = Join-Path $t 'poster.json'
+    Set-Content -LiteralPath $pc -Value ('{"Versie":5,"ClipsMap":' + (ConvertTo-Json (Join-Path $bureau 'Clips voor socials')) + '}') -Encoding UTF8
+    Check ((Zet-PosterClipsmap (Join-Path $bureau 'Clips voor socials') (Join-Path $km 'Socials') $pc) -and ((Get-Content -LiteralPath $pc -Raw | ConvertFrom-Json).ClipsMap -eq (Join-Path $km 'Socials'))) 'clipsmap van de Clip-poster omgezet'
+    Remove-Item -Recurse -Force $t -ErrorAction SilentlyContinue
+}
+
+"=================== Alles heet Kliplab (namen en gegevens) ==================="
+& {
+    . (Join-Path (Join-Path (Join-Path $repo 'Kliplab') 'app') 'kliplab-namen.ps1')
+    $t = Join-Path ([IO.Path]::GetTempPath()) 'kliplab-namen-test'
+    Remove-Item -Recurse -Force $t -ErrorAction SilentlyContinue
+    Check ((Is-Clipnaam 'Kliplab 2026-12-01 20-00-00 moment 01.mp4') -and (Is-Clipnaam 'Replay 2026-12-01 20-00-00.mp4') -and -not (Is-Clipnaam '01 - Titel - GTA 6.mp4')) 'clipnamen herkend (nieuw en oud)'
+    Check ((Kliplab-Clipnaam 'Replay 2026-12-01 20-00-00 moment 01 - staand.mp4') -eq 'Kliplab 2026-12-01 20-00-00 moment 01 - staand.mp4') 'oude naam wordt Kliplab-naam'
+    # Gegevensmap: %APPDATA%\ClipPoster gaat naar %APPDATA%\Kliplab\Posten, met inhoud
+    $ad = Join-Path $t 'AppData'; New-Item -ItemType Directory -Force (Join-Path $ad 'ClipPoster') | Out-Null
+    Set-Content -LiteralPath (Join-Path (Join-Path $ad 'ClipPoster') 'token.dat') -Value 'geheim'
+    $pm = Kliplab-Gegevensmap 'Posten' 'ClipPoster' $ad
+    Check ($pm -eq (Join-Path (Join-Path $ad 'Kliplab') 'Posten') -and (Test-Path -LiteralPath (Join-Path $pm 'token.dat')) -and -not (Test-Path -LiteralPath (Join-Path $ad 'ClipPoster'))) 'ClipPoster-gegevens (koppelingen) verhuisd naar Kliplab\Posten'
+    Check ((Kliplab-Gegevensmap 'Live-check' 'StreamCheck' $ad) -eq (Join-Path (Join-Path $ad 'Kliplab') 'Live-check')) 'Live-check: nieuwe map ook zonder oude'
+    # Clips: wat Kliplab maakte krijgt de nieuwe naam, teksten gaan mee; bestaande namen worden niet overschreven
+    $ai = Join-Path $t 'AI-clips'; $soc = Join-Path $t 'Socials'; $vd = Join-Path $soc 'Vandaag posten'
+    foreach ($d in @((Join-Path $ai '_Originelen'), $vd)) { New-Item -ItemType Directory -Force $d | Out-Null }
+    Set-Content -LiteralPath (Join-Path $ai 'Replay 2026-12-01 20-00-00 moment 01.mp4') -Value 'a'
+    Set-Content -LiteralPath (Join-Path (Join-Path $ai '_Originelen') 'Replay 2026-12-01 20-00-00 moment 02.mp4') -Value 'b'
+    Set-Content -LiteralPath (Join-Path $soc 'Replay 2026-12-01 20-00-00 moment 01 - staand.mp4') -Value 'c'
+    Set-Content -LiteralPath (Join-Path $soc 'Replay 2026-12-01 20-00-00 moment 03 - staand.mp4') -Value 'oud'
+    Set-Content -LiteralPath (Join-Path $soc 'Kliplab 2026-12-01 20-00-00 moment 03 - staand.mp4') -Value 'nieuw'
+    [IO.File]::WriteAllText((Join-Path $vd '01 - Titel - GTA 6.txt'), "Tekst #gta6`r`n---`r`nOrigineel: Replay 2026-12-01 20-00-00 moment 01`r`n")
+    [IO.File]::WriteAllText((Join-Path $soc 'verwerkt.txt'), "Replay 2026-12-01 20-00-00 moment 01 (klaar)`n")
+    $n = Zet-ClipnamenOm @($ai, $soc)
+    Check ($n -eq 3) "drie clips hernoemd ($n)"
+    Check ((Test-Path -LiteralPath (Join-Path $ai 'Kliplab 2026-12-01 20-00-00 moment 01.mp4')) -and (Test-Path -LiteralPath (Join-Path (Join-Path $ai '_Originelen') 'Kliplab 2026-12-01 20-00-00 moment 02.mp4')) -and (Test-Path -LiteralPath (Join-Path $soc 'Kliplab 2026-12-01 20-00-00 moment 01 - staand.mp4'))) 'AI-clips (ook in submappen) en staande clips heten Kliplab'
+    Check ((Test-Path -LiteralPath (Join-Path $soc 'Replay 2026-12-01 20-00-00 moment 03 - staand.mp4')) -and ((Get-Content -LiteralPath (Join-Path $soc 'Kliplab 2026-12-01 20-00-00 moment 03 - staand.mp4')) -eq 'nieuw')) 'bestaande Kliplab-naam niet overschreven'
+    Check (([IO.File]::ReadAllText((Join-Path $vd '01 - Titel - GTA 6.txt'))) -match 'Origineel: Kliplab 2026-12-01 20-00-00 moment 01' -and ([IO.File]::ReadAllText((Join-Path $soc 'verwerkt.txt'))) -match '^Kliplab ') 'teksten (Origineel-regel, verwerkt.txt) omgezet'
+    Remove-Item -Recurse -Force $t -ErrorAction SilentlyContinue
+}
 
 "== Centrale koppeling (Kliplab-server)"
 $env:CLIPPOSTER_TESTROOT = New-TestRoot 'clipposter-test-centraal'
