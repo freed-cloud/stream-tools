@@ -105,12 +105,27 @@ Check (($all2 | ? Key -eq $c.Key).Gepost) 'na upload gemarkeerd'
 Check (-not ($q4.Key -contains $c.Key)) 'niet meer in de wachtrij'
 Check ($q4[0].Game -ne $c.Game) 'volgende is andere game'
 Check (-not $script:Cfg.AutoGepauzeerd) 'goed kanaal: geen pauze'
+Set-Content -LiteralPath $TokenFile -Value 'nep'
 $m2 = Complete-Upload $q4[0].Key $q4[0].Game 'OK|zzz|public|UCandere|Freddy Den Haan'
 $m2
 Check ($script:Cfg.AutoGepauzeerd) 'verkeerd kanaal: pauze'
+Check (-not (Test-Path -LiteralPath $TokenFile)) 'verkeerd kanaal na upload: inlog weggegooid'
 $all3 = @(Get-AllClips); $q5 = @(Get-Queue $all3)
 Check ($q5.Key -contains $q4[0].Key) 'verkeerd kanaal: clip blijft in de wachtrij'
 $script:Cfg.AutoGepauzeerd = $false; $script:Cfg.AutoReden=''; Save-Cfg
+
+"== Kanaal controleren vóór de upload (nep-antwoord van Google)"
+Set-Content -LiteralPath $TokenFile -Value 'nep'
+function Get-YouTubeKanaal([string]$token) { [pscustomobject]@{ id = 'UCandere'; snippet = [pscustomobject]@{ title = 'Freddy Den Haan' } } }
+$fout = ''; try { Assert-YouTubeKanaal 'tok' } catch { $fout = $_.Exception.Message }
+Check ($fout -match 'Freddy Den Haan' -and $fout -match 'niets geüpload') 'verkeerd kanaal: upload tegengehouden'
+Check (-not (Test-Path -LiteralPath $TokenFile)) 'verkeerd kanaal: inlog weggegooid'
+function Get-YouTubeKanaal([string]$token) { [pscustomobject]@{ id = 'UC0EU7Am-oiUnpg_yv9FHJkQ'; snippet = [pscustomobject]@{ title = 'playingparentsnl' } } }
+$fout = ''; try { Assert-YouTubeKanaal 'tok' } catch { $fout = $_.Exception.Message }
+Check (-not $fout) 'goed kanaal: upload mag'
+function Get-YouTubeKanaal([string]$token) { $null }
+$fout = ''; try { Assert-YouTubeKanaal 'tok' } catch { $fout = $_.Exception.Message }
+Check (-not $fout) 'kanaal niet op te vragen: controle na upload vangt het op'
 
 "== Dubbel posten voorkomen (taak post terwijl venster open is)"
 $voor = @(Get-Queue (Get-AllClips))[0]
@@ -158,7 +173,10 @@ Get-Checks $all2 | % { "   - $_" }
 $cl = $all2 | ? Key -eq $c.Key
 (Get-State $c.Key).tiktok = $true; Save-Status
 Move-ToGepost $cl
-Check (-not (Test-Path -LiteralPath $cl.Mp4) -and (Test-Path -LiteralPath (Join-Path $GepostDir (Split-Path $cl.Mp4 -Leaf)))) 'video verplaatst'
+$kluisPad = Join-Path $GepostDir ((Split-Path $cl.Mp4 -Leaf) + '.kliplab')
+Check (-not (Test-Path -LiteralPath $cl.Mp4) -and (Test-Path -LiteralPath $kluisPad)) 'video verplaatst naar Gepost, versleuteld in de kluis'
+Check (-not (Test-Path -LiteralPath (Join-Path $GepostDir (Split-Path $cl.Mp4 -Leaf)))) 'geen onversleutelde kopie in Gepost'
+Check ((Get-NextVandaagNr) -ge 1) 'volgnummer telt ook kluisbestanden'
 Check (Test-Path -LiteralPath (Join-Path $GepostDir (Split-Path $cl.Txt -Leaf))) 'tekst verplaatst'
 
 "== Instellingen en status bewaard"
@@ -546,6 +564,138 @@ if (-not $ffmpegCmd -or -not $ffprobeCmd -or -not $pyNumpy) {
     Remove-Item Env:KLIPLAB_TEST_WOORDEN -ErrorAction SilentlyContinue
 }
 Remove-Item Env:KLIPLAB_TESTROOT -ErrorAction SilentlyContinue
+
+"== Kliplab: bijwerken (nieuwe versie kiezen en controlecode lezen) =="
+. (Join-Path (Join-Path (Join-Path $repo 'Kliplab') 'app') 'bijwerken.ps1')
+function Rel([string]$tag, [string[]]$namen, [bool]$pre = $false) {
+    [pscustomobject]@{ tag_name = $tag; draft = $false; prerelease = $pre; html_url = "https://example.test/$tag"
+        assets = @($namen | ForEach-Object { [pscustomobject]@{ name = $_; browser_download_url = "https://example.test/$_" } }) }
+}
+$rels = @(
+    (Rel 'kliplab-v1.6.0' @('Kliplab-Setup-1.6.0.exe', 'SHA256.txt')),
+    (Rel 'kliplab-v1.8.0' @('Kliplab-Setup-1.8.0.exe', 'SHA256.txt') $true),
+    (Rel 'kliplab-v1.7.2' @('Kliplab-Setup-1.7.2.exe', 'SHA256.txt')),
+    (Rel 'kliplab-v1.10.0' @('Kliplab-Setup-1.10.0.exe')),
+    (Rel 'kliplab-v1.7.0' @('Kliplab-Setup-1.7.0.exe', 'SHA256.txt')),
+    (Rel 'v5.0.2' @('Clip-poster.zip', 'SHA256.txt'))
+)
+$u = Kies-KliplabUpdate $rels '1.6.0'
+Check ($u -and $u.Versie -eq '1.7.2' -and $u.SetupNaam -eq 'Kliplab-Setup-1.7.2.exe' -and $u.ShaUrl -like '*SHA256.txt') 'nieuwste echte release gekozen (geen testversie, niet zonder SHA256.txt, geen andere apps)'
+Check ($null -eq (Kies-KliplabUpdate $rels '1.7.2')) 'al de nieuwste versie: geen update'
+Check ($null -eq (Kies-KliplabUpdate @() '1.6.0')) 'geen releases: geen update'
+Check ((Kies-KliplabUpdate $rels '1.9.0') -eq $null) 'nieuwere eigen versie dan GitHub: geen update'
+$shaTekst = "8bb3706199098cc6ff633eb890876e149dc96de79a7b994a879865ef7cbf426a  Kliplab-Setup-1.6.0.exe`r`nABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789 *Kliplab-Setup-1.7.2.exe`n"
+Check ((Lees-Sha256 $shaTekst 'Kliplab-Setup-1.6.0.exe') -eq '8bb3706199098cc6ff633eb890876e149dc96de79a7b994a879865ef7cbf426a') 'controlecode gelezen'
+$shaBytes = [System.Text.Encoding]::UTF8.GetBytes($shaTekst)
+Check ((Lees-Sha256 (Lees-Tekst $shaBytes) 'Kliplab-Setup-1.6.0.exe') -eq '8bb3706199098cc6ff633eb890876e149dc96de79a7b994a879865ef7cbf426a') 'controlecode gelezen uit bytes (download in PS 5.1)'
+Check ((Lees-Sha256 $shaTekst 'Kliplab-Setup-1.7.2.exe') -eq 'abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789') 'controlecode met * en hoofdletters gelezen'
+Check ($null -eq (Lees-Sha256 $shaTekst 'Kliplab-Setup-9.9.9.exe')) 'geen controlecode voor onbekend bestand'
+
+"== Centrale koppeling (Kliplab-server)"
+$env:CLIPPOSTER_TESTROOT = New-TestRoot 'clipposter-test-centraal'
+. $src -GeenVenster
+# Geen server bereikbaar en geen client_secret.json: duidelijke melding in plaats van een vastloper.
+$KliplabServer = ''; $script:CentraalCfg = $null
+$f = ''; try { [void](Get-ClientSecret) } catch { $f = $_.Exception.Message }
+Check ($f -match 'YouTube is nog niet gekoppeld') 'zonder server en zonder eigen sleutel: melding'
+# Server geeft de openbare ID's: YouTube gebruikt de centrale Kliplab-koppeling.
+$script:CentraalCfg = [pscustomobject]@{ versie = 1; google_client_id = 'kliplab.apps.googleusercontent.com'; instagram_app_id = '123'; instagram_config_id = 'cfg'; tiktok_client_key = 'aw123'; tiktok_direct_post = $false }
+$cl = Get-ClientSecret
+Check ($cl.Centraal -and $cl.client_id -eq 'kliplab.apps.googleusercontent.com' -and -not $cl.client_secret) 'YouTube centraal: client-ID van de server, geen geheim in de app'
+Check ((Test-Centraal 'instagram_app_id') -and -not (Test-Centraal 'onbekend')) 'Test-Centraal'
+# Eigen client_secret.json gaat voor (zoals bij de eigenaar).
+'{"installed":{"client_id":"eigen","client_secret":"geheim"}}' | Set-Content -LiteralPath $SecretFile
+Check ((Get-ClientSecret).client_id -eq 'eigen') 'eigen client_secret.json gaat voor de centrale koppeling'
+Remove-Item -LiteralPath $SecretFile
+# TikTok: centraal zonder audit = inbox; met audit en video.publish = direct; eigen sleutels = direct.
+Save-Koppeling $TikTokFile ([pscustomobject]@{ ClientKey = 'aw123'; Centraal = $true; Scope = 'user.info.basic,video.upload' })
+Check ((Get-TikTokModus) -eq 'inbox') 'TikTok centraal zonder audit: naar inbox'
+$script:CentraalCfg.tiktok_direct_post = $true
+Check ((Get-TikTokModus) -eq 'inbox') 'TikTok: audit klaar maar nog oude koppeling zonder video.publish: inbox'
+Save-Koppeling $TikTokFile ([pscustomobject]@{ ClientKey = 'aw123'; Centraal = $true; Scope = 'user.info.basic,video.upload,video.publish' })
+Check ((Get-TikTokModus) -eq 'direct') 'TikTok centraal na audit: direct posten'
+Save-Koppeling $TikTokFile ([pscustomobject]@{ ClientKey = 'eigen'; Goedgekeurd = $false })
+Check ((Get-TikTokModus) -eq 'direct') 'TikTok eigen sleutels: postvenster zoals eerst'
+Check ((Get-TikTokUitleg 'spam_risk_too_many_pending_share') -match 'inbox') 'uitleg bij volle TikTok-inbox'
+# Instagram: Instagram Login gebruikt graph.instagram.com, de oude koppeling graph.facebook.com.
+Check ((Get-InstaBasis ([pscustomobject]@{ Soort = 'instagram' })) -eq 'https://graph.instagram.com') 'Instagram Login: graph.instagram.com'
+Check ((Get-InstaBasis ([pscustomobject]@{ AppId = '1' })) -eq 'https://graph.facebook.com') 'oude Instagram-koppeling: graph.facebook.com'
+Check ((Get-InstaBasis ([pscustomobject]@{ Soort = 'unified' })) -eq 'https://graph.facebook.com') 'Unified login: graph.facebook.com'
+Save-Koppeling $InstaFile ([pscustomobject]@{ Soort = 'unified'; IgId = '17841'; IgNaam = 'test'; Token = (Protect-Text 'bisu-1'); TokenVan = (Get-Date).ToUniversalTime().ToString('o'); TokenTot = ''; Auto = $true })
+Check ((Get-InstaToken) -eq 'bisu-1') 'Unified login: token zonder einddatum gelezen'
+Check (Test-InstaGekoppeld) 'Unified login telt als gekoppeld'
+# Token dat nog lang geldig is: niet verlengen (geen internet nodig).
+$nu = (Get-Date).ToUniversalTime()
+Save-Koppeling $InstaFile ([pscustomobject]@{ Soort = 'instagram'; IgId = '17841'; IgNaam = 'test'; Token = (Protect-Text 'tok-123'); TokenVan = $nu.ToString('o'); TokenTot = $nu.AddDays(59).ToString('o'); Auto = $true })
+Check ((Get-InstaToken) -eq 'tok-123') 'Instagram-token gelezen zonder verlengen'
+Check (Test-InstaGekoppeld) 'Instagram Login telt als gekoppeld'
+Save-Koppeling $InstaFile ([pscustomobject]@{ Soort = 'instagram'; IgId = '17841'; Token = (Protect-Text 'oud'); TokenVan = $nu.AddDays(-70).ToString('o'); TokenTot = $nu.AddDays(-1).ToString('o') })
+Check ((Get-InstaToken) -eq '') 'verlopen Instagram-token: opnieuw koppelen nodig'
+Remove-Item Env:CLIPPOSTER_TESTROOT
+
+
+"Kluis (versleutelde geposte clips)"
+$kluisSrc = Join-Path (Join-Path (Join-Path $repo 'Kliplab') 'app') 'kluis.ps1'
+$t=$null;$e=$null; [void][System.Management.Automation.Language.Parser]::ParseFile($kluisSrc,[ref]$t,[ref]$e)
+Check ($e.Count -eq 0) "kluis.ps1 syntax ($($e.Count) fouten)"
+$env:CLIPPOSTER_TESTROOT = Join-Path ([IO.Path]::GetTempPath()) 'kliplab-kluis-test'
+Remove-Item -Recurse -Force $env:CLIPPOSTER_TESTROOT -ErrorAction SilentlyContinue
+New-Item -ItemType Directory -Force $env:CLIPPOSTER_TESTROOT | Out-Null
+$script:KluisHoofd = $null
+. $kluisSrc
+$kd = $env:CLIPPOSTER_TESTROOT
+$ok = $true
+foreach ($n in 0, 1, 16, 17, 1048576, 2097159) {
+    $b = New-Object byte[] $n; (New-Object Random $n).NextBytes($b); [IO.File]::WriteAllBytes((Join-Path $kd 'a.mp4'), $b)
+    Kluis-Versleutel (Join-Path $kd 'a.mp4') (Join-Path $kd 'a.kliplab')
+    Kluis-Ontsleutel (Join-Path $kd 'a.kliplab') (Join-Path $kd 'b.mp4')
+    if (-not [Linq.Enumerable]::SequenceEqual([byte[]][IO.File]::ReadAllBytes((Join-Path $kd 'b.mp4')), [byte[]]$b)) { $ok = $false }
+}
+Check $ok 'versleutelen en terug geeft precies hetzelfde bestand (0 B tot 2 MB)'
+Check ((Test-KluisBestand (Join-Path $kd 'a.kliplab')) -and -not (Test-KluisBestand (Join-Path $kd 'a.mp4'))) 'kluisbestand herkend'
+Check (Test-Path -LiteralPath $script:KluisSleutelPad) 'kluissleutel bewaard'
+Check (-not ((Get-Content -Raw -LiteralPath $script:KluisSleutelPad) -match [regex]::Escape([Convert]::ToBase64String($script:KluisHoofd)))) 'kluissleutel staat niet leesbaar op schijf'
+$x = [IO.File]::ReadAllBytes((Join-Path $kd 'a.kliplab')); $x[200] = $x[200] -bxor 1; [IO.File]::WriteAllBytes((Join-Path $kd 'c.kliplab'), $x)
+$geweigerd = $false; try { Kluis-Ontsleutel (Join-Path $kd 'c.kliplab') (Join-Path $kd 'c.mp4') } catch { $geweigerd = $true }
+Check ($geweigerd -and -not (Test-Path -LiteralPath (Join-Path $kd 'c.mp4'))) 'veranderd kluisbestand wordt geweigerd'
+[IO.File]::WriteAllBytes((Join-Path $kd 'clip.mp4'), [byte[]](1..200))
+$kp = Kluis-Opbergen (Join-Path $kd 'clip.mp4')
+Check ($kp -like '*clip.mp4.kliplab' -and -not (Test-Path -LiteralPath (Join-Path $kd 'clip.mp4'))) 'opbergen: alleen nog de versleutelde versie'
+$bk = Kluis-Bekijkpad $kp
+Check ((Split-Path -Leaf $bk) -eq 'clip.mp4' -and (Get-Item -LiteralPath $bk).Length -eq 200) 'bekijken: tijdelijke kopie'
+Kluis-Opruimen
+Check (-not (Test-Path -LiteralPath $bk)) 'tijdelijke kopie opgeruimd'
+$tz = Kluis-Terugzetten $kp
+Check ((Split-Path -Leaf $tz) -eq 'clip.mp4' -and -not (Test-Path -LiteralPath $kp)) 'terugzetten uit de kluis'
+$script:KluisHoofd = $null; Remove-Item -LiteralPath $script:KluisSleutelPad
+$geweigerd = $false; try { Kluis-Ontsleutel (Join-Path $kd 'a.kliplab') (Join-Path $kd 'd.mp4') } catch { $geweigerd = $true }
+Check $geweigerd 'andere sleutel (andere pc of account): geweigerd'
+Remove-Item -Recurse -Force $kd -ErrorAction SilentlyContinue
+Remove-Item Env:CLIPPOSTER_TESTROOT
+
+"Kliplab-account (tweestapsverificatie)"
+$accSrc = Join-Path (Join-Path (Join-Path $repo 'Kliplab') 'app') 'account.ps1'
+$t=$null;$e=$null; [void][System.Management.Automation.Language.Parser]::ParseFile($accSrc,[ref]$t,[ref]$e)
+Check ($e.Count -eq 0) "account.ps1 syntax ($($e.Count) fouten)"
+$oudAppData = $env:APPDATA
+$env:APPDATA = Join-Path ([IO.Path]::GetTempPath()) 'kliplab-account-test'
+Remove-Item -Recurse -Force $env:APPDATA -ErrorAction SilentlyContinue
+$env:KLIPLAB_SERVER = 'http://127.0.0.1:9'          # niemand luistert: server onbereikbaar
+. $accSrc
+Check ((Account-Foutmelding @{ Status = 0; Data = $null }) -match 'niet bereikbaar') 'melding als de server onbereikbaar is'
+Check ((Account-Foutmelding @{ Status = 401; Data = [pscustomobject]@{ error_description = 'De code klopt niet.' } }) -eq 'De code klopt niet.') 'melding van de server wordt getoond'
+Check ((Invoke-KliplabAccount 'GET' '/account/status' $null '').Status -eq 0) 'onbereikbare server geeft status 0'
+Check (Kliplab-AccountPoort) 'nog nooit een account en geen server: Kliplab gaat open'
+Bewaar-Account 'a@b.nl' 'sessie-123' ((Nu-Ms) + 86400000)
+Check ((Account-Sessie (Lees-Account)) -eq 'sessie-123') 'sessie versleuteld bewaard en terug gelezen'
+Check (-not ((Get-Content -Raw -LiteralPath $script:AccountPad) -match 'sessie-123')) 'sessie staat niet leesbaar in account.json'
+Check (Kliplab-AccountPoort) 'geldige sessie en server tijdelijk onbereikbaar: Kliplab gaat open'
+Check ((Kliplab-AccountEmail) -eq 'a@b.nl') 'ingelogd e-mailadres'
+Kliplab-Uitloggen
+Check (-not (Account-Sessie (Lees-Account)) -and (Lees-Account).Email -eq 'a@b.nl') 'uitloggen wist de sessie, e-mailadres blijft voor de volgende keer'
+Remove-Item Env:KLIPLAB_SERVER
+Remove-Item -Recurse -Force $env:APPDATA -ErrorAction SilentlyContinue
+$env:APPDATA = $oudAppData
 
 ""
 if ($script:fails) { "MISLUKT: $script:fails test(s)"; exit 1 } else { 'ALLE TESTS GESLAAGD'; exit 0 }

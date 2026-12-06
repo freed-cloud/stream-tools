@@ -1,0 +1,132 @@
+// Kliplab-server: houdt de app-geheimen van Google, Instagram en TikTok buiten de app.
+// De app op de pc doet het inloggen zelf (browser + 127.0.0.1); deze server ruilt alleen de
+// inlogcode om voor tokens en ververst ze. Er wordt niets opgeslagen of gelogd.
+//
+// Instellen (Cloudflare): wrangler secret put GOOGLE_CLIENT_SECRET / INSTAGRAM_APP_SECRET / TIKTOK_CLIENT_SECRET
+// en de openbare ID's in wrangler.toml [vars].
+
+import { account } from './account.js';
+import { abonnement } from './abonnement.js';
+
+const TIKTOK_REDIRECT = 'http://127.0.0.1:53682/tiktok/';
+const GOOGLE_REDIRECT = /^http:\/\/127\.0\.0\.1:\d{2,5}\/?$/;
+
+export default {
+  async fetch(request, env) {
+    try {
+      return await route(request, env);
+    } catch (e) {
+      return json({ error: 'server_error', error_description: 'Er ging iets mis op de Kliplab-server.' }, 500);
+    }
+  },
+};
+
+export async function route(request, env, doFetch = fetch) {
+  const url = new URL(request.url);
+  const p = url.pathname.replace(/\/+$/, '') || '/';
+
+  if (p === '/account' || p.startsWith('/account/')) return account(request, env, p);
+  if (p === '/abonnement' || p.startsWith('/abonnement/')) return abonnement(request, env, p);
+  if (request.method === 'GET' && p === '/') return new Response('Kliplab-server', { headers: { 'content-type': 'text/plain; charset=utf-8' } });
+  if (request.method === 'GET' && p === '/config') return json(publicConfig(env));
+  if (request.method === 'GET' && p === '/terug/instagram') return instagramTerug(url);
+  if (request.method !== 'POST') return json({ error: 'not_found' }, 404);
+
+  const body = await readBody(request);
+  switch (p) {
+    case '/google/token':
+      if (!GOOGLE_REDIRECT.test(body.redirect_uri || '')) return fout('invalid_request', 'redirect_uri hoort 127.0.0.1 te zijn.');
+      if (!body.code || !body.code_verifier) return fout('invalid_request', 'code en code_verifier zijn nodig.');
+      return proxyForm(doFetch, 'https://oauth2.googleapis.com/token', {
+        client_id: env.GOOGLE_CLIENT_ID, client_secret: env.GOOGLE_CLIENT_SECRET, grant_type: 'authorization_code',
+        code: body.code, code_verifier: body.code_verifier, redirect_uri: body.redirect_uri,
+      });
+    case '/google/refresh':
+      if (!body.refresh_token) return fout('invalid_request', 'refresh_token is nodig.');
+      return proxyForm(doFetch, 'https://oauth2.googleapis.com/token', {
+        client_id: env.GOOGLE_CLIENT_ID, client_secret: env.GOOGLE_CLIENT_SECRET, grant_type: 'refresh_token', refresh_token: body.refresh_token,
+      });
+    case '/tiktok/token':
+      if (body.redirect_uri !== TIKTOK_REDIRECT) return fout('invalid_request', 'redirect_uri klopt niet.');
+      if (!body.code || !body.code_verifier) return fout('invalid_request', 'code en code_verifier zijn nodig.');
+      return proxyForm(doFetch, 'https://open.tiktokapis.com/v2/oauth/token/', {
+        client_key: env.TIKTOK_CLIENT_KEY, client_secret: env.TIKTOK_CLIENT_SECRET, grant_type: 'authorization_code',
+        code: body.code, code_verifier: body.code_verifier, redirect_uri: TIKTOK_REDIRECT,
+      });
+    case '/tiktok/refresh':
+      if (!body.refresh_token) return fout('invalid_request', 'refresh_token is nodig.');
+      return proxyForm(doFetch, 'https://open.tiktokapis.com/v2/oauth/token/', {
+        client_key: env.TIKTOK_CLIENT_KEY, client_secret: env.TIKTOK_CLIENT_SECRET, grant_type: 'refresh_token', refresh_token: body.refresh_token,
+      });
+    case '/instagram/token':
+      return instagramToken(doFetch, env, url, body);
+    default:
+      return json({ error: 'not_found' }, 404);
+  }
+}
+
+export function publicConfig(env) {
+  return {
+    versie: 1,
+    google_client_id: env.GOOGLE_CLIENT_ID || '',
+    // Meta-app-ID en de configuratie-ID van "API setup with Unified login" (Facebook Login for Business).
+    instagram_app_id: env.INSTAGRAM_APP_ID || '',
+    instagram_config_id: env.INSTAGRAM_CONFIG_ID || '',
+    tiktok_client_key: env.TIKTOK_CLIENT_KEY || '',
+    // true zodra TikTok de Direct Post-audit heeft goedgekeurd; tot dan gaat TikTok via de inbox.
+    tiktok_direct_post: env.TIKTOK_DIRECT_POST === 'true',
+  };
+}
+
+// Instagram staat alleen https-redirects toe. Deze pagina stuurt het antwoord door naar Kliplab op de pc.
+// De poort staat achter de laatste punt in "state" (state = willekeurig + '.' + poort).
+function instagramTerug(url) {
+  const state = url.searchParams.get('state') || '';
+  const poort = Number(state.split('.').pop());
+  if (!Number.isInteger(poort) || poort < 1024 || poort > 65535) return new Response('Onbekende aanvraag.', { status: 400 });
+  const doel = new URL(`http://127.0.0.1:${poort}/instagram/`);
+  for (const k of ['code', 'state', 'error', 'error_reason', 'error_description']) {
+    let v = url.searchParams.get(k);
+    if (v === null) continue;
+    if (k === 'code') v = v.replace(/#_$/, '');
+    doel.searchParams.set(k, v);
+  }
+  return new Response(null, { status: 302, headers: { location: doel.toString(), 'cache-control': 'no-store' } });
+}
+
+// Instagram via Meta "Unified login" (Facebook Login for Business met config_id). De code wordt omgeruild
+// voor een Business Integration System User-token; dat verloopt standaard niet.
+// Nieuwe Meta-apps kunnen de oudere "Instagram Login" (api.instagram.com) niet meer instellen.
+const META_VERSIE = 'v23.0';
+async function instagramToken(doFetch, env, url, body) {
+  if (!body.code) return fout('invalid_request', 'code is nodig.');
+  const q = new URLSearchParams({
+    client_id: env.INSTAGRAM_APP_ID, client_secret: env.INSTAGRAM_APP_SECRET,
+    redirect_uri: `${url.origin}/terug/instagram`, code: String(body.code).replace(/#_$/, ''),
+  });
+  const r = await doFetch(`https://graph.facebook.com/${META_VERSIE}/oauth/access_token?${q}`);
+  const t = await r.json().catch(() => ({}));
+  if (!r.ok || !t.access_token) return json(t, r.ok ? 400 : r.status);
+  return json({ access_token: t.access_token, token_type: t.token_type || '', expires_in: t.expires_in || 0 });
+}
+
+async function proxyForm(doFetch, target, fields) {
+  const r = await doFetch(target, {
+    method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(fields),
+  });
+  const text = await r.text();
+  return new Response(text, { status: r.status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
+}
+
+async function readBody(request) {
+  const type = request.headers.get('content-type') || '';
+  try {
+    if (type.includes('application/json')) return (await request.json()) || {};
+    return Object.fromEntries(new URLSearchParams(await request.text()));
+  } catch { return {}; }
+}
+
+function fout(error, beschrijving) { return json({ error, error_description: beschrijving }, 400); }
+function json(obj, status = 200) {
+  return new Response(JSON.stringify(obj), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
+}
