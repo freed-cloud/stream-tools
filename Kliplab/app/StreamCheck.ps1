@@ -230,28 +230,34 @@ $form = New-Object System.Windows.Forms.Form
 # Titel met de kanaalnaam uit de Kliplab-instellingen (als die er is).
 $kanaalTitel = ''
 try { $kanaalTitel = [string](Get-Content -LiteralPath (Join-Path $env:APPDATA 'Kliplab\instellingen.json') -Raw -Encoding UTF8 | ConvertFrom-Json).Kanaal } catch { }
-$form.Text = $(if ($kanaalTitel) { 'Stream-check - ' + $kanaalTitel } else { 'Stream-check' })
+$form.Text = $(if ($kanaalTitel) { 'Live-check - ' + $kanaalTitel + ' - Kliplab' } else { 'Live-check - Kliplab' })
 $form.Size = New-Object System.Drawing.Size(620, 760)
 $form.MinimumSize = New-Object System.Drawing.Size(620, 560)
 $form.StartPosition = 'CenterScreen'
-$form.BackColor = [System.Drawing.Color]::FromArgb(24, 24, 28)
-$form.ForeColor = [System.Drawing.Color]::White
+# Zelfde stijl als Kliplab (Nachtstudio Neon): bijna zwart, limoen als accent.
+$form.BackColor = [System.Drawing.ColorTranslator]::FromHtml('#07090D')
+$form.ForeColor = [System.Drawing.ColorTranslator]::FromHtml('#F2F5FA')
 $form.Font = New-Object System.Drawing.Font('Segoe UI', 11)
+try {
+    Add-Type -Namespace KliplabCheck -Name Dwm -MemberDefinition '[DllImport("dwmapi.dll")] public static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);' -ErrorAction Stop
+    $form.Add_HandleCreated({ $een = 1; [void][KliplabCheck.Dwm]::DwmSetWindowAttribute($form.Handle, 20, [ref]$een, 4) })
+} catch { }
 
 $title = New-Object System.Windows.Forms.Label
 $title.Text = 'Klaar om live te gaan?'
-$title.Font = New-Object System.Drawing.Font('Segoe UI', 20, [System.Drawing.FontStyle]::Bold)
+$title.Font = New-Object System.Drawing.Font('Segoe UI Semibold', 20)
 $title.AutoSize = $true
 $title.Location = New-Object System.Drawing.Point(20, 15)
 $form.Controls.Add($title)
 
 $btnCheck = New-Object System.Windows.Forms.Button
 $btnCheck.Text = 'Check alles'
-$btnCheck.Font = New-Object System.Drawing.Font('Segoe UI', 18, [System.Drawing.FontStyle]::Bold)
+$btnCheck.Font = New-Object System.Drawing.Font('Segoe UI Semibold', 16)
 $btnCheck.Size = New-Object System.Drawing.Size(560, 70)
 $btnCheck.Location = New-Object System.Drawing.Point(20, 65)
-$btnCheck.BackColor = [System.Drawing.Color]::FromArgb(232, 85, 28)
-$btnCheck.FlatStyle = 'Flat'
+$btnCheck.BackColor = [System.Drawing.ColorTranslator]::FromHtml('#C8F560'); $btnCheck.ForeColor = [System.Drawing.ColorTranslator]::FromHtml('#07090D')
+$btnCheck.FlatStyle = 'Flat'; $btnCheck.FlatAppearance.BorderSize = 0; $btnCheck.Cursor = 'Hand'
+$btnCheck.FlatAppearance.MouseOverBackColor = [System.Drawing.ColorTranslator]::FromHtml('#D7FA86')
 $btnCheck.Anchor = 'Top,Left,Right'
 $form.Controls.Add($btnCheck)
 
@@ -275,7 +281,7 @@ $btnObs = New-Object System.Windows.Forms.Button
 $btnObs.Text = 'Open OBS'
 $btnObs.Size = New-Object System.Drawing.Size(270, 50)
 $btnObs.Location = New-Object System.Drawing.Point(20, 635)
-$btnObs.FlatStyle = 'Flat'
+$btnObs.FlatStyle = 'Flat'; $btnObs.BackColor = [System.Drawing.ColorTranslator]::FromHtml('#171C25'); $btnObs.FlatAppearance.BorderColor = [System.Drawing.ColorTranslator]::FromHtml('#2C3545'); $btnObs.Cursor = 'Hand'
 $btnObs.Anchor = 'Bottom,Left'
 $form.Controls.Add($btnObs)
 
@@ -283,7 +289,7 @@ $btnSettings = New-Object System.Windows.Forms.Button
 $btnSettings.Text = 'Instellingen'
 $btnSettings.Size = New-Object System.Drawing.Size(270, 50)
 $btnSettings.Location = New-Object System.Drawing.Point(310, 635)
-$btnSettings.FlatStyle = 'Flat'
+$btnSettings.FlatStyle = 'Flat'; $btnSettings.BackColor = [System.Drawing.ColorTranslator]::FromHtml('#171C25'); $btnSettings.FlatAppearance.BorderColor = [System.Drawing.ColorTranslator]::FromHtml('#2C3545'); $btnSettings.Cursor = 'Hand'
 $btnSettings.Anchor = 'Bottom,Right'
 $form.Controls.Add($btnSettings)
 
@@ -309,13 +315,13 @@ function Add-Result([string]$level, [string]$name, [string]$detail) {
     $dot.Location = New-Object System.Drawing.Point(0, 8)
     $txt = New-Object System.Windows.Forms.Label
     $txt.Text = $name
-    $txt.Font = New-Object System.Drawing.Font('Segoe UI', 11, [System.Drawing.FontStyle]::Bold)
+    $txt.Font = New-Object System.Drawing.Font('Segoe UI Semibold', 11)
     $txt.Location = New-Object System.Drawing.Point(50, 2)
     $txt.Size = New-Object System.Drawing.Size(480, 22)
     $det = New-Object System.Windows.Forms.Label
     $det.Text = $detail
     $det.Font = New-Object System.Drawing.Font('Segoe UI', 9)
-    $det.ForeColor = [System.Drawing.Color]::Silver
+    $det.ForeColor = [System.Drawing.ColorTranslator]::FromHtml('#9AA6B8')
     $det.Location = New-Object System.Drawing.Point(50, 24)
     $det.Size = New-Object System.Drawing.Size(480, 36)
     $row.Controls.AddRange(@($dot, $txt, $det))
@@ -522,6 +528,6 @@ function Open-Obs {
 $btnCheck.Add_Click({ Start-AllChecks })
 $btnSettings.Add_Click({ Show-Settings })
 $btnObs.Add_Click({ Open-Obs })
-$form.Add_Shown({ if (-not $script:Cfg.PasswordEnc) { $status.Text = 'Eerste keer? Vul eerst je OBS WebSocket-wachtwoord in via Instellingen.' } })
+$form.Add_Shown({ if (-not $script:Cfg.PasswordEnc) { $status.Text = 'Eerste keer? Klik in Kliplab op Overzicht bij de Live-check op OBS koppelen. Dan stelt Kliplab de verbinding met OBS zelf in.' } })
 
 [void]$form.ShowDialog()
