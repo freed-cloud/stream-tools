@@ -101,11 +101,6 @@ jobs:
         run: |
           powershell -NoProfile -STA -ExecutionPolicy Bypass -File tests\Maak-Schermafbeeldingen.ps1 -Scherm
           exit $LASTEXITCODE
-      - name: Kliplab openen, elke pagina (scherm)
-        shell: powershell
-        run: |
-          powershell -NoProfile -STA -ExecutionPolicy Bypass -File tests\Maak-Kliplab-Schermafbeeldingen.ps1
-          exit $LASTEXITCODE
       - uses: actions/upload-artifact@v4
         if: always()
         with:

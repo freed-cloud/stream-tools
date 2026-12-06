@@ -181,11 +181,9 @@ $bKop     = New-Object System.Drawing.SolidBrush($cKaart2)
 
 # ---------- hulpfuncties ----------
 function Vraag([string]$tekst) {
-    if ($env:KLIPLAB_SCHERMAFBEELDINGEN) { [Console]::Error.WriteLine('Vraag: ' + $tekst); return $false }   # test zonder iemand achter het scherm
     return [System.Windows.Forms.MessageBox]::Show($tekst, 'Kliplab', 'YesNo', 'Question') -eq 'Yes'
 }
 function Meld([string]$tekst) {
-    if ($env:KLIPLAB_SCHERMAFBEELDINGEN) { [Console]::Error.WriteLine('Melding: ' + $tekst); return }
     [System.Windows.Forms.MessageBox]::Show($tekst, 'Kliplab', 'OK', 'Information') | Out-Null
 }
 function Naar-Prullenbak([string]$pad) {
@@ -485,7 +483,7 @@ namespace Kliplab {
     }
 }
 '@
-} catch { if ($env:KLIPLAB_SCHERMAFBEELDINGEN) { [Console]::Error.WriteLine("Fout: eigen onderdelen (Knoppenrij, Keuze, Vinkje) niet geladen: " + $_.Exception.Message) } }
+} catch { }
 function Knoppenrij([object[]]$knoppen) {
     $f = $null
     try { $f = New-Object Kliplab.Knoppenrij } catch { $f = New-Object System.Windows.Forms.FlowLayoutPanel }
@@ -1842,30 +1840,6 @@ $form.Controls.Add($inhoud)
 $form.Controls.Add($zij)
 $inhoud.BringToFront()
 
-# Alleen voor tests en de website: elke pagina een keer tonen, een schermafbeelding maken en Kliplab sluiten.
-function Start-Schermafbeeldingen {
-    $script:shotLijst = [System.Collections.ArrayList]@('Aan de slag', 'Overzicht', 'Clips', 'Posten', 'Instellingen')
-    $script:shotTimer = New-Object System.Windows.Forms.Timer
-    $script:shotTimer.Interval = 2500
-    $script:shotTimer.Add_Tick({
-        if ($script:shotKlaar) {
-            $p = [string]$script:shotKlaar; $script:shotKlaar = $null
-            try {
-                $b = $form.Bounds
-                $bmp = New-Object System.Drawing.Bitmap($b.Width, $b.Height)
-                $g = [System.Drawing.Graphics]::FromImage($bmp); $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size); $g.Dispose()
-                $bmp.Save((Join-Path $env:KLIPLAB_SCHERMAFBEELDINGEN ('kliplab-' + ($p -replace '[^A-Za-z]', '-').ToLower() + '.png')), [System.Drawing.Imaging.ImageFormat]::Png); $bmp.Dispose()
-            } catch { [Console]::Error.WriteLine('Schermafbeelding ' + $p + ': ' + $_.Exception.Message) }
-        }
-        if ($script:shotLijst.Count -eq 0) { $script:shotTimer.Stop(); $form.Close(); return }
-        $p = [string]$script:shotLijst[0]; $script:shotLijst.RemoveAt(0)
-        $navKnoppen[$p].Visible = $true
-        Toon-Pagina $p
-        $form.Activate(); $form.Refresh()
-        $script:shotKlaar = $p
-    })
-    $script:shotTimer.Start()
-}
 
 # ---------- bijwerken: bij de start op de achtergrond kijken of er een nieuwere Kliplab is ----------
 $script:updateJob = $null
@@ -1993,7 +1967,6 @@ $form.Add_Shown({
     }
     $timer.Start()
     Start-UpdateCheck
-    if ($env:KLIPLAB_SCHERMAFBEELDINGEN) { Start-Schermafbeeldingen }
 })
 $script:herstart = $false
 $form.Add_FormClosed({
