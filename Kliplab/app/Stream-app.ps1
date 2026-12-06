@@ -590,6 +590,9 @@ function Rek-Kolom($lv) {
     for ($n = 0; $n -lt $lv.Columns.Count; $n++) {
         if ($n -eq $i) { continue }
         $b = [int][Math]::Floor([int]$lv.Columns[$n].Tag * $factor)
+        # Nooit smaller dan de kop: die moet leesbaar blijven.
+        $kop = [System.Windows.Forms.TextRenderer]::MeasureText([string]$lv.Columns[$n].Text, $fVet).Width + 18
+        if ($b -lt $kop) { $b = [Math]::Min($kop, [int]$lv.Columns[$n].Tag) }
         if ($lv.Columns[$n].Width -ne $b) { $lv.Columns[$n].Width = $b }
         $gebruikt += $b
     }
@@ -1020,8 +1023,8 @@ function Invoke-OpnieuwKnop {
 $pPost = Nieuwe-Pagina 'Posten'
 $rPost = New-Object System.Windows.Forms.TableLayoutPanel
 $rPost.Dock = 'Fill'; $rPost.ColumnCount = 2; $rPost.RowCount = 3; $rPost.BackColor = $cAchter
-[void]$rPost.ColumnStyles.Add((New-Object System.Windows.Forms.ColumnStyle('Percent', 56)))
-[void]$rPost.ColumnStyles.Add((New-Object System.Windows.Forms.ColumnStyle('Percent', 44)))
+[void]$rPost.ColumnStyles.Add((New-Object System.Windows.Forms.ColumnStyle('Percent', 62)))
+[void]$rPost.ColumnStyles.Add((New-Object System.Windows.Forms.ColumnStyle('Percent', 38)))
 [void]$rPost.RowStyles.Add((New-Object System.Windows.Forms.RowStyle('AutoSize')))
 [void]$rPost.RowStyles.Add((New-Object System.Windows.Forms.RowStyle('Percent', 100)))
 [void]$rPost.RowStyles.Add((New-Object System.Windows.Forms.RowStyle('Absolute', 160)))
