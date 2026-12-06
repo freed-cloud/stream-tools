@@ -2024,10 +2024,10 @@ $Kleur = @{
 }
 # Als onderdeel van Kliplab: dezelfde kleuren als Kliplab (zwart met limoen).
 if ($AlsModule) {
-    $Kleur.Bg = [System.Drawing.ColorTranslator]::FromHtml('#0B0C0F'); $Kleur.Card = [System.Drawing.ColorTranslator]::FromHtml('#15171C')
-    $Kleur.Input = [System.Drawing.ColorTranslator]::FromHtml('#1A1D23'); $Kleur.Hover = [System.Drawing.ColorTranslator]::FromHtml('#232830')
-    $Kleur.Sel = [System.Drawing.ColorTranslator]::FromHtml('#232A14'); $Kleur.Line = [System.Drawing.ColorTranslator]::FromHtml('#2A2F38')
-    $Kleur.Text = [System.Drawing.ColorTranslator]::FromHtml('#F2F4F7'); $Kleur.Muted = [System.Drawing.ColorTranslator]::FromHtml('#A9B1BE')
+    $Kleur.Bg = [System.Drawing.ColorTranslator]::FromHtml('#07090D'); $Kleur.Card = [System.Drawing.ColorTranslator]::FromHtml('#10141B')
+    $Kleur.Input = [System.Drawing.ColorTranslator]::FromHtml('#171C25'); $Kleur.Hover = [System.Drawing.ColorTranslator]::FromHtml('#1E2532')
+    $Kleur.Sel = [System.Drawing.ColorTranslator]::FromHtml('#1A2A22'); $Kleur.Line = [System.Drawing.ColorTranslator]::FromHtml('#222A37')
+    $Kleur.Text = [System.Drawing.ColorTranslator]::FromHtml('#F2F5FA'); $Kleur.Muted = [System.Drawing.ColorTranslator]::FromHtml('#9AA6B8')
     $Kleur.Accent = [System.Drawing.ColorTranslator]::FromHtml('#C8F560'); $Kleur.Accent2 = [System.Drawing.ColorTranslator]::FromHtml('#9BC23A')
 }
 $Letter = @{

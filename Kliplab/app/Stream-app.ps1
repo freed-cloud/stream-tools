@@ -493,7 +493,7 @@ namespace Kliplab {
     }
     // Keuzelijst die zichzelf helemaal tekent: Windows tekent een gesloten keuzelijst anders altijd wit.
     public class Keuze : ComboBox {
-        public Color Rand = Color.FromArgb(0x33, 0x39, 0x44), Accent = Color.FromArgb(0xC8, 0xF5, 0x60), Pijl = Color.FromArgb(0xA9, 0xB1, 0xBE), Kies = Color.FromArgb(0x26, 0x30, 0x1A);
+        public Color Rand = Color.FromArgb(0x2C, 0x35, 0x45), Accent = Color.FromArgb(0xC8, 0xF5, 0x60), Pijl = Color.FromArgb(0x9A, 0xA6, 0xB8), Kies = Color.FromArgb(0x1A, 0x2A, 0x22);
         bool boven;
         public Keuze() {
             DropDownStyle = ComboBoxStyle.DropDownList; DrawMode = DrawMode.OwnerDrawFixed; ItemHeight = 24; FlatStyle = FlatStyle.Flat;
