@@ -78,6 +78,8 @@ $TaskName   = $KliplabTaaknaam   # vroeger 'Clip-poster automatisch' (wordt omge
 $Merk = 'Clip-poster'; $MerkDe = 'de Clip-poster'; $MerkDeH = 'De Clip-poster'
 if ($AlsModule -or (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'Stream-app.ps1'))) { $Merk = 'Kliplab'; $MerkDe = 'Kliplab'; $MerkDeH = 'Kliplab' }
 if (-not (Test-Path -LiteralPath $AppDir)) { New-Item -ItemType Directory -Path $AppDir -Force | Out-Null }
+# Kluis: geposte clips worden versleuteld bewaard (alleen via Kliplab te openen).
+if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'kluis.ps1')) { . (Join-Path $PSScriptRoot 'kluis.ps1') }
 
 function Write-Log([string]$t) {
     $line = '{0}  {1}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $t
@@ -695,7 +697,7 @@ function Get-Checks($all) {
     }
     foreach ($c in ($all | Where-Object { $_.Probleem })) { $msgs.Add(('Overgeslagen: {0} ({1})' -f (Split-Path $c.Mp4 -Leaf), $c.Probleem)) }
     $m = @($all | Where-Object { $_.MuziekNodig -and -not $_.Gepost })
-    if ($m.Count) { $msgs.Add(('{0} clips van een stream met slecht geluid worden overgeslagen tot er muziek onder zit (knop "Muziek eronder").' -f $m.Count)) }
+    if ($m.Count) { $msgs.Add(('{0} clips van een stream met slecht geluid worden overgeslagen tot er muziek onder zit (Posten > Meer > Muziek onder clips zetten).' -f $m.Count)) }
     $zw = @($all | Where-Object { $_.Zwak -and -not $_.Gepost -and -not $_.Probleem })
     if ($zw.Count) { $msgs.Add(('{0} zwakke clips (viraal-score onder {1}) gaan niet vanzelf online. Wil je er toch een posten, kies hem dan bij Overgeslagen.' -f $zw.Count, [int]$script:Cfg.MinScore)) }
     $per = @{}
@@ -724,7 +726,7 @@ function Get-Checks($all) {
 # De geheime sleutels staan op de Kliplab-server; die ruilt alleen inlogcodes om voor tokens.
 # De tokens zelf blijven op deze pc (versleuteld). Is de server niet bereikbaar of nog niet ingesteld,
 # dan werkt alles zoals eerst met eigen sleutels.
-$KliplabServer = if ($env:KLIPLAB_SERVER) { $env:KLIPLAB_SERVER.TrimEnd('/') } else { 'https://kliplab.freddydenhaan.com' }
+$KliplabServer = if ($env:KLIPLAB_SERVER) { $env:KLIPLAB_SERVER.TrimEnd('/') } else { 'https://kliplab.freddy-fdh.workers.dev' }
 $script:CentraalCfg = $null
 function Get-CentraleConfig {
     if ($script:CentraalCfg) { return $script:CentraalCfg }
@@ -735,9 +737,12 @@ function Get-CentraleConfig {
 }
 # Is de centrale koppeling klaar voor dit platform? ($veld = google_client_id, instagram_app_id of tiktok_client_key)
 function Test-Centraal([string]$veld) { $c = Get-CentraleConfig; return [bool]($c -and [string]$c.$veld) }
-function Invoke-KliplabServer([string]$pad, $body) {
+# $token (optioneel): sessie van het Kliplab-account, voor betaalde uitbreidingen.
+function Invoke-KliplabServer([string]$pad, $body, [string]$token = '') {
     $json = $body | ConvertTo-Json -Compress
-    return (Invoke-RestMethod -Method Post -Uri ($KliplabServer + $pad) -ContentType 'application/json; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes($json)) -TimeoutSec 30)
+    $p = @{ Method = 'Post'; Uri = ($KliplabServer + $pad); ContentType = 'application/json; charset=utf-8'; Body = ([Text.Encoding]::UTF8.GetBytes($json)); TimeoutSec = 30 }
+    if ($token) { $p.Headers = @{ Authorization = ('Bearer ' + $token) } }
+    return (Invoke-RestMethod @p)
 }
 
 # ---------------------------------------------------------------- inloggen bij YouTube (OAuth met PKCE)
@@ -823,7 +828,38 @@ function Invoke-Login($client) {
     return $tok.access_token
 }
 
-function Get-AccessToken {
+# Bij welk YouTube-kanaal hoort deze inlog? $null als dat niet op te vragen is.
+function Get-YouTubeKanaal([string]$token) {
+    try { return (@((Invoke-RestMethod -Uri 'https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true' -Headers @{ Authorization = "Bearer $token" }).items) | Select-Object -First 1) }
+    catch { return $null }
+}
+
+# Vóór elke upload: hoort de inlog bij het ingestelde kanaal? Zo niet, dan wordt er niets geüpload.
+# (Eerder werd dat pas ná de upload gezien, en dan stond de clip al op het verkeerde kanaal.)
+function Assert-YouTubeKanaal([string]$token) {
+    if (-not $script:Cfg.KanaalId) { return }
+    $kan = Get-YouTubeKanaal $token
+    # Niet op te vragen (oude inlog zonder leesrecht, of storing): dan vangt de controle na de upload het nog op.
+    if (-not $kan) { return }
+    if ([string]$kan.id -eq [string]$script:Cfg.KanaalId) {
+        # Goed kanaal: een pauze die door een verkeerd kanaal kwam mag weg.
+        if ($script:Cfg.AutoGepauzeerd -and [string]$script:Cfg.AutoReden -match 'kanaal') { $script:Cfg.AutoGepauzeerd = $false; $script:Cfg.AutoReden = ''; Save-Cfg }
+        return
+    }
+    # Deze inlog is voor posten onbruikbaar: weggooien, zodat de volgende keer opnieuw ingelogd wordt.
+    Remove-Item -LiteralPath $TokenFile -ErrorAction SilentlyContinue
+    $msg = ('Je bent bij Google ingelogd op het kanaal "{0}", maar {1} post naar {2}. Er is niets geüpload. Klik bij Instellingen > Koppelingen op YouTube koppelen en kies {2}.' -f [string]$kan.snippet.title, $MerkDe, (Get-KanaalTekst))
+    Write-Log $msg
+    throw $msg
+}
+
+function Get-AccessToken([switch]$ZonderKanaalCheck) {
+    $tok = Get-AccessTokenRuw
+    if (-not $ZonderKanaalCheck) { Assert-YouTubeKanaal $tok }
+    return $tok
+}
+
+function Get-AccessTokenRuw {
     $client = Get-ClientSecret
     if (Test-Path -LiteralPath $TokenFile) {
         try {
@@ -838,8 +874,14 @@ function Get-AccessToken {
             return $tok.access_token
         } catch {
             # Alleen bij een echte afwijzing de inlog weggooien (niet bij geen internet).
+            # Google geeft bij een verlopen of ingetrokken koppeling 400/401 terug. Windows PowerShell 5.1 vult
+            # ErrorDetails niet altijd, dus ook naar de statuscode kijken.
             $msg = [string]$_.ErrorDetails.Message
-            if ($msg -match 'invalid_grant|unauthorized_client|invalid_client') { Remove-Item -LiteralPath $TokenFile -ErrorAction SilentlyContinue }
+            $status = 0; try { $status = [int]$_.Exception.Response.StatusCode } catch { }
+            if ($msg -match 'invalid_grant|unauthorized_client|invalid_client' -or $status -in 400, 401) {
+                Remove-Item -LiteralPath $TokenFile -ErrorAction SilentlyContinue
+                Write-Log 'YouTube-koppeling is verlopen. Kliplab vraagt je opnieuw in te loggen.'
+            }
             else { throw ('Geen verbinding met Google: ' + $_.Exception.Message) }
         }
     }
@@ -1033,13 +1075,13 @@ function Connect-TikTok([string]$clientKey, [string]$clientSecret) {
 }
 function Get-TikTokToken {
     $k = Get-Koppeling $TikTokFile
-    if (-not $k) { throw 'TikTok is nog niet gekoppeld (knop "Socials koppelen").' }
+    if (-not $k) { throw 'TikTok is nog niet gekoppeld (Instellingen > Koppelingen > Instagram en TikTok koppelen).' }
     $tot = [datetime]::MinValue
     if ($k.AccessTot) { [void][datetime]::TryParse([string]$k.AccessTot, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::RoundtripKind, [ref]$tot) }
     $acc = Get-Geheim $k 'Access'
     if ($acc -and $tot.ToUniversalTime() -gt (Get-Date).ToUniversalTime().AddMinutes(5)) { return $acc }
     $refresh = Get-Geheim $k 'Refresh'
-    if (-not $refresh) { throw 'TikTok moet opnieuw gekoppeld worden (knop "Socials koppelen").' }
+    if (-not $refresh) { throw 'TikTok moet opnieuw gekoppeld worden (Instellingen > Koppelingen > Instagram en TikTok koppelen).' }
     try {
         if ($k.Centraal) { $tok = Invoke-KliplabServer '/tiktok/refresh' @{ refresh_token = $refresh } }
         else {
@@ -1049,7 +1091,7 @@ function Get-TikTokToken {
         }
     } catch {
         $f = Get-ApiFout $_
-        if ($f -match 'invalid_grant|invalid_client|access_token_invalid') { Set-Prop $k 'Refresh' ''; Save-Koppeling $TikTokFile $k; throw 'TikTok moet opnieuw gekoppeld worden (knop "Socials koppelen").' }
+        if ($f -match 'invalid_grant|invalid_client|access_token_invalid') { Set-Prop $k 'Refresh' ''; Save-Koppeling $TikTokFile $k; throw 'TikTok moet opnieuw gekoppeld worden (Instellingen > Koppelingen > Instagram en TikTok koppelen).' }
         throw ('Geen verbinding met TikTok: ' + $f)
     }
     if ($tok.error) {
@@ -1218,10 +1260,10 @@ function Connect-Instagram([string]$appId, [string]$appSecret) {
     return $k
 }
 
-# ---------- Instagram via de centrale Kliplab-app ("Instagram API met Instagram Login").
+# ---------- Instagram via de centrale Kliplab-app (Meta "Unified login" = Facebook Login for Business met config_id).
 # Geen Facebook-pagina en geen eigen Meta-app nodig: alleen een professioneel Instagram-account (Creator of Bedrijf).
-# Het token geldt 60 dagen en wordt vanzelf verlengd zolang Kliplab gebruikt wordt.
-$InstaCentraalScopes = 'instagram_business_basic,instagram_business_content_publish'
+# De rechten staan in de configuratie bij Meta (config_id). Het token (Business Integration System User) verloopt
+# standaard niet. Posten gaat via graph.facebook.com, net als bij de oude koppeling.
 function ConvertFrom-IsoTijd([string]$t) {
     $d = [datetime]::MinValue
     if ($t) { [void][datetime]::TryParse($t, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::RoundtripKind, [ref]$d) }
@@ -1230,38 +1272,49 @@ function ConvertFrom-IsoTijd([string]$t) {
 function Connect-InstagramCentraal {
     if (-not $script:HasGui) { throw 'Instagram koppelen kan alleen vanuit het venster.' }
     $cfg = Get-CentraleConfig
-    if (-not ($cfg -and [string]$cfg.instagram_app_id)) { throw 'De Kliplab-server is niet bereikbaar. Controleer je internet en probeer het opnieuw.' }
+    if (-not ($cfg -and [string]$cfg.instagram_app_id -and [string]$cfg.instagram_config_id)) { throw 'De Kliplab-server is niet bereikbaar. Controleer je internet en probeer het opnieuw.' }
     $koppel = New-KoppelListener $false
     # De poort gaat mee in "state": de terugpagina op de Kliplab-server stuurt het antwoord naar die poort op deze pc.
     $state = (New-RandomString 16) + '.' + $koppel.Poort
-    $q = [ordered]@{ client_id = [string]$cfg.instagram_app_id; redirect_uri = ($KliplabServer + '/terug/instagram'); response_type = 'code'; scope = $InstaCentraalScopes; state = $state }
+    $q = [ordered]@{
+        client_id = [string]$cfg.instagram_app_id; redirect_uri = ($KliplabServer + '/terug/instagram'); config_id = [string]$cfg.instagram_config_id
+        response_type = 'code'; override_default_response_type = 'true'; state = $state
+    }
     $qs = ($q.GetEnumerator() | ForEach-Object { '{0}={1}' -f $_.Key, [Uri]::EscapeDataString([string]$_.Value) }) -join '&'
-    Start-Process ('https://www.instagram.com/oauth/authorize?' + $qs)
+    Start-Process ('https://www.facebook.com/' + $MetaVersie + '/dialog/oauth?' + $qs)
     $query = Receive-OAuthCode 'Instagram' $koppel
     if ($query['error']) { throw ('Geen toestemming gegeven: ' + $query['error_description']) }
     if ($query['state'] -ne $state) { throw 'Onverwacht antwoord van Instagram (state klopt niet).' }
     try { $tok = Invoke-KliplabServer '/instagram/token' @{ code = $query['code'] } } catch { throw ('Koppelen met Instagram mislukt: ' + (Get-ApiFout $_)) }
     if (-not $tok.access_token) { throw 'Koppelen met Instagram mislukt: geen token ontvangen.' }
-    try { $me = Invoke-RestMethod -Uri ('https://graph.instagram.com/' + $MetaVersie + '/me') -Body @{ fields = 'user_id,username,account_type'; access_token = [string]$tok.access_token } }
+    try { $accounts = @((Invoke-RestMethod -Uri ('https://graph.facebook.com/' + $MetaVersie + '/me/assigned_instagram_accounts') -Body @{ fields = 'id,username'; access_token = [string]$tok.access_token }).data) }
     catch { throw ('Instagram-account ophalen mislukt: ' + (Get-ApiFout $_)) }
+    $acc = $accounts | Where-Object { $_.id } | Select-Object -First 1
+    if (-not $acc) { throw 'Je hebt bij het inloggen geen Instagram-account gedeeld met Kliplab. Klik opnieuw op Instagram koppelen en kies je Instagram-account.' }
     $nu = (Get-Date).ToUniversalTime()
     $oud = Get-Koppeling $InstaFile
     $k = [pscustomobject]@{
-        Soort = 'instagram'; IgId = $(if ($me.user_id) { [string]$me.user_id } else { [string]$me.id }); IgNaam = [string]$me.username; Pagina = ''
+        Soort = 'unified'; IgId = [string]$acc.id; IgNaam = [string]$acc.username; Pagina = ''
         Token = (Protect-Text ([string]$tok.access_token)); TokenVan = $nu.ToString('o')
-        TokenTot = $nu.AddSeconds($(if ($tok.expires_in) { [int]$tok.expires_in } else { 5184000 })).ToString('o')
+        TokenTot = $(if ([int]$tok.expires_in -gt 0) { $nu.AddSeconds([int]$tok.expires_in).ToString('o') } else { '' })
         Auto = $(if ($oud -and ($oud.PSObject.Properties.Name -contains 'Auto')) { [bool]$oud.Auto } else { $true })
     }
     Save-Koppeling $InstaFile $k
-    Write-Log ('Instagram gekoppeld (Instagram Login): @' + $k.IgNaam)
+    Write-Log ('Instagram gekoppeld (Unified login): @' + $k.IgNaam)
     return $k
 }
-# Token om mee te posten. Bij Instagram Login: verlengen als het minder dan 50 dagen geldig is (mag pas na 24 uur).
+# Token om mee te posten. Unified login: verloopt meestal niet (anders opnieuw koppelen na TokenTot).
+# Oude Instagram Login-koppeling (Soort 'instagram'): verlengen als het minder dan 50 dagen geldig is (mag pas na 24 uur).
 function Get-InstaToken {
     $k = Get-Koppeling $InstaFile
     $tok = Get-Geheim $k 'Token'
-    if (-not $tok -or [string]$k.Soort -ne 'instagram') { return $tok }
+    if (-not $tok) { return $tok }
     $nu = (Get-Date).ToUniversalTime()
+    if ([string]$k.Soort -eq 'unified') {
+        if ($k.TokenTot -and (ConvertFrom-IsoTijd ([string]$k.TokenTot)) -lt $nu) { Write-Log 'Instagram: koppeling verlopen, opnieuw koppelen nodig.'; return '' }
+        return $tok
+    }
+    if ([string]$k.Soort -ne 'instagram') { return $tok }
     $tot = ConvertFrom-IsoTijd ([string]$k.TokenTot); $van = ConvertFrom-IsoTijd ([string]$k.TokenVan)
     if ($k.TokenTot -and $tot -lt $nu) { Write-Log 'Instagram: koppeling verlopen, opnieuw koppelen nodig.'; return '' }
     if ((($tot - $nu).TotalDays -lt 50) -and (($nu - $van).TotalHours -gt 24)) {
@@ -1277,7 +1330,7 @@ function Get-InstaToken {
     }
     return $tok
 }
-# Instagram Login gebruikt graph.instagram.com, de oude koppeling via Facebook graph.facebook.com.
+# Alleen de oude Instagram Login-koppeling gebruikt graph.instagram.com; Unified login en de koppeling via een Facebook-pagina graph.facebook.com.
 function Get-InstaBasis($k) { if ($k -and [string]$k.Soort -eq 'instagram') { return 'https://graph.instagram.com' } else { return 'https://graph.facebook.com' } }
 
 # Upload naar Instagram als Reel (achtergrondtaak): container maken, bestand uploaden, wachten tot Instagram
@@ -1399,8 +1452,10 @@ function Complete-Upload([string]$key, [string]$game, [string]$out, [string]$wan
     if ($script:Cfg.KanaalId -and $parts[3] -and $parts[3] -ne $script:Cfg.KanaalId) {
         # Verkeerd kanaal: NIET als gepost tellen, zodat de clip in de wachtrij blijft voor het goede kanaal.
         $s.verkeerd = $parts[1]; Save-Status
+        # Deze inlog hoort bij het verkeerde kanaal: weggooien, zodat de volgende upload er niet ook heen gaat.
+        Remove-Item -LiteralPath $TokenFile -ErrorAction SilentlyContinue
         $script:Cfg.AutoGepauzeerd = $true
-        $script:Cfg.AutoReden = ('Upload ging naar kanaal "{0}" in plaats van {1} (video https://youtube.com/shorts/{2}). Klik op YouTube koppelen en kies het goede kanaal.' -f $parts[4], (Get-KanaalTekst), $parts[1])
+        $script:Cfg.AutoReden = ('Upload ging naar kanaal "{0}" in plaats van {1} (video https://youtube.com/shorts/{2}). Klik bij Instellingen > Koppelingen op YouTube koppelen en kies het goede kanaal.' -f $parts[4], (Get-KanaalTekst), $parts[1])
         Save-Cfg
         $msg = 'LET OP: ' + $script:Cfg.AutoReden + ' Posten staat op pauze.'
         Write-Log $msg
@@ -1503,6 +1558,8 @@ function Invoke-AutoPost {
         }
     } finally { Exit-UploadLock }
     Update-CijfersWekelijks
+    # Oudere geposte clips (van voor de kluis) stukje bij beetje in de kluis zetten.
+    if (Get-Command Kluis-MapOpbergen -ErrorAction SilentlyContinue) { try { $nk = Kluis-MapOpbergen $GepostDir 10; if ($nk) { Write-Log ('Kluis: {0} geposte clips versleuteld.' -f $nk) } } catch { Write-Log ('Kluis: ' + $_.Exception.Message) } }
 }
 
 # Een keer per week de cijfers ophalen, zodat de beste posttijd vanzelf meegaat met wat werkt.
@@ -1569,6 +1626,8 @@ function Move-ToGepost($c) {
                 $dest = Join-Path $GepostDir ('{0} ({1}){2}' -f [IO.Path]::GetFileNameWithoutExtension($p), (Get-Date -Format 'yyyyMMdd-HHmmss'), [IO.Path]::GetExtension($p))
             }
             Move-Item -LiteralPath $p -Destination $dest
+            # De video zelf gaat versleuteld de kluis in. Lukt dat niet, dan blijft hij gewoon in Gepost staan.
+            if ($dest -like '*.mp4' -and (Get-Command Kluis-Opbergen -ErrorAction SilentlyContinue)) { try { [void](Kluis-Opbergen $dest) } catch { Write-Log ('Kluis: versleutelen mislukt voor ' + (Split-Path $dest -Leaf) + ': ' + $_.Exception.Message) } }
         }
     }
 }
@@ -1638,7 +1697,7 @@ function Test-HasAudio([string]$ffmpeg, [string]$path) {
 function Get-NextVandaagNr {
     $max = 0
     foreach ($d in @($VandaagDir, $GepostDir, $InstaDir)) {
-        foreach ($f in (Get-ChildItem -LiteralPath $d -Filter '*.mp4' -File -ErrorAction SilentlyContinue)) {
+        foreach ($f in (Get-ChildItem -LiteralPath $d -Filter '*.mp4*' -File -ErrorAction SilentlyContinue)) {   # ook .mp4.kliplab (kluis)
             if ($f.Name -match '^(\d+)\s*-') { $max = [math]::Max($max, [int]$Matches[1]) }
         }
     }
@@ -1764,7 +1823,7 @@ function Get-YouTubeAnalytics([string]$token, [string]$van) {
 function Get-AnalyticsUitleg($err) {
     $m = ([string]$err.ErrorDetails.Message + ' ' + [string]$err.Exception.Message)
     if ($m -match 'SCOPE_INSUFFICIENT|insufficient authentication scopes|insufficientPermissions') {
-        return 'nog geen toestemming. Klik een keer op "YouTube koppelen" en laat alle vinkjes aan (nieuw: kijkcijfers bekijken).'
+        return 'nog geen toestemming. Klik een keer op "YouTube koppelen" (Instellingen > Koppelingen) en laat alle vinkjes aan (nieuw: kijkcijfers bekijken).'
     }
     if ($m -match 'accessNotConfigured|SERVICE_DISABLED|has not been used in project|is disabled') {
         return 'de YouTube Analytics API staat nog uit in je Google-project. Zet hem aan op https://console.cloud.google.com/apis/library/youtubeanalytics.googleapis.com (zelfde project als bij YouTube koppelen) en probeer het over een paar minuten opnieuw.'
@@ -2449,7 +2508,7 @@ function Show-TikTokPost($c) {
 # Postvenster voor Instagram (Reel).
 function Show-InstaPost($c) {
     $k = Get-Koppeling $InstaFile
-    if (-not (Test-InstaGekoppeld)) { [System.Windows.Forms.MessageBox]::Show('Koppel eerst Instagram (knop "Socials koppelen").', 'Instagram') | Out-Null; return $false }
+    if (-not (Test-InstaGekoppeld)) { [System.Windows.Forms.MessageBox]::Show('Koppel eerst Instagram (Instellingen > Koppelingen > Instagram en TikTok koppelen).', 'Instagram') | Out-Null; return $false }
     $script:igGepost = $false; $script:igJob = $null; $script:igStart = $null
     $d = New-Object System.Windows.Forms.Form
     $d.Text = 'Posten naar Instagram - Kliplab'
@@ -2493,7 +2552,7 @@ function Show-InstaPost($c) {
     })
     $btnPost.Add_Click({
         $tok = Get-InstaToken
-        if (-not $tok) { $lblVoort.Text = 'Instagram moet opnieuw gekoppeld worden (knop "Socials koppelen").'; return }
+        if (-not $tok) { $lblVoort.Text = 'Instagram moet opnieuw gekoppeld worden (Instellingen > Koppelingen > Instagram en TikTok koppelen).'; return }
         $tb.Enabled = $false; $chkFeed.Enabled = $false; $btnPost.Enabled = $false
         $lblVoort.ForeColor = $Kleur.Text
         $script:igStart = Get-Date
@@ -2706,7 +2765,7 @@ function Invoke-AutoKnop {
     try {
         if (Get-AutoTask) { Set-AutoTask $false; Set-Status 'Automatisch posten staat uit.' }
         else {
-            if (-not (Test-Path -LiteralPath $TokenFile)) { Set-Status 'Koppel eerst YouTube (knop "YouTube koppelen" onderaan).'; return }
+            if (-not (Test-Path -LiteralPath $TokenFile)) { Set-Status 'Koppel eerst YouTube (Instellingen > Koppelingen > YouTube koppelen).'; return }
             Set-AutoTask $true
             if ((Test-InstaGekoppeld) -and -not (Test-InstaAuto) -and $script:HasGui) {
                 if ([System.Windows.Forms.MessageBox]::Show('Ook automatisch op Instagram posten (als Reel), direct na YouTube?', $Merk, 'YesNo') -eq 'Yes') { Set-InstaAuto $true }
@@ -2742,7 +2801,7 @@ function Show-Cijfers {
         Reload-Cfg; Set-Prop $script:Cfg 'CijfersDatum' (Get-Date -Format 'yyyy-MM-dd'); Save-Cfg
         $txtS = Format-Stats $rows; Set-Status ''; [System.Windows.Forms.MessageBox]::Show($txtS, 'Cijfers') | Out-Null
     }
-    catch { Set-Status ('Cijfers ophalen mislukt: ' + $_.Exception.Message + ' (log eventueel opnieuw in via YouTube koppelen.)') }
+    catch { Set-Status ('Cijfers ophalen mislukt: ' + $_.Exception.Message + ' (log eventueel opnieuw in via Instellingen > Koppelingen > YouTube koppelen.)') }
 }
 function Show-Telefoon {
     $topic = [string]$script:Cfg.NtfyTopic
@@ -2764,7 +2823,8 @@ function Open-Clipsmap {
 function Invoke-InstellingenKnop { if (Show-Settings $false) { Set-Status 'Instellingen opgeslagen.'; Refresh-List } }
 function Connect-YouTube {
     # Geen eigen Google-project nodig: dan logt de klant direct in via de centrale Kliplab-koppeling.
-    if (-not (Test-Path -LiteralPath $SecretFile) -and (Test-Centraal 'google_client_id')) {
+    # Ook met een bestaand eigen client_secret.json (oude installaties) alleen nog inloggen, geen uitleg over Google Cloud.
+    if ((Test-Path -LiteralPath $SecretFile) -or (Test-Centraal 'google_client_id')) {
         $msg = "Je browser opent zo.`n`nLog in bij Google, kies het kanaal {0} en laat alle vinkjes aan staan." -f (Get-KanaalTekst)
         if ([System.Windows.Forms.MessageBox]::Show($msg, 'YouTube koppelen', 'OKCancel') -ne 'OK') { return }
     } else {
@@ -2779,7 +2839,7 @@ function Connect-YouTube {
     }
     Remove-Item -LiteralPath $TokenFile -ErrorAction SilentlyContinue
     try {
-        $tok = Get-AccessToken
+        $tok = Get-AccessToken -ZonderKanaalCheck
         Reload-Cfg
         $kan = $null
         try { $kan = @((Invoke-RestMethod -Uri 'https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true' -Headers @{ Authorization = "Bearer $tok" }).items) | Select-Object -First 1 } catch { }
@@ -2787,7 +2847,8 @@ function Connect-YouTube {
             $naam = [string]$kan.snippet.title
             if ($script:Cfg.KanaalId -and $script:Cfg.KanaalId -ne $kan.id) {
                 $a = [System.Windows.Forms.MessageBox]::Show(("Je bent ingelogd op het kanaal ""{0}"".`n`nTot nu toe postte $($MerkDe) naar ""{1}"".`n`nVoortaan naar ""{0}"" posten?" -f $naam, (Get-KanaalTekst)), 'Ander kanaal', 'YesNo')
-                if ($a -ne 'Yes') { Set-Status 'Niets veranderd. Klik opnieuw op YouTube koppelen en kies het goede kanaal.'; Refresh-List; return }
+                # Deze inlog hoort bij het verkeerde kanaal: weggooien, zodat er niet per ongeluk naartoe geüpload wordt.
+                if ($a -ne 'Yes') { Remove-Item -LiteralPath $TokenFile -ErrorAction SilentlyContinue; Set-Status 'Niets veranderd. Klik opnieuw op YouTube koppelen en kies het goede kanaal.'; Refresh-List; return }
             }
             $script:Cfg.KanaalId = [string]$kan.id; $script:Cfg.KanaalNaam = $naam
         }

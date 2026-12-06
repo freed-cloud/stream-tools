@@ -12,7 +12,7 @@
 | **Staande clips maken** | 9:16-clips met je webcam boven en de game onder, een sterke start, een hooktekst en ondertitels die woord voor woord meelopen. |
 | **Viraal-score** | Elke clip krijgt een score van 0 tot 100. De beste clips gaan op je beste tijd online, zwakke clips blijven staan tot jij ze kiest. |
 | **Automatisch posten** | Een wachtrij zet op vaste tijden de volgende clip op YouTube en Instagram, ook als Kliplab dicht is. TikTok gaat met één klik. |
-| **Live-check** | Eén knop controleert voor je live gaat of OBS, je geluid en je internet in orde zijn. |
+| **Live-check** | Eén knop op het Overzicht controleert voor je live gaat of OBS, je geluid en je internet in orde zijn. |
 | **Cijfers** | Zie per clip hoeveel kijkers bleven kijken, en welke games en posttijden het best werken. |
 | **Meldingen** | Optioneel een seintje op je telefoon bij elke post en als er iets misgaat. |
 
