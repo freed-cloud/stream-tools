@@ -568,15 +568,15 @@ function Rek-Kolom($lv) {
     if ($lv.Columns.Count -le $i) { return }
     $rest = 0
     for ($n = 0; $n -lt $lv.Columns.Count; $n++) { if ($n -ne $i) { $rest += $lv.Columns[$n].Width } }
-    $w = $lv.ClientSize.Width - $rest - 4
-    # Komt er zo meteen een schuifbalk bij (meer regels dan passen), houd daar dan alvast ruimte voor.
-    try {
-        if ($lv.IsHandleCreated -and $lv.Items.Count -gt 0) {
-            $r0 = $lv.GetItemRect(0)
-            $heeftBalk = (([Kliplab.Stijl]::GetWindowLong($lv.Handle, -16)) -band 0x00200000) -ne 0
-            if (-not $heeftBalk -and ($r0.Top + $lv.Items.Count * $r0.Height) -gt $lv.ClientSize.Height) { $w -= [System.Windows.Forms.SystemInformation]::VerticalScrollBarWidth }
-        }
-    } catch { }
+    # Reken vanaf de buitenmaat (zonder rand gelijk aan de lijst met schuifbalk) en houd ruimte voor de
+    # schuifbalk zodra er meer regels zijn dan passen. Zo komt er nooit een horizontale schuifbalk bij,
+    # ook niet als Windows de verticale balk pas na het vullen toont.
+    $w = $lv.Width - $rest - 4
+    if ($lv.Items.Count -gt 0) {
+        $boven = 32; $hoog = 30
+        try { if ($lv.IsHandleCreated) { $r0 = $lv.GetItemRect(0); if ($r0.Height -gt 0) { $boven = $r0.Top; $hoog = $r0.Height } } } catch { }
+        if (($boven + $lv.Items.Count * $hoog) -gt $lv.Height) { $w -= [System.Windows.Forms.SystemInformation]::VerticalScrollBarWidth }
+    }
     if ($w -lt 120) { $w = 120 }
     if ($lv.Columns[$i].Width -ne $w) { $lv.Columns[$i].Width = $w }
 }
@@ -584,6 +584,7 @@ function Lijst([int]$rek = 0) {
     $lv = New-Object System.Windows.Forms.ListView
     $lv.Tag = $rek
     $lv.Add_Resize({ param($s, $e) Rek-Kolom $s })
+    $lv.Add_VisibleChanged({ param($s, $e) if ($s.Visible) { Rek-Kolom $s } })
     Donker $lv
     $lv.View = 'Details'; $lv.FullRowSelect = $true; $lv.MultiSelect = $true; $lv.HideSelection = $false
     $lv.BackColor = $cKaart; $lv.ForeColor = $cTekst; $lv.BorderStyle = 'None'; $lv.Font = $fBasis
@@ -1438,13 +1439,19 @@ Nieuwe-Stap 'Automatisch posten' 'Kliplab zet op vaste tijden de volgende clip o
 Nieuwe-Stap 'Meldingen op je telefoon' 'Een seintje bij elke post en als er iets misgaat.' 'Instellen' $true `
     { $script:posterGeladen -and [bool]$script:Cfg.TelefoonIngesteld } { Poster-Doe { Show-Telefoon }; Ververs-AanDeSlag }
 function Ververs-AanDeSlag {
-    $klaar = 0; $nodig = 0; $nodigKlaar = 0
+    $klaar = 0; $nodig = 0; $nodigKlaar = 0; $volgende = $null
     foreach ($s in $script:stappen) {
         $ok = $false
         try { $ok = [bool](& $s.Klaar) } catch { }
         if ($ok) { $klaar++; $s.Punt.Text = [string][char]0x2714; $s.Punt.ForeColor = $cAccent; $s.Knop.Text = 'Opnieuw' }
         else { $s.Punt.Text = [string][char]0x25CB; $s.Punt.ForeColor = $cZacht; $s.Knop.Text = $s.Tekst }
+        # De eerstvolgende stap die nog moet, krijgt de opvallende knop: dan zie je meteen waar je verder gaat.
+        if (-not $ok -and -not $s.Optioneel -and -not $volgende) { $volgende = $s }
         if (-not $s.Optioneel) { $nodig++; if ($ok) { $nodigKlaar++ } }
+    }
+    foreach ($s in $script:stappen) {
+        if ($s -eq $volgende) { $s.Knop.BackColor = $cAccent; $s.Knop.ForeColor = $cAchter; $s.Knop.FlatAppearance.BorderSize = 0; $s.Punt.ForeColor = $cCyaan }
+        else { $s.Knop.BackColor = $cKaart2; $s.Knop.ForeColor = $cTekst; $s.Knop.FlatAppearance.BorderSize = 1 }
     }
     $lStapKop.Text = $(if ($nodigKlaar -eq $nodig) { 'Klaar om te streamen' } else { 'Aan de slag  (' + $klaar + ' van ' + $script:stappen.Count + ')' })
     $navKnoppen['Aan de slag'].Visible = ($nodigKlaar -ne $nodig)
@@ -1480,7 +1487,7 @@ function Veld($kaart, [string]$sleutel, [string]$label, [string]$uitleg, [bool]$
         }
         $b.Tag = $sleutel; $b.Margin = '0,0,0,8'
         [void](Regel $kaart @($t, $b)); $delen += $t; $delen += $b
-    } else { [void](Regel $kaart $t -Los); $delen += $t }
+    } else { [void](Regel $kaart $t); $delen += $t }   # over de hele breedte (met -Los bleef het vak 100 pixels smal)
     $veldDelen[$sleutel] = $delen
 }
 Veld $kInstKanaal 'Namen' 'Jullie namen' 'Voor de begroeting, bijvoorbeeld "Sam & Lisa".' $false
