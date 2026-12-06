@@ -1,0 +1,79 @@
+﻿Paginas: Overzicht, Clips, Aan de slag, Logboek, Opslag, Posten, Instellingen
+MENU ok    Clips
+MENU ok    Instellingen
+MENU ok    Aan de slag
+MENU ok    Posten
+MENU ok    Overzicht
+MENU       zichtbaar: Aan de slag, Clips, Instellingen, Overzicht, Posten
+KNOPPEN    Overzicht: 4 zichtbaar: Starten | Opslag bekijken | Check alles | Kliplab-map openen
+KLIK ok    Overzicht > Starten [status Posten: Bestand: C:\Users\runneradmin\AppData\Local\Temp\kliplab-rooktest\mappen\Desktop\Clips voor socials\Replay 2026-11-08 22-14-12 - staand.mp4]  [intern: Cannot find a process with the name "obs64". Verify the process name and call the cmdlet again.]
+KLIK ok    Overzicht > Opslag bekijken
+NA KLIK    Overzicht > Opslag bekijken: opent pagina Opslag
+KLIK ok    Overzicht > Check alles
+KLIK ok    Overzicht > Kliplab-map openen
+CLIPS      73 clips in de lijst, de eerste is gekozen
+KNOPPEN    Clips: 4 zichtbaar: Afspelen | Klaarzetten om te posten | Naar prullenbak | Meer  ▾
+KLIK ok    Clips > Afspelen
+KLIK ok    Clips > Klaarzetten om te posten  -> Kliplab: 1 clip(s) als kopie in Vandaag posten gezet. Ze komen vanzelf in de wachtrij bij Posten.
+KLIK ok    Clips > Naar prullenbak  -> Kliplab: 1 clip(s) naar de prullenbak? Je kunt ze daar nog terughalen.
+KLIK ok    Clips > Meer (menu openen)
+KLIK ok    Clips > Meer > Verplaatsen naar spelmap > Arma Reforger
+KLIK ok    Clips > Meer > Verplaatsen naar spelmap > Fall Guys
+KLIK ok    Clips > Meer > Verplaatsen naar spelmap > GTA 6
+KLIK ok    Clips > Meer > Verplaatsen naar spelmap > Nieuwe spelmap...  -> Venster "Nieuwe spelmap"
+KLIK ok    Clips > Meer > Andere naam geven  -> Venster "Andere naam"
+KLIK ok    Clips > Meer > Markeren: muziek eronder
+KLIK ok    Clips > Meer > Laat zien in map
+KLIK ok    Clips > Meer > Terugzetten uit kluis  -> Kliplab: Kies eerst een clip uit de kluis (keuzelijst bovenaan: Kluis).
+KNOPPEN    Posten: 5 zichtbaar: Post volgende clip | Automatisch posten: uit | Meer  ▾ | Post op alle socials | Alleen op  ▾
+NIET       Posten > Post volgende clip: zou echt naar YouTube uploaden (inloggen in de browser)
+KLIK ok    Posten > Automatisch posten: uit [status Posten: Bestand: C:\Users\runneradmin\AppData\Local\Temp\kliplab-rooktest\mappen\Desktop\Clips voor socials\Replay 2026-11-08 22-14-12 - staand.mp4]  [intern: No MSFT_ScheduledTask objects found with property 'TaskName' equal to 'Clip-poster automatisch'.  Verify the value of the property and retry.]
+KLIK ok    Posten > Meer (menu openen)
+KLIK ok    Posten > Meer > TikTok-ronde (alle clips die nog naar TikTok moeten) [status Posten: Er hoeft niets naar TikTok.]  [intern: No MSFT_ScheduledTask objects found with property 'TaskName' equal to 'Clip-poster automatisch'.  Verify the value of the property and retry. | Cannot find path 'C:\Users\runneradmin\AppData\Local\Temp\kliplab-rooktest\data\Hulp\opnieuw' because it does not exist. | Cannot find path 'C:\Users\runneradmin\AppData\Local\Temp\kliplab-rooktest\mappen\Videos\AI-clips\_Originelen' because it does not exist.]
+KLIK ok    Posten > Meer > Gekozen clip opnieuw maken  -> Kliplab: Het origineel van deze clip staat niet meer in de map met AI-clips, F9-clips of opnames. Opnieuw maken kan dan niet.
+KLIK ok    Posten > Meer > Alle oude clips opnieuw maken (sterke start, hooktekst, ondertitels)  -> Kliplab: Er staan 36 clips klaar die nog zonder sterke start, hooktekst en ondertitels zijn gemaakt. Zal Kliplab ze opnieuw maken? Dat gebeurt op de achtergrond (ongeveer 1 minuut per clip, niet tijdens het streamen). De wachtrij en het automatisch posten gaan gewoon door: een clip wordt pas gewisseld als de nieuwe versie klaar is. De oude versies (met hun tekst en eventuele muziekversie) gaan naa... [status Posten: Bestand: C:\Users\runneradmin\AppData\Local\Temp\kliplab-rooktest\mappen\Desktop\Clips voor socials\Replay 2026-11-08 22-14-12 - staand.mp4]  [intern: No MSFT_ScheduledTask objects found with property 'TaskName' equal to 'Clip-poster automatisch'.  Verify the value of the property and retry. | Cannot find path 'C:\Users\runneradmin\AppData\Local\Temp\kliplab-rooktest\data\Hulp\opnieuw' because it does not exist. | Cannot find path 'C:\Users\runneradmin\AppData\Local\Temp\kliplab-rooktest\mappen\Videos\AI-clips\_Originelen' because it does not exist.]
+KLIK ok    Posten > Meer > Muziek onder clips zetten [status Posten: Er zijn geen clips die nog muziek nodig hebben. (Dat stel je per stream in met EchoDatums in config.json.)]
+NIET       Posten > Meer > Cijfers van YouTube: haalt cijfers op bij YouTube (inloggen in de browser)
+KLIK ok    Posten > Meer > Controle van de wachtrij  -> Controle: Overgeslagen: 02 - Uitgeschakeld in Frantic Factory.mp4 (geen .txt met tekst) Overgeslagen: Replay 2026-11-23 20-00-00 moment 01 - staand.mp4 (geen tekst.txt)
+KLIK ok    Posten > Meer > Opruimen (geposte clips naar Gepost) [status Posten: Bestand: C:\Users\runneradmin\AppData\Local\Temp\kliplab-rooktest\mappen\Desktop\Clips voor socials\Replay 2026-11-08 22-14-12 - staand.mp4]  [intern: No MSFT_ScheduledTask objects found with property 'TaskName' equal to 'Clip-poster automatisch'.  Verify the value of the property and retry. | Cannot find path 'C:\Users\runneradmin\AppData\Local\Temp\kliplab-rooktest\data\Hulp\opnieuw' because it does not exist. | Cannot find path 'C:\Users\runneradmin\AppData\Local\Temp\kliplab-rooktest\mappen\Videos\AI-clips\_Originelen' because it does not exist.]
+NIET       Posten > Post op alle socials: zou echt naar YouTube uploaden (inloggen in de browser)
+KLIK ok    Posten > Alleen op (menu openen)
+NIET       Posten > Alleen op > YouTube: zou echt naar YouTube uploaden (inloggen in de browser)
+UIT        Posten > Alleen op > Instagram (eerst koppelen bij Instellingen): staat uit (grijs)
+KLIK ok    Posten > Alleen op > TikTok klaarzetten (zelf uploaden) [status Posten: Tekst staat op je klembord en de video is geselecteerd in Verkenner. Sleep de video naar TikTok en plak de tekst (Ctrl+V).]
+KLIK ok    Posten > Alleen op > Staat al op TikTok (zelf geplaatst) [status Posten: Bestand: C:\Users\runneradmin\AppData\Local\Temp\kliplab-rooktest\mappen\Desktop\Clips voor socials\Replay 2026-11-08 22-14-12 - staand.mp4]  [intern: No MSFT_ScheduledTask objects found with property 'TaskName' equal to 'Clip-poster automatisch'.  Verify the value of the property and retry. | Cannot find path 'C:\Users\runneradmin\AppData\Local\Temp\kliplab-rooktest\data\Hulp\opnieuw' because it does not exist. | Cannot find path 'C:\Users\runneradmin\AppData\Local\Temp\kliplab-rooktest\mappen\Videos\AI-clips\_Originelen' because it does not exist.]
+KNOPPEN    Instellingen: 10 zichtbaar: Koppelingen  ▾ | Bladeren | Bladeren | Bladeren | Bladeren | Bladeren | Opslag | Logboek | Installeren | Opslaan
+KLIK ok    Instellingen > Koppelingen (menu openen)
+KLIK ok    Instellingen > Koppelingen > YouTube koppelen  -> YouTube koppelen: Je browser opent zo. Log in bij Google, kies het kanaal je eigen kanaal en laat alle vinkjes aan staan. [status Posten: Bestand: C:\Users\runneradmin\AppData\Local\Temp\kliplab-rooktest\mappen\Desktop\Clips voor socials\Replay 2026-11-08 22-14-12 - staand.mp4]  [intern: No MSFT_ScheduledTask objects found with property 'TaskName' equal to 'Clip-poster automatisch'.  Verify the value of the property and retry. | Cannot find path 'C:\Users\runneradmin\AppData\Local\Temp\kliplab-rooktest\data\Hulp\opnieuw' because it does not exist. | Cannot find path 'C:\Users\runneradmin\AppData\Local\Temp\kliplab-rooktest\mappen\Videos\AI-clips\_Originelen' because it does not exist.]
+KLIK ok    Instellingen > Koppelingen > Instagram en TikTok koppelen  -> Venster "Socials koppelen - Kliplab" [status Posten: Bestand: C:\Users\runneradmin\AppData\Local\Temp\kliplab-rooktest\mappen\Desktop\Clips voor socials\Replay 2026-11-08 22-14-12 - staand.mp4]  [intern: No MSFT_ScheduledTask objects found with property 'TaskName' equal to 'Clip-poster automatisch'.  Verify the value of the property and retry. | Cannot find path 'C:\Users\runneradmin\AppData\Local\Temp\kliplab-rooktest\data\Hulp\opnieuw' because it does not exist. | Cannot find path 'C:\Users\runneradmin\AppData\Local\Temp\kliplab-rooktest\mappen\Videos\AI-clips\_Originelen' because it does not exist.]
+KLIK ok    Instellingen > Koppelingen > Meldingen op je telefoon  -> Telefoon: Meldingen op je telefoon: 1. Installeer de gratis app 'ntfy' (Play Store / App Store). 2. Tik op + en abonneer je op dit onderwerp: clipposter-tea7zs64dy4n 3. Klik hierna op OK: dan stuurt Kliplab een testmelding. Je krijgt een melding bij elke post, als iets mislukt, als posten op pauze gaat en als de wachtrij leeg is. (Het onderwerp staat ook op je klembord. Houd het geheim: iedereen d... [status Posten: Testmelding verstuurd naar onderwerp clipposter-tea7zs64dy4n]
+KLIK ok    Instellingen > Koppelingen > Posttijden en regels  -> Venster "Instellingen - Kliplab"
+KLIK ok    Instellingen > Bladeren  -> Browse For Folder: (venster)
+KLIK ok    Instellingen > Bladeren  -> Browse For Folder: (venster)
+KLIK ok    Instellingen > Bladeren  -> Browse For Folder: (venster)
+KLIK ok    Instellingen > Bladeren  -> Browse For Folder: (venster)
+KLIK ok    Instellingen > Bladeren  -> Browse For Folder: (venster)
+KLIK ok    Instellingen > Opslag
+NA KLIK    Instellingen > Opslag: opent pagina Opslag
+KLIK ok    Instellingen > Logboek
+NA KLIK    Instellingen > Logboek: opent pagina Logboek
+NIET       Instellingen > Installeren: downloadt ongeveer 300 MB
+NIET       Instellingen > Opslaan: sluit Kliplab; wordt als allerlaatste aangeklikt
+KNOPPEN    Opslag: 2 zichtbaar: Kies alle geknipte | Gekozen naar prullenbak
+KLIK ok    Opslag > Kies alle geknipte
+KLIK ok    Opslag > Gekozen naar prullenbak
+KNOPPEN    Logboek: 1 zichtbaar: Hele logboek openen
+KLIK ok    Logboek > Hele logboek openen
+KNOPPEN    Aan de slag: 7 zichtbaar: Opnieuw | Installeren | Aanzetten | Koppelen | Koppelen | Aanzetten | Opnieuw
+KLIK ok    Aan de slag > Opnieuw
+NA KLIK    Aan de slag > Opnieuw: opent pagina Instellingen
+NIET       Aan de slag > Installeren: downloadt ongeveer 300 MB
+KLIK ok    Aan de slag > Aanzetten  [intern: No MSFT_ScheduledTask objects found with property 'TaskName' equal to 'Clip-poster automatisch'.  Verify the value of the property and retry.]
+NA KLIK    Aan de slag > Aanzetten: knop heet nu "Opnieuw"
+KLIK ok    Aan de slag > Koppelen  -> YouTube koppelen: Je browser opent zo. Log in bij Google, kies het kanaal je eigen kanaal en laat alle vinkjes aan staan.  [intern: No MSFT_ScheduledTask objects found with property 'TaskName' equal to 'Clip-poster automatisch'.  Verify the value of the property and retry.]
+KLIK ok    Aan de slag > Koppelen  -> Venster "Socials koppelen - Kliplab" [status Posten: Bestand: C:\Users\runneradmin\AppData\Local\Temp\kliplab-rooktest\mappen\Desktop\Clips voor socials\Replay 2026-11-08 22-14-12 - staand.mp4]  [intern: No MSFT_ScheduledTask objects found with property 'TaskName' equal to 'Clip-poster automatisch'.  Verify the value of the property and retry. | Cannot find path 'C:\Users\runneradmin\AppData\Local\Temp\kliplab-rooktest\data\Hulp\opnieuw' because it does not exist. | Cannot find path 'C:\Users\runneradmin\AppData\Local\Temp\kliplab-rooktest\mappen\Videos\AI-clips\_Originelen' because it does not exist.]
+KLIK ok    Aan de slag > Aanzetten [status Posten: Koppel eerst YouTube (Instellingen > Koppelingen > YouTube koppelen).]  [intern: No MSFT_ScheduledTask objects found with property 'TaskName' equal to 'Clip-poster automatisch'.  Verify the value of the property and retry.]
+KLIK ok    Aan de slag > Opnieuw  -> Telefoon: Meldingen op je telefoon: 1. Installeer de gratis app 'ntfy' (Play Store / App Store). 2. Tik op + en abonneer je op dit onderwerp: clipposter-tea7zs64dy4n 3. Klik hierna op OK: dan stuurt Kliplab een testmelding. Je krijgt een melding bij elke post, als iets mislukt, als posten op pauze gaat en als de wachtrij leeg is. (Het onderwerp staat ook op je klembord. Houd het geheim: iedereen d... [status Posten: Testmelding verstuurd naar onderwerp clipposter-tea7zs64dy4n]  [intern: No MSFT_ScheduledTask objects found with property 'TaskName' equal to 'Clip-poster automatisch'.  Verify the value of the property and retry.]
+KNOPPEN    Instellingen, andere mappen dicht: 7 zichtbaar
+KNOPPEN    Instellingen, andere mappen open: 10 zichtbaar
+OK
