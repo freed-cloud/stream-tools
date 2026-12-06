@@ -528,6 +528,6 @@ function Open-Obs {
 $btnCheck.Add_Click({ Start-AllChecks })
 $btnSettings.Add_Click({ Show-Settings })
 $btnObs.Add_Click({ Open-Obs })
-$form.Add_Shown({ if (-not $script:Cfg.PasswordEnc) { $status.Text = 'Eerste keer? Vul eerst je OBS WebSocket-wachtwoord in via Instellingen.' } })
+$form.Add_Shown({ if (-not $script:Cfg.PasswordEnc) { $status.Text = 'Eerste keer? Klik in Kliplab op Overzicht bij de Live-check op OBS koppelen. Dan stelt Kliplab de verbinding met OBS zelf in.' } })
 
 [void]$form.ShowDialog()
