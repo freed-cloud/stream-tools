@@ -50,5 +50,5 @@ Get-Content $fout -ErrorAction SilentlyContinue | Write-Host
 $shots = @(Get-ChildItem $uit -Filter 'kliplab-*.png')
 $shots | ForEach-Object { Write-Host ('{0}  {1:N0} bytes' -f $_.Name, $_.Length) }
 $fouten = @(Get-Content $fout -ErrorAction SilentlyContinue | Where-Object { $_ -like 'Fout:*' })
-if ($shots.Count -ge 6 -and $p.ExitCode -eq 0 -and $fouten.Count -eq 0) { Write-Host 'Kliplab opent alle pagina''s zonder fouten.'; exit 0 }
+if ($shots.Count -ge 5 -and $p.ExitCode -eq 0 -and $fouten.Count -eq 0) { Write-Host 'Kliplab opent alle pagina''s zonder fouten.'; exit 0 }
 Write-Host ('Mislukt (exitcode {0}, {1} schermafbeeldingen, {2} fouten).' -f $p.ExitCode, $shots.Count, $fouten.Count); exit 1

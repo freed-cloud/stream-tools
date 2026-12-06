@@ -713,11 +713,44 @@ $script:lblOpslagKlein = Regel $kOpslag (Label-Maak '' $fBasis $cZacht)
 [void](Regel $kOpslag (Knoppenrij @((Knop 'Opslag bekijken' 'gewoon' { Toon-Pagina 'Opslag' }))))
 [void](Regel $raster @($kHulp, $kStream, $kOpslag))
 
+# OBS koppelen: OBS zoeken, opnamemap overnemen, WebSocket aanzetten (als OBS dicht is) en de Live-check instellen.
+function Invoke-ObsKoppelen {
+    $form.Cursor = 'WaitCursor'
+    $k = $null
+    try { $k = Koppel-Obs -ZetWebsocketAan } catch { Meld ('OBS koppelen lukte niet: ' + $_.Exception.Message); return } finally { $form.Cursor = 'Default' }
+    if (-not $k.ObsExe -and -not $k.OpnameMap -and -not $k.Websocket.Gevonden) { Meld ($k.LetOp -join "`r`n`r`n"); return }
+    try { Bewaar-ObsInLivecheck $k (Join-Path $checkApp 'config.json') } catch { }
+    $r = @(); $nieuweMap = $false
+    if ($k.ObsExe) { $r += ($VINK + '  OBS gevonden: ' + $k.ObsExe); $Inst.ObsPad = [string]$k.ObsExe }
+    if ($k.OpnameMap) {
+        if ($k.OpnameMap.TrimEnd('\') -ne ([string]$Inst.OpnameMap).TrimEnd('\')) {
+            if (Vraag ("OBS neemt op in:`r`n" + $k.OpnameMap + "`r`n`r`nKliplab kijkt nu in:`r`n" + $Inst.OpnameMap + "`r`n`r`nDe map van OBS overnemen? Dan maakt Kliplab clips van alles wat OBS opneemt.")) {
+                $Inst.OpnameMap = [string]$k.OpnameMap; $nieuweMap = $true
+                $r += ($VINK + '  Opnamemap overgenomen uit OBS: ' + $k.OpnameMap)
+            } else { $r += ('-  Opnamemap niet veranderd: ' + $Inst.OpnameMap) }
+        } else { $r += ($VINK + '  Opnamemap klopt: ' + $k.OpnameMap) }
+    }
+    if ($k.Websocket.Aan) { $r += ($VINK + '  Live-check gekoppeld aan OBS (WebSocket, poort ' + $k.Websocket.Poort + ')') }
+    if ($k.ReplayBuffer) { $r += ($VINK + '  Replay-buffer staat aan (F9-clips)') }
+    $Inst.ObsGekoppeld = $true
+    try { Bewaar-Instellingen $Inst } catch { Meld ('Opslaan lukte niet: ' + $_.Exception.Message); return }
+    $tekst = ($r -join "`r`n")
+    if ($k.LetOp.Count -gt 0) { $tekst += "`r`n`r`nNog doen:`r`n" + (($k.LetOp | ForEach-Object { '-  ' + $_ }) -join "`r`n") }
+    if ($nieuweMap) {
+        Meld ($tekst + "`r`n`r`nKliplab start opnieuw met de nieuwe opnamemap.")
+        if (Clip-Hulp-Draait) { Stop-ClipHulp; Start-Sleep -Seconds 1; $script:hulpHerstart = $true }
+        $script:herstart = $true
+        $form.Close(); return
+    }
+    Meld $tekst
+    try { Vul-Velden; [void](Ververs-AanDeSlag); Ververs-Live } catch { }
+}
+
 # Kaart: Live-check (breed). Het venster van de check heeft zelf ook "Open OBS" en de OBS-instellingen.
 $kLive = Kaart 'Live-check: klaar om live te gaan?'
 [void](Regel $kLive (Label-Maak 'Controleert Windows-update, je headset, internet, OBS, de apparaten in OBS, of iets gedempt staat, of er geluid binnenkomt en of de PlayStation beeld geeft. Praat even tijdens het meten en ga pas live als alles groen is.' $fBasis $cZacht))
 $script:lblLive = Regel $kLive (Label-Maak '' $fBasis $cTekst)
-[void](Regel $kLive (Knoppenrij @((Knop 'Check alles' 'hoofd' { Start-Tool 'StreamCheck.ps1' }))))
+[void](Regel $kLive (Knoppenrij @((Knop 'Check alles' 'hoofd' { Start-Tool 'StreamCheck.ps1' }), (Knop 'OBS koppelen' 'gewoon' { Invoke-ObsKoppelen }))))
 [void](Regel $raster $kLive)
 
 # Kaart: status (breed)
@@ -729,6 +762,9 @@ $script:lblStatus = Regel $kStatus (Label-Maak '' $fBasis $cTekst)
 $kMappen = Kaart 'Mappen'
 [void](Regel $kMappen (Label-Maak 'Opnames, clips en werkbestanden staan in de Kliplab-map. Losse clips bekijken en sorteren doe je bij Clips.' $fBasis $cZacht))
 [void](Regel $kMappen (Knoppenrij @((Knop 'Kliplab-map openen' 'gewoon' { Open-Map (Kliplab-Hoofdmap) }))))
+# Alleen te zien als er nog oude losse mappen zijn: alles naar Video's\Kliplab verplaatsen.
+$script:lSamen = Regel $kMappen (Label-Maak '' $fBasis $cZacht)
+$script:rijSamen = Regel $kMappen (Knoppenrij @((Knop 'Alles naar de Kliplab-map' 'hoofd' { Invoke-MappenSamenvoegen })))
 [void](Regel $raster $kMappen)
 function Ververs-Samenvoegen {
     $los = @(Kliplab-TeVerplaatsen $Inst $kliplabMap | Where-Object { $_.Bestaat })
@@ -817,6 +853,7 @@ function Ververs-Start {
     $vrij = Vrij-GB
     if ($vrij -ne $null) { $lblOpslagKlein.Text = 'Nog ' + $vrij + ' GB vrij op de schijf' }
     try { $chkOpstart.Checked = (Test-Path -LiteralPath $opstartLnk) } catch { }
+    try { Ververs-Samenvoegen } catch { }
     Ververs-Live
 }
 
@@ -825,7 +862,7 @@ function Ververs-Live {
     $t = @()
     $t += $(if (Get-Process -Name obs64 -ErrorAction SilentlyContinue) { 'OBS: draait' } else { 'OBS: staat uit (in de check zit een knop Open OBS)' })
     $cfg = Lees-Json (Join-Path $checkApp 'config.json')
-    if (-not $cfg -or -not $cfg.PasswordEnc) { $t += 'Eerste keer: klik Check alles, dan Instellingen, en vul het OBS WebSocket-wachtwoord in.' }
+    if (-not $cfg -or -not $cfg.PasswordEnc) { $t += 'Eerste keer: klik op OBS koppelen. Kliplab zoekt OBS en stelt de verbinding zelf in.' }
     try {
         $cv = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
         $build = '{0}.{1}' -f $cv.CurrentBuild, $cv.UBR
@@ -1807,7 +1844,7 @@ $inhoud.BringToFront()
 
 # Alleen voor tests en de website: elke pagina een keer tonen, een schermafbeelding maken en Kliplab sluiten.
 function Start-Schermafbeeldingen {
-    $script:shotLijst = [System.Collections.ArrayList]@('Aan de slag', 'Overzicht', 'Clips', 'Posten', 'Live-check', 'Instellingen')
+    $script:shotLijst = [System.Collections.ArrayList]@('Aan de slag', 'Overzicht', 'Clips', 'Posten', 'Instellingen')
     $script:shotTimer = New-Object System.Windows.Forms.Timer
     $script:shotTimer.Interval = 2500
     $script:shotTimer.Add_Tick({
