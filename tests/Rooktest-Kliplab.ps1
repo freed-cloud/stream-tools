@@ -52,6 +52,32 @@ $verslag = Get-Content (Join-Path $basis 'met-clips.txt') -ErrorAction SilentlyC
 if (-not @($verslag | Where-Object { $_ -like 'KLIK *' }).Count) { Write-Host 'FOUT: de kliktest heeft niets aangeklikt.'; $ok2 = $false }
 if (@($verslag | Where-Object { $_ -like 'KLIK FOUT*' }).Count) { $ok2 = $false }
 if (Test-Path (Join-Path $repo 'schermafbeeldingen')) { Copy-Item (Join-Path $basis 'met-clips.txt') (Join-Path $repo 'schermafbeeldingen\kliktest-verslag.txt') }
+# Schermafbeelding van het Live-check-venster dat de knop Check alles opende (om de vormgeving na te kijken).
+if (Test-Path (Join-Path $repo 'schermafbeeldingen')) {
+    try {
+        Add-Type -Namespace RookTest -Name Venster -ErrorAction Stop -MemberDefinition @'
+public struct RECT { public int L, T, R, B; }
+[DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
+[DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+[DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr h, IntPtr hdc, uint f);
+'@
+        Add-Type -AssemblyName System.Drawing
+        $lc = $null
+        for ($i = 0; $i -lt 30 -and -not $lc; $i++) {
+            $lc = Get-Process powershell -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -like 'Live-check*' } | Select-Object -First 1
+            if (-not $lc) { Start-Sleep -Milliseconds 500 }
+        }
+        if ($lc) {
+            [void][RookTest.Venster]::SetForegroundWindow($lc.MainWindowHandle); Start-Sleep -Milliseconds 800
+            $r = New-Object RookTest.Venster+RECT; [void][RookTest.Venster]::GetWindowRect($lc.MainWindowHandle, [ref]$r)
+            $bmp = New-Object System.Drawing.Bitmap(($r.R - $r.L), ($r.B - $r.T))
+            # PrintWindow tekent het venster zelf, ook als er een ander venster (bijvoorbeeld Kladblok) overheen staat.
+            $g = [System.Drawing.Graphics]::FromImage($bmp); $hdc = $g.GetHdc(); [void][RookTest.Venster]::PrintWindow($lc.MainWindowHandle, $hdc, 2); $g.ReleaseHdc($hdc); $g.Dispose()
+            $bmp.Save((Join-Path $repo 'schermafbeeldingen\kliplab-live-check-venster.png'), [System.Drawing.Imaging.ImageFormat]::Png); $bmp.Dispose()
+            Write-Host ('Live-check-venster vastgelegd: ' + $lc.MainWindowTitle)
+        } else { Write-Host 'Live-check-venster niet gevonden (geen schermafbeelding).' }
+    } catch { Write-Host ('Schermafbeelding Live-check mislukt: ' + $_.Exception.Message) }
+}
 # Wat de knoppen hebben gestart (Live-check, clip-hulp) weer stoppen.
 Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match 'StreamCheck\.ps1|clip-hulp\.ps1' } | ForEach-Object {
     Write-Host ('Gestart door een knop en nu gestopt: ' + ($_.CommandLine -replace '.*\\', ''))
