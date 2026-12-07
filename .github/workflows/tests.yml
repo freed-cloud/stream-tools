@@ -90,6 +90,14 @@ jobs:
         run: |
           powershell -NoProfile -STA -ExecutionPolicy Bypass -File tests\Rooktest-Kliplab.ps1
           exit $LASTEXITCODE
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Inlogvenster - account maken, inloggen, foute invoer (tegen een lokale Kliplab-server)
+        shell: powershell
+        run: |
+          powershell -NoProfile -STA -ExecutionPolicy Bypass -File tests\Kliktest-Account.ps1
+          exit $LASTEXITCODE
       - name: Posten openen met testclips (DrawToBitmap)
         shell: powershell
         run: |

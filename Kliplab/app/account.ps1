@@ -44,6 +44,16 @@ function Invoke-KliplabAccount([string]$methode, [string]$pad, $body, [string]$t
         try { $status = [int]$_.Exception.Response.StatusCode } catch { }
         $data = $null
         try { if ($_.ErrorDetails -and $_.ErrorDetails.Message) { $data = $_.ErrorDetails.Message | ConvertFrom-Json } } catch { }
+        # Windows PowerShell 5.1 vult ErrorDetails niet altijd: dan het antwoord van de server zelf lezen,
+        # anders ziet de gebruiker alleen "code 401" in plaats van wat er echt mis is.
+        if (-not $data) {
+            try {
+                $rs = $_.Exception.Response.GetResponseStream()
+                if ($rs.CanSeek) { $rs.Position = 0 }
+                $tekst = (New-Object IO.StreamReader($rs, [Text.Encoding]::UTF8)).ReadToEnd()
+                if ($tekst) { $data = $tekst | ConvertFrom-Json }
+            } catch { }
+        }
         return @{ Ok = $false; Status = $status; Data = $data }
     }
 }
@@ -235,6 +245,22 @@ function Toon-AccountVenster([string]$bekendEmail) {
     })
 
     function Bezig([bool]$aan) { $f.UseWaitCursor = $aan; $bHoofd.Enabled = -not $aan; [System.Windows.Forms.Application]::DoEvents() }
+    # Vraagt een nieuw account (of een nieuwe QR-code voor een account dat nooit af is gemaakt) en toont de QR-code.
+    function Start-Koppelen([string]$wachtwoord) {
+        Bezig $true; $r = Invoke-KliplabAccount 'POST' '/account/registreer' @{ email = $st.Email; wachtwoord = $wachtwoord } ''; Bezig $false
+        if (-not $r.Ok) {
+            if ($r.Status -eq 409 -and $r.Data.error -eq 'bestaat_al') { Toon-Stap 'login'; $melding.Text = Account-Foutmelding $r; return }
+            $melding.Text = Account-Foutmelding $r; return
+        }
+        $vWw[1].Text = ''; $vWw2[1].Text = ''
+        $st.SetupToken = [string]$r.Data.setup_token
+        $rijen = @($r.Data.qr | ForEach-Object { [string]$_ })
+        $px = [math]::Max(2, [math]::Floor(228 / ($rijen.Count + 8)))
+        $qr.Image = Maak-QrBeeld $rijen $px
+        $g = [string]$r.Data.geheim
+        $geheimTekst.Text = (($g -split '(.{4})' | Where-Object { $_ }) -join ' ')
+        Toon-Stap 'koppel'
+    }
     function Ingelogd($data) {
         Bewaar-Account $st.Email ([string]$data.sessie) ([double]$data.verloopt)
     }
@@ -245,22 +271,15 @@ function Toon-AccountVenster([string]$bekendEmail) {
             'login' {
                 $st.Email = $vEmail[1].Text.Trim()
                 Bezig $true; $r = Invoke-KliplabAccount 'POST' '/account/login' @{ email = $st.Email; wachtwoord = $vWw[1].Text } ''; Bezig $false
+                # Account bestaat, maar de authenticator-app is bij het aanmaken nooit gekoppeld: dat nu alsnog doen.
+                if (-not $r.Ok -and $r.Status -eq 409 -and $r.Data.error -eq 'niet_afgemaakt') { Start-Koppelen $vWw[1].Text; return }
                 if (-not $r.Ok) { $melding.Text = Account-Foutmelding $r; return }
                 $vWw[1].Text = ''; $st.LoginToken = [string]$r.Data.login_token; Toon-Stap 'code'
             }
             'registreer' {
                 if ($vWw[1].Text -ne $vWw2[1].Text) { $melding.Text = 'De twee wachtwoorden zijn niet gelijk.'; return }
                 $st.Email = $vEmail[1].Text.Trim()
-                Bezig $true; $r = Invoke-KliplabAccount 'POST' '/account/registreer' @{ email = $st.Email; wachtwoord = $vWw[1].Text } ''; Bezig $false
-                if (-not $r.Ok) { $melding.Text = Account-Foutmelding $r; return }
-                $vWw[1].Text = ''; $vWw2[1].Text = ''
-                $st.SetupToken = [string]$r.Data.setup_token
-                $rijen = @($r.Data.qr | ForEach-Object { [string]$_ })
-                $px = [math]::Max(2, [math]::Floor(228 / ($rijen.Count + 8)))
-                $qr.Image = Maak-QrBeeld $rijen $px
-                $g = [string]$r.Data.geheim
-                $geheimTekst.Text = (($g -split '(.{4})' | Where-Object { $_ }) -join ' ')
-                Toon-Stap 'koppel'
+                Start-Koppelen $vWw[1].Text
             }
             'koppel' {
                 Bezig $true; $r = Invoke-KliplabAccount 'POST' '/account/registreer/bevestig' @{ setup_token = $st.SetupToken; code = $vCode[1].Text.Trim() } ''; Bezig $false

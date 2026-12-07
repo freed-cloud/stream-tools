@@ -8,7 +8,7 @@
 // Routes (JSON):
 //   POST /account/registreer          { email, wachtwoord }         -> { setup_token, geheim, otpauth, qr }
 //   POST /account/registreer/bevestig { setup_token, code }         -> { sessie, verloopt, herstelcodes }
-//   POST /account/login               { email, wachtwoord }         -> { login_token }
+//   POST /account/login               { email, wachtwoord }         -> { login_token }  (409 niet_afgemaakt: app nog niet gekoppeld)
 //   POST /account/login/code          { login_token, code | herstelcode } -> { sessie, verloopt, herstelcodes_over }
 //   GET  /account/ik                  (Authorization: Bearer sessie) -> { email, herstelcodes_over }
 //   POST /account/uitloggen           (Authorization: Bearer sessie) -> { ok }
@@ -63,10 +63,13 @@ async function registreer(env, b) {
   const pwFout = checkWachtwoord(b.wachtwoord, email);
   if (pwFout) return fout('zwak_wachtwoord', pwFout);
 
-  const bestaand = await env.DB.prepare('SELECT id, totp_actief, gemaakt FROM users WHERE email = ?').bind(email).first();
+  const bestaand = await env.DB.prepare('SELECT id, totp_actief, gemaakt, pw_hash, pw_zout, pw_rondes FROM users WHERE email = ?').bind(email).first();
   if (bestaand) {
-    // Een registratie die nooit is afgemaakt, mag na de setup-tijd opnieuw.
-    if (bestaand.totp_actief || nu() - bestaand.gemaakt < SETUP_MINUTEN * 60000) return fout('bestaat_al', 'Er is al een account met dit e-mailadres. Log in.', 409);
+    if (bestaand.totp_actief) return fout('bestaat_al', 'Er is al een account met dit e-mailadres. Log in.', 409);
+    // Een registratie die nooit is afgemaakt (authenticator-app niet gekoppeld), mag opnieuw: meteen met
+    // hetzelfde wachtwoord, en met een ander wachtwoord na de setup-tijd. Zo zit niemand vast.
+    const zelfde = await wachtwoordKlopt(bestaand, b.wachtwoord);
+    if (!zelfde && nu() - bestaand.gemaakt < SETUP_MINUTEN * 60000) return fout('bestaat_al', 'Er is al een account met dit e-mailadres. Log in.', 409);
     await verwijderGebruiker(env, bestaand.id);
   }
 
@@ -104,15 +107,16 @@ async function login(env, b) {
   const u = email ? await env.DB.prepare('SELECT * FROM users WHERE email = ?').bind(email).first() : null;
   const algemeen = () => fout('onjuist', 'E-mailadres of wachtwoord klopt niet.', 401);
   if (u && u.slot_tot > nu()) return opSlot(u);
-  if (!u || !u.totp_actief || typeof b.wachtwoord !== 'string') {
+  if (!u || typeof b.wachtwoord !== 'string') {
     await pbkdf2(String(b.wachtwoord || ''), randomBytes(16), PBKDF2_RONDES); // zelfde wachttijd, verraadt niet of het account bestaat
     return algemeen();
   }
-  const hash = await pbkdf2(b.wachtwoord, unb64(u.pw_zout), u.pw_rondes);
-  if (!gelijk(hash, unb64(u.pw_hash))) {
-    await telFout(env, u);
+  if (!(await wachtwoordKlopt(u, b.wachtwoord))) {
+    if (u.totp_actief) await telFout(env, u);
     return algemeen();
   }
+  // Wachtwoord klopt, maar de authenticator-app is bij het aanmaken nooit gekoppeld: de app maakt het account dan af.
+  if (!u.totp_actief) return fout('niet_afgemaakt', 'Je account is nog niet af: de authenticator-app is nog niet gekoppeld.', 409);
   const login_token = await maakToken(env, u.id, 'login', LOGIN_MINUTEN * 60000);
   return json({ login_token });
 }
@@ -226,6 +230,10 @@ export async function totp(geheim, stap) {
   return String(n % 1000000).padStart(6, '0');
 }
 
+async function wachtwoordKlopt(u, wachtwoord) {
+  if (typeof wachtwoord !== 'string' || !u.pw_hash) return false;
+  return gelijk(await pbkdf2(wachtwoord, unb64(u.pw_zout), u.pw_rondes), unb64(u.pw_hash));
+}
 async function pbkdf2(wachtwoord, zout, rondes) {
   const k = await crypto.subtle.importKey('raw', enc.encode(wachtwoord), 'PBKDF2', false, ['deriveBits']);
   return new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: zout, iterations: rondes }, k, 256));
