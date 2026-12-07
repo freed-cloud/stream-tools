@@ -192,7 +192,9 @@ Check ($r.Klaar -and $r.Open -and (Kliplab-AccountEmail) -eq $email2) 'half acco
 Remove-Item -LiteralPath $script:AccountPad
 $r = Draai-Poort @(
     { param($f) $v = Velden $f; $v[0].Text = $email; $v[1].Text = 'NogEenWachtwoord!1'; $v[2].Text = 'NogEenWachtwoord!1'; (HoofdKnop $f).PerformClick() },
-    { param($f) Check ((Kop $f) -eq 'Inloggen bij Kliplab' -and (Melding $f) -match 'Log in') "bestaand e-mailadres: Kliplab gaat naar inloggen met melding ('$(Melding $f)')"; Foto $f '7-bestaat-al' },
+    { param($f) Check ((Kop $f) -eq 'Inloggen bij Kliplab' -and (Melding $f) -match 'Log in') "bestaand e-mailadres: Kliplab gaat naar inloggen met melding ('$(Melding $f)')"
+        $lbl = @($f.Controls | Where-Object { $_.Visible -and $_ -is [System.Windows.Forms.Label] -and $_.Text -like 'Wachtwoord*' })
+        Check ($lbl.Count -eq 1 -and $lbl[0].Text -eq 'Wachtwoord') "bij inloggen heet het veld gewoon 'Wachtwoord' ('$($lbl.Text -join ', ')')"; Foto $f '7-bestaat-al' },
     { param($f) KlikLink (TLink $f 'Nog geen account') },
     { param($f) Check ((Kop $f) -eq 'Kliplab-account maken') 'link "Nog geen account" werkt'; KlikLink (TLink $f 'Heb je al') },
     { param($f) Check ((Kop $f) -eq 'Inloggen bij Kliplab') 'link "Heb je al een account" werkt'; $f.Close() }

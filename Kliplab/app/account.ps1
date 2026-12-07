@@ -188,6 +188,7 @@ function Toon-AccountVenster([string]$bekendEmail) {
                 $kop.Text = 'Inloggen bij Kliplab'
                 $uitleg.Text = 'Log in met je e-mailadres en wachtwoord. Daarna vraagt Kliplab de code uit je authenticator-app.'
                 foreach ($c in $vEmail + $vWw) { $c.Visible = $true }
+                $vWw[0].Text = 'Wachtwoord'
                 $lWissel.Text = 'Nog geen account? Maak er gratis een'; $lWissel.Top = 270; $lWissel.Visible = $true
                 $bHoofd.Text = 'Verder'; $bHoofd.Top = 444
                 if ($st.Email) { $vEmail[1].Text = $st.Email; $f.ActiveControl = $vWw[1] } else { $f.ActiveControl = $vEmail[1] }
