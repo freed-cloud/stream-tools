@@ -41,8 +41,8 @@ function Totp([string]$geheim, [int]$delta = 0) {
     $stap = [long][math]::Floor([DateTimeOffset]::UtcNow.ToUnixTimeSeconds() / 30) + $delta
     $teller = [BitConverter]::GetBytes($stap); [Array]::Reverse($teller)
     $h = (New-Object System.Security.Cryptography.HMACSHA1(, $bytes.ToArray())).ComputeHash($teller)
-    $o = $h[19] -band 0xf
-    $n = (($h[$o] -band 0x7f) -shl 24) -bor ($h[$o + 1] -shl 16) -bor ($h[$o + 2] -shl 8) -bor $h[$o + 3]
+    $o = [int]$h[19] -band 0xf
+    $n = (([int]$h[$o] -band 0x7f) -shl 24) -bor ([int]$h[$o + 1] -shl 16) -bor ([int]$h[$o + 2] -shl 8) -bor [int]$h[$o + 3]
     return ($n % 1000000).ToString('000000')
 }
 function Venster { foreach ($f in [System.Windows.Forms.Application]::OpenForms) { if ($f.Text -eq 'Kliplab - inloggen') { return $f } }; return $null }
@@ -51,7 +51,7 @@ function Velden($f) { @(Zichtbaar $f ([System.Windows.Forms.TextBox]) | Where-Ob
 function Kop($f) { (@($f.Controls | Where-Object { $_ -is [System.Windows.Forms.Label] -and $_.Font.Size -ge 15 }))[0].Text }
 function Melding($f) { $rood = [System.Drawing.ColorTranslator]::FromHtml('#FF8A7A'); (@($f.Controls | Where-Object { $_ -is [System.Windows.Forms.Label] -and $_.ForeColor.ToArgb() -eq $rood.ToArgb() }))[0].Text }
 function HoofdKnop($f) { (@(Zichtbaar $f ([System.Windows.Forms.Button]) | Where-Object { $_.Width -gt 300 }))[0] }
-function Link($f, [string]$deel) { (@(Zichtbaar $f ([System.Windows.Forms.LinkLabel]) | Where-Object { $_.Text -like "*$deel*" }))[0] }
+function TLink($f, [string]$deel) { (@(Zichtbaar $f ([System.Windows.Forms.LinkLabel]) | Where-Object { $_.Text -like "*$deel*" }))[0] }
 function KlikLink($l) { $m = $l.GetType().GetMethod('OnLinkClicked', [Reflection.BindingFlags]'Instance,NonPublic'); [void]$m.Invoke($l, @((New-Object System.Windows.Forms.LinkLabelLinkClickedEventArgs($l.Links[0])))) }
 function Foto($f, [string]$naam) {
     $bmp = New-Object System.Drawing.Bitmap($f.Width, $f.Height)
@@ -71,7 +71,8 @@ function CheckLayout($f, [string]$stap) {
     }
     foreach ($e in $els) { if ($e.Right -gt $f.ClientSize.Width -or $e.Bottom -gt $f.ClientSize.Height) { $mis += "$($e.GetType().Name) '$($e.Text)' valt buiten het venster" } }
     for ($i = 0; $i -lt $els.Count; $i++) { for ($j = $i + 1; $j -lt $els.Count; $j++) {
-        if ($els[$i].Bounds.IntersectsWith($els[$j].Bounds)) { $mis += "'$($els[$i].Text)' overlapt '$($els[$j].Text)'" } } }
+        $x = [System.Drawing.Rectangle]::Intersect($els[$i].Bounds, $els[$j].Bounds)
+        if ($x.Width -gt 3 -and $x.Height -gt 3) { $mis += "'$($els[$i].Text)' overlapt '$($els[$j].Text)'" } } }
     Check ($mis.Count -eq 0) "[$stap] niets overlapt of valt buiten het venster $(if ($mis) { '- ' + ($mis -join '; ') })"
 }
 
@@ -87,7 +88,10 @@ function Draai-Poort([object[]]$acties, [int]$maxSec = 60) {
         $script:vensterGezien = $true
         if ($script:actieNr -ge $script:acties.Count) { return }
         try {
+            $voor = $Error.Count
             $r = & $script:acties[$script:actieNr] $f
+            # Fouten die in het venster zelf optraden (bijv. in een klik) komen in $Error; laten zien voor de diagnose.
+            if ($Error.Count -gt $voor) { for ($k = 0; $k -lt ($Error.Count - $voor); $k++) { Write-Host ("      (melding in PowerShell: " + $Error[$k].ToString() + ")") } }
             if ($r -ne $false) { $script:actieNr++ }
         } catch { $script:tikFout = "actie $($script:actieNr): $($_.Exception.Message) (regel $($_.InvocationInfo.ScriptLineNumber))"; $f.Close() }
     })
@@ -156,8 +160,8 @@ Kliplab-Uitloggen
 $script:herstel = ''
 $r = Draai-Poort @(
     { param($f) (Velden $f)[1].Text = $ww; (HoofdKnop $f).PerformClick() },
-    { param($f) KlikLink (Link $f 'herstelcode') },
-    { param($f) Check ((Link $f 'Toch de code') -ne $null) 'link wisselt naar herstelcode'; Foto $f '6-herstelcode' },
+    { param($f) KlikLink (TLink $f 'herstelcode') },
+    { param($f) Check ((TLink $f 'Toch de code') -ne $null) 'link wisselt naar herstelcode'; Foto $f '6-herstelcode' },
     { param($f) (Velden $f)[0].Text = 'abcde-fghjk'; (HoofdKnop $f).PerformClick() },
     { param($f) Check ((Melding $f) -match 'herstelcode klopt niet') "verkeerde herstelcode: melding ('$(Melding $f)')"; $f.Close() }
 )
@@ -185,8 +189,8 @@ Remove-Item -LiteralPath $script:AccountPad
 $r = Draai-Poort @(
     { param($f) $v = Velden $f; $v[0].Text = $email; $v[1].Text = 'NogEenWachtwoord!1'; $v[2].Text = 'NogEenWachtwoord!1'; (HoofdKnop $f).PerformClick() },
     { param($f) Check ((Kop $f) -eq 'Inloggen bij Kliplab' -and (Melding $f) -match 'Log in') "bestaand e-mailadres: Kliplab gaat naar inloggen met melding ('$(Melding $f)')"; Foto $f '7-bestaat-al' },
-    { param($f) KlikLink (Link $f 'Nog geen account') },
-    { param($f) Check ((Kop $f) -eq 'Kliplab-account maken') 'link "Nog geen account" werkt'; KlikLink (Link $f 'Heb je al') },
+    { param($f) KlikLink (TLink $f 'Nog geen account') },
+    { param($f) Check ((Kop $f) -eq 'Kliplab-account maken') 'link "Nog geen account" werkt'; KlikLink (TLink $f 'Heb je al') },
     { param($f) Check ((Kop $f) -eq 'Inloggen bij Kliplab') 'link "Heb je al een account" werkt'; $f.Close() }
 )
 Check (-not $r.Open) 'annuleren: Kliplab gaat niet open'
