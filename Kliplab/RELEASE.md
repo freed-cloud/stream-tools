@@ -2,7 +2,13 @@
 
 **Installeren:** download `Kliplab-Setup-x.y.z.exe` hieronder en dubbelklik. Geen beheerdersrechten nodig. Een eerdere versie van Kliplab wordt netjes bijgewerkt; je instellingen en koppelingen blijven staan.
 
-**Nieuw in 1.7.5: strakker, slimmer en automatischer**
+**Nieuw in 1.7.6: inloggen werkt weer**
+- *Account maken en inloggen:* het inlogvenster is helemaal nagelopen. Een account maken, de authenticator-app koppelen, herstelcodes en inloggen werken.
+- *Duidelijke meldingen:* je ziet nu wat er echt mis is (bijvoorbeeld "De code klopt niet") in plaats van alleen een foutcode.
+- *Niet meer vast:* is een account ooit half aangemaakt (app nooit gekoppeld), dan laat Kliplab je bij inloggen de app alsnog koppelen.
+- *Bestaand e-mailadres:* kies je bij account maken een adres dat al bestaat, dan gaat Kliplab meteen naar inloggen.
+
+**Ook in 1.7.5**
 - *Nieuw design:* donkerder en moderner, met een kleurverloop van limoen naar cyaan op de belangrijkste knoppen en een zachte gloed rond de kaarten. Ook het Live-check-venster heeft nu de Kliplab-stijl.
 - *Minder knoppen:* van 54 naar 27 zichtbare knoppen. De Live-check staat als kaart op *Overzicht*, de koppelingen staan bij *Instellingen > Koppelingen*.
 - *OBS automatisch koppelen:* Kliplab zoekt OBS, neemt de opnamemap over en stelt de verbinding voor de Live-check zelf in. Geen wachtwoord meer overtypen.
