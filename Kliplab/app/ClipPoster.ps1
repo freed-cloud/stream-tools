@@ -1350,6 +1350,9 @@ $InstaJob = {
     $g = $(if ($basis) { $basis } else { 'https://graph.facebook.com' }) + '/' + $versie
     $hc = $null; $fs = $null
     try {
+      # Instagram faalt soms eenmalig bij het verwerken van de upload (ProcessingFailedError):
+      # dan na een halve minuut een nieuwe container en nog een keer. Geldt voor de knop en voor automatisch posten.
+      for ($poging = 1; $true; $poging++) {
         try {
             $c = Invoke-RestMethod -Method Post -Uri ($g + '/' + $igId + '/media') -ContentType 'application/x-www-form-urlencoded; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes(
                 ('media_type=REELS&upload_type=resumable&share_to_feed={0}&caption={1}&access_token={2}' -f $(if ($feed) { 'true' } else { 'false' }), [Uri]::EscapeDataString($caption), [Uri]::EscapeDataString($token))))
@@ -1366,8 +1369,15 @@ $InstaJob = {
         [void]$req.Headers.TryAddWithoutValidation('file_size', [string]$size)
         $req.Content = New-Object System.Net.Http.StreamContent($fs)
         $resp = $hc.SendAsync($req).GetAwaiter().GetResult()
-        if (-not $resp.IsSuccessStatusCode) { throw ('uploaden gaf {0}: {1}' -f [int]$resp.StatusCode, $resp.Content.ReadAsStringAsync().GetAwaiter().GetResult()) }
         $fs.Dispose(); $fs = $null
+        if (-not $resp.IsSuccessStatusCode) {
+            $body = $resp.Content.ReadAsStringAsync().GetAwaiter().GetResult()
+            $hc.Dispose(); $hc = $null
+            if ($poging -lt 2 -and $body -match 'ProcessingFailed|retriable"?:\s*true') { Start-Sleep -Seconds 30; continue }
+            throw ('uploaden gaf {0}: {1}' -f [int]$resp.StatusCode, $body)
+        }
+        break
+      }
         $eind = (Get-Date).AddMinutes(15)
         while ($true) {
             Start-Sleep -Seconds 5
