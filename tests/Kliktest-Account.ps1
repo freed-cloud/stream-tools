@@ -52,7 +52,11 @@ function Kop($f) { (@($f.Controls | Where-Object { $_ -is [System.Windows.Forms.
 function Melding($f) { $rood = [System.Drawing.ColorTranslator]::FromHtml('#FF8A7A'); (@($f.Controls | Where-Object { $_ -is [System.Windows.Forms.Label] -and $_.ForeColor.ToArgb() -eq $rood.ToArgb() }))[0].Text }
 function HoofdKnop($f) { (@(Zichtbaar $f ([System.Windows.Forms.Button]) | Where-Object { $_.Width -gt 300 }))[0] }
 function TLink($f, [string]$deel) { (@(Zichtbaar $f ([System.Windows.Forms.LinkLabel]) | Where-Object { $_.Text -like "*$deel*" }))[0] }
-function KlikLink($l) { $m = $l.GetType().GetMethod('OnLinkClicked', [Reflection.BindingFlags]'Instance,NonPublic'); [void]$m.Invoke($l, @((New-Object System.Windows.Forms.LinkLabelLinkClickedEventArgs($l.Links[0])))) }
+function KlikLink($l) {
+    $m = $l.GetType().GetMethod('OnLinkClicked', [Reflection.BindingFlags]'Instance,NonPublic')
+    $e = [System.Windows.Forms.LinkLabelLinkClickedEventArgs]::new($l.Links[0])
+    [void]$m.Invoke($l, [object[]]@($e.psobject.BaseObject))
+}
 function Foto($f, [string]$naam) {
     $bmp = New-Object System.Drawing.Bitmap($f.Width, $f.Height)
     $f.DrawToBitmap($bmp, (New-Object System.Drawing.Rectangle(0, 0, $f.Width, $f.Height)))
