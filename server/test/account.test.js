@@ -1,27 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { DatabaseSync } from 'node:sqlite';
+import { nepD1 } from './nep-d1.js';
 import { route } from '../src/index.js';
-import { sessieGebruiker, totp, base32 } from '../src/account.js';
+import { sessieGebruiker, totp, base32, sleutelBytes } from '../src/account.js';
 
-// Nep-D1 bovenop SQLite (zelfde SQL als op Cloudflare).
-function nepD1() {
-  const db = new DatabaseSync(':memory:');
-  db.exec(readFileSync(new URL('../schema.sql', import.meta.url), 'utf8'));
-  return {
-    raw: db,
-    prepare(sql) {
-      let args = [];
-      const st = {
-        bind(...a) { args = a; return st; },
-        async first() { return db.prepare(sql).get(...args) ?? null; },
-        async run() { const r = db.prepare(sql).run(...args); return { meta: { changes: Number(r.changes), last_row_id: Number(r.lastInsertRowid) } }; },
-      };
-      return st;
-    },
-  };
-}
 const sleutel = Buffer.alloc(32, 7).toString('base64');
 const base = 'https://kliplab.example';
 const post = (pad, body, token) => new Request(base + pad, { method: 'POST', headers: { 'content-type': 'application/json', ...(token ? { authorization: 'Bearer ' + token } : {}) }, body: JSON.stringify(body) });
@@ -77,7 +59,10 @@ test('zwak wachtwoord en dubbel account worden geweigerd', async () => {
 test('account werkt pas na bevestigen met code; verkeerde code telt', async () => {
   const env = { DB: nepD1(), ACCOUNT_SLEUTEL: sleutel };
   const j = await (await route(post('/account/registreer', { email: 'a@b.nl', wachtwoord: 'GeheimWachtwoord!7' }), env)).json();
-  assert.equal((await route(post('/account/login', { email: 'a@b.nl', wachtwoord: 'GeheimWachtwoord!7' }), env)).status, 401);
+  const nietAf = await route(post('/account/login', { email: 'a@b.nl', wachtwoord: 'GeheimWachtwoord!7' }), env);
+  assert.equal(nietAf.status, 409);
+  assert.equal((await nietAf.json()).error, 'niet_afgemaakt');
+  assert.equal((await route(post('/account/login', { email: 'a@b.nl', wachtwoord: 'FoutWachtwoord!7' }), env)).status, 401);
   assert.equal((await route(post('/account/registreer/bevestig', { setup_token: j.setup_token, code: '000000' }), env)).status, 401);
   const b = await route(post('/account/registreer/bevestig', { setup_token: j.setup_token, code: await codeNu(j.geheim) }), env);
   const bj = await b.json();
@@ -136,4 +121,34 @@ test('login-token: na 5 verkeerde codes ongeldig', async () => {
   env.DB.raw.prepare('UPDATE users SET slot_tot = 0, fouten = 0').run();
   const r = await route(post('/account/login/code', { login_token: l.login_token, code: await codeNu(a.geheim, 1) }), env);
   assert.equal(r.status, 401);
+});
+
+test('niet afgemaakte registratie: opnieuw beginnen kan meteen met hetzelfde wachtwoord, niet met een ander', async () => {
+  const env = { DB: nepD1(), ACCOUNT_SLEUTEL: sleutel };
+  const j1 = await (await route(post('/account/registreer', { email: 'a@b.nl', wachtwoord: 'GeheimWachtwoord!7' }), env)).json();
+  assert.equal((await route(post('/account/registreer', { email: 'a@b.nl', wachtwoord: 'AnderWachtwoord!8' }), env)).status, 409);
+  const r2 = await route(post('/account/registreer', { email: 'a@b.nl', wachtwoord: 'GeheimWachtwoord!7' }), env);
+  assert.equal(r2.status, 200);
+  const j2 = await r2.json();
+  assert.notEqual(j2.geheim, j1.geheim);
+  // het oude setup-token werkt niet meer, het nieuwe wel
+  assert.equal((await route(post('/account/registreer/bevestig', { setup_token: j1.setup_token, code: await codeNu(j1.geheim) }), env)).status, 401);
+  assert.equal((await route(post('/account/registreer/bevestig', { setup_token: j2.setup_token, code: await codeNu(j2.geheim) }), env)).status, 200);
+  assert.equal(env.DB.raw.prepare('SELECT COUNT(*) AS n FROM users').get().n, 1);
+});
+
+test('ACCOUNT_SLEUTEL: geplakt met spaties/aanhalingstekens of als hex werkt, een verkeerde geeft 503 in plaats van 500', async () => {
+  const b64s = Buffer.alloc(32, 9).toString('base64');
+  assert.equal(sleutelBytes(` "${b64s}"\n`).length, 32);
+  assert.equal(sleutelBytes(Buffer.alloc(32, 9).toString('hex')).length, 32);
+  assert.equal(sleutelBytes(Buffer.alloc(32, 9).toString('base64url')).length, 32);
+  assert.equal(sleutelBytes('openssl rand -base64 32'), null);
+  assert.equal(sleutelBytes(Buffer.alloc(16, 9).toString('base64')), null);
+  const fout = { DB: nepD1(), ACCOUNT_SLEUTEL: 'mijn-geheime-sleutel' };
+  assert.equal((await route(get('/account/status'), fout)).status, 503);
+  const r = await route(post('/account/registreer', { email: 'a@b.nl', wachtwoord: 'GeheimWachtwoord!7' }), fout);
+  assert.equal(r.status, 503);
+  assert.equal((await r.json()).error, 'niet_ingesteld');
+  // met een sleutel in hex kan iemand gewoon een account maken
+  await nieuwAccount({ DB: nepD1(), ACCOUNT_SLEUTEL: Buffer.alloc(32, 3).toString('hex') });
 });

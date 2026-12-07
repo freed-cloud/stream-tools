@@ -16,6 +16,7 @@ export default {
     try {
       return await route(request, env);
     } catch (e) {
+      console.error('Kliplab-server fout:', e && e.stack ? e.stack : e);   // zichtbaar in de Worker-logs
       return json({ error: 'server_error', error_description: 'Er ging iets mis op de Kliplab-server.' }, 500);
     }
   },

@@ -8,7 +8,7 @@
 // Routes (JSON):
 //   POST /account/registreer          { email, wachtwoord }         -> { setup_token, geheim, otpauth, qr }
 //   POST /account/registreer/bevestig { setup_token, code }         -> { sessie, verloopt, herstelcodes }
-//   POST /account/login               { email, wachtwoord }         -> { login_token }
+//   POST /account/login               { email, wachtwoord }         -> { login_token }  (409 niet_afgemaakt: app nog niet gekoppeld)
 //   POST /account/login/code          { login_token, code | herstelcode } -> { sessie, verloopt, herstelcodes_over }
 //   GET  /account/ik                  (Authorization: Bearer sessie) -> { email, herstelcodes_over }
 //   POST /account/uitloggen           (Authorization: Bearer sessie) -> { ok }
@@ -31,6 +31,12 @@ const nu = () => Date.now();
 
 export async function account(request, env, pad) {
   if (!env.DB || !env.ACCOUNT_SLEUTEL) return json({ error: 'niet_ingesteld', error_description: 'Accounts zijn op deze server nog niet ingesteld.' }, 503);
+  // Een verkeerd geplakte ACCOUNT_SLEUTEL maakte registreren onmogelijk (500 bij elke poging). Dan liever duidelijk
+  // "niet ingesteld": de app opent dan zonder account, net als voordat er accounts waren.
+  if (!sleutelBytes(env.ACCOUNT_SLEUTEL)) {
+    console.error('ACCOUNT_SLEUTEL is geen geldige sleutel van 32 bytes (base64 of hex).');
+    return json({ error: 'niet_ingesteld', error_description: 'Inloggen werkt nu even niet: de Kliplab-server is nog niet goed ingesteld.' }, 503);
+  }
   if (request.method === 'GET' && pad === '/account/status') return json({ accounts: true });
   if (request.method === 'GET' && pad === '/account/ik') return ik(request, env);
   if (request.method !== 'POST') return json({ error: 'not_found' }, 404);
@@ -63,10 +69,13 @@ async function registreer(env, b) {
   const pwFout = checkWachtwoord(b.wachtwoord, email);
   if (pwFout) return fout('zwak_wachtwoord', pwFout);
 
-  const bestaand = await env.DB.prepare('SELECT id, totp_actief, gemaakt FROM users WHERE email = ?').bind(email).first();
+  const bestaand = await env.DB.prepare('SELECT id, totp_actief, gemaakt, pw_hash, pw_zout, pw_rondes FROM users WHERE email = ?').bind(email).first();
   if (bestaand) {
-    // Een registratie die nooit is afgemaakt, mag na de setup-tijd opnieuw.
-    if (bestaand.totp_actief || nu() - bestaand.gemaakt < SETUP_MINUTEN * 60000) return fout('bestaat_al', 'Er is al een account met dit e-mailadres. Log in.', 409);
+    if (bestaand.totp_actief) return fout('bestaat_al', 'Er is al een account met dit e-mailadres. Log in.', 409);
+    // Een registratie die nooit is afgemaakt (authenticator-app niet gekoppeld), mag opnieuw: meteen met
+    // hetzelfde wachtwoord, en met een ander wachtwoord na de setup-tijd. Zo zit niemand vast.
+    const zelfde = await wachtwoordKlopt(bestaand, b.wachtwoord);
+    if (!zelfde && nu() - bestaand.gemaakt < SETUP_MINUTEN * 60000) return fout('bestaat_al', 'Er is al een account met dit e-mailadres. Log in.', 409);
     await verwijderGebruiker(env, bestaand.id);
   }
 
@@ -104,15 +113,16 @@ async function login(env, b) {
   const u = email ? await env.DB.prepare('SELECT * FROM users WHERE email = ?').bind(email).first() : null;
   const algemeen = () => fout('onjuist', 'E-mailadres of wachtwoord klopt niet.', 401);
   if (u && u.slot_tot > nu()) return opSlot(u);
-  if (!u || !u.totp_actief || typeof b.wachtwoord !== 'string') {
+  if (!u || typeof b.wachtwoord !== 'string') {
     await pbkdf2(String(b.wachtwoord || ''), randomBytes(16), PBKDF2_RONDES); // zelfde wachttijd, verraadt niet of het account bestaat
     return algemeen();
   }
-  const hash = await pbkdf2(b.wachtwoord, unb64(u.pw_zout), u.pw_rondes);
-  if (!gelijk(hash, unb64(u.pw_hash))) {
-    await telFout(env, u);
+  if (!(await wachtwoordKlopt(u, b.wachtwoord))) {
+    if (u.totp_actief) await telFout(env, u);
     return algemeen();
   }
+  // Wachtwoord klopt, maar de authenticator-app is bij het aanmaken nooit gekoppeld: de app maakt het account dan af.
+  if (!u.totp_actief) return fout('niet_afgemaakt', 'Je account is nog niet af: de authenticator-app is nog niet gekoppeld.', 409);
   const login_token = await maakToken(env, u.id, 'login', LOGIN_MINUTEN * 60000);
   return json({ login_token });
 }
@@ -226,13 +236,27 @@ export async function totp(geheim, stap) {
   return String(n % 1000000).padStart(6, '0');
 }
 
+async function wachtwoordKlopt(u, wachtwoord) {
+  if (typeof wachtwoord !== 'string' || !u.pw_hash) return false;
+  return gelijk(await pbkdf2(wachtwoord, unb64(u.pw_zout), u.pw_rondes), unb64(u.pw_hash));
+}
 async function pbkdf2(wachtwoord, zout, rondes) {
   const k = await crypto.subtle.importKey('raw', enc.encode(wachtwoord), 'PBKDF2', false, ['deriveBits']);
   return new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: zout, iterations: rondes }, k, 256));
 }
+// ACCOUNT_SLEUTEL: 32 bytes als base64 (ook base64url) of als 64 hex-tekens. Spaties, enters en aanhalingstekens
+// eromheen (makkelijk mee te plakken) worden genegeerd. Geeft null bij een ongeldige sleutel.
+export function sleutelBytes(waarde) {
+  const s = String(waarde || '').trim().replace(/^["']+|["']+$/g, '').replace(/\s+/g, '');
+  if (/^[0-9a-fA-F]{64}$/.test(s)) return Uint8Array.from(s.match(/../g), (h) => parseInt(h, 16));
+  try {
+    const raw = unb64(s.replace(/-/g, '+').replace(/_/g, '/'));
+    return raw.length === 32 ? raw : null;
+  } catch { return null; }
+}
 async function aesSleutel(env) {
-  const raw = unb64(env.ACCOUNT_SLEUTEL);
-  if (raw.length !== 32) throw new Error('ACCOUNT_SLEUTEL moet 32 bytes (base64) zijn.');
+  const raw = sleutelBytes(env.ACCOUNT_SLEUTEL);
+  if (!raw) throw new Error('ACCOUNT_SLEUTEL moet 32 bytes (base64 of hex) zijn.');
   return crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt']);
 }
 async function versleutel(env, data) {
