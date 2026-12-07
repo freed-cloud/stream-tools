@@ -2,13 +2,13 @@
 
 **Installeren:** download `Kliplab-Setup-x.y.z.exe` hieronder en dubbelklik. Geen beheerdersrechten nodig. Een eerdere versie van Kliplab wordt netjes bijgewerkt; je instellingen en koppelingen blijven staan.
 
-**Nieuw in deze versie: gemaakt om bekeken te worden**
-- *Sterke start:* een clip begint bij de actie. Komt het hoogtepunt pas laat, dan zie je eerst 2 seconden van het hoogtepunt en daarna het verhaal. Maximaal 35 seconden.
-- *Hooktekst:* groot in beeld in de eerste 3 seconden (met een Claude-sleutel bedacht door Claude, anders de titel).
-- *Ondertitels:* woord voor woord in beeld, het woord dat gezegd wordt licht op. Uitgeschreven op je eigen pc (eenmalig ongeveer 0,5 GB download). Scheldwoorden worden afgeplakt.
-- *Viraal-score:* elke clip krijgt een score van 0 tot 100. Zwakke clips gaan niet vanzelf online (wel met de hand), en op je beste posttijd gaat de clip met de hoogste score.
-- *Cijfers:* per clip hoeveel kijkers bleven kijken en hoeveel procent ze zagen, per soort moment en per score, met advies. Hiervoor eenmalig: de YouTube Analytics API aanzetten in je Google-project en opnieuw op *YouTube koppelen* klikken.
-- *Opnieuw maken:* bij de eerste start vraagt Kliplab of de clips die al klaarstaan opnieuw gemaakt mogen worden, met sterke start, hooktekst en ondertitels. Dat gebeurt op de achtergrond; een clip wordt pas gewisseld als de nieuwe versie klaar is, dus de wachtrij en het automatisch posten gaan gewoon door. De oude versies (met tekst en eventuele muziekversie) gaan naar *Clips voor socials\_Oude versies*. Later kan het ook met de knop *Opnieuw maken* (een clip) of *Instellingen > Viraal > Wachtrij opnieuw maken*.
-- Alles is aan en uit te zetten bij *Instellingen > Viraal*.
+**Nieuw in 1.7.5: strakker, slimmer en automatischer**
+- *Nieuw design:* donkerder en moderner, met een kleurverloop van limoen naar cyaan op de belangrijkste knoppen en een zachte gloed rond de kaarten. Ook het Live-check-venster heeft nu de Kliplab-stijl.
+- *Minder knoppen:* van 54 naar 27 zichtbare knoppen. De Live-check staat als kaart op *Overzicht*, de koppelingen staan bij *Instellingen > Koppelingen*.
+- *OBS automatisch koppelen:* Kliplab zoekt OBS, neemt de opnamemap over en stelt de verbinding voor de Live-check zelf in. Geen wachtwoord meer overtypen.
+- *Alles in een map:* Kliplab gebruikt *Video's\Kliplab*. Oude losse mappen zet je er met een klik in.
+- *Duidelijke namen:* wat Kliplab maakt heet "Kliplab ..."; je OBS-opnames en F9-replays houden hun eigen naam.
+- *Aan de slag:* de knop van de stap die je nu moet doen valt op.
+- *Kleine fouten opgelost:* invoervakken op volle breedte, lijsten zonder schuifbalk opzij, en de tekst bij YouTube koppelen klopt weer.
 
 Windows meldt misschien "Onbekende uitgever": klik op *Meer informatie* > *Toch uitvoeren*. De SHA256-controlewaarde staat in `SHA256.txt`.
