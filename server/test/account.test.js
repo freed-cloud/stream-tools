@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { nepD1 } from './nep-d1.js';
 import { route } from '../src/index.js';
-import { sessieGebruiker, totp, base32 } from '../src/account.js';
+import { sessieGebruiker, totp, base32, sleutelBytes } from '../src/account.js';
 
 const sleutel = Buffer.alloc(32, 7).toString('base64');
 const base = 'https://kliplab.example';
@@ -135,4 +135,20 @@ test('niet afgemaakte registratie: opnieuw beginnen kan meteen met hetzelfde wac
   assert.equal((await route(post('/account/registreer/bevestig', { setup_token: j1.setup_token, code: await codeNu(j1.geheim) }), env)).status, 401);
   assert.equal((await route(post('/account/registreer/bevestig', { setup_token: j2.setup_token, code: await codeNu(j2.geheim) }), env)).status, 200);
   assert.equal(env.DB.raw.prepare('SELECT COUNT(*) AS n FROM users').get().n, 1);
+});
+
+test('ACCOUNT_SLEUTEL: geplakt met spaties/aanhalingstekens of als hex werkt, een verkeerde geeft 503 in plaats van 500', async () => {
+  const b64s = Buffer.alloc(32, 9).toString('base64');
+  assert.equal(sleutelBytes(` "${b64s}"\n`).length, 32);
+  assert.equal(sleutelBytes(Buffer.alloc(32, 9).toString('hex')).length, 32);
+  assert.equal(sleutelBytes(Buffer.alloc(32, 9).toString('base64url')).length, 32);
+  assert.equal(sleutelBytes('openssl rand -base64 32'), null);
+  assert.equal(sleutelBytes(Buffer.alloc(16, 9).toString('base64')), null);
+  const fout = { DB: nepD1(), ACCOUNT_SLEUTEL: 'mijn-geheime-sleutel' };
+  assert.equal((await route(get('/account/status'), fout)).status, 503);
+  const r = await route(post('/account/registreer', { email: 'a@b.nl', wachtwoord: 'GeheimWachtwoord!7' }), fout);
+  assert.equal(r.status, 503);
+  assert.equal((await r.json()).error, 'niet_ingesteld');
+  // met een sleutel in hex kan iemand gewoon een account maken
+  await nieuwAccount({ DB: nepD1(), ACCOUNT_SLEUTEL: Buffer.alloc(32, 3).toString('hex') });
 });

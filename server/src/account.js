@@ -31,6 +31,12 @@ const nu = () => Date.now();
 
 export async function account(request, env, pad) {
   if (!env.DB || !env.ACCOUNT_SLEUTEL) return json({ error: 'niet_ingesteld', error_description: 'Accounts zijn op deze server nog niet ingesteld.' }, 503);
+  // Een verkeerd geplakte ACCOUNT_SLEUTEL maakte registreren onmogelijk (500 bij elke poging). Dan liever duidelijk
+  // "niet ingesteld": de app opent dan zonder account, net als voordat er accounts waren.
+  if (!sleutelBytes(env.ACCOUNT_SLEUTEL)) {
+    console.error('ACCOUNT_SLEUTEL is geen geldige sleutel van 32 bytes (base64 of hex).');
+    return json({ error: 'niet_ingesteld', error_description: 'Inloggen werkt nu even niet: de Kliplab-server is nog niet goed ingesteld.' }, 503);
+  }
   if (request.method === 'GET' && pad === '/account/status') return json({ accounts: true });
   if (request.method === 'GET' && pad === '/account/ik') return ik(request, env);
   if (request.method !== 'POST') return json({ error: 'not_found' }, 404);
@@ -238,9 +244,19 @@ async function pbkdf2(wachtwoord, zout, rondes) {
   const k = await crypto.subtle.importKey('raw', enc.encode(wachtwoord), 'PBKDF2', false, ['deriveBits']);
   return new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: zout, iterations: rondes }, k, 256));
 }
+// ACCOUNT_SLEUTEL: 32 bytes als base64 (ook base64url) of als 64 hex-tekens. Spaties, enters en aanhalingstekens
+// eromheen (makkelijk mee te plakken) worden genegeerd. Geeft null bij een ongeldige sleutel.
+export function sleutelBytes(waarde) {
+  const s = String(waarde || '').trim().replace(/^["']+|["']+$/g, '').replace(/\s+/g, '');
+  if (/^[0-9a-fA-F]{64}$/.test(s)) return Uint8Array.from(s.match(/../g), (h) => parseInt(h, 16));
+  try {
+    const raw = unb64(s.replace(/-/g, '+').replace(/_/g, '/'));
+    return raw.length === 32 ? raw : null;
+  } catch { return null; }
+}
 async function aesSleutel(env) {
-  const raw = unb64(env.ACCOUNT_SLEUTEL);
-  if (raw.length !== 32) throw new Error('ACCOUNT_SLEUTEL moet 32 bytes (base64) zijn.');
+  const raw = sleutelBytes(env.ACCOUNT_SLEUTEL);
+  if (!raw) throw new Error('ACCOUNT_SLEUTEL moet 32 bytes (base64 of hex) zijn.');
   return crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt']);
 }
 async function versleutel(env, data) {
