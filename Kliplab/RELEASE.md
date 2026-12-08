@@ -1,12 +1,18 @@
 **Kliplab** maakt van je Twitch-stream automatisch korte clips en zet ze op YouTube Shorts, TikTok en Instagram Reels.
 
-**Installeren:** download `Kliplab-Setup-x.y.z.exe` hieronder en dubbelklik. Geen beheerdersrechten nodig. Een eerdere versie van Kliplab wordt netjes bijgewerkt; je instellingen en koppelingen blijven staan.
+**Installeren:** download `Kliplab-Setup.exe` hieronder en dubbelklik. Geen beheerdersrechten nodig. Een eerdere versie van Kliplab wordt netjes bijgewerkt; je instellingen en koppelingen blijven staan.
 
 **Nieuw in 1.8.0: clips die beter vasthouden**
 - *Auto-zoom:* op het hoogtepunt zoomt het spelbeeld even in, in de teaser en in de clip zelf. Uit te zetten bij *Instellingen*.
 - *Sterkere hooktekst:* 3 tot 6 woorden, en per clip een andere soort: een vraag, een schok, een gewaagde uitspraak of iets wat elke gamer herkent.
 - *Kliplab leert wat werkt:* bij elke clip en elke post bewaart Kliplab wat er gedaan is (soort hook, zoom, lengte, game). Een keer per week legt Kliplab dat naast je YouTube-cijfers. Houdt een soort hooktekst kijkers het best vast, dan krijgen ongeveer 3 van de 4 clips die soort; de rest blijft wisselen, zodat Kliplab blijft meten. Zo ook voor zoom (1 van de 5 clips gaat zonder, om te vergelijken). Kliplab leert pas iets als er per groep minstens 5 clips met cijfers zijn.
 - *Weekrapport:* bij *Posten > Meer > Cijfers van YouTube* zie je per soort hooktekst, zoom en lengte hoeveel kijkers bleven kijken, en wat Kliplab daarvan leert. Staan meldingen op je telefoon aan, dan krijg je het kort elke week.
+
+**Ook in 1.8.0: veiliger en betrouwbaarder**
+- *Wachtwoord vergeten:* op het inlogscherm vraag je een code aan per e-mail en kies je een nieuw wachtwoord. Je krijgt ook een mail om je e-mailadres te bevestigen.
+- *Gecontroleerde downloads:* ffmpeg en Python worden bij installeren gecontroleerd met een vaste controlecode (SHA256). Klopt die niet, dan installeert Kliplab niets. De Python-onderdelen hebben vaste versies.
+- *Duidelijke foutmelding:* gaat er iets mis bij een knop, dan zie je wat er mis ging in plaats van dat er niets gebeurt. Het staat ook in het logboek.
+- *Logboeken blijven klein:* een logboek groter dan 2 MB wordt opzij gezet, zodat je schijf niet volloopt.
 
 **Ook in 1.7.6: inloggen werkt weer**
 - *Account maken en inloggen:* het inlogvenster is helemaal nagelopen. Een account maken, de authenticator-app koppelen, herstelcodes en inloggen werken.
