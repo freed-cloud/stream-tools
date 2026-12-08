@@ -400,8 +400,24 @@ function Knop([string]$tekst, [string]$soort, [scriptblock]$actie) {
     }
     Verloop-Knop $k
     Rond $k 8
-    $k.Add_Click($actie)
+    $script:KnopActies[$k] = $actie
+    $k.Add_Click({ param($s, $e) Doe-Knop $s $e })
     return $k
+}
+# Knoppen en menu-items: gaat er in de actie iets mis, dan een duidelijke melding (en in kliplab-fout.txt),
+# in plaats van een knop die "niets doet".
+$script:KnopActies = @{}
+function Doe-Knop($s, $e) {
+    $a = $script:KnopActies[$s]
+    if (-not $a) { return }
+    try { & $a $s $e } catch { Meld-KnopFout $s $_ }
+}
+function Meld-KnopFout($s, $fout) {
+    $naam = ([string]$s.Text -replace '\s*' + [char]0x25BE + '\s*$', '').Trim()
+    $t = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss') + '  Knop "' + $naam + '": ' + $fout.Exception.Message + '  (regel ' + $fout.InvocationInfo.ScriptLineNumber + ')'
+    try { Begrens-Log $script:foutLog; Add-Content -LiteralPath $script:foutLog -Value $t -Encoding UTF8 } catch { }
+    if ($env:KLIPLAB_ROOKTEST) { try { Add-Content -LiteralPath $env:KLIPLAB_ROOKTEST -Value ('FOUT ' + $t) -Encoding UTF8 } catch { }; return }
+    try { [System.Windows.Forms.MessageBox]::Show(('Dat lukte niet: ' + $fout.Exception.Message + [Environment]::NewLine + [Environment]::NewLine + 'Dit staat ook in ' + $script:foutLog), 'Kliplab') | Out-Null } catch { }
 }
 function Label-Maak([string]$tekst, $font, $kleur) {
     $l = New-Object System.Windows.Forms.Label
@@ -1084,7 +1100,9 @@ function Nieuw-Menu {
 function Menu-Item($menu, [string]$tekst, [scriptblock]$actie) {
     if ($tekst -eq '-') { [void]$menu.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator)); return }
     $i = New-Object System.Windows.Forms.ToolStripMenuItem($tekst)
-    $i.ForeColor = $cTekst; $i.Padding = '8,4,8,4'; $i.Add_Click($actie)
+    $i.ForeColor = $cTekst; $i.Padding = '8,4,8,4'
+    $script:KnopActies[$i] = $actie
+    $i.Add_Click({ param($s, $e) Doe-Knop $s $e })
     [void]$menu.Items.Add($i)
     return $i
 }
