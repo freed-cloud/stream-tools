@@ -2,7 +2,12 @@
 
 **Installeren:** download `Kliplab-Setup-x.y.z.exe` hieronder en dubbelklik. Geen beheerdersrechten nodig. Een eerdere versie van Kliplab wordt netjes bijgewerkt; je instellingen en koppelingen blijven staan.
 
-**Nieuw in 1.7.6: inloggen werkt weer**
+**Nieuw in 1.8.0: clips die beter vasthouden**
+- *Auto-zoom:* op het hoogtepunt zoomt het spelbeeld even in, in de teaser en in de clip zelf. Uit te zetten bij *Instellingen*.
+- *Sterkere hooktekst:* 3 tot 6 woorden, en per clip een andere soort: een vraag, een schok, een gewaagde uitspraak of iets wat elke gamer herkent.
+- *Kliplab onthoudt wat werkt:* bij elke clip en elke post bewaart Kliplab wat er gedaan is (soort hook, zoom, teaser, game). Zo kan Kliplab straks uit je kijkcijfers leren welke aanpak de meeste views haalt.
+
+**Ook in 1.7.6: inloggen werkt weer**
 - *Account maken en inloggen:* het inlogvenster is helemaal nagelopen. Een account maken, de authenticator-app koppelen, herstelcodes en inloggen werken.
 - *Duidelijke meldingen:* je ziet nu wat er echt mis is (bijvoorbeeld "De code klopt niet") in plaats van alleen een foutcode.
 - *Niet meer vast:* is een account ooit half aangemaakt (app nooit gekoppeld), dan laat Kliplab je bij inloggen de app alsnog koppelen.

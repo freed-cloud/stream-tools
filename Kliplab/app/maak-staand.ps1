@@ -12,11 +12,14 @@
 #     2 seconden van het hoogtepunt (teaser) en daarna het verhaal. Maximaal 35 seconden.
 #  5. Zoekt zelf de webcam (het oranje kader) en zet die boven, het spel eronder.
 #  6. Hooktekst groot in beeld in de eerste 3 seconden, en ondertitels woord voor woord (viraal.py,
-#     uitgeschreven op deze pc met faster-whisper).
+#     uitgeschreven op deze pc met faster-whisper). De hooktekst is steeds een andere soort (vraag, schok,
+#     uitspraak, herkenning), zodat later te zien is welke soort de meeste kijkers vasthoudt.
+#  6b. Auto-zoom: op het hoogtepunt zoomt het spelbeeld even in (punch-in), ook in de teaser.
 #  7. Brengt het geluid in balans (stemmen beter hoorbaar, harde knallen zachter).
 #  8. Schrijft "<naam> - tekst.txt" met onderschrift en hashtags, en "<naam> - info.json" met de
 #     viraal-score (die gebruikt de Clip-poster om zwakke clips over te slaan en de beste op het beste
-#     tijdstip te posten).
+#     tijdstip te posten) en wat er met de clip gedaan is (soort hook, zoom, teaser), om later te leren
+#     wat werkt.
 #  9. Zet de naam op verwerkt.txt (ook overgeslagen clips, met de reden erbij).
 # Opnieuw maken: Kliplab zet per clip een briefje in "Hulp\opnieuw". Zo'n clip wordt opnieuw gemaakt en
 # pas als de nieuwe versie klaar is, gaat de oude (met tekst en eventuele muziekversie) naar
@@ -69,6 +72,9 @@ $claudeModel = Uit-Cfg 'ClaudeModel' 'claude-sonnet-5-5'
 $sterkeStart = Uit-CfgAan 'SterkeStart' $true
 $hookAan     = Uit-CfgAan 'Hooktekst' $true
 $ondertitelsAan = Uit-CfgAan 'Ondertitels' $true
+$autoZoom    = Uit-CfgAan 'AutoZoom' $true
+# Soort hooktekst: 'wissel' = om en om (zo kan Kliplab later meten welke soort het best werkt), of een vaste soort.
+$hookSoortCfg = (Uit-Cfg 'HookSoort' 'wissel').Trim().ToLower()
 $maxSeconden = 35
 try { if ($cfg -and [int]$cfg.MaxSeconden -gt 0) { $maxSeconden = [Math]::Max(15, [Math]::Min(90, [int]$cfg.MaxSeconden)) } } catch { }
 $whisperModel = Uit-Cfg 'OndertitelModel' 'small'
@@ -292,9 +298,29 @@ function Game-Hashtag([string]$game) {
     if ($h) { return '#' + $h } else { return '' }
 }
 
+# ---------- soorten hooktekst ----------
+# Kliplab wisselt de soort per clip (vast per clipnaam, dus gelijk verdeeld), zodat de cijfers later laten zien
+# welke soort de meeste kijkers vasthoudt. In de instellingen kan ook een vaste soort (HookSoort).
+$HookSoorten = [ordered]@{
+    vraag      = 'een vraag die nieuwsgierig maakt naar wat er gaat gebeuren (zoals: Waarom rent papa ineens weg?)'
+    schok      = 'een korte uitroep dat er iets misgaat of verrast (zoals: Dit ging NIET volgens plan)'
+    uitspraak  = 'een gewaagde bewering waar kijkers op willen reageren (zoals: Slechtste chauffeur van de stad)'
+    herkenning = 'iets wat elke gamer herkent (zoals: Als je teamgenoot weer niet luistert)'
+}
+function Kies-HookSoort([string]$naam) {
+    if ($HookSoorten.Contains($hookSoortCfg)) { return $hookSoortCfg }
+    $som = 0; foreach ($ch in $naam.ToCharArray()) { $som = ($som * 31 + [int]$ch) % 1000003 }
+    return @($HookSoorten.Keys)[$som % $HookSoorten.Count]
+}
+function Hook-Opdracht([string]$soort) {
+    if (-not $soort -or -not $HookSoorten.Contains($soort)) { return 'Maak nieuwsgierig naar wat er gaat gebeuren.' }
+    $andere = (@($HookSoorten.Keys) -join ', ')
+    return ('Gebruik deze soort hook: ' + $HookSoorten[$soort] + '. Past die soort echt niet bij deze clip, kies dan een andere soort uit: ' + $andere + '. Zet bij "hooksoort" welke soort je gebruikt hebt.')
+}
+
 # ---------- Claude: saai-check met beelden, een grappige tekst, hooktekst en viraal-cijfer (alleen met sleutel) ----------
 # $gezegd = wat er in de clip gezegd wordt (uit de ondertitels), zodat de tekst klopt met wat er gebeurt.
-function Vraag-Claude([string]$sleutel, [string]$pad, [double]$start, [double]$eind, $a, $titelInfo, [string]$gezegd = '') {
+function Vraag-Claude([string]$sleutel, [string]$pad, [double]$start, [double]$eind, $a, $titelInfo, [string]$gezegd = '', [string]$hookSoort = '') {
     New-Item -ItemType Directory -Force -Path $werk | Out-Null
     $inhoud = @()
     for ($i = 0; $i -lt 6; $i++) {
@@ -323,11 +349,12 @@ Beoordeel of de clip geschikt is voor TikTok, Instagram Reels en YouTube Shorts.
 - hij niet gezinsvriendelijk is (bloed, lijken, seksueel getinte scenes, grof taalgebruik).
 Twijfel je, noem hem dan saai: liever een clip minder dan een saaie clip.
 
-Schrijf ook een hooktekst: die staat groot in beeld in de eerste 3 seconden en moet kijkers laten blijven kijken. Maximaal 7 woorden, Nederlands, gezinsvriendelijk, zonder emoji en zonder hashtags. Maak nieuwsgierig naar wat er gaat gebeuren, maar verklap de afloop niet. Speel in op wat de spelers tegen of met elkaar doen.
+Schrijf ook een hooktekst: die staat groot in beeld in de eerste 3 seconden en moet kijkers laten blijven kijken. 3 tot 6 woorden, Nederlands, gezinsvriendelijk, zonder emoji en zonder hashtags. Verklap de afloop niet. Speel in op wat de spelers tegen of met elkaar doen.
+$(Hook-Opdracht $hookSoort)
 Geef de clip ook een cijfer van 1 tot 10: hoe groot is de kans dat een onbekende kijker hem helemaal afkijkt en doorstuurt naar iemand?
 
 Antwoord ALLEEN met JSON, zonder uitleg eromheen:
-{"saai": true of false, "reden": "korte Nederlandse reden in eenvoudige taal (bij saai)", "game": "naam van de game", "tekst": "korte, grappige, gezinsvriendelijke Nederlandse onderschrift die past bij wat er gebeurt, mag 1 of 2 emoji bevatten, en eindigt met een korte vraag aan de kijker of een oproep om de clip door te sturen", "hashtags": "5 tot 8 hashtags met spaties ertussen, waaronder $(if ($kanaalTag) { $kanaalTag + ' en ' })de naam van de game", "hook": "hooktekst", "viraal": cijfer van 1 tot 10, "waarom": "een korte zin waarom dat cijfer"}
+{"saai": true of false, "reden": "korte Nederlandse reden in eenvoudige taal (bij saai)", "game": "naam van de game", "tekst": "korte, grappige, gezinsvriendelijke Nederlandse onderschrift die past bij wat er gebeurt, mag 1 of 2 emoji bevatten, en eindigt met een korte vraag aan de kijker of een oproep om de clip door te sturen", "hashtags": "5 tot 8 hashtags met spaties ertussen, waaronder $(if ($kanaalTag) { $kanaalTag + ' en ' })de naam van de game", "hook": "hooktekst", "hooksoort": "vraag, schok, uitspraak of herkenning", "viraal": cijfer van 1 tot 10, "waarom": "een korte zin waarom dat cijfer"}
 "@
     $inhoud += @{ type = 'text'; text = $vraag }
     $body = @{ model = $claudeModel; max_tokens = 700; messages = @(@{ role = 'user'; content = $inhoud }) } | ConvertTo-Json -Depth 10 -Compress
@@ -464,6 +491,34 @@ function Maak-Ass($woorden, [string]$hook, [double]$hookTot, $lay, [string]$font
     return $sb.ToString()
 }
 
+# ---------- auto-zoom (punch-in op het hoogtepunt) ----------
+# Geeft de stukken (begin, eind in seconden van de nieuwe clip) waarin het spelbeeld ingezoomd is: rond het
+# hoogtepunt in de teaser en rond het hoogtepunt in het verhaal. Leeg = geen zoom.
+function Bepaal-Zoom($vi, $plan, [double]$teaserLen, [double]$duur) {
+    $uit = @()
+    if (-not $vi -or $null -eq $vi.piek -or [string]$vi.piek -eq '') { return , $uit }
+    $p = [double]$vi.piek
+    $stukken = @()
+    if ($plan.Teaser -and $p -ge [double]$plan.Teaser[0] -and $p -le [double]$plan.Teaser[1]) { $stukken += , @(($p - [double]$plan.Teaser[0]), 0.0, $teaserLen) }
+    if ($p -ge [double]$plan.Start -and $p -le [double]$plan.Eind) { $stukken += , @(($teaserLen + $p - [double]$plan.Start), $teaserLen, $duur) }
+    foreach ($s in $stukken) {
+        $a = [Math]::Max([double]$s[1], [double]$s[0] - 0.3); $b = [Math]::Min([double]$s[2], [double]$s[0] + 1.2)
+        if ($b - $a -ge 0.4) { $uit += , @([Math]::Round($a, 2), [Math]::Round($b, 2)) }
+    }
+    return , $uit
+}
+# Het spelbeeld als filter: uitsnede ($gw breed, vanaf $gx) naar 1080 breed, met de zoom-stukken ingezoomd (1,25x).
+function Spel-Filter([int]$gx, [int]$gw, $zoom) {
+    $h = [int][Math]::Round(1080.0 * 1080 / $gw); if ($h % 2) { $h++ }
+    $gewoon = "crop=$($gw):1080:$($gx):0,scale=1080:$($h)"
+    if (-not $zoom -or @($zoom).Count -eq 0) { return "[c]$($gewoon)[game]" }
+    $zw = [int][Math]::Floor($gw / 1.25); if ($zw % 2) { $zw-- }
+    $zh = 864
+    $zx = $gx + [int][Math]::Floor(($gw - $zw) / 2); $zy = [int](1080 - $zh) / 2
+    $aan = (@($zoom) | ForEach-Object { 'between(t,' + (T $_[0]) + ',' + (T $_[1]) + ')' }) -join '+'
+    return "[c]split=2[cn][cz];[cn]$($gewoon)[gn];[cz]crop=$($zw):$($zh):$($zx):$($zy),scale=1080:$($h)[gz];[gn][gz]overlay=0:0:enable='$($aan)'[game]"
+}
+
 # ---------- staande video maken ----------
 # $plan: Start en Eind (seconden in de clip) en eventueel Teaser (begin, eind) die ervoor komt.
 # $assNaam: ASS-bestand in de werkmap (leeg = geen ondertitels en geen hooktekst).
@@ -493,9 +548,9 @@ function Maak-Video([string]$pad, $plan, $cam, [string]$doel, [string]$assNaam =
     }
     $lay = Bepaal-Layout $cam
     if ($cam) {
-        $fc = "$($vin)scale=1920:1080,setsar=1,split=3[a][b][c];$bg;[b]crop=$($cam.W):$($cam.H):$($cam.X):$($cam.Y),scale=1000:-2[cam];[c]crop=$($lay.Gw):1080:$($lay.Gx):0,scale=1080:-2[game];[bg][cam]overlay=(W-w)/2:$($lay.CamY)[t1];[t1][game]overlay=0:$($lay.GameY)[t2]"
+        $fc = "$($vin)scale=1920:1080,setsar=1,split=3[a][b][c];$bg;[b]crop=$($cam.W):$($cam.H):$($cam.X):$($cam.Y),scale=1000:-2[cam];$(Spel-Filter $lay.Gx $lay.Gw $plan.Zoom);[bg][cam]overlay=(W-w)/2:$($lay.CamY)[t1];[t1][game]overlay=0:$($lay.GameY)[t2]"
     } else {
-        $fc = "$($vin)scale=1920:1080,setsar=1,split=2[a][c];$bg;[c]crop=1380:1080:110:0,scale=1080:-2[game];[bg][game]overlay=0:(H-h)/2[t2]"
+        $fc = "$($vin)scale=1920:1080,setsar=1,split=2[a][c];$bg;$(Spel-Filter 110 1380 $plan.Zoom);[bg][game]overlay=0:(H-h)/2[t2]"
     }
     if ($assNaam) { $fc += ";[t2]$($tekst)[t3];[t3]subtitles=filename=$($assNaam):fontsdir=fonts[v]" }
     else { $fc += ";[t2]$($tekst)[v]" }
@@ -769,7 +824,7 @@ foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $M
     $mi = $null; if ($momentInfo.ContainsKey($n)) { $mi = $momentInfo[$n] }
     $vi = $null
     if (-not $reden) { $vi = Vraag-Viraal $clip.Pad $start $eind $mi $whisperPrompt }
-    $plan = [pscustomobject]@{ Start = $start; Eind = $eind; Teaser = $null }
+    $plan = [pscustomobject]@{ Start = $start; Eind = $eind; Teaser = $null; Zoom = @() }
     if ($vi) {
         $ps = [double]$vi.start; $pe = [double]$vi.eind
         if ($ps -ge $start - 0.05 -and $pe -le $eind + 0.05 -and ($pe - $ps) -ge 3) {
@@ -782,6 +837,7 @@ foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $M
     }
     $teaserLen = 0.0; if ($plan.Teaser) { $teaserLen = $plan.Teaser[1] - $plan.Teaser[0] }
     $nieuweDuur = $teaserLen + ($plan.Eind - $plan.Start)
+    if ($autoZoom) { $plan.Zoom = Bepaal-Zoom $vi $plan $teaserLen $nieuweDuur }
     # De woorden uit het verhaal, met de tijden in de nieuwe clip (na de teaser).
     $woorden = New-Object System.Collections.ArrayList
     if ($vi -and $vi.woorden) {
@@ -795,8 +851,9 @@ foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $M
 
     $titelInfo = Zoek-Titel $clip
     $oordeel = $null
+    $hookSoort = ''; if ($hookAan) { $hookSoort = Kies-HookSoort $n }
     if (-not $reden -and $sleutel) {
-        $oordeel = Vraag-Claude $sleutel $clip.Pad $plan.Start $plan.Eind $a $titelInfo $gezegd
+        $oordeel = Vraag-Claude $sleutel $clip.Pad $plan.Start $plan.Eind $a $titelInfo $gezegd $hookSoort
         if ($oordeel -and $oordeel.saai -eq $true) {
             $reden = [string]$oordeel.reden
             if (-not $reden) { $reden = 'volgens Claude gebeurt er te weinig' }
@@ -816,9 +873,14 @@ foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $M
     $label = Score-Label $score
     $hook = ''
     if ($hookAan) {
-        if ($oordeel -and [string]$oordeel.hook) { $hook = [string]$oordeel.hook }
-        elseif ($titelInfo) { $hook = [string]$titelInfo.Titel }
+        if ($oordeel -and [string]$oordeel.hook) {
+            $hook = [string]$oordeel.hook
+            $hs = ([string]$oordeel.hooksoort).Trim().ToLower()
+            if ($HookSoorten.Contains($hs)) { $hookSoort = $hs }
+        }
+        elseif ($titelInfo) { $hook = [string]$titelInfo.Titel; $hookSoort = 'titel' }
     }
+    if (-not $hook) { $hookSoort = '' }
 
     # Webcam zoeken en de staande video maken
     $midden = $plan.Start + ($plan.Eind - $plan.Start) / 2
@@ -830,7 +892,7 @@ foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $M
     $txt  = Join-Path $socials ($n + ' - tekst.txt')
     $infoPad = Join-Path $socials ($n + ' - info.json')
     if ($Proef) {
-        Zeg ('  Zou ' + $(if ($clip.Opnieuw) { 'opnieuw ' } else { '' }) + 'maken: ' + $doel + ' (' + $planTekst + ', ' + [Math]::Round($nieuweDuur) + ' s, ' + $camTekst + ', viraal-score ' + $score + ', ' + $woorden.Count + ' woorden ondertitel' + $(if ($hook) { ', hook: ' + $hook } else { '' }) + ')')
+        Zeg ('  Zou ' + $(if ($clip.Opnieuw) { 'opnieuw ' } else { '' }) + 'maken: ' + $doel + ' (' + $planTekst + ', ' + [Math]::Round($nieuweDuur) + ' s, ' + $camTekst + ', viraal-score ' + $score + ', ' + $woorden.Count + ' woorden ondertitel' + $(if ($hook) { ', hook (' + $hookSoort + '): ' + $hook } else { '' }) + $(if (@($plan.Zoom).Count) { ', zoom op ' + ((@($plan.Zoom) | ForEach-Object { (T $_[0]) + '-' + (T $_[1]) + ' s' }) -join ' en ') } else { '' }) + ')')
         continue
     }
     # Hooktekst en ondertitels (alleen als ffmpeg ze kan tekenen).
@@ -846,11 +908,11 @@ foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $M
     if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -ErrorAction SilentlyContinue }
     $r = Maak-Video $clip.Pad $plan $cam $tmp $assNaam
     $ok = Test-Gemaakt $r $tmp
-    if (-not $ok -and ($assNaam -or $plan.Teaser)) {
-        # Ging het mis met de tekst of de teaser? Dan nog een keer op de oude manier, zodat er wel een clip komt.
-        Zeg ('  Maken met hooktekst/ondertitels/teaser lukte niet (' + (Korte-Fout $r) + '). Ik maak hem zonder.')
+    if (-not $ok -and ($assNaam -or $plan.Teaser -or @($plan.Zoom).Count)) {
+        # Ging het mis met de tekst, de teaser of de zoom? Dan nog een keer op de oude manier, zodat er wel een clip komt.
+        Zeg ('  Maken met hooktekst/ondertitels/teaser/zoom lukte niet (' + (Korte-Fout $r) + '). Ik maak hem zonder.')
         if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -ErrorAction SilentlyContinue }
-        $plan = [pscustomobject]@{ Start = $plan.Start; Eind = $plan.Eind; Teaser = $null }
+        $plan = [pscustomobject]@{ Start = $plan.Start; Eind = $plan.Eind; Teaser = $null; Zoom = @() }
         $assNaam = ''; $teaserLen = 0.0; $nieuweDuur = $plan.Eind - $plan.Start
         $r = Maak-Video $clip.Pad $plan $cam $tmp ''
         $ok = Test-Gemaakt $r $tmp
@@ -885,8 +947,19 @@ foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $M
     # zonder tekst of score).
     $soort = $clip.Soort
     if ($mi -and $mi.Soort) { $soort = $mi.Soort } elseif ($clip.Soort -eq 'F9-clip') { $soort = 'zelf geknipt (F9)' }
+    # Game hier al bepalen: hij gaat ook in info.json (om later per game te leren wat werkt).
+    $game = ''
+    if ($oordeel -and [string]$oordeel.game) { $game = [string]$oordeel.game } elseif ($titelInfo) { $game = $titelInfo.Game }
+    # Wat er met deze clip gedaan is. De Clip-poster bewaart dit bij de post, zodat de cijfers later laten zien wat werkt.
+    $edits = @()
+    if ($vi -and [string]$vi.keuze -and [string]$vi.keuze -ne 'heel') { $edits += 'sterke start' }
+    if ($plan.Teaser) { $edits += 'teaser' }
+    if ($hook -and $assNaam) { $edits += 'hooktekst' }
+    if ($assNaam -and $woorden.Count -gt 0) { $edits += 'ondertitels' }
+    if (@($plan.Zoom).Count) { $edits += 'zoom' }
     $info = [ordered]@{
-        versie = 1; naam = $n; soort = $soort; score = $score; label = $label; hook = $hook
+        versie = 2; naam = $n; soort = $soort; score = $score; label = $label; hook = $hook
+        hooksoort = $(if ($hook -and $assNaam) { $hookSoort } else { '' }); zoom = @($plan.Zoom).Count; edits = @($edits); game = $game
         teaser = [bool]$plan.Teaser; ondertitels = ([bool]$assNaam -and $woorden.Count -gt 0); duur = [Math]::Round($nieuweDuur, 1)
         claude = $(if ($oordeel -and $null -ne $oordeel.viraal) { [string]$oordeel.viraal } else { '' })
         waarom = $(if ($oordeel) { [string]$oordeel.waarom } else { '' })
@@ -895,8 +968,6 @@ foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $M
     try { [IO.File]::WriteAllText($infoPad, (([pscustomobject]$info) | ConvertTo-Json -Depth 3), (New-Object System.Text.UTF8Encoding($false))) } catch { Zeg ('  Score bewaren lukte niet: ' + $_.Exception.Message) }
 
     # Tekst met hashtags
-    $game = ''
-    if ($oordeel -and [string]$oordeel.game) { $game = [string]$oordeel.game } elseif ($titelInfo) { $game = $titelInfo.Game }
     $emoji = [char]::ConvertFromUtf32(0x1F3AE)
     if ($oordeel -and [string]$oordeel.tekst) {
         $onder = [string]$oordeel.tekst
