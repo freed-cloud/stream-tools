@@ -14,7 +14,8 @@
 #  6. Hooktekst groot in beeld in de eerste 3 seconden, en ondertitels woord voor woord (viraal.py,
 #     uitgeschreven op deze pc met faster-whisper). De hooktekst is steeds een andere soort (vraag, schok,
 #     uitspraak, herkenning), zodat later te zien is welke soort de meeste kijkers vasthoudt.
-#  6b. Auto-zoom: op het hoogtepunt zoomt het spelbeeld even in (punch-in), ook in de teaser.
+#  6b. Auto-zoom: op het hoogtepunt zoomt het spelbeeld even in (punch-in), ook in de teaser. 1 van de 5 clips
+#     zonder, om te vergelijken. Wat werkt leert de Clip-poster uit de kijkcijfers (geleerd.json).
 #  7. Brengt het geluid in balans (stemmen beter hoorbaar, harde knallen zachter).
 #  8. Schrijft "<naam> - tekst.txt" met onderschrift en hashtags, en "<naam> - info.json" met de
 #     viraal-score (die gebruikt de Clip-poster om zwakke clips over te slaan en de beste op het beste
@@ -307,10 +308,36 @@ $HookSoorten = [ordered]@{
     uitspraak  = 'een gewaagde bewering waar kijkers op willen reageren (zoals: Slechtste chauffeur van de stad)'
     herkenning = 'iets wat elke gamer herkent (zoals: Als je teamgenoot weer niet luistert)'
 }
+# Vast getal per tekst (zelfde clip = zelfde keuze, ook bij opnieuw maken), gelijk verdeeld over clips.
+function Clip-Getal([string]$tekst) {
+    $som = 0; foreach ($ch in $tekst.ToCharArray()) { $som = ($som * 31 + [int]$ch) % 1000003 }
+    return $som
+}
+# Wat de Clip-poster uit de kijkcijfers geleerd heeft (geleerd.json). $null = nog niets.
+function Lees-Geleerd {
+    if ($null -eq $script:geleerd) {
+        $script:geleerd = $false
+        try { $p = Join-Path $cfgMap 'geleerd.json'; if (Test-Path -LiteralPath $p) { $script:geleerd = Get-Content -LiteralPath $p -Raw -Encoding UTF8 | ConvertFrom-Json } } catch { }
+    }
+    if ($script:geleerd) { return $script:geleerd } else { return $null }
+}
+# Weet Kliplab welke soort het best werkt, dan krijgt ongeveer 3 van de 4 clips die soort. De rest wisselt,
+# zodat Kliplab blijft meten of een andere soort het inmiddels beter doet.
 function Kies-HookSoort([string]$naam) {
     if ($HookSoorten.Contains($hookSoortCfg)) { return $hookSoortCfg }
-    $som = 0; foreach ($ch in $naam.ToCharArray()) { $som = ($som * 31 + [int]$ch) % 1000003 }
-    return @($HookSoorten.Keys)[$som % $HookSoorten.Count]
+    $som = Clip-Getal $naam
+    $g = Lees-Geleerd
+    $beste = ''; if ($g -and $g.hooksoort) { $beste = [string]$g.hooksoort.beste }
+    if ($beste -and $HookSoorten.Contains($beste) -and ($som % 10) -lt 7) { return $beste }
+    return @($HookSoorten.Keys)[[int][Math]::Floor($som / 10) % $HookSoorten.Count]
+}
+# Zoom bij deze clip? 4 van de 5 clips wel, 1 niet (om te vergelijken). Houden clips zonder zoom kijkers
+# beter vast, dan andersom: nog maar 1 van de 5 met zoom.
+function Zoom-Bij([string]$naam) {
+    $test = ((Clip-Getal ($naam + ' zoom')) % 5) -eq 0
+    $g = Lees-Geleerd
+    if ($g -and $g.zoom -and [string]$g.zoom.beste -eq 'zonder zoom') { return $test }
+    return -not $test
 }
 function Hook-Opdracht([string]$soort) {
     if (-not $soort -or -not $HookSoorten.Contains($soort)) { return 'Maak nieuwsgierig naar wat er gaat gebeuren.' }
@@ -837,7 +864,7 @@ foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $M
     }
     $teaserLen = 0.0; if ($plan.Teaser) { $teaserLen = $plan.Teaser[1] - $plan.Teaser[0] }
     $nieuweDuur = $teaserLen + ($plan.Eind - $plan.Start)
-    if ($autoZoom) { $plan.Zoom = Bepaal-Zoom $vi $plan $teaserLen $nieuweDuur }
+    if ($autoZoom -and (Zoom-Bij $n)) { $plan.Zoom = Bepaal-Zoom $vi $plan $teaserLen $nieuweDuur }
     # De woorden uit het verhaal, met de tijden in de nieuwe clip (na de teaser).
     $woorden = New-Object System.Collections.ArrayList
     if ($vi -and $vi.woorden) {

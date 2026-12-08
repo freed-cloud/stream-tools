@@ -63,6 +63,16 @@ function Standaard-Instellingen {
         UpdateOvergeslagen = ''   # versie waarvoor de gebruiker 'Nee' zei bij bijwerken (dan pas weer bij een nog nieuwere)
     }
 }
+# Wat Kliplab uit je YouTube-cijfers geleerd heeft (geleerd.json, gemaakt bij het wekelijks ophalen van de cijfers).
+function Geleerd-Tekst {
+    $g = $null
+    try { $p = Join-Path $cfgMap 'geleerd.json'; if (Test-Path -LiteralPath $p) { $g = Get-Content -LiteralPath $p -Raw -Encoding UTF8 | ConvertFrom-Json } } catch { }
+    if (-not $g -or -not $g.hooksoort) { return 'Kliplab leert van je YouTube-cijfers welke soort hooktekst en zoom kijkers het best vasthouden. Dat begint zodra er cijfers zijn (een keer per week).' }
+    $t = 'Geleerd uit ' + [int]$g.clips + ' clips (' + [string]$g.datum + '): '
+    if ([string]$g.hooksoort.beste) { $t += 'hooktekst "' + [string]$g.hooksoort.beste + '" werkt het best' } else { $t += 'nog te weinig clips per soort hooktekst (' + [int]$g.hooksoort.nodig + ' nodig)' }
+    if ([string]$g.zoom.beste) { $t += ', ' + [string]$g.zoom.beste + ' werkt beter' }
+    return $t + '. Meer bij Posten > Meer > Cijfers van YouTube.'
+}
 function Lees-Instellingen {
     $i = Standaard-Instellingen
     if (Test-Path -LiteralPath $cfgPad) {
@@ -1540,8 +1550,9 @@ $script:chkHook = Nieuw-Vinkje 'Hooktekst groot in beeld in de eerste 3 seconden
 [void](Regel $kInstViraal $chkHook)
 $script:chkOnder = Nieuw-Vinkje 'Ondertitels in beeld, woord voor woord (op deze pc, eenmalig ongeveer 0,5 GB download)' $cTekst
 [void](Regel $kInstViraal $chkOnder)
-$script:chkZoom = Nieuw-Vinkje 'Auto-zoom: op het hoogtepunt zoomt het spelbeeld even in (punch-in)' $cTekst
+$script:chkZoom = Nieuw-Vinkje 'Auto-zoom: op het hoogtepunt zoomt het spelbeeld even in (1 van de 5 clips zonder, om te vergelijken)' $cTekst
 [void](Regel $kInstViraal $chkZoom)
+[void](Regel $kInstViraal (Label-Maak (Geleerd-Tekst) $fKlein $cZacht))
 Veld $kInstViraal 'MinScore' 'Minimale viraal-score' 'Elke clip krijgt een score van 0 tot 100. Lager dan dit gaat niet vanzelf online (wel met de hand). 0 = alles posten.' $false
 [void](Regel $kInstViraal (Label-Maak 'Clips die al klaarstaan opnieuw laten maken met deze instellingen: Posten > Meer > Alle oude clips opnieuw maken.' $fKlein $cZacht))
 
