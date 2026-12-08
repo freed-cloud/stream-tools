@@ -12,6 +12,12 @@
 //   POST /account/login/code          { login_token, code | herstelcode } -> { sessie, verloopt, herstelcodes_over }
 //   GET  /account/ik                  (Authorization: Bearer sessie) -> { email, herstelcodes_over }
 //   POST /account/uitloggen           (Authorization: Bearer sessie) -> { ok }
+//   POST /account/wachtwoord/vergeten { email }                      -> { ok }  (altijd, verraadt niet of het account bestaat)
+//   POST /account/wachtwoord/nieuw    { email, code, wachtwoord }    -> { ok }  (code uit de e-mail)
+//   GET  /account/email/bevestig?t=   (link uit de e-mail)           -> HTML-pagina
+//   POST /account/email/opnieuw       (Authorization: Bearer sessie) -> { ok }
+// E-mail gaat via Resend (geheim RESEND_API_KEY, afzender MAIL_VAN). Zonder sleutel werkt alles behalve
+// wachtwoord vergeten (503) en de bevestigingsmail (wordt overgeslagen).
 // Andere delen van de server controleren een sessie met sessieGebruiker(request, env).
 
 import { encode as qrEncode } from './vendor/uqr.js';
@@ -25,6 +31,10 @@ const SLOT_MINUTEN = 15;
 const MAX_POGINGEN_TOKEN = 5;          // codes proberen per login- of setup-token
 const HERSTELCODES = 10;
 const ISSUER = 'Kliplab';
+const RESET_MINUTEN = 30;              // geldigheid van de code uit de wachtwoord-vergeten-mail
+const RESET_WACHT_MINUTEN = 2;         // niet vaker dan dit een nieuwe mail sturen
+const BEVESTIG_DAGEN = 7;              // geldigheid van de bevestigingslink
+const MAIL_VAN = 'Kliplab <kliplab@freddydenhaan.com>';
 
 const enc = new TextEncoder();
 const nu = () => Date.now();
@@ -37,16 +47,22 @@ export async function account(request, env, pad) {
     console.error('ACCOUNT_SLEUTEL is geen geldige sleutel van 32 bytes (base64 of hex).');
     return json({ error: 'niet_ingesteld', error_description: 'Inloggen werkt nu even niet: de Kliplab-server is nog niet goed ingesteld.' }, 503);
   }
-  if (request.method === 'GET' && pad === '/account/status') return json({ accounts: true });
+  await zorgVoorSchema(env);
+  if (request.method === 'GET' && pad === '/account/status') return json({ accounts: true, email: !!env.RESEND_API_KEY });
   if (request.method === 'GET' && pad === '/account/ik') return ik(request, env);
+  if (request.method === 'GET' && pad === '/account/email/bevestig') return emailBevestigen(env, new URL(request.url).searchParams.get('t'));
   if (request.method !== 'POST') return json({ error: 'not_found' }, 404);
   const body = await leesJson(request);
+  const basis = new URL(request.url).origin;
   switch (pad) {
     case '/account/registreer': return registreer(env, body);
-    case '/account/registreer/bevestig': return bevestig(env, body);
+    case '/account/registreer/bevestig': return bevestig(env, body, basis);
     case '/account/login': return login(env, body);
     case '/account/login/code': return loginCode(env, body);
     case '/account/uitloggen': return uitloggen(request, env);
+    case '/account/wachtwoord/vergeten': return wachtwoordVergeten(env, body);
+    case '/account/wachtwoord/nieuw': return wachtwoordNieuw(env, body);
+    case '/account/email/opnieuw': return emailOpnieuw(request, env, basis);
     default: return json({ error: 'not_found' }, 404);
   }
 }
@@ -95,7 +111,7 @@ async function registreer(env, b) {
   return json({ setup_token: setup, geheim: g32, otpauth, qr });
 }
 
-async function bevestig(env, b) {
+async function bevestig(env, b, basis) {
   const tok = await pakToken(env, b.setup_token, 'setup');
   if (!tok) return fout('verlopen', 'De instelling is verlopen. Begin opnieuw met een account maken.', 401);
   const u = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(tok.user_id).first();
@@ -105,6 +121,8 @@ async function bevestig(env, b) {
   await env.DB.prepare('DELETE FROM tokens WHERE hash = ?').bind(tok.hash).run();
   const herstelcodes = await maakHerstelcodes(env, u.id);
   const sessie = await maakToken(env, u.id, 'sessie', SESSIE_DAGEN * 86400000);
+  // Bevestigingsmail: mislukt die (of is e-mail niet ingesteld), dan werkt het account gewoon.
+  await stuurBevestiging(env, u, basis);
   return json({ sessie, verloopt: nu() + SESSIE_DAGEN * 86400000, herstelcodes });
 }
 
@@ -152,7 +170,128 @@ async function loginCode(env, b) {
 async function ik(request, env) {
   const g = await sessieGebruiker(request, env);
   if (!g) return fout('geen_sessie', 'Log opnieuw in.', 401);
-  return json({ email: g.email, herstelcodes_over: await herstelOver(env, g.id) });
+  const u = await env.DB.prepare('SELECT email_bevestigd FROM users WHERE id = ?').bind(g.id).first();
+  return json({ email: g.email, herstelcodes_over: await herstelOver(env, g.id), email_bevestigd: !!(u && u.email_bevestigd) });
+}
+
+// ---------------------------------------------------------------- e-mail: wachtwoord vergeten en bevestigen
+
+async function wachtwoordVergeten(env, b) {
+  if (!env.RESEND_API_KEY) return fout('niet_ingesteld', 'Wachtwoord herstellen per e-mail werkt nog niet. Neem contact op via freddydenhaan.com.', 503);
+  const email = normEmail(b.email);
+  if (!email) return fout('ongeldig_email', 'Vul een geldig e-mailadres in.');
+  const ok = json({ ok: true });
+  const u = await env.DB.prepare('SELECT * FROM users WHERE email = ? AND totp_actief = 1').bind(email).first();
+  if (!u) return ok;                                  // zelfde antwoord: verraadt niet of het account bestaat
+  const recent = await env.DB.prepare("SELECT COUNT(*) AS n FROM tokens WHERE user_id = ? AND soort = 'reset' AND verloopt > ?")
+    .bind(u.id, nu() + (RESET_MINUTEN - RESET_WACHT_MINUTEN) * 60000).first();
+  if (recent && recent.n) return ok;                  // net al een mail gestuurd
+  await env.DB.prepare("DELETE FROM tokens WHERE user_id = ? AND soort = 'reset'").bind(u.id).run();
+  const code = maakMailcode();
+  await env.DB.prepare("INSERT INTO tokens (hash, user_id, soort, verloopt, pogingen) VALUES (?, ?, 'reset', ?, 0)")
+    .bind(await sha256Hex('reset:' + u.id + ':' + code.replace('-', '')), u.id, nu() + RESET_MINUTEN * 60000).run();
+  const tekst = `Hoi,\n\nJe hebt gevraagd om een nieuw wachtwoord voor Kliplab. Vul deze code in Kliplab in:\n\n    ${code}\n\n`
+    + `De code werkt ${RESET_MINUTEN} minuten. Daarna heb je nog steeds de code uit je authenticator-app nodig om in te loggen.\n\n`
+    + 'Heb je dit niet zelf gevraagd? Dan kun je deze mail negeren: je wachtwoord blijft hetzelfde.\n\nKliplab';
+  const verstuurd = await stuurMail(env, email, 'Je code voor een nieuw Kliplab-wachtwoord', tekst);
+  if (!verstuurd) return fout('mail_mislukt', 'De e-mail kon nu niet worden verstuurd. Probeer het over een paar minuten opnieuw.', 502);
+  return ok;
+}
+
+async function wachtwoordNieuw(env, b) {
+  const email = normEmail(b.email);
+  const u = email ? await env.DB.prepare('SELECT * FROM users WHERE email = ? AND totp_actief = 1').bind(email).first() : null;
+  const ongeldig = () => fout('onjuiste_code', 'Deze code klopt niet of is verlopen. Vraag een nieuwe aan.', 401);
+  if (!u) return ongeldig();
+  if (u.slot_tot > nu()) return opSlot(u);
+  const code = String(b.code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const tok = code ? await env.DB.prepare("SELECT * FROM tokens WHERE hash = ? AND soort = 'reset' AND user_id = ?")
+    .bind(await sha256Hex('reset:' + u.id + ':' + code), u.id).first() : null;
+  if (!tok || tok.verloopt < nu()) {
+    await telFout(env, u);                            // gokken kost pogingen: na 5 keer op slot
+    return ongeldig();
+  }
+  const pwFout = checkWachtwoord(b.wachtwoord, email);
+  if (pwFout) return fout('zwak_wachtwoord', pwFout);
+  const zout = randomBytes(16);
+  const hash = await pbkdf2(b.wachtwoord, zout, PBKDF2_RONDES);
+  await env.DB.prepare('UPDATE users SET pw_hash = ?, pw_zout = ?, pw_rondes = ?, fouten = 0, slot_tot = 0, email_bevestigd = 1 WHERE id = ?')
+    .bind(b64(hash), b64(zout), PBKDF2_RONDES, u.id).run();
+  // Overal uitloggen: wie het oude wachtwoord kende, is er dan ook uit.
+  await env.DB.prepare("DELETE FROM tokens WHERE user_id = ? AND soort IN ('reset', 'sessie', 'login')").bind(u.id).run();
+  await stuurMail(env, email, 'Je Kliplab-wachtwoord is gewijzigd',
+    'Hoi,\n\nHet wachtwoord van je Kliplab-account is zojuist gewijzigd. Was jij dit niet? Neem dan meteen contact op via freddydenhaan.com.\n\nKliplab');
+  return json({ ok: true });
+}
+
+async function emailOpnieuw(request, env, basis) {
+  const g = await sessieGebruiker(request, env);
+  if (!g) return fout('geen_sessie', 'Log opnieuw in.', 401);
+  if (!env.RESEND_API_KEY) return fout('niet_ingesteld', 'E-mail versturen werkt nog niet op deze server.', 503);
+  const u = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(g.id).first();
+  if (u.email_bevestigd) return json({ ok: true, al_bevestigd: true });
+  const recent = await env.DB.prepare("SELECT COUNT(*) AS n FROM tokens WHERE user_id = ? AND soort = 'email' AND verloopt > ?")
+    .bind(u.id, nu() + (BEVESTIG_DAGEN * 1440 - RESET_WACHT_MINUTEN) * 60000).first();
+  if (recent && recent.n) return json({ ok: true });
+  if (!(await stuurBevestiging(env, u, basis))) return fout('mail_mislukt', 'De e-mail kon nu niet worden verstuurd. Probeer het later opnieuw.', 502);
+  return json({ ok: true });
+}
+
+async function stuurBevestiging(env, u, basis) {
+  if (!env.RESEND_API_KEY || !u || u.email_bevestigd) return false;
+  await env.DB.prepare("DELETE FROM tokens WHERE user_id = ? AND soort = 'email'").bind(u.id).run();
+  const t = await maakToken(env, u.id, 'email', BEVESTIG_DAGEN * 86400000);
+  const link = basis + '/account/email/bevestig?t=' + encodeURIComponent(t);
+  return stuurMail(env, u.email, 'Bevestig je e-mailadres voor Kliplab',
+    `Hoi,\n\nWelkom bij Kliplab! Klik op deze link om je e-mailadres te bevestigen:\n\n${link}\n\n`
+    + 'Dan kun je je wachtwoord herstellen als je het ooit vergeet.\n\nHeb je geen Kliplab-account gemaakt? Dan kun je deze mail negeren.\n\nKliplab');
+}
+
+async function emailBevestigen(env, t) {
+  const tok = await pakToken(env, t, 'email');
+  if (!tok) return pagina('Deze link werkt niet meer', 'De link is verlopen of al gebruikt. Je kunt in Kliplab een nieuwe aanvragen.', 400);
+  await env.DB.prepare('UPDATE users SET email_bevestigd = 1 WHERE id = ?').bind(tok.user_id).run();
+  await env.DB.prepare("DELETE FROM tokens WHERE user_id = ? AND soort = 'email'").bind(tok.user_id).run();
+  return pagina('E-mailadres bevestigd', 'Dank je! Je kunt dit venster sluiten en verder in Kliplab.');
+}
+
+// Verstuurt een gewone tekstmail via Resend. Geeft true als Resend hem aannam.
+async function stuurMail(env, aan, onderwerp, tekst) {
+  if (!env.RESEND_API_KEY) return false;
+  try {
+    const doFetch = env.__fetch || fetch;            // (__fetch alleen in de tests)
+    const r = await doFetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: { authorization: 'Bearer ' + String(env.RESEND_API_KEY).trim(), 'content-type': 'application/json' },
+      body: JSON.stringify({ from: env.MAIL_VAN || MAIL_VAN, to: [aan], subject: onderwerp, text: tekst }),
+    });
+    if (!r.ok) console.error('Resend gaf', r.status, (await r.text()).slice(0, 300));
+    return r.ok;
+  } catch (e) {
+    console.error('Mail versturen mislukt:', e && e.message);
+    return false;
+  }
+}
+// Code van 8 tekens (zonder 0/O en 1/I/L), getoond als ABCD-EFGH.
+function maakMailcode() {
+  const tekens = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  const c = Array.from(randomBytes(8), (x) => tekens[x % tekens.length]).join('');
+  return c.slice(0, 4) + '-' + c.slice(4);
+}
+function pagina(kop, tekst, status = 200) {
+  const esc = (x) => String(x).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  const html = `<!DOCTYPE html><html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(kop)} - Kliplab</title>`
+    + '<style>body{margin:0;background:#07090D;color:#F2F5FA;font:16px/1.5 "Segoe UI",system-ui,sans-serif;display:grid;place-items:center;min-height:100vh}'
+    + 'main{max-width:420px;padding:32px;background:#10141B;border:1px solid #222A37;border-radius:14px}h1{margin:0 0 8px;font-size:22px;color:#C8F560}</style></head>'
+    + `<body><main><h1>${esc(kop)}</h1><p>${esc(tekst)}</p></main></body></html>`;
+  return new Response(html, { status, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
+}
+// Kolom email_bevestigd is later toegevoegd: bestaat hij nog niet in de live database, dan nu toevoegen.
+let schemaKlaar = false;
+async function zorgVoorSchema(env) {
+  if (schemaKlaar) return;
+  try { await env.DB.prepare('ALTER TABLE users ADD COLUMN email_bevestigd INTEGER NOT NULL DEFAULT 0').run(); } catch { /* bestaat al */ }
+  schemaKlaar = true;
 }
 
 async function uitloggen(request, env) {

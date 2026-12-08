@@ -177,11 +177,12 @@ function Toon-AccountVenster([string]$bekendEmail) {
     $bOpslaan = Knop 'Opslaan als bestand' 236 374 196 $false
     $lWissel = Link 'Nog geen account? Maak er gratis een' 330
     $lHerstel = Link 'Telefoon kwijt? Gebruik een herstelcode' 200
+    $lVergeten = Link 'Wachtwoord vergeten?' 298
 
-    $alles = @($vEmail + $vWw + $vWw2 + $vCode + @($qr, $geheimTekst, $geheimLabel, $codes, $bewaard, $bKopie, $bOpslaan, $lWissel, $lHerstel))
+    $alles = @($vEmail + $vWw + $vWw2 + $vCode + @($qr, $geheimTekst, $geheimLabel, $codes, $bewaard, $bKopie, $bOpslaan, $lWissel, $lHerstel, $lVergeten))
     function Toon-Stap([string]$stap) {
         foreach ($c in $alles) { $c.Visible = $false }
-        $melding.Text = ''; $bHoofd.Enabled = $true
+        $melding.Text = ''; $melding.ForeColor = $K.Rood; $bHoofd.Enabled = $true
         $st.Stap = $stap
         switch ($stap) {
             'login' {
@@ -190,6 +191,7 @@ function Toon-AccountVenster([string]$bekendEmail) {
                 foreach ($c in $vEmail + $vWw) { $c.Visible = $true }
                 $vWw[0].Text = 'Wachtwoord'
                 $lWissel.Text = 'Nog geen account? Maak er gratis een'; $lWissel.Top = 270; $lWissel.Visible = $true
+                $lVergeten.Visible = $true
                 $bHoofd.Text = 'Verder'; $bHoofd.Top = 444
                 if ($st.Email) { $vEmail[1].Text = $st.Email; $f.ActiveControl = $vWw[1] } else { $f.ActiveControl = $vEmail[1] }
             }
@@ -197,10 +199,30 @@ function Toon-AccountVenster([string]$bekendEmail) {
                 $kop.Text = 'Kliplab-account maken'
                 $uitleg.Text = 'Gratis. Je account is altijd beveiligd met tweestapsverificatie: naast je wachtwoord heb je een code van je telefoon nodig.'
                 foreach ($c in $vEmail + $vWw + $vWw2) { $c.Visible = $true }
-                $vWw[0].Text = 'Wachtwoord (minstens 10 tekens)'
+                $vWw[0].Text = 'Wachtwoord (minstens 10 tekens)'; $vWw2[0].Text = 'Wachtwoord nog een keer'
                 $lWissel.Text = 'Heb je al een account? Log in'; $lWissel.Top = 330; $lWissel.Visible = $true
                 $bHoofd.Text = 'Verder'; $bHoofd.Top = 444
                 $f.ActiveControl = $vEmail[1]
+            }
+            'vergeten' {
+                $kop.Text = 'Wachtwoord vergeten'
+                $uitleg.Text = 'Vul het e-mailadres van je Kliplab-account in. Je krijgt een e-mail met een code om een nieuw wachtwoord te kiezen.'
+                foreach ($c in $vEmail) { $c.Visible = $true }
+                $lWissel.Text = 'Terug naar inloggen'; $lWissel.Top = 210; $lWissel.Visible = $true
+                $bHoofd.Text = 'Stuur code'; $bHoofd.Top = 444
+                if ($st.Email) { $vEmail[1].Text = $st.Email }
+                $f.ActiveControl = $vEmail[1]
+            }
+            'nieuwww' {
+                $kop.Text = 'Nieuw wachtwoord kiezen'
+                $uitleg.Text = 'Hoort er een Kliplab-account bij ' + $st.Email + ', dan staat er nu een code in je mail. Vul die hier in met je nieuwe wachtwoord.'
+                $vCode[0].Text = 'Code uit de e-mail (bijvoorbeeld ABCD-EFGH)'; $vCode[0].Top = 140; $vCode[1].Top = 162; $vCode[1].Text = ''
+                foreach ($c in $vCode + $vWw + $vWw2) { $c.Visible = $true }
+                $vWw[0].Text = 'Nieuw wachtwoord (minstens 10 tekens)'; $vWw2[0].Text = 'Nieuw wachtwoord nog een keer'
+                $vWw[1].Text = ''; $vWw2[1].Text = ''
+                $lWissel.Text = 'Terug naar inloggen'; $lWissel.Top = 330; $lWissel.Visible = $true
+                $bHoofd.Text = 'Opslaan'; $bHoofd.Top = 444; $melding.Top = 500
+                $f.ActiveControl = $vCode[1]
             }
             'koppel' {
                 $kop.Text = 'Koppel je authenticator-app'
@@ -238,6 +260,7 @@ function Toon-AccountVenster([string]$bekendEmail) {
         if ($d.ShowDialog($f) -eq 'OK') { Set-Content -LiteralPath $d.FileName -Value ("Kliplab-herstelcodes voor " + $st.Email + "`r`n`r`n" + $codes.Text) -Encoding UTF8 }
     })
     $lWissel.Add_LinkClicked({ if ($st.Stap -eq 'login') { Toon-Stap 'registreer' } else { Toon-Stap 'login' } })
+    $lVergeten.Add_LinkClicked({ $st.Email = $vEmail[1].Text.Trim(); Toon-Stap 'vergeten' })
     $lHerstel.Add_LinkClicked({
         $st.Herstel = -not $st.Herstel
         if ($st.Herstel) { $vCode[0].Text = 'Herstelcode (bijvoorbeeld abcde-fghjk)'; $lHerstel.Text = 'Toch de code uit de app gebruiken' }
@@ -295,6 +318,20 @@ function Toon-AccountVenster([string]$bekendEmail) {
                 Toon-Stap 'herstel'
             }
             'herstel' { $st.Klaar = $true; $f.Close() }
+            'vergeten' {
+                $st.Email = $vEmail[1].Text.Trim()
+                Bezig $true; $r = Invoke-KliplabAccount 'POST' '/account/wachtwoord/vergeten' @{ email = $st.Email } ''; Bezig $false
+                if (-not $r.Ok) { $melding.Text = Account-Foutmelding $r; return }
+                Toon-Stap 'nieuwww'
+            }
+            'nieuwww' {
+                if ($vWw[1].Text -ne $vWw2[1].Text) { $melding.Text = 'De twee wachtwoorden zijn niet gelijk.'; return }
+                Bezig $true; $r = Invoke-KliplabAccount 'POST' '/account/wachtwoord/nieuw' @{ email = $st.Email; code = $vCode[1].Text.Trim(); wachtwoord = $vWw[1].Text } ''; Bezig $false
+                if (-not $r.Ok) { $melding.Text = Account-Foutmelding $r; return }
+                $vWw[1].Text = ''; $vWw2[1].Text = ''
+                Toon-Stap 'login'
+                $melding.ForeColor = $K.Accent; $melding.Text = 'Je wachtwoord is gewijzigd. Log nu in met je nieuwe wachtwoord.'
+            }
             'code' {
                 $b = @{ login_token = $st.LoginToken }
                 if ($st.Herstel) { $b.herstelcode = $vCode[1].Text.Trim() } else { $b.code = $vCode[1].Text.Trim() }

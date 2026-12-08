@@ -201,8 +201,34 @@ $r = Draai-Poort @(
 )
 Check (-not $r.Open) 'annuleren: Kliplab gaat niet open'
 
-# ---------------------------------------------------------------- 7. server onbereikbaar met bewaarde sessie
-'7. Server onbereikbaar'
+# ---------------------------------------------------------------- 7. wachtwoord vergeten
+'7. Wachtwoord vergeten'
+Bewaar-Account $email '' 0
+$nieuwWw = 'NieuwWachtwoord!9'
+$r = Draai-Poort @(
+    { param($f) Check ((Kop $f) -eq 'Inloggen bij Kliplab') 'inlogvenster'; KlikLink (TLink $f 'Wachtwoord vergeten') },
+    { param($f) Check ((Kop $f) -eq 'Wachtwoord vergeten' -and (Velden $f)[0].Text -eq $email) 'link "Wachtwoord vergeten?" opent de stap, e-mailadres al ingevuld'; CheckLayout $f 'vergeten'; Foto $f '8-wachtwoord-vergeten' },
+    { param($f) (HoofdKnop $f).PerformClick() },
+    { param($f) Check ((Kop $f) -eq 'Nieuw wachtwoord kiezen') "na Stuur code: stap 'Nieuw wachtwoord kiezen' (melding: '$(Melding $f)')"; CheckLayout $f 'nieuwww'; Foto $f '9-nieuw-wachtwoord'
+        $m = @((Invoke-WebRequest "$server/test/mails" -UseBasicParsing).Content | ConvertFrom-Json) | Where-Object { $_.subject -like '*nieuw Kliplab-wachtwoord*' } | Select-Object -Last 1
+        $script:mailcode = [regex]::Match([string]$m.text, '\b[A-Z2-9]{4}-[A-Z2-9]{4}\b').Value
+        Check ($script:mailcode -and $m.to[0] -eq $email) "mail met code naar $email ($script:mailcode)" },
+    { param($f) $v = Velden $f; $v[0].Text = 'AAAA-AAAA'; $v[1].Text = $nieuwWw; $v[2].Text = $nieuwWw; (HoofdKnop $f).PerformClick() },
+    { param($f) Check ((Melding $f) -match 'code klopt niet') "verkeerde code: melding ('$(Melding $f)')" },
+    { param($f) $v = Velden $f; $v[0].Text = $script:mailcode; $v[2].Text = 'AndersWachtwoord!'; (HoofdKnop $f).PerformClick() },
+    { param($f) Check ((Melding $f) -match 'niet gelijk') 'twee verschillende nieuwe wachtwoorden: melding' },
+    { param($f) $v = Velden $f; $v[2].Text = $nieuwWw; (HoofdKnop $f).PerformClick() },
+    { param($f) $ok = @($f.Controls | Where-Object { $_.Visible -and $_ -is [System.Windows.Forms.Label] -and $_.Text -like '*wachtwoord is gewijzigd*' })
+        Check ((Kop $f) -eq 'Inloggen bij Kliplab' -and $ok.Count -eq 1) 'opgeslagen: terug bij inloggen met de melding dat het gelukt is'; Foto $f '9b-wachtwoord-gewijzigd' },
+    { param($f) (Velden $f)[1].Text = $ww; (HoofdKnop $f).PerformClick() },
+    { param($f) Check ((Melding $f) -match 'klopt niet') 'het oude wachtwoord werkt niet meer' },
+    { param($f) (Velden $f)[1].Text = $nieuwWw; (HoofdKnop $f).PerformClick() },
+    { param($f) Check ((Kop $f) -eq 'Code invullen') 'het nieuwe wachtwoord werkt (daarna de code uit de app)'; $f.Close() }
+)
+Check $r.Klaar 'wachtwoord vergeten helemaal doorlopen'
+
+# ---------------------------------------------------------------- 8. server onbereikbaar met bewaarde sessie
+'8. Server onbereikbaar'
 $env:KLIPLAB_SERVER = 'http://127.0.0.1:9'; $script:KliplabServer = 'http://127.0.0.1:9'
 Bewaar-Account $email 'sessie-x' ((Nu-Ms) + 86400000)
 $r = Draai-Poort @() 30

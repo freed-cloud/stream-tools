@@ -53,8 +53,8 @@ jobs:
           $fout = 0
           foreach ($n in 'Ffmpeg', 'Python') {
             $doel = Join-Path $env:RUNNER_TEMP ($n + '.download')
-            try { Download-Gecontroleerd $KliplabDownloads[$n + 'Url'] $KliplabDownloads[$n + 'Sha'] $doel; Write-Host "$n: in orde" }
-            catch { Write-Host "$n: $($_.Exception.Message)"; $fout++ }
+            try { Download-Gecontroleerd $KliplabDownloads[$n + 'Url'] $KliplabDownloads[$n + 'Sha'] $doel; Write-Host "${n}: in orde" }
+            catch { Write-Host "${n}: $($_.Exception.Message)"; $fout++ }
           }
           if ($fout) { exit 1 }
 
