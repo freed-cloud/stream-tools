@@ -44,6 +44,20 @@ jobs:
           $e | ForEach-Object { Write-Host ($_.Message + ' (regel ' + $_.Extent.StartLineNumber + ')') }
           if ($e.Count) { exit 1 } else { Write-Host 'Stream-check: geen syntaxfouten.' }
 
+      - name: Controle - vaste downloads van Kliplab (ffmpeg en Python) bestaan en hebben de juiste SHA256-code
+        shell: powershell
+        run: |
+          . .\Kliplab\app\onderdelen.ps1
+          [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+          $ProgressPreference = 'SilentlyContinue'
+          $fout = 0
+          foreach ($n in 'Ffmpeg', 'Python') {
+            $doel = Join-Path $env:RUNNER_TEMP ($n + '.download')
+            try { Download-Gecontroleerd $KliplabDownloads[$n + 'Url'] $KliplabDownloads[$n + 'Sha'] $doel; Write-Host "$n: in orde" }
+            catch { Write-Host "$n: $($_.Exception.Message)"; $fout++ }
+          }
+          if ($fout) { exit 1 }
+
       - name: Tests (PowerShell 5.1)
         shell: powershell
         run: |

@@ -103,6 +103,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $v = '${{ steps.versie.outputs.versie }}'
+          # Ook een kopie met een vaste naam: dan werkt de link .../releases/latest/download/Kliplab-Setup.exe
+          # altijd (de website hoeft niet bij elke versie aangepast te worden).
+          Copy-Item "dist\Kliplab-Setup-$v.exe" dist\Kliplab-Setup.exe
           Get-FileHash dist\*.exe -Algorithm SHA256 | ForEach-Object { '{0}  {1}' -f $_.Hash.ToLower(), (Split-Path $_.Path -Leaf) } | Set-Content dist\SHA256.txt
           $tag = "kliplab-v$v"
           $bestanden = @((Get-ChildItem dist\*.exe).FullName) + 'dist\SHA256.txt'
