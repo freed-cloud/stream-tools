@@ -34,8 +34,8 @@ try {
     if (-not $ff) {
         L 'STAP: ffmpeg downloaden (ongeveer 100 MB)'
         $zip = Join-Path $env:TEMP 'kliplab-ffmpeg.zip'
-        Invoke-WebRequest -Uri 'https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip' -OutFile $zip -UseBasicParsing
-        L 'STAP: ffmpeg uitpakken'
+        Download-Gecontroleerd $KliplabDownloads.FfmpegUrl $KliplabDownloads.FfmpegSha $zip
+        L 'STAP: ffmpeg gecontroleerd (SHA256), uitpakken'
         if (Test-Path -LiteralPath $KliplabFfmpegMap) { Remove-Item -LiteralPath $KliplabFfmpegMap -Recurse -Force }
         Expand-Archive -LiteralPath $zip -DestinationPath $KliplabFfmpegMap -Force
         Remove-Item -LiteralPath $zip -ErrorAction SilentlyContinue
@@ -56,8 +56,8 @@ try {
         if (-not $py) {
             L 'STAP: Python downloaden van python.org'
             $inst = Join-Path $env:TEMP 'python-3.12.10-amd64.exe'
-            Invoke-WebRequest -Uri 'https://www.python.org/ftp/python/3.12.10/python-3.12.10-amd64.exe' -OutFile $inst -UseBasicParsing
-            L 'STAP: Python installeren'
+            Download-Gecontroleerd $KliplabDownloads.PythonUrl $KliplabDownloads.PythonSha $inst
+            L 'STAP: Python gecontroleerd (SHA256), installeren'
             [void](Voer-Uit $inst '/quiet InstallAllUsers=0 PrependPath=0 Include_launcher=0 Include_test=0')
             $py = Zoek-Python
         }
@@ -66,7 +66,7 @@ try {
     L ('Python: ' + $py)
     L 'STAP: Onderdelen downloaden en installeren (ongeveer 200 MB)'
     [void](Voer-Uit $py '-m ensurepip --upgrade')
-    $code = Voer-Uit $py '-m pip install --upgrade --disable-pip-version-check faster-whisper numpy'
+    $code = Voer-Uit $py ('-m pip install --disable-pip-version-check ' + $KliplabPipPakketten)
     L 'STAP: Controleren'
     $ok = Start-Process -FilePath $py -ArgumentList '-E -P -c "import faster_whisper.vad, numpy"' -WindowStyle Hidden -Wait -PassThru
     if ($ok.ExitCode -eq 0) { L 'KLAAR: alle onderdelen zijn geinstalleerd.' }

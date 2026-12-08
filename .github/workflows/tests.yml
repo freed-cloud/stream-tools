@@ -44,6 +44,20 @@ jobs:
           $e | ForEach-Object { Write-Host ($_.Message + ' (regel ' + $_.Extent.StartLineNumber + ')') }
           if ($e.Count) { exit 1 } else { Write-Host 'Stream-check: geen syntaxfouten.' }
 
+      - name: Controle - vaste downloads van Kliplab (ffmpeg en Python) bestaan en hebben de juiste SHA256-code
+        shell: powershell
+        run: |
+          . .\Kliplab\app\onderdelen.ps1
+          [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+          $ProgressPreference = 'SilentlyContinue'
+          $fout = 0
+          foreach ($n in 'Ffmpeg', 'Python') {
+            $doel = Join-Path $env:RUNNER_TEMP ($n + '.download')
+            try { Download-Gecontroleerd $KliplabDownloads[$n + 'Url'] $KliplabDownloads[$n + 'Sha'] $doel; Write-Host "${n}: in orde" }
+            catch { Write-Host "${n}: $($_.Exception.Message)"; $fout++ }
+          }
+          if ($fout) { exit 1 }
+
       - name: Tests (PowerShell 5.1)
         shell: powershell
         run: |
@@ -90,9 +104,9 @@ jobs:
         run: |
           powershell -NoProfile -STA -ExecutionPolicy Bypass -File tests\Rooktest-Kliplab.ps1
           exit $LASTEXITCODE
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
-          node-version: 22
+          node-version: 24
       - name: Inlogvenster - account maken, inloggen, foute invoer (tegen een lokale Kliplab-server)
         shell: powershell
         run: |
@@ -109,7 +123,7 @@ jobs:
         run: |
           powershell -NoProfile -STA -ExecutionPolicy Bypass -File tests\Maak-Schermafbeeldingen.ps1 -Scherm
           exit $LASTEXITCODE
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: schermafbeeldingen
@@ -139,9 +153,9 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
-          node-version: 22
+          node-version: 24
       - name: Tests
         working-directory: server
         run: npm test

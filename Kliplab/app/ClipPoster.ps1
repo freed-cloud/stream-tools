@@ -86,6 +86,7 @@ if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'kluis.ps1')) { . (Join-Path
 
 function Write-Log([string]$t) {
     $line = '{0}  {1}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $t
+    Begrens-Log $LogFile
     try { Add-Content -LiteralPath $LogFile -Value $line -Encoding UTF8 } catch { }
     if (-not $script:HasGui) { Write-Host $line }
 }

@@ -103,6 +103,7 @@ $vandaagMap = Join-Path $socials 'Vandaag posten'
 function Zeg([string]$tekst) {
     if ($Proef) { $tekst = '[proef] ' + $tekst }
     Write-Host ((Get-Date).ToString('HH:mm') + '  ' + $tekst)
+    Begrens-Log $logboek
     try { Add-Content -LiteralPath $logboek -Value ((Get-Date).ToString('yyyy-MM-dd HH:mm') + '  ' + $tekst) -Encoding UTF8 } catch { }
 }
 # Een melding die elke minuut hetzelfde zou zijn maar 1 keer laten zien.

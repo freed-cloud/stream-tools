@@ -152,3 +152,81 @@ test('ACCOUNT_SLEUTEL: geplakt met spaties/aanhalingstekens of als hex werkt, ee
   // met een sleutel in hex kan iemand gewoon een account maken
   await nieuwAccount({ DB: nepD1(), ACCOUNT_SLEUTEL: Buffer.alloc(32, 3).toString('hex') });
 });
+
+// Nep-Resend: onthoudt de mails in plaats van ze te versturen.
+function metMail(env, ok = true) {
+  env.RESEND_API_KEY = 're_test'; env.mails = [];
+  env.__fetch = async (url, opt) => { env.mails.push({ url, ...JSON.parse(opt.body), auth: opt.headers.authorization }); return new Response('{}', { status: ok ? 200 : 500 }); };
+  return env;
+}
+const codeUitMail = (m) => /\b([A-Z2-9]{4}-[A-Z2-9]{4})\b/.exec(m.text)[1];
+
+test('na account maken: bevestigingsmail met link, link bevestigt het e-mailadres een keer', async () => {
+  const env = metMail({ DB: nepD1(), ACCOUNT_SLEUTEL: sleutel });
+  const a = await nieuwAccount(env);
+  assert.equal(env.mails.length, 1);
+  assert.equal(env.mails[0].url, 'https://api.resend.com/emails');
+  assert.equal(env.mails[0].auth, 'Bearer re_test');
+  assert.deepEqual(env.mails[0].to, [a.email]);
+  assert.match(env.mails[0].from, /Kliplab/);
+  const link = /https:\/\/kliplab\.example\/account\/email\/bevestig\?t=\S+/.exec(env.mails[0].text)[0];
+  assert.equal((await (await route(get('/account/ik', a.sessie), env)).json()).email_bevestigd, false);
+  const p = await route(new Request(link), env);
+  assert.equal(p.status, 200);
+  assert.match(await p.text(), /E-mailadres bevestigd/);
+  assert.equal((await (await route(get('/account/ik', a.sessie), env)).json()).email_bevestigd, true);
+  assert.equal((await route(new Request(link), env)).status, 400);
+  // opnieuw sturen hoeft dan niet meer
+  assert.equal((await (await route(post('/account/email/opnieuw', {}, a.sessie), env)).json()).al_bevestigd, true);
+});
+
+test('zonder RESEND_API_KEY: account maken werkt, wachtwoord vergeten zegt duidelijk dat het nog niet kan', async () => {
+  const env = { DB: nepD1(), ACCOUNT_SLEUTEL: sleutel };
+  const a = await nieuwAccount(env);
+  const r = await route(post('/account/wachtwoord/vergeten', { email: a.email }), env);
+  assert.equal(r.status, 503);
+  assert.match((await r.json()).error_description, /werkt nog niet/);
+  assert.equal((await (await route(get('/account/status'), env)).json()).email, false);
+});
+
+test('wachtwoord vergeten: code per mail, nieuw wachtwoord, oude sessies weg, oude wachtwoord werkt niet meer', async () => {
+  const env = metMail({ DB: nepD1(), ACCOUNT_SLEUTEL: sleutel });
+  const a = await nieuwAccount(env);
+  // onbekend adres: zelfde antwoord, geen mail
+  assert.equal((await route(post('/account/wachtwoord/vergeten', { email: 'niemand@b.nl' }), env)).status, 200);
+  assert.equal(env.mails.length, 1);
+  assert.equal((await route(post('/account/wachtwoord/vergeten', { email: a.email.toUpperCase() }), env)).status, 200);
+  assert.equal(env.mails.length, 2);
+  const code = codeUitMail(env.mails[1]);
+  // meteen nog een keer vragen: geen tweede mail (spam voorkomen)
+  await route(post('/account/wachtwoord/vergeten', { email: a.email }), env);
+  assert.equal(env.mails.length, 2);
+  // te zwak nieuw wachtwoord
+  assert.equal((await route(post('/account/wachtwoord/nieuw', { email: a.email, code, wachtwoord: 'kort' }), env)).status, 400);
+  const r = await route(post('/account/wachtwoord/nieuw', { email: a.email, code: code.toLowerCase().replace('-', ' '), wachtwoord: 'NieuwWachtwoord!9' }), env);
+  assert.equal(r.status, 200);
+  assert.match(env.mails[2].subject, /gewijzigd/);
+  assert.equal((await route(get('/account/ik', a.sessie), env)).status, 401);
+  assert.equal((await route(post('/account/login', { email: a.email, wachtwoord: a.wachtwoord }), env)).status, 401);
+  const l = await route(post('/account/login', { email: a.email, wachtwoord: 'NieuwWachtwoord!9' }), env);
+  assert.equal(l.status, 200);
+  // de code werkt maar een keer
+  assert.equal((await route(post('/account/wachtwoord/nieuw', { email: a.email, code, wachtwoord: 'NogEenWachtwoord!1' }), env)).status, 401);
+  assert.equal(env.DB.raw.prepare('SELECT email_bevestigd FROM users').get().email_bevestigd, 1);
+});
+
+test('wachtwoord vergeten: codes raden zet het account op slot', async () => {
+  const env = metMail({ DB: nepD1(), ACCOUNT_SLEUTEL: sleutel });
+  const a = await nieuwAccount(env);
+  await route(post('/account/wachtwoord/vergeten', { email: a.email }), env);
+  const code = codeUitMail(env.mails[1]);
+  for (let i = 0; i < 5; i++) assert.equal((await route(post('/account/wachtwoord/nieuw', { email: a.email, code: 'AAAA-AAAA', wachtwoord: 'NieuwWachtwoord!9' }), env)).status, 401);
+  assert.equal((await route(post('/account/wachtwoord/nieuw', { email: a.email, code, wachtwoord: 'NieuwWachtwoord!9' }), env)).status, 429);
+});
+
+test('wachtwoord vergeten: mail mislukt geeft een duidelijke fout', async () => {
+  const env = metMail({ DB: nepD1(), ACCOUNT_SLEUTEL: sleutel }, false);
+  const a = await nieuwAccount(env);
+  const r = await route(post('/account/wachtwoord/vergeten', { email: a.email }), env);
+  assert.equal(r.status, 502);
+});

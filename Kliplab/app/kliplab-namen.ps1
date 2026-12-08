@@ -17,6 +17,20 @@ function Kliplab-Clipnaam([string]$n) { return ($n -replace '^Replay ', 'Kliplab
 # Namen van clips die in een tekst staan (bijv. "Origineel: Replay 2026-...") omzetten.
 function Kliplab-Tekst([string]$t) { return ($t -replace 'Replay (\d{4}-\d{2}-\d{2} \d{2}-\d{2}-\d{2})', 'Kliplab $1') }
 
+# Logboeken niet eindeloos laten groeien: groter dan $maxMB, dan wordt het "<naam>.oud.txt" (de vorige .oud
+# gaat weg) en begint er een nieuw. Wordt bij het schrijven aangeroepen, maar kijkt maar 1 op de 50 keer.
+function Begrens-Log([string]$pad, [int]$maxMB = 2) {
+    $script:logTeller = 1 + [int]$script:logTeller
+    if (($script:logTeller % 50) -ne 1) { return }
+    try {
+        $i = Get-Item -LiteralPath $pad -ErrorAction Stop
+        if ($i.Length -gt $maxMB * 1MB) {
+            $oud = [IO.Path]::ChangeExtension($pad, '.oud' + [IO.Path]::GetExtension($pad))
+            Move-Item -LiteralPath $pad -Destination $oud -Force -ErrorAction Stop
+        }
+    } catch { }
+}
+
 # Map in %APPDATA%\Kliplab. Bestaat de oude map nog en de nieuwe niet, dan wordt de oude verplaatst.
 # $Basis is alleen voor testen (anders %APPDATA%).
 function Kliplab-Gegevensmap([string]$Deel, [string]$OudeNaam, [string]$Basis = $env:APPDATA) {

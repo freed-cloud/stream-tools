@@ -65,6 +65,7 @@ function Find-Tool([string]$name) {
 
 function Zeg([string]$tekst) {
     Write-Host ((Get-Date).ToString('HH:mm') + '  ' + $tekst)
+    Begrens-Log $logboek
     try { Add-Content -LiteralPath $logboek -Value ((Get-Date).ToString('yyyy-MM-dd HH:mm') + '  ' + $tekst) -Encoding UTF8 } catch { }
 }
 
