@@ -396,6 +396,29 @@ $script:AnalyticsFout = 'nog geen toestemming. Klik een keer op "YouTube koppele
 $t2 = Format-Stats $oud
 Check ($t2 -match 'Kijkduur per clip: nog geen toestemming' -and $t2 -match 'rond 19:00') 'zonder kijkcijfers: uitleg wat te doen, en de oude cijfers'
 $script:AnalyticsFout = ''
+"== Leren wat werkt (nepdata)"
+$soorten = @('vraag', 'schok', 'uitspraak', 'herkenning')
+$lr = 1..20 | % {
+    $hs = $soorten[$_ % 4]; $zm = @('met zoom', 'zonder zoom')[$_ % 2]
+    [pscustomobject]@{ Titel = "L$_"; Game = 'GTA 6'; Uur = 19; Dag = 'za'; Views = 200; Likes = 1; Id = "l$_"; AnViews = 200
+        Engaged = 80 + $(if ($hs -eq 'vraag') { 60 } else { 0 }) + $(if ($zm -eq 'met zoom') { 20 } else { 0 }); Procent = 70.0; Delen = 0; Abonnees = 0
+        Soort = 'lachen of gillen'; Label = 'Goed'; Score = 50; Start = ''; Ondertitels = ''; Hooksoort = $hs; Zoom = $zm; Lengte = @('15 tot 25 s', '25 tot 35 s')[$_ % 2] }
+}
+$g = Update-Geleerd $lr
+Check ($g.hooksoort.beste -eq 'vraag' -and $g.hooksoort.groepen['vraag'].clips -eq 5) "beste soort hooktekst: $($g.hooksoort.beste)"
+Check ($g.zoom.beste -eq 'met zoom' -and $g.lengte.beste) "zoom en lengte: $($g.zoom.beste), $($g.lengte.beste)"
+$gj = Get-Content -LiteralPath $GeleerdFile -Raw | ConvertFrom-Json
+Check ($gj.hooksoort.beste -eq 'vraag' -and $gj.clips -eq 20 -and $GeleerdFile -like '*AppData*Kliplab*geleerd.json') 'geleerd.json staat bij de Kliplab-instellingen'
+$weinig = @($lr | Select-Object -First 9)
+$g2 = Update-Geleerd $weinig
+Check (-not $g2.hooksoort.beste -and -not $g2.zoom.beste) 'met te weinig clips per groep wordt er nog niets geleerd'
+$tl = Format-Stats $lr
+Check ($tl -match 'Soort hooktekst:' -and $tl -match 'Zoom op het hoogtepunt:' -and $tl -match 'Lengte van de clip:') 'cijfers: per soort hooktekst, zoom en lengte'
+Check ($tl -match 'Wat Kliplab hiervan leert' -and $tl -match 'de soort "vraag" houdt kijkers het best vast' -and $tl -match 'clips met zoom houden kijkers beter vast') 'cijfers: wat Kliplab leert, in gewone taal'
+$tw = @(Format-Geleerd $g2) -join ' '
+Check ($tw -match 'wisselt nog tussen 4 soorten' -and $tw -match 'nog te weinig clips om te vergelijken') "nog niets geleerd: uitleg wat nodig is"
+Check ((Get-Lengtegroep 12) -eq 'korter dan 15 s' -and (Get-Lengtegroep 35) -eq '25 tot 35 s' -and (Get-Lengtegroep 40) -eq 'langer dan 35 s') 'lengtegroepen'
+Remove-Item -LiteralPath $GeleerdFile -ErrorAction SilentlyContinue
 $bt = Update-BesteTijd $rows
 Check ($bt -eq '21:03' -and $script:Cfg.BesteTijd -eq '21:03') "beste posttijd uit de cijfers: $bt"
 # Voorgetrokken beste clips tellen niet mee bij de posttijden.
@@ -455,6 +478,34 @@ $env:KLIPLAB_TESTROOT = $kroot
     Check ((Score-Label 75) -eq 'Top' -and (Score-Label 50) -eq 'Goed' -and (Score-Label 10) -eq 'Zwak' -and (Score-Label -1) -eq '') 'labels'
     $mi = Lees-Momentinfo
     Check ($mi['Kliplab 2026-12-01 20-00-00 moment 01'].Soort -eq 'lachen of gillen' -and $mi['Kliplab 2026-12-01 20-00-00 moment 01'].Van -eq 18 -and -not $mi.ContainsKey('Kliplab 2026-12-01 20-00-00 moment 03')) 'kniplijst: nieuw formaat gelezen, oud formaat genegeerd, oude naam omgezet'
+    "== Auto-zoom en soorten hooktekst"
+    $zplan = [pscustomobject]@{ Start = 9.8; Eind = 22.6; Teaser = @(17.9, 19.9) }
+    $z = Bepaal-Zoom ([pscustomobject]@{ piek = 19.0 }) $zplan 2.0 14.8
+    Check ($z.Count -eq 2 -and $z[0][0] -eq 0.8 -and $z[0][1] -eq 2 -and $z[1][0] -eq 10.9 -and $z[1][1] -eq 12.4) "zoom in de teaser en in het verhaal ($(($z | % { $_ -join '-' }) -join ', '))"
+    $z2 = Bepaal-Zoom ([pscustomobject]@{ piek = 9.9 }) ([pscustomobject]@{ Start = 9.8; Eind = 22.6; Teaser = $null }) 0.0 12.8
+    Check ($z2.Count -eq 1 -and $z2[0][0] -eq 0 -and $z2[0][1] -eq 1.3) 'zoom aan het begin begint niet voor 0'
+    $z3 = Bepaal-Zoom ([pscustomobject]@{ piek = $null }) $zplan 2.0 14.8; $z4 = Bepaal-Zoom $null $zplan 2.0 14.8
+    Check (@($z3).Count -eq 0 -and @($z4).Count -eq 0) 'geen hoogtepunt = geen zoom'
+    $sf = Spel-Filter 70 1180 $z
+    Check ($sf -match "crop=944:864:188:108,scale=1080:988\[gz\]" -and $sf -match "enable='between\(t,0\.8,2\)\+between\(t,10\.9,12\.4\)'" -and $sf.EndsWith('[game]')) 'zoomfilter: 1,25x in het midden van het spelbeeld, alleen in de zoomstukken'
+    Check ((Spel-Filter 110 1380 @()) -eq '[c]crop=1380:1080:110:0,scale=1080:846[game]') 'zonder zoom: gewoon spelbeeld'
+    $tel = @{}; for ($i = 1; $i -le 200; $i++) { $k = Kies-HookSoort ('Kliplab 2026-12-0' + ($i % 9) + ' 20-00-00 moment ' + $i); $tel[$k] = 1 + [int]$tel[$k] }
+    Check ($tel.Count -eq 4 -and @($tel.Values | ? { $_ -lt 25 }).Count -eq 0) "hooksoorten wisselen ($(($tel.Keys | Sort-Object | % { $_ + ' ' + $tel[$_] }) -join ', '))"
+    Check ((Kies-HookSoort 'a') -eq (Kies-HookSoort 'a')) 'zelfde clip = zelfde hooksoort (ook bij opnieuw maken)'
+    Check ((Hook-Opdracht 'vraag') -match 'een vraag die nieuwsgierig maakt' -and (Hook-Opdracht '') -match 'nieuwsgierig') 'opdracht voor Claude per hooksoort'
+    "== Leren: geleerd.json gebruiken bij het maken"
+    $namen = 1..400 | % { 'Kliplab 2026-12-0' + ($_ % 9) + ' 20-00-00 moment ' + $_ }
+    $zoomZonder = @($namen | ? { -not (Zoom-Bij $_) }).Count
+    Check ($zoomZonder -ge 55 -and $zoomZonder -le 105) "zonder geleerd: 1 van de 5 clips zonder zoom ($zoomZonder van 400)"
+    [IO.File]::WriteAllText((Join-Path $kCfg 'geleerd.json'), '{"datum":"2026-12-08","clips":30,"hooksoort":{"beste":"schok","nodig":5},"zoom":{"beste":"zonder zoom","nodig":5}}')
+    $script:geleerd = $null
+    $tel = @{}; foreach ($nm in $namen) { $k = Kies-HookSoort $nm; $tel[$k] = 1 + [int]$tel[$k] }
+    Check ($tel['schok'] -ge 270 -and $tel['schok'] -le 350 -and $tel.Count -eq 4) "geleerd: de beste soort bij ongeveer 3 van de 4 clips, de rest blijft wisselen ($(($tel.Keys | Sort-Object | % { $_ + ' ' + $tel[$_] }) -join ', '))"
+    $zoomMet = @($namen | ? { Zoom-Bij $_ }).Count
+    Check ($zoomMet -eq $zoomZonder) "geleerd 'zonder zoom': nog maar 1 van de 5 clips met zoom ($zoomMet van 400)"
+    Remove-Item -LiteralPath (Join-Path $kCfg 'geleerd.json'); $script:geleerd = $null
+    Check ((Kies-HookSoort 'a') -eq (Kies-HookSoort 'a') -and -not (Lees-Geleerd)) 'zonder geleerd.json weer gewoon wisselen'
+    $script:zoomVoorClip01 = Zoom-Bij 'Kliplab 2026-12-01 20-00-00 moment 01'
 }
 
 "== Echte clip maken (ffmpeg en Python met numpy nodig)"
@@ -502,6 +553,8 @@ if (-not $ffmpegCmd -or -not $ffprobeCmd -or -not $pyNumpy) {
     Check ($info -and $info.teaser -eq $true -and $info.ondertitels -eq $true -and $info.soort -eq 'lachen of gillen') 'info.json: hoogtepunt eerst, ondertitels, soort van de momenten-zoeker'
     Check ($info -and [int]$info.score -ge 0 -and $info.hook -eq 'Mama leert papa autorijden') "info.json: viraal-score $($info.score) en hooktekst (titel, want geen Claude-sleutel)"
     Check ([math]::Abs([double]$info.duur - $duur) -lt 0.6) 'lengte in info.json klopt met de video'
+    Check ($info -and [int]$info.versie -eq 2 -and ([int]$info.zoom -ge 1) -eq $script:zoomVoorClip01 -and (@($info.edits) -contains 'zoom') -eq $script:zoomVoorClip01 -and @($info.edits) -contains 'teaser' -and @($info.edits) -contains 'hooktekst') "info.json: wat er gedaan is ($(@($info.edits) -join ', '))"
+    Check ($info -and $info.hooksoort -eq 'titel' -and $info.game -eq 'GTA 6') 'info.json: hooksoort en game (om later te leren wat werkt)'
     Check ((Get-Content -LiteralPath (Join-Path $kSoc 'verwerkt.txt') -Raw) -match 'moment 01 \(hoogtepunt eerst, ondertitels, viraal-score \d+\)') 'verwerkt.txt'
     Check (Test-Path -LiteralPath (Join-Path $kSoc 'Kliplab 2026-12-01 20-00-00 moment 01 - tekst.txt')) 'tekst.txt'
     # Staat de hooktekst echt in beeld? Na 1 seconde: limoengroene balk op de hoogte van de hooktekst.

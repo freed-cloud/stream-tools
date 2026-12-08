@@ -23,7 +23,7 @@ try {
 } catch { }
 
 # ---------- paden ----------
-$KliplabVersie = '1.7.6'
+$KliplabVersie = '1.8.0'
 $app     = $PSScriptRoot                                           # programmabestanden
 . (Join-Path $app 'onderdelen.ps1')                                # standaardmappen, ffmpeg en Python zoeken
 . (Join-Path $app 'kliplab-namen.ps1')                             # alles heet Kliplab (clips, gegevens, taak)
@@ -53,6 +53,8 @@ function Standaard-Instellingen {
         SterkeStart = $true
         Hooktekst  = $true
         Ondertitels = $true
+        AutoZoom   = $true        # op het hoogtepunt even inzoomen op het spelbeeld
+        HookSoort  = 'wissel'     # soort hooktekst: wissel (om en om, om te leren wat werkt) of vraag/schok/uitspraak/herkenning
         MinScore   = 30
         MaxSeconden = 35
         OndertitelModel = 'small'
@@ -60,6 +62,16 @@ function Standaard-Instellingen {
         NamenOmgezet = $false     # oude clipnamen "Replay ..." zijn omgezet naar "Kliplab ..." (kliplab-namen.ps1)
         UpdateOvergeslagen = ''   # versie waarvoor de gebruiker 'Nee' zei bij bijwerken (dan pas weer bij een nog nieuwere)
     }
+}
+# Wat Kliplab uit je YouTube-cijfers geleerd heeft (geleerd.json, gemaakt bij het wekelijks ophalen van de cijfers).
+function Geleerd-Tekst {
+    $g = $null
+    try { $p = Join-Path $cfgMap 'geleerd.json'; if (Test-Path -LiteralPath $p) { $g = Get-Content -LiteralPath $p -Raw -Encoding UTF8 | ConvertFrom-Json } } catch { }
+    if (-not $g -or -not $g.hooksoort) { return 'Kliplab leert van je YouTube-cijfers welke soort hooktekst en zoom kijkers het best vasthouden. Dat begint zodra er cijfers zijn (een keer per week).' }
+    $t = 'Geleerd uit ' + [int]$g.clips + ' clips (' + [string]$g.datum + '): '
+    if ([string]$g.hooksoort.beste) { $t += 'hooktekst "' + [string]$g.hooksoort.beste + '" werkt het best' } else { $t += 'nog te weinig clips per soort hooktekst (' + [int]$g.hooksoort.nodig + ' nodig)' }
+    if ([string]$g.zoom.beste) { $t += ', ' + [string]$g.zoom.beste + ' werkt beter' }
+    return $t + '. Meer bij Posten > Meer > Cijfers van YouTube.'
 }
 function Lees-Instellingen {
     $i = Standaard-Instellingen
@@ -1538,6 +1550,9 @@ $script:chkHook = Nieuw-Vinkje 'Hooktekst groot in beeld in de eerste 3 seconden
 [void](Regel $kInstViraal $chkHook)
 $script:chkOnder = Nieuw-Vinkje 'Ondertitels in beeld, woord voor woord (op deze pc, eenmalig ongeveer 0,5 GB download)' $cTekst
 [void](Regel $kInstViraal $chkOnder)
+$script:chkZoom = Nieuw-Vinkje 'Auto-zoom: op het hoogtepunt zoomt het spelbeeld even in (1 van de 5 clips zonder, om te vergelijken)' $cTekst
+[void](Regel $kInstViraal $chkZoom)
+[void](Regel $kInstViraal (Label-Maak (Geleerd-Tekst) $fKlein $cZacht))
 Veld $kInstViraal 'MinScore' 'Minimale viraal-score' 'Elke clip krijgt een score van 0 tot 100. Lager dan dit gaat niet vanzelf online (wel met de hand). 0 = alles posten.' $false
 [void](Regel $kInstViraal (Label-Maak 'Clips die al klaarstaan opnieuw laten maken met deze instellingen: Posten > Meer > Alle oude clips opnieuw maken.' $fKlein $cZacht))
 
@@ -1597,12 +1612,12 @@ $kOpslaan = Knop 'Opslaan' 'hoofd' {
     $n.Games = @($velden['Games'].Text.Split(',') | ForEach-Object { $_.Trim() } | Where-Object { $_ })
     $n.Kanaal = $n.Kanaal.TrimStart('@', '#')
     $n.Watermerk = [bool]$chkWatermerk.Checked
-    $n.SterkeStart = [bool]$chkSterk.Checked; $n.Hooktekst = [bool]$chkHook.Checked; $n.Ondertitels = [bool]$chkOnder.Checked
+    $n.SterkeStart = [bool]$chkSterk.Checked; $n.Hooktekst = [bool]$chkHook.Checked; $n.Ondertitels = [bool]$chkOnder.Checked; $n.AutoZoom = [bool]$chkZoom.Checked
     $ms = 0
     if (-not [int]::TryParse(([string]$n.MinScore).Trim(), [ref]$ms) -or $ms -lt 0 -or $ms -gt 100) { Meld 'Vul bij Minimale viraal-score een getal van 0 tot 100 in.'; return }
     $n.MinScore = $ms
     # Instellingen die niet op deze pagina staan, blijven zoals ze waren.
-    foreach ($k in 'MaxSeconden', 'OndertitelModel', 'OpnieuwGevraagd', 'ObsGekoppeld') { $n[$k] = $Inst[$k] }
+    foreach ($k in 'MaxSeconden', 'OndertitelModel', 'OpnieuwGevraagd', 'ObsGekoppeld', 'HookSoort') { $n[$k] = $Inst[$k] }
     foreach ($k in 'OpnameMap', 'DataMap', 'AiMap', 'F9Map', 'SocialsMap') {
         if (-not $n[$k]) { Meld ('Vul een map in bij ' + $k + '.'); return }
         if ($n[$k] -match '[*?"<>|]') { Meld ('Deze map kan niet: ' + $n[$k]); return }
@@ -1623,7 +1638,7 @@ function Vul-Velden {
         if ($k -eq 'Games') { $velden[$k].Text = (@($Inst.Games) -join ', ') } else { $velden[$k].Text = [string]$Inst[$k] }
     }
     $chkWatermerk.Checked = [bool]$Inst.Watermerk
-    $chkSterk.Checked = [bool]$Inst.SterkeStart; $chkHook.Checked = [bool]$Inst.Hooktekst; $chkOnder.Checked = [bool]$Inst.Ondertitels
+    $chkSterk.Checked = [bool]$Inst.SterkeStart; $chkHook.Checked = [bool]$Inst.Hooktekst; $chkOnder.Checked = [bool]$Inst.Ondertitels; $chkZoom.Checked = [bool]$Inst.AutoZoom
     # Wijkt een van de andere mappen af van de standaard, laat ze dan meteen zien.
     $std = Standaard-Instellingen
     $chkMappen.Checked = [bool](@('AiMap', 'F9Map', 'DataMap', 'ObsPad') | Where-Object { [string]$Inst[$_] -and [string]$Inst[$_] -ne [string]$std[$_] })

@@ -73,6 +73,9 @@ $SecretFile = Join-Path $AppDir 'client_secret.json'
 $TokenFile  = Join-Path $AppDir 'token.dat'
 $StatusFile = Join-Path $AppDir 'gepost-v4.json'
 $LogFile    = Join-Path $AppDir 'log.txt'
+# Wat Kliplab uit de cijfers geleerd heeft. Staat bij de Kliplab-instellingen, want het maken van clips leest het.
+if ($env:CLIPPOSTER_TESTROOT) { $GeleerdFile = Join-Path (Join-Path (Join-Path $env:CLIPPOSTER_TESTROOT 'AppData') 'Kliplab') 'geleerd.json' }
+else { $GeleerdFile = Join-Path (Join-Path $env:APPDATA 'Kliplab') 'geleerd.json' }
 $TaskName   = $KliplabTaaknaam   # vroeger 'Clip-poster automatisch' (wordt omgezet in Get-AutoTask)
 # Naam in vensters en meldingen: in de Kliplab-map (of als onderdeel van Kliplab) heet het Kliplab.
 $Merk = 'Clip-poster'; $MerkDe = 'de Clip-poster'; $MerkDeH = 'De Clip-poster'
@@ -1467,7 +1470,7 @@ function Complete-Upload([string]$key, [string]$game, [string]$out, [string]$wan
     $s.youtube = $parts[1]; $s.kanaal = $parts[3]; $s.datum = (Get-Date -Format 'yyyy-MM-dd HH:mm')
     # Viraal-gegevens bij de post bewaren: dan kunnen de cijfers later laten zien wat werkt.
     $ci = Get-ClipInfo $key
-    if ($ci) { foreach ($n in 'score', 'label', 'soort', 'teaser', 'ondertitels', 'duur') { if ($ci.PSObject.Properties.Name -contains $n) { Set-Prop $s $n $ci.$n } } }
+    if ($ci) { foreach ($n in 'score', 'label', 'soort', 'teaser', 'ondertitels', 'duur', 'hook', 'hooksoort', 'zoom', 'edits') { if ($ci.PSObject.Properties.Name -contains $n) { Set-Prop $s $n $ci.$n } } }
     Save-Status
     # Eerste geslaagde upload: dit kanaal onthouden, zodat een upload naar een ander kanaal later opvalt.
     if (-not $script:Cfg.KanaalId -and $parts[3]) {
@@ -1572,8 +1575,17 @@ function Update-CijfersWekelijks {
         if ($laatst -and $laatst -ge (Get-Date).AddDays(-7).ToString('yyyy-MM-dd')) { return }
         $rows = @(Get-YouTubeStats)
         $bt = Update-BesteTijd $rows
+        $geleerd = @(Format-Geleerd (Update-Geleerd $rows))
         Reload-Cfg; Set-Prop $script:Cfg 'CijfersDatum' (Get-Date -Format 'yyyy-MM-dd'); Save-Cfg
         if ($bt) { Write-Log ('Cijfers bekeken: de beste clips gaan voortaan om ' + $bt + '.') }
+        foreach ($r in $geleerd) { Write-Log ('Geleerd: ' + $r) }
+        # Weekrapport op de telefoon (alleen als meldingen aan staan).
+        $bleef = Get-BleefProcent $rows
+        $kort = @()
+        if ($bleef -ge 0) { $kort += ('{0} clips, {1}% bleef kijken.' -f @($rows).Count, $bleef) }
+        if ($bt) { $kort += ('Beste posttijd: ' + $bt + '.') }
+        $kort += $geleerd
+        if (@($rows).Count) { Send-Phone ($Merk + ': weekrapport') ($kort -join "`n") 'low' }
     } catch { Write-Log ('Cijfers bekijken lukte niet: ' + $_.Exception.Message) }
 }
 
@@ -1866,7 +1878,10 @@ function Get-YouTubeStats {
                 AnViews = 0; Engaged = 0; Procent = 0.0; Delen = 0; Abonnees = 0
                 Soort = [string]$s.soort; Label = [string]$s.label; Score = $(if ($null -ne $s.score -and [string]$s.score -ne '') { [int]$s.score } else { -1 }); Gekozen = [bool]$s.gekozen
                 Start = $(if ($s.PSObject.Properties.Name -contains 'teaser') { if ($s.teaser) { 'hoogtepunt eerst' } else { 'direct bij de actie' } } else { '' })
-                Ondertitels = $(if ($s.PSObject.Properties.Name -contains 'ondertitels') { if ($s.ondertitels) { 'met ondertitels' } else { 'zonder ondertitels' } } else { '' }) }
+                Ondertitels = $(if ($s.PSObject.Properties.Name -contains 'ondertitels') { if ($s.ondertitels) { 'met ondertitels' } else { 'zonder ondertitels' } } else { '' })
+                Hooksoort = $(if ($HookSoortNamen -contains [string]$s.hooksoort) { [string]$s.hooksoort } else { '' })
+                Zoom = $(if ($s.PSObject.Properties.Name -contains 'zoom') { if ([int]$s.zoom -gt 0) { 'met zoom' } else { 'zonder zoom' } } else { '' })
+                Lengte = $(if ($s.PSObject.Properties.Name -contains 'duur' -and [double]$s.duur -gt 0) { Get-Lengtegroep ([double]$s.duur) } else { '' }) }
             if ($an.ContainsKey([string]$v.id)) {
                 $x = $an[[string]$v.id]
                 $row.AnViews = $x.Views; $row.Engaged = $x.Engaged; $row.Procent = $x.Procent; $row.Delen = $x.Delen; $row.Abonnees = $x.Abonnees
@@ -1912,6 +1927,61 @@ function Update-BesteTijd($rows) {
     return $bt
 }
 
+# ---------------------------------------------------------------- leren wat werkt
+# De soorten hooktekst die het maken van clips gebruikt (maak-staand.ps1).
+$HookSoortNamen = @('vraag', 'schok', 'uitspraak', 'herkenning')
+# Pas iets leren als elke groep die meetelt minstens zoveel clips met kijkcijfers heeft.
+$LeerMinimum = 5
+function Get-Lengtegroep([double]$d) {
+    if ($d -lt 15) { return 'korter dan 15 s' } elseif ($d -lt 25) { return '15 tot 25 s' } elseif ($d -le 35) { return '25 tot 35 s' } else { return 'langer dan 35 s' }
+}
+# Per groep (bijv. per soort hook): aantal clips met kijkcijfers en hoeveel procent bleef kijken.
+# Beste = de groep met het hoogste "bleef kijken", maar alleen als minstens 2 groepen elk $LeerMinimum clips hebben.
+function Get-Leerstand($rows, [string]$veld, [string[]]$alleen = @()) {
+    $met = @(@($rows) | Where-Object { [int]$_.AnViews -gt 0 -and [string]$_.$veld -and (-not $alleen.Count -or $alleen -contains [string]$_.$veld) })
+    $groepen = [ordered]@{}
+    foreach ($g in ($met | Group-Object $veld | Sort-Object Name)) { $groepen[[string]$g.Name] = [ordered]@{ clips = $g.Count; bleef = (Get-BleefProcent $g.Group) } }
+    $genoeg = @($groepen.Keys | Where-Object { $groepen[$_].clips -ge $LeerMinimum })
+    $beste = ''
+    if ($genoeg.Count -ge 2) { $beste = @($genoeg | Sort-Object { - [int]$groepen[$_].bleef })[0] }
+    return [ordered]@{ beste = $beste; groepen = $groepen; nodig = $LeerMinimum }
+}
+# Leert uit de cijfers welke soort hooktekst, zoom en lengte kijkers het best vasthouden, en bewaart dat in
+# geleerd.json. Het maken van clips leest dat en kiest dan vaker wat werkt (en blijft af en toe iets anders proberen).
+function Update-Geleerd($rows) {
+    $g = [ordered]@{
+        datum = (Get-Date).ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)
+        clips = @(@($rows) | Where-Object { [int]$_.AnViews -gt 0 }).Count
+        hooksoort = (Get-Leerstand $rows 'Hooksoort' $HookSoortNamen)
+        zoom = (Get-Leerstand $rows 'Zoom')
+        lengte = (Get-Leerstand $rows 'Lengte')
+    }
+    try {
+        New-Item -ItemType Directory -Force -Path (Split-Path -Parent $GeleerdFile) | Out-Null
+        [IO.File]::WriteAllText($GeleerdFile, (([pscustomobject]$g) | ConvertTo-Json -Depth 6), (New-Object System.Text.UTF8Encoding($false)))
+    } catch { Write-Log ('Geleerd bewaren lukte niet: ' + $_.Exception.Message) }
+    return $g
+}
+# Wat Kliplab geleerd heeft, in gewone taal (voor het weekrapport, de cijfers en de telefoon).
+function Format-Geleerd($g) {
+    $regels = New-Object System.Collections.Generic.List[string]
+    if (-not $g) { return $regels }
+    $h = $g.hooksoort
+    if ($h.beste) { $regels.Add(('Hooktekst: de soort "{0}" houdt kijkers het best vast ({1}% bleef kijken). Kliplab gebruikt die nu bij ongeveer 3 van de 4 clips.' -f $h.beste, $h.groepen[$h.beste].bleef)) }
+    else {
+        $nu = @($h.groepen.Keys | ForEach-Object { $_ + ' ' + $h.groepen[$_].clips }) -join ', '
+        $regels.Add(('Hooktekst: Kliplab wisselt nog tussen 4 soorten. Nodig: per soort {0} clips met cijfers{1}.' -f $h.nodig, $(if ($nu) { ' (nu: ' + $nu + ')' } else { '' })))
+    }
+    $z = $g.zoom
+    if ($z.beste) {
+        if ($z.beste -eq 'zonder zoom') { $regels.Add(('Zoom: clips zonder zoom houden kijkers beter vast ({0}% tegen {1}%). Kliplab zoomt nu nog maar bij 1 van de 5 clips.' -f $z.groepen['zonder zoom'].bleef, $z.groepen['met zoom'].bleef)) }
+        else { $regels.Add(('Zoom: clips met zoom houden kijkers beter vast ({0}% tegen {1}%). Kliplab blijft zoomen.' -f $z.groepen['met zoom'].bleef, $z.groepen['zonder zoom'].bleef)) }
+    } else { $regels.Add(('Zoom: nog te weinig clips om te vergelijken (nodig: {0} met en {0} zonder zoom).' -f $z.nodig)) }
+    $l = $g.lengte
+    if ($l.beste) { $regels.Add(('Lengte: clips van {0} houden kijkers het best vast ({1}%). Pas de maximale lengte aan als dat nodig is.' -f $l.beste, $l.groepen[$l.beste].bleef)) }
+    return $regels
+}
+
 function Add-Vergelijking($sb, [string]$kop, $rows, [string]$veld) {
     $groepen = @(@($rows) | Where-Object { [int]$_.AnViews -gt 0 -and [string]$_.$veld } | Group-Object $veld | Sort-Object Name)
     if ($groepen.Count -lt 1) { return $null }
@@ -1946,6 +2016,9 @@ function Format-Stats($rows) {
         $s3 = Add-Vergelijking $sb 'Begin van de clip:' $rows 'Start'
         if ($s3) { $advies.Add(('Clips met "{0}" houden kijkers het best vast ({1}%).' -f $s3.Naam, $s3.Bleef)) }
         $s4 = Add-Vergelijking $sb 'Ondertitels:' $rows 'Ondertitels'
+        [void](Add-Vergelijking $sb 'Soort hooktekst:' $rows 'Hooksoort')
+        [void](Add-Vergelijking $sb 'Zoom op het hoogtepunt:' $rows 'Zoom')
+        [void](Add-Vergelijking $sb 'Lengte van de clip:' $rows 'Lengte')
         $top = @($metAn | Where-Object { $_.Label -eq 'Top' }); $zwak = @($metAn | Where-Object { $_.Label -eq 'Zwak' })
         if ($top.Count -ge 3 -and $zwak.Count -ge 3 -and (Get-BleefProcent $zwak) -ge (Get-BleefProcent $top)) {
             $advies.Add('Zwakke clips doen het niet slechter dan Top-clips: zet de minimale viraal-score lager (Instellingen).')
@@ -1977,6 +2050,11 @@ function Format-Stats($rows) {
     }
     else { [void]$sb.AppendLine('Advies volgt zodra er per posttijd minstens 3 clips zijn (na ongeveer een week automatisch posten).') }
     foreach ($a in $advies) { [void]$sb.AppendLine('  ' + $a) }
+    $geleerd = @(Format-Geleerd (Update-Geleerd $rows))
+    if ($geleerd.Count) {
+        [void]$sb.AppendLine(); [void]$sb.AppendLine('Wat Kliplab hiervan leert (gebruikt bij de volgende clips):')
+        foreach ($r in $geleerd) { [void]$sb.AppendLine('  ' + $r) }
+    }
     return $sb.ToString()
 }
 
