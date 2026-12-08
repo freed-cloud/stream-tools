@@ -104,9 +104,9 @@ jobs:
         run: |
           powershell -NoProfile -STA -ExecutionPolicy Bypass -File tests\Rooktest-Kliplab.ps1
           exit $LASTEXITCODE
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
-          node-version: 22
+          node-version: 24
       - name: Inlogvenster - account maken, inloggen, foute invoer (tegen een lokale Kliplab-server)
         shell: powershell
         run: |
@@ -123,7 +123,7 @@ jobs:
         run: |
           powershell -NoProfile -STA -ExecutionPolicy Bypass -File tests\Maak-Schermafbeeldingen.ps1 -Scherm
           exit $LASTEXITCODE
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: schermafbeeldingen
@@ -153,9 +153,9 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
-          node-version: 22
+          node-version: 24
       - name: Tests
         working-directory: server
         run: npm test

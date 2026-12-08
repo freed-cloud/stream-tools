@@ -91,7 +91,7 @@ jobs:
           Write-Host 'Verwijderen in orde.'
 
       - name: Installer bewaren
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: Kliplab-Setup-${{ steps.versie.outputs.versie }}
           path: dist/Kliplab-Setup-*.exe
