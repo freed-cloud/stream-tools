@@ -290,7 +290,7 @@ function Toon-AccountVenster([string]$bekendEmail) {
     }
 
     $bHoofd.Add_Click({
-        $melding.Text = ''
+        $melding.Text = ''; $melding.ForeColor = $K.Rood
         switch ($st.Stap) {
             'login' {
                 $st.Email = $vEmail[1].Text.Trim()
