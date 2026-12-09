@@ -129,6 +129,7 @@ function Toon-AccountVenster([string]$bekendEmail) {
     $f.MaximizeBox = $false; $f.MinimizeBox = $false; $f.ClientSize = New-Object System.Drawing.Size(460, 600)
     $f.BackColor = $K.Achter; $f.ForeColor = $K.Tekst; $f.Font = $fBasis; $f.ShowInTaskbar = $true; $f.TopMost = $false
     try { $ico = Join-Path $PSScriptRoot 'Kliplab.ico'; if (Test-Path -LiteralPath $ico) { $f.Icon = New-Object System.Drawing.Icon($ico) } } catch { }
+    if (Get-Command Kliplab-TaakbalkVenster -ErrorAction SilentlyContinue) { Kliplab-TaakbalkVenster $f }   # taakbalk: Kliplab
 
     $kop = New-Object System.Windows.Forms.Label; $kop.Font = $fKop; $kop.AutoSize = $false; $kop.Location = '28,24'; $kop.Size = '404,34'
     $uitleg = New-Object System.Windows.Forms.Label; $uitleg.ForeColor = $K.Zacht; $uitleg.AutoSize = $false; $uitleg.Location = '28,62'; $uitleg.Size = '404,62'

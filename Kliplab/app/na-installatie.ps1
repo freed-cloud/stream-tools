@@ -55,6 +55,13 @@ try {
     }
 } catch { Log ('Snelkoppeling: ' + $_.Exception.Message) }
 
-# 5. Clip-hulp starten vanuit de app
+# 5. Taakbalk: al vastgezette snelkoppelingen naar Kliplab.exe krijgen het app-ID van Kliplab (nieuwe maakt de installer zo)
+try {
+    . (Join-Path $app 'kliplab-taakbalk.ps1')
+    $n = Kliplab-TaakbalkSnelkoppelingen $exe
+    Log ('Taakbalk: ' + $n + ' snelkoppeling(en) bijgewerkt.')
+} catch { Log ('Taakbalk: ' + $_.Exception.Message) }
+
+# 6. Clip-hulp starten vanuit de app
 try { Start-Process -FilePath $exe -ArgumentList '/achtergrond' -WorkingDirectory $app; Log 'Clip-hulp gestart.' } catch { Log ('Starten: ' + $_.Exception.Message) }
 Log 'Klaar.'

@@ -31,6 +31,8 @@ if ($script:HasGui) {
     Add-Type -AssemblyName System.Windows.Forms
     Add-Type -AssemblyName System.Drawing
     [System.Windows.Forms.Application]::EnableVisualStyles()
+    # In de taakbalk als Kliplab (met het Kliplab-icoon), niet als Windows PowerShell. Moet voor het eerste venster.
+    . (Join-Path $PSScriptRoot 'kliplab-taakbalk.ps1'); if (-not $AlsModule) { [void](Kliplab-TaakbalkProces) }
     # Fouten in knoppen en tekenwerk: duidelijke melding en in het logboek, in plaats van de .NET-foutmelding.
     if (-not $AlsModule) { [System.Windows.Forms.Application]::SetUnhandledExceptionMode([System.Windows.Forms.UnhandledExceptionMode]::CatchException) }
     if (-not $AlsModule) { [System.Windows.Forms.Application]::add_ThreadException({
@@ -2945,6 +2947,7 @@ if ($AlsModule) { return }
 
 $form = New-Object System.Windows.Forms.Form
 $form.Text = $Merk
+Kliplab-TaakbalkVenster $form
 $form.ClientSize = New-Object System.Drawing.Size(1180, 770)
 $form.MinimumSize = New-Object System.Drawing.Size(980, 730)
 $form.StartPosition = 'CenterScreen'
