@@ -7,6 +7,8 @@
 - *Sterkere hooktekst:* 3 tot 6 woorden, en per clip een andere soort: een vraag, een schok, een gewaagde uitspraak of iets wat elke gamer herkent.
 - *Kliplab leert wat werkt:* bij elke clip en elke post bewaart Kliplab wat er gedaan is (soort hook, zoom, lengte, game). Een keer per week legt Kliplab dat naast je YouTube-cijfers. Houdt een soort hooktekst kijkers het best vast, dan krijgen ongeveer 3 van de 4 clips die soort; de rest blijft wisselen, zodat Kliplab blijft meten. Zo ook voor zoom (1 van de 5 clips gaat zonder, om te vergelijken). Kliplab leert pas iets als er per groep minstens 5 clips met cijfers zijn.
 - *Weekrapport:* bij *Posten > Meer > Cijfers van YouTube* zie je per soort hooktekst, zoom en lengte hoeveel kijkers bleven kijken, en wat Kliplab daarvan leert. Staan meldingen op je telefoon aan, dan krijg je het kort elke week.
+- *Leren van populaire Shorts:* een keer per week bekijkt Kliplab de best bekeken Shorts van de afgelopen 2 weken over de games waar jij het meest van post (alleen titel, lengte en weergaven). Die titels gebruikt Kliplab als voorbeeld voor de hooktekst. Je ziet ze bij *Cijfers van YouTube*.
+- *Instagram-cijfers:* staat een clip ook op Instagram, dan telt Kliplab de weergaven en kijktijd van de Reel mee bij het leren. Daarvoor moet je Instagram een keer opnieuw koppelen.
 
 **Ook in 1.8.0: veiliger en betrouwbaarder**
 - *Wachtwoord vergeten:* op het inlogscherm vraag je een code aan per e-mail en kies je een nieuw wachtwoord. Je krijgt ook een mail om je e-mailadres te bevestigen.

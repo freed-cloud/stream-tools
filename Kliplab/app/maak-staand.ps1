@@ -340,6 +340,20 @@ function Zoom-Bij([string]$naam) {
     if ($g -and $g.zoom -and [string]$g.zoom.beste -eq 'zonder zoom') { return $test }
     return -not $test
 }
+# Populaire Shorts van deze game (titels die de afgelopen 2 weken veel bekeken werden), als voorbeeld voor Claude.
+# Komt uit geleerd.json (de Clip-poster haalt ze een keer per week op). Geen game bekend: die waar je het meest van post.
+function Trend-Deel([string]$game) {
+    $g = Lees-Geleerd
+    if (-not $g -or -not $g.trends) { return '' }
+    $p = $null
+    if ($game) { $p = @($g.trends.PSObject.Properties | Where-Object { $_.Name -eq $game -or $game -like ('*' + $_.Name + '*') -or $_.Name -like ('*' + $game + '*') })[0] }
+    if (-not $p) { $p = @($g.trends.PSObject.Properties)[0] }
+    if (-not $p) { return '' }
+    $vb = @($p.Value.voorbeelden | Select-Object -First 6 | ForEach-Object { '- "' + (([string]$_.titel) -replace '"', "'") + '" (' + [string]$_.views + ' weergaven)' })
+    if (-not $vb.Count) { return '' }
+    return ("`n`nTer inspiratie: deze Shorts over " + $p.Name + ' werden de afgelopen 2 weken het meest bekeken:' + "`n" + ($vb -join "`n") +
+        "`nKijk wat deze titels sterk maakt (kort, nieuwsgierig, herkenbaar) en gebruik dat voor de hooktekst. Neem niets letterlijk over.")
+}
 function Hook-Opdracht([string]$soort) {
     if (-not $soort -or -not $HookSoorten.Contains($soort)) { return 'Maak nieuwsgierig naar wat er gaat gebeuren.' }
     $andere = (@($HookSoorten.Keys) -join ', ')
@@ -378,7 +392,7 @@ Beoordeel of de clip geschikt is voor TikTok, Instagram Reels en YouTube Shorts.
 Twijfel je, noem hem dan saai: liever een clip minder dan een saaie clip.
 
 Schrijf ook een hooktekst: die staat groot in beeld in de eerste 3 seconden en moet kijkers laten blijven kijken. 3 tot 6 woorden, Nederlands, gezinsvriendelijk, zonder emoji en zonder hashtags. Verklap de afloop niet. Speel in op wat de spelers tegen of met elkaar doen.
-$(Hook-Opdracht $hookSoort)
+$(Hook-Opdracht $hookSoort)$(Trend-Deel $(if ($titelInfo) { [string]$titelInfo.Game } else { '' }))
 Geef de clip ook een cijfer van 1 tot 10: hoe groot is de kans dat een onbekende kijker hem helemaal afkijkt en doorstuurt naar iemand?
 
 Antwoord ALLEEN met JSON, zonder uitleg eromheen:

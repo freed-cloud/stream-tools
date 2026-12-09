@@ -418,6 +418,58 @@ Check ($tl -match 'Wat Kliplab hiervan leert' -and $tl -match 'de soort "vraag" 
 $tw = @(Format-Geleerd $g2) -join ' '
 Check ($tw -match 'wisselt nog tussen 4 soorten' -and $tw -match 'nog te weinig clips om te vergelijken') "nog niets geleerd: uitleg wat nodig is"
 Check ((Get-Lengtegroep 12) -eq 'korter dan 15 s' -and (Get-Lengtegroep 35) -eq '25 tot 35 s' -and (Get-Lengtegroep 40) -eq 'langer dan 35 s') 'lengtegroepen'
+"== Leren van populaire Shorts (nep-YouTube)"
+Check ((ConvertFrom-IsoDuur 'PT45S') -eq 45 -and (ConvertFrom-IsoDuur 'PT1M5S') -eq 65 -and (ConvertFrom-IsoDuur 'PT1H') -eq 3600 -and (ConvertFrom-IsoDuur 'onzin') -eq -1) 'lengte uit YouTube (PT1M5S) omrekenen'
+$tgRows = @($lr) + @(1..3 | % { [pscustomobject]@{ Game = 'Arma Reforger' } }) + @([pscustomobject]@{ Game = '' })
+Check ((@(Get-TrendGames $tgRows) -join '|') -eq 'GTA 6|Arma Reforger') 'games waar je het meest van post, meeste eerst'
+$script:nepUrls = New-Object System.Collections.Generic.List[string]
+function Invoke-RestMethod { param($Uri, $Headers, $Method, $Body)
+    $script:nepUrls.Add([string]$Uri)
+    if ($Uri -like '*/search?*') { return [pscustomobject]@{ items = @('a', 'b', 'c', 'd') | % { [pscustomobject]@{ id = [pscustomobject]@{ videoId = $_ } } } } }
+    $v = { param($t, $n, $d) [pscustomobject]@{ snippet = [pscustomobject]@{ title = $t; channelTitle = 'Kanaal' }; statistics = [pscustomobject]@{ viewCount = [string]$n }; contentDetails = [pscustomobject]@{ duration = $d } } }
+    return [pscustomobject]@{ items = @((& $v 'Niemand zag dit aankomen' 1200000 'PT24S'), (& $v 'Lange video' 9000000 'PT12M'), (& $v 'Wie doet dit nou' 45000 'PT31S'), (& $v 'Ik geloof het niet' 300000 'PT18S')) }
+}
+[void](Update-Geleerd $lr)
+$tr = Update-Trends $tgRows 'nep-token'
+Remove-Item function:Invoke-RestMethod
+Check ($tr.Count -eq 2 -and $script:nepUrls[0] -match 'q=GTA%206%20%23shorts' -and $script:nepUrls[0] -match 'videoDuration=short' -and $script:nepUrls[0] -match 'order=viewCount' -and $script:nepUrls[1] -match 'id=a,b,c,d') 'zoekt per game de best bekeken Shorts van de afgelopen 2 weken'
+$tg = $tr['GTA 6']
+Check ($tg.shorts -eq 3 -and $tg.lengte -eq 24 -and $tg.voorbeelden[0].titel -eq 'Niemand zag dit aankomen' -and $tg.voorbeelden[2].titel -eq 'Wie doet dit nou') "alleen echte Shorts (geen video van 12 minuten), meest bekeken eerst, gewone lengte $($tg.lengte) s"
+$gj = Get-Content -LiteralPath $GeleerdFile -Raw | ConvertFrom-Json
+Check ($gj.trends.'GTA 6'.voorbeelden.Count -eq 3 -and $gj.hooksoort.beste -eq 'vraag') 'populaire Shorts staan in geleerd.json, naast wat Kliplab al geleerd had'
+[void](Update-Geleerd $lr)
+$gj = Get-Content -LiteralPath $GeleerdFile -Raw | ConvertFrom-Json
+Check ($gj.trends.'GTA 6'.lengte -eq 24) 'opnieuw leren uit eigen cijfers laat de populaire Shorts staan'
+$ft = @(Format-Trends $gj.trends) -join ' | '
+Check ($ft -match 'GTA 6: de best bekeken Shorts van de afgelopen 2 weken zijn meestal 24 seconden' -and $ft -match '"Niemand zag dit aankomen" \(1,2 mln weergaven\)') "in gewone taal: $ft"
+Check ((Format-Stats $lr) -match 'Populaire Shorts van jouw games') 'cijfers laten de populaire Shorts zien'
+function Invoke-RestMethod { param($Uri, $Headers) throw 'quotaExceeded' }
+Check ($null -eq (Update-Trends $tgRows 'nep-token')) 'lukt ophalen niet, dan blijft alles werken'
+Remove-Item function:Invoke-RestMethod
+$gj = Get-Content -LiteralPath $GeleerdFile -Raw | ConvertFrom-Json
+Check ($gj.trends.'GTA 6'.lengte -eq 24) 'en blijven de vorige populaire Shorts bewaard'
+"== Instagram-cijfers (nep-Instagram)"
+$oudDone = $script:Done
+$script:Done = @{ 'k1' = [pscustomobject]@{ instagram = '1801'; duur = 20.0 }; 'k2' = [pscustomobject]@{ instagram = 'FOUT'; duur = 20.0 }; 'k3' = [pscustomobject]@{ youtube = 'y3' } }
+$igRows = @('k1', 'k2', 'k3') | % { [pscustomobject]@{ Key = $_; IgViews = 0; IgKijk = 0.0; AnViews = 100; Engaged = 40; Views = 100; Titel = $_; Game = 'GTA 6'; Uur = 19; Dag = 'za'; Likes = 0; Id = $_; Procent = 50.0; Delen = 0; Abonnees = 0; Hooksoort = 'vraag'; Zoom = 'met zoom'; Lengte = '15 tot 25 s'; Soort = ''; Label = ''; Score = 50; Start = ''; Ondertitels = '' } }
+function Get-InstaToken { 'nep-insta' }
+$script:igUrls = New-Object System.Collections.Generic.List[string]
+function Invoke-RestMethod { param($Uri, $Body, $Headers)
+    $script:igUrls.Add([string]$Uri + '?' + [string]$Body.metric)
+    return [pscustomobject]@{ data = @([pscustomobject]@{ name = 'views'; values = @([pscustomobject]@{ value = 200 }) }, [pscustomobject]@{ name = 'ig_reels_avg_watch_time'; values = @([pscustomobject]@{ value = 10000 }) }) }
+}
+Add-InstaCijfers $igRows
+Check ($script:igUrls.Count -eq 1 -and $script:igUrls[0] -match '/1801/insights\?views,ig_reels_avg_watch_time$') 'alleen clips die op Instagram staan: weergaven en kijktijd van de Reel'
+Check ($igRows[0].IgViews -eq 200 -and $igRows[0].IgKijk -eq 10 -and $igRows[0].AnViews -eq 300 -and $igRows[0].Engaged -eq 140) "Instagram telt mee: 200 weergaven, half bekeken = 100 bleven kijken (samen $($igRows[0].Engaged) van $($igRows[0].AnViews))"
+Check ($igRows[1].AnViews -eq 100 -and $igRows[2].IgViews -eq 0) 'clips zonder Instagram blijven zoals ze waren'
+$ts = Format-Stats $igRows
+Check ($ts -match 'YouTube en Instagram samen' -and $ts -match 'Instagram: 200 weergaven op 1 Reels, gemiddeld 10 s bekeken') 'cijfers: Instagram apart vermeld'
+function Invoke-RestMethod { param($Uri, $Body) throw '(#10) Application does not have permission for this action' }
+$igRows[0].IgViews = 0; $igRows[0].AnViews = 100
+Add-InstaCijfers $igRows
+Check ($script:InstaFout -match 'nog geen toestemming' -and $igRows[0].AnViews -eq 100 -and (Format-Stats $igRows) -match 'Instagram-cijfers: nog geen toestemming') 'zonder toestemming van Meta: uitleg wat te doen, YouTube-cijfers blijven werken'
+Remove-Item function:Invoke-RestMethod, function:Get-InstaToken
+$script:InstaFout = ''; $script:Done = $oudDone
 Remove-Item -LiteralPath $GeleerdFile -ErrorAction SilentlyContinue
 $bt = Update-BesteTijd $rows
 Check ($bt -eq '21:03' -and $script:Cfg.BesteTijd -eq '21:03') "beste posttijd uit de cijfers: $bt"
@@ -503,8 +555,14 @@ $env:KLIPLAB_TESTROOT = $kroot
     Check ($tel['schok'] -ge 270 -and $tel['schok'] -le 350 -and $tel.Count -eq 4) "geleerd: de beste soort bij ongeveer 3 van de 4 clips, de rest blijft wisselen ($(($tel.Keys | Sort-Object | % { $_ + ' ' + $tel[$_] }) -join ', '))"
     $zoomMet = @($namen | ? { Zoom-Bij $_ }).Count
     Check ($zoomMet -eq $zoomZonder) "geleerd 'zonder zoom': nog maar 1 van de 5 clips met zoom ($zoomMet van 400)"
+    [IO.File]::WriteAllText((Join-Path $kCfg 'geleerd.json'), '{"trends":{"Arma Reforger":{"lengte":20,"voorbeelden":[{"titel":"Arma titel","views":5}]},"GTA 6":{"lengte":24,"voorbeelden":[{"titel":"Niemand zag \"dit\" aankomen","views":1200000},{"titel":"Wie doet dit nou","views":45000}]}}}')
+    $script:geleerd = $null
+    $td = Trend-Deel 'GTA 6'
+    Check ($td -match 'Shorts over GTA 6' -and $td -match "- `"Niemand zag 'dit' aankomen`" \(1200000 weergaven\)" -and $td -match 'Neem niets letterlijk over') 'hooktekst: populaire titels van deze game als voorbeeld voor Claude'
+    Check ((Trend-Deel 'GTA 6 Online') -match 'Shorts over GTA 6' -and (Trend-Deel '') -match 'Shorts over Arma Reforger') 'game ongeveer gelijk of onbekend: toch voorbeelden'
     Remove-Item -LiteralPath (Join-Path $kCfg 'geleerd.json'); $script:geleerd = $null
     Check ((Kies-HookSoort 'a') -eq (Kies-HookSoort 'a') -and -not (Lees-Geleerd)) 'zonder geleerd.json weer gewoon wisselen'
+    Check ((Trend-Deel 'GTA 6') -eq '') 'zonder populaire Shorts: geen voorbeelden'
     $script:zoomVoorClip01 = Zoom-Bij 'Kliplab 2026-12-01 20-00-00 moment 01'
 }
 
