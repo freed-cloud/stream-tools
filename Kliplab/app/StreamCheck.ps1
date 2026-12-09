@@ -7,6 +7,8 @@ $ProgressPreference = 'SilentlyContinue'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
+# In de taakbalk als Kliplab (met het Kliplab-icoon), niet als Windows PowerShell. Moet voor het eerste venster.
+. (Join-Path $PSScriptRoot 'kliplab-taakbalk.ps1'); [void](Kliplab-TaakbalkProces)
 [System.Windows.Forms.Application]::EnableVisualStyles()
 # Onverwachte fout? Laat hem zien in plaats van stil te stoppen.
 trap { [System.Windows.Forms.MessageBox]::Show("Er ging iets mis:`n`n$($_.Exception.Message)`n`nRegel $($_.InvocationInfo.ScriptLineNumber)", 'Fout') | Out-Null; break }
@@ -234,6 +236,7 @@ $form.Text = $(if ($kanaalTitel) { 'Live-check - ' + $kanaalTitel + ' - Kliplab'
 $form.Size = New-Object System.Drawing.Size(620, 760)
 $form.MinimumSize = New-Object System.Drawing.Size(620, 560)
 $form.StartPosition = 'CenterScreen'
+Kliplab-TaakbalkVenster $form
 # Zelfde stijl als Kliplab (Nachtstudio Neon): bijna zwart, limoen als accent.
 $form.BackColor = [System.Drawing.ColorTranslator]::FromHtml('#07090D')
 $form.ForeColor = [System.Drawing.ColorTranslator]::FromHtml('#F2F5FA')

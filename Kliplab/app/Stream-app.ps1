@@ -4,6 +4,8 @@
 
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing, Microsoft.VisualBasic
 [System.Windows.Forms.Application]::EnableVisualStyles()
+# In de taakbalk als Kliplab (met het Kliplab-icoon), niet als Windows PowerShell. Moet voor het eerste venster.
+. (Join-Path $PSScriptRoot 'kliplab-taakbalk.ps1'); [void](Kliplab-TaakbalkProces)
 
 # Onverwachte fout: in een logboek zetten en laten zien, in plaats van stil te stoppen.
 $script:foutLog = Join-Path $env:APPDATA 'Kliplab\kliplab-fout.txt'
@@ -673,6 +675,7 @@ $form.BackColor = $cAchter; $form.ForeColor = $cTekst; $form.Font = $fBasis
 $icoon = Join-Path $app 'Kliplab.ico'
 if (-not (Test-Path -LiteralPath $icoon)) { $icoon = Join-Path $app 'Stream-app.ico' }
 if (Test-Path -LiteralPath $icoon) { try { $form.Icon = New-Object System.Drawing.Icon($icoon) } catch { } }
+Kliplab-TaakbalkVenster $form
 # Donkere titelbalk (Windows 11)
 try {
     Add-Type -Namespace Kliplab -Name Dwm -MemberDefinition '[DllImport("dwmapi.dll")] public static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);' -ErrorAction Stop

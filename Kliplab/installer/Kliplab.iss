@@ -57,8 +57,8 @@ Source: "{#Pak}\LICENSE.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Pak}\app\*"; DestDir: "{app}\app"; Flags: ignoreversion recursesubdirs
 
 [Icons]
-Name: "{userprograms}\Kliplab"; Filename: "{app}\Kliplab.exe"; WorkingDir: "{app}\app"; Comment: "Van stream naar clips"
-Name: "{userdesktop}\Kliplab"; Filename: "{app}\Kliplab.exe"; WorkingDir: "{app}\app"; Tasks: bureaublad
+Name: "{userprograms}\Kliplab"; Filename: "{app}\Kliplab.exe"; WorkingDir: "{app}\app"; Comment: "Van stream naar clips"; AppUserModelID: "FreddyDenHaan.Kliplab"
+Name: "{userdesktop}\Kliplab"; Filename: "{app}\Kliplab.exe"; WorkingDir: "{app}\app"; AppUserModelID: "FreddyDenHaan.Kliplab"; Tasks: bureaublad
 
 [Run]
 Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ""{app}\app\na-installatie.ps1"" -Map ""{app}"""; Flags: runhidden waituntilterminated; StatusMsg: "Kliplab instellen..."

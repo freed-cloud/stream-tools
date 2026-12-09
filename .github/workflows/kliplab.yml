@@ -79,16 +79,27 @@ jobs:
           $setup = Get-ChildItem dist\Kliplab-Setup-*.exe | Select-Object -First 1
           Start-Process $setup.FullName -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/LOG=installatie.log' -Wait
           $map = Join-Path $env:LOCALAPPDATA 'Programs\Kliplab'
-          $nodig = 'Kliplab.exe', 'app\Stream-app.ps1', 'app\ClipPoster.ps1', 'app\StreamCheck.ps1', 'app\clip-hulp.ps1', 'app\maak-staand.ps1', 'app\viraal.py', 'app\zoek_momenten.py', 'app\obs-koppeling.ps1', 'app\kliplab-map.ps1', 'app\Kliplab.ico', 'unins000.exe'
+          $nodig = 'Kliplab.exe', 'app\Stream-app.ps1', 'app\ClipPoster.ps1', 'app\StreamCheck.ps1', 'app\clip-hulp.ps1', 'app\maak-staand.ps1', 'app\viraal.py', 'app\zoek_momenten.py', 'app\obs-koppeling.ps1', 'app\kliplab-map.ps1', 'app\Kliplab.ico', 'app\kliplab-taakbalk.ps1', 'unins000.exe'
           $mist = @($nodig | Where-Object { -not (Test-Path (Join-Path $map $_)) })
           if ($mist) { Get-Content installatie.log -Tail 40; throw ('Ontbreekt na installatie: ' + ($mist -join ', ')) }
           if (-not (Test-Path (Join-Path ([Environment]::GetFolderPath('Programs')) 'Kliplab.lnk'))) { throw 'Snelkoppeling in het Startmenu ontbreekt' }
           Write-Host 'Installatie in orde.'
+          # Taakbalk: Startmenu-snelkoppeling en vensters met het app-ID van Kliplab (niet als Windows PowerShell).
+          powershell -NoProfile -STA -ExecutionPolicy Bypass -File tests\Taakbalk-Test.ps1 -Exe (Join-Path $map 'Kliplab.exe') -Schermafbeelding taakbalk\taakbalk-geinstalleerd.png
+          if ($LASTEXITCODE) { throw 'Taakbalk-test na installeren mislukt' }
           Get-Process powershell -ErrorAction SilentlyContinue | Where-Object { $_.Id -ne $PID } | Stop-Process -Force -ErrorAction SilentlyContinue
           Start-Process (Join-Path $map 'unins000.exe') -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -Wait
           Start-Sleep -Seconds 3
           if (Test-Path (Join-Path $map 'Kliplab.exe')) { throw 'Kliplab.exe staat er nog na verwijderen' }
           Write-Host 'Verwijderen in orde.'
+
+      - name: Schermafbeelding taakbalk bewaren
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: taakbalk
+          path: taakbalk/
+          if-no-files-found: ignore
 
       - name: Installer bewaren
         uses: actions/upload-artifact@v6

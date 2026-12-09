@@ -104,6 +104,11 @@ jobs:
         run: |
           powershell -NoProfile -STA -ExecutionPolicy Bypass -File tests\Rooktest-Kliplab.ps1
           exit $LASTEXITCODE
+      - name: Taakbalk - Kliplab met eigen app-ID en icoon (niet als Windows PowerShell)
+        shell: powershell
+        run: |
+          powershell -NoProfile -STA -ExecutionPolicy Bypass -File tests\Taakbalk-Test.ps1 -Schermafbeelding schermafbeeldingen\taakbalk.png
+          exit $LASTEXITCODE
       - uses: actions/setup-node@v6
         with:
           node-version: 24
