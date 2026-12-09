@@ -69,6 +69,8 @@ Check (-not [KliplabTaakbalk.Shell]::LeesSnelkoppeling((Join-Path $pinMap 'Klipl
 if ($Exe) {
     # Na installeren: de snelkoppeling in Start moet hetzelfde app-ID hebben (Inno Setup, AppUserModelID).
     $start = Join-Path ([Environment]::GetFolderPath('Programs')) 'Kliplab.lnk'
+    $log = Join-Path $env:TEMP 'kliplab-installatie.txt'
+    if (Test-Path $log) { Write-Host '  na-installatie:'; Get-Content $log | ForEach-Object { Write-Host ('    ' + $_) } }
     Check ((Test-Path $start) -and [KliplabTaakbalk.Shell]::LeesSnelkoppeling($start) -eq 'FreddyDenHaan.Kliplab') ('Startmenu-snelkoppeling heeft app-ID (' + $(try { [KliplabTaakbalk.Shell]::LeesSnelkoppeling($start) } catch { $_.Exception.Message }) + ')')
 }
 if ($Exe) {

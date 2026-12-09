@@ -61,7 +61,7 @@ namespace KliplabTaakbalk {
         static string Lees(IPropertyStore s, uint pid) {
             var k = new PropertyKey(Fmt, pid); PropVariant v;
             if (s.GetValue(ref k, out v) != 0) return null;
-            try { return v.vt == 31 ? Marshal.PtrToStringUni(v.p) : null; } finally { PropVariantClear(ref v); }
+            try { return v.vt == 31 ? Marshal.PtrToStringUni(v.p) : v.vt == 8 ? Marshal.PtrToStringBSTR(v.p) : v.vt == 0 ? null : ("vt=" + v.vt); } finally { PropVariantClear(ref v); }   // VT_LPWSTR of VT_BSTR
         }
         static IPropertyStore Venster(IntPtr h) {
             IPropertyStore s; int hr = SHGetPropertyStoreForWindow(h, ref IidStore, out s);
