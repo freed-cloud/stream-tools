@@ -1358,7 +1358,7 @@ $InstaJob = {
     $hc = $null; $fs = $null
     try {
         try {
-            $c = Invoke-RestMethod -Method Post -Uri ($g + '/' + $igId + '/media') -ContentType 'application/x-www-form-urlencoded; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes(
+            $c = Invoke-RestMethod -TimeoutSec 60 -Method Post -Uri ($g + '/' + $igId + '/media') -ContentType 'application/x-www-form-urlencoded; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes(
                 ('media_type=REELS&upload_type=resumable&share_to_feed={0}&caption={1}&access_token={2}' -f $(if ($feed) { 'true' } else { 'false' }), [Uri]::EscapeDataString($caption), [Uri]::EscapeDataString($token))))
         } catch { throw ('container maken: ' + (Fout $_)) }
         $id = [string]$c.id
@@ -1413,12 +1413,12 @@ $UploadJob = {
     try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 } catch { }
     try {
         $size = (Get-Item -LiteralPath $path).Length
-        $init = Invoke-WebRequest -UseBasicParsing -Method Post `
+        $init = Invoke-WebRequest -UseBasicParsing -TimeoutSec 60 -Method Post `
             -Uri 'https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status' `
             -Headers @{ Authorization = "Bearer $token"; 'X-Upload-Content-Type' = 'video/mp4'; 'X-Upload-Content-Length' = "$size" } `
             -ContentType 'application/json; charset=UTF-8' -Body ([Text.Encoding]::UTF8.GetBytes($metaJson))
         $location = [string]$init.Headers['Location']
-        $video = Invoke-RestMethod -Method Put -Uri $location -InFile $path -ContentType 'video/mp4' -Headers @{ Authorization = "Bearer $token" }
+        $video = Invoke-RestMethod -TimeoutSec 1800 -Method Put -Uri $location -InFile $path -ContentType 'video/mp4' -Headers @{ Authorization = "Bearer $token" }
         "OK|$($video.id)|$($video.status.privacyStatus)|$($video.snippet.channelId)|$($video.snippet.channelTitle)"
     } catch {
         $detail = if ($_.ErrorDetails -and $_.ErrorDetails.Message) { $_.ErrorDetails.Message } else { $_.Exception.Message }

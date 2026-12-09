@@ -893,8 +893,8 @@ foreach ($fn in 'Invoke-TikTokApi', 'Get-TikTokToken', 'Get-YouTubeKanaal', 'Inv
     $def = $cpAst.Find({ param($a) $a -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $a.Name -eq $fn }, $true)
     Check ($def -and $def.Extent.Text -match 'TimeoutSec') ("time-out in " + $fn)
 }
-# Alle Invoke-RestMethod-regels zonder time-out moeten video-uploads zijn (die duren lang en lopen in een taak).
-$zonder = @(Select-String -LiteralPath $src -Pattern 'Invoke-RestMethod' | Where-Object { $_.Line -notmatch 'TimeoutSec|@p\b' -and $_.Line -notmatch '-InFile|/media''\)|/init/|-Method Put' -and $_.Line -notmatch '^\s*#' })
+# Elke Invoke-RestMethod/Invoke-WebRequest heeft een time-out, ook uploads (die krijgen een ruime: 30 minuten).
+$zonder = @(Select-String -LiteralPath $src -Pattern 'Invoke-RestMethod|Invoke-WebRequest' | Where-Object { $_.Line -notmatch 'TimeoutSec|@p\b' -and $_.Line -notmatch '^\s*#' })
 Check ($zonder.Count -eq 0) ("alle korte netwerkvragen met time-out " + (($zonder | ForEach-Object { 'r' + $_.LineNumber }) -join ' '))
 
 "Kliplab-account (tweestapsverificatie)"
