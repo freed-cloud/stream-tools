@@ -2,7 +2,10 @@
 
 **Installeren:** download `Kliplab-Setup.exe` hieronder en dubbelklik. Geen beheerdersrechten nodig. Een eerdere versie van Kliplab wordt netjes bijgewerkt; je instellingen en koppelingen blijven staan.
 
-**Nieuw in 1.8.0: clips die beter vasthouden**
+**Nieuw in 1.8.1: venster bevriest niet meer**
+- *Geen vastloper bij TikTok:* reageerde TikTok (of een andere dienst) niet, dan bleef Kliplab eindeloos wachten en kwam er "Kliplab reageert niet". Nu geeft Kliplab het na hooguit een minuut op en zie je een duidelijke melding. Video-uploads zelf mogen gewoon lang duren.
+
+**Ook in 1.8.0: clips die beter vasthouden**
 - *Auto-zoom:* op het hoogtepunt zoomt het spelbeeld even in, in de teaser en in de clip zelf. Uit te zetten bij *Instellingen*.
 - *Sterkere hooktekst:* 3 tot 6 woorden, en per clip een andere soort: een vraag, een schok, een gewaagde uitspraak of iets wat elke gamer herkent.
 - *Kliplab leert wat werkt:* bij elke clip en elke post bewaart Kliplab wat er gedaan is (soort hook, zoom, lengte, game). Een keer per week legt Kliplab dat naast je YouTube-cijfers. Houdt een soort hooktekst kijkers het best vast, dan krijgen ongeveer 3 van de 4 clips die soort; de rest blijft wisselen, zodat Kliplab blijft meten. Zo ook voor zoom (1 van de 5 clips gaat zonder, om te vergelijken). Kliplab leert pas iets als er per groep minstens 5 clips met cijfers zijn.
