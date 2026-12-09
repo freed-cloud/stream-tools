@@ -240,7 +240,7 @@ function Send-PhoneCore([string]$title, [string]$msg, [string]$prio = 'default')
     if ($env:CLIPPOSTER_TESTROOT) { $script:PhoneLog += ,('{0}: {1}' -f $title, $msg); return $true }   # testen: niet echt versturen
     try {
         $t = ($title -replace '[^\x20-\x7E]', '')   # kopteksten mogen alleen gewone tekens bevatten
-        Invoke-RestMethod -Method Post -Uri ('https://ntfy.sh/' + $script:Cfg.NtfyTopic) -Body ([Text.Encoding]::UTF8.GetBytes($msg)) `
+        Invoke-RestMethod -TimeoutSec 15 -Method Post -Uri ('https://ntfy.sh/' + $script:Cfg.NtfyTopic) -Body ([Text.Encoding]::UTF8.GetBytes($msg)) `
             -Headers @{ Title = $t; Priority = $prio; Tags = 'clapper' } -ContentType 'text/plain; charset=utf-8' -TimeoutSec 15 | Out-Null
         return $true
     } catch { return $false }
@@ -826,7 +826,7 @@ function Invoke-Login($client) {
         try { $tok = Invoke-KliplabServer '/google/token' @{ code = $query['code']; code_verifier = $verifier; redirect_uri = $redirect } }
         catch { throw ('Inloggen bij Google mislukt: ' + (Get-ApiFout $_)) }
     } else {
-        $tok = Invoke-RestMethod -Method Post -Uri 'https://oauth2.googleapis.com/token' -Body @{
+        $tok = Invoke-RestMethod -TimeoutSec 30 -Method Post -Uri 'https://oauth2.googleapis.com/token' -Body @{
             code = $query['code']; client_id = $client.client_id; client_secret = $client.client_secret
             redirect_uri = $redirect; grant_type = 'authorization_code'; code_verifier = $verifier
         }
@@ -838,7 +838,7 @@ function Invoke-Login($client) {
 
 # Bij welk YouTube-kanaal hoort deze inlog? $null als dat niet op te vragen is.
 function Get-YouTubeKanaal([string]$token) {
-    try { return (@((Invoke-RestMethod -Uri 'https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true' -Headers @{ Authorization = "Bearer $token" }).items) | Select-Object -First 1) }
+    try { return (@((Invoke-RestMethod -TimeoutSec 20 -Uri 'https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true' -Headers @{ Authorization = "Bearer $token" }).items) | Select-Object -First 1) }
     catch { return $null }
 }
 
@@ -874,7 +874,7 @@ function Get-AccessTokenRuw {
             $refresh = Unprotect-Text (Get-Content -LiteralPath $TokenFile -Raw).Trim()
             if ($client.Centraal) { $tok = Invoke-KliplabServer '/google/refresh' @{ refresh_token = $refresh } }
             else {
-                $tok = Invoke-RestMethod -Method Post -Uri 'https://oauth2.googleapis.com/token' -Body @{
+                $tok = Invoke-RestMethod -TimeoutSec 30 -Method Post -Uri 'https://oauth2.googleapis.com/token' -Body @{
                     client_id = $client.client_id; client_secret = $client.client_secret
                     refresh_token = $refresh; grant_type = 'refresh_token'
                 }
@@ -1062,7 +1062,7 @@ function Connect-TikTok([string]$clientKey, [string]$clientSecret) {
     try {
         if ($centraal) { $tok = Invoke-KliplabServer '/tiktok/token' @{ code = $query['code']; code_verifier = $verifier; redirect_uri = $TikTokRedirect } }
         else {
-            $tok = Invoke-RestMethod -Method Post -Uri 'https://open.tiktokapis.com/v2/oauth/token/' -ContentType 'application/x-www-form-urlencoded' -Body @{
+            $tok = Invoke-RestMethod -TimeoutSec 30 -Method Post -Uri 'https://open.tiktokapis.com/v2/oauth/token/' -ContentType 'application/x-www-form-urlencoded' -Body @{
                 client_key = $clientKey; client_secret = $clientSecret; code = $query['code']; grant_type = 'authorization_code'
                 redirect_uri = $TikTokRedirect; code_verifier = $verifier
             }
@@ -1093,7 +1093,7 @@ function Get-TikTokToken {
     try {
         if ($k.Centraal) { $tok = Invoke-KliplabServer '/tiktok/refresh' @{ refresh_token = $refresh } }
         else {
-            $tok = Invoke-RestMethod -Method Post -Uri 'https://open.tiktokapis.com/v2/oauth/token/' -ContentType 'application/x-www-form-urlencoded' -Body @{
+            $tok = Invoke-RestMethod -TimeoutSec 30 -Method Post -Uri 'https://open.tiktokapis.com/v2/oauth/token/' -ContentType 'application/x-www-form-urlencoded' -Body @{
                 client_key = [string]$k.ClientKey; client_secret = (Get-Geheim $k 'Secret'); grant_type = 'refresh_token'; refresh_token = $refresh
             }
         }
@@ -1111,7 +1111,7 @@ function Get-TikTokToken {
 }
 function Invoke-TikTokApi([string]$url, $body) {
     $token = Get-TikTokToken
-    $p = @{ Method = 'Post'; Uri = $url; Headers = @{ Authorization = "Bearer $token" }; ContentType = 'application/json; charset=UTF-8' }
+    $p = @{ Method = 'Post'; Uri = $url; Headers = @{ Authorization = "Bearer $token" }; ContentType = 'application/json; charset=UTF-8'; TimeoutSec = 30 }
     if ($null -ne $body) { $p.Body = [Text.Encoding]::UTF8.GetBytes(($body | ConvertTo-Json -Depth 5 -Compress)) }
     try { $r = Invoke-RestMethod @p } catch { throw ('TikTok: ' + (Get-ApiFout $_)) }
     if ($r.error -and [string]$r.error.code -ne 'ok') { throw ('TikTok: ' + [string]$r.error.code + ' ' + [string]$r.error.message) }
@@ -1137,6 +1137,7 @@ function Get-TikTokUitleg([string]$code) {
         'reached_active_user_cap'            { return 'De app heeft vandaag het maximum aantal gebruikers bereikt. Probeer het later opnieuw.' }
         'unaudited_client_can_only_post_to_private_accounts' { return 'Je TikTok-app is nog niet goedgekeurd: dan moet je TikTok-account op privé staan en kun je alleen posten met "Alleen ik".' }
         'privacy_level_option_mismatch'      { return 'Deze zichtbaarheid mag niet voor dit account. Kies een andere.' }
+        'time-?out|timed out'                { return 'TikTok reageerde niet op tijd. Probeer het over een paar minuten opnieuw.' }
         'duration_check_failed'              { return 'De video is te lang voor dit account.' }
         'file_format_check_failed'           { return 'TikTok accepteert dit videobestand niet (gebruik mp4 met H.264).' }
         'frame_rate_check_failed|picture_size_check_failed' { return 'De beeldgrootte of beeldsnelheid van de video wordt niet geaccepteerd.' }
@@ -1163,7 +1164,7 @@ $TikTokJob = {
         if ($modus -eq 'inbox') { $initUrl = 'https://open.tiktokapis.com/v2/post/publish/inbox/video/init/'; $body = @{ source_info = $bron } | ConvertTo-Json -Depth 5 -Compress }
         else { $initUrl = 'https://open.tiktokapis.com/v2/post/publish/video/init/'; $body = @{ post_info = ($postInfoJson | ConvertFrom-Json); source_info = $bron } | ConvertTo-Json -Depth 5 -Compress }
         try {
-            $init = Invoke-RestMethod -Method Post -Uri $initUrl -Headers @{ Authorization = "Bearer $token" } `
+            $init = Invoke-RestMethod -TimeoutSec 60 -Method Post -Uri $initUrl -Headers @{ Authorization = "Bearer $token" } `
                 -ContentType 'application/json; charset=UTF-8' -Body ([Text.Encoding]::UTF8.GetBytes($body))
         } catch {
             $d = if ($_.ErrorDetails -and $_.ErrorDetails.Message) { $_.ErrorDetails.Message } else { $_.Exception.Message }
@@ -1217,18 +1218,18 @@ function Connect-Instagram([string]$appId, [string]$appSecret) {
     if ($query['state'] -ne $state) { throw 'Onverwacht antwoord van Facebook (state klopt niet).' }
     $g = 'https://graph.facebook.com/' + $MetaVersie
     try {
-        $kort = Invoke-RestMethod -Uri ($g + '/oauth/access_token') -Body @{ client_id = $appId; client_secret = $appSecret; redirect_uri = $InstaRedirect; code = $query['code'] }
-        $lang = Invoke-RestMethod -Uri ($g + '/oauth/access_token') -Body @{ grant_type = 'fb_exchange_token'; client_id = $appId; client_secret = $appSecret; fb_exchange_token = $kort.access_token }
+        $kort = Invoke-RestMethod -TimeoutSec 30 -Uri ($g + '/oauth/access_token') -Body @{ client_id = $appId; client_secret = $appSecret; redirect_uri = $InstaRedirect; code = $query['code'] }
+        $lang = Invoke-RestMethod -TimeoutSec 30 -Uri ($g + '/oauth/access_token') -Body @{ grant_type = 'fb_exchange_token'; client_id = $appId; client_secret = $appSecret; fb_exchange_token = $kort.access_token }
     } catch { throw ('Koppelen met Instagram mislukt: ' + (Get-ApiFout $_)) }
     $ut = $lang.access_token
     $velden = 'name,access_token,instagram_business_account{id,username},connected_instagram_account{id,username}'
     # Alle pagina's die je beheert: rechtstreeks, en (als je een bedrijfsportfolio hebt) via dat portfolio.
     $pages = @()
-    try { $pages += @((Invoke-RestMethod -Uri ($g + '/me/accounts') -Body @{ fields = $velden; limit = 100; access_token = $ut }).data) } catch { Write-Log ('Instagram: pagina''s ophalen mislukt: ' + (Get-ApiFout $_)) }
+    try { $pages += @((Invoke-RestMethod -TimeoutSec 30 -Uri ($g + '/me/accounts') -Body @{ fields = $velden; limit = 100; access_token = $ut }).data) } catch { Write-Log ('Instagram: pagina''s ophalen mislukt: ' + (Get-ApiFout $_)) }
     try {
-        foreach ($bz in @((Invoke-RestMethod -Uri ($g + '/me/businesses') -Body @{ fields = 'name'; access_token = $ut }).data)) {
+        foreach ($bz in @((Invoke-RestMethod -TimeoutSec 30 -Uri ($g + '/me/businesses') -Body @{ fields = 'name'; access_token = $ut }).data)) {
             foreach ($soort in 'owned_pages', 'client_pages') {
-                try { $pages += @((Invoke-RestMethod -Uri ($g + '/' + $bz.id + '/' + $soort) -Body @{ fields = $velden; limit = 100; access_token = $ut }).data) } catch { }
+                try { $pages += @((Invoke-RestMethod -TimeoutSec 30 -Uri ($g + '/' + $bz.id + '/' + $soort) -Body @{ fields = $velden; limit = 100; access_token = $ut }).data) } catch { }
             }
         }
     } catch { }
@@ -1241,7 +1242,7 @@ function Connect-Instagram([string]$appId, [string]$appSecret) {
     if (-not $metIg.Count) {
         # Precies uitleggen wat er mis is, in plaats van een algemene melding.
         $geweigerd = @()
-        try { $geweigerd = @((Invoke-RestMethod -Uri ($g + '/me/permissions') -Body @{ access_token = $ut }).data | Where-Object { $_.status -ne 'granted' } | ForEach-Object { $_.permission }) } catch { }
+        try { $geweigerd = @((Invoke-RestMethod -TimeoutSec 30 -Uri ($g + '/me/permissions') -Body @{ access_token = $ut }).data | Where-Object { $_.status -ne 'granted' } | ForEach-Object { $_.permission }) } catch { }
         $namen = @($pages | ForEach-Object { '"' + (Repair-Utf8 ([string]$_.name)) + '"' } | Select-Object -Unique)
         Write-Log ('Instagram: pagina''s gevonden: ' + $(if ($namen.Count) { $namen -join ', ' } else { 'geen' }) + '; niet toegestaan: ' + $(if ($geweigerd.Count) { $geweigerd -join ', ' } else { 'niets' }))
         if ($geweigerd.Count) { throw ('Bij het inloggen is geen toestemming gegeven voor: ' + ($geweigerd -join ', ') + '. Klik opnieuw op Instagram koppelen en laat bij Facebook alle vinkjes aan.') }
@@ -1295,7 +1296,7 @@ function Connect-InstagramCentraal {
     if ($query['state'] -ne $state) { throw 'Onverwacht antwoord van Instagram (state klopt niet).' }
     try { $tok = Invoke-KliplabServer '/instagram/token' @{ code = $query['code'] } } catch { throw ('Koppelen met Instagram mislukt: ' + (Get-ApiFout $_)) }
     if (-not $tok.access_token) { throw 'Koppelen met Instagram mislukt: geen token ontvangen.' }
-    try { $accounts = @((Invoke-RestMethod -Uri ('https://graph.facebook.com/' + $MetaVersie + '/me/assigned_instagram_accounts') -Body @{ fields = 'id,username'; access_token = [string]$tok.access_token }).data) }
+    try { $accounts = @((Invoke-RestMethod -TimeoutSec 30 -Uri ('https://graph.facebook.com/' + $MetaVersie + '/me/assigned_instagram_accounts') -Body @{ fields = 'id,username'; access_token = [string]$tok.access_token }).data) }
     catch { throw ('Instagram-account ophalen mislukt: ' + (Get-ApiFout $_)) }
     $acc = $accounts | Where-Object { $_.id } | Select-Object -First 1
     if (-not $acc) { throw 'Je hebt bij het inloggen geen Instagram-account gedeeld met Kliplab. Klik opnieuw op Instagram koppelen en kies je Instagram-account.' }
@@ -1327,7 +1328,7 @@ function Get-InstaToken {
     if ($k.TokenTot -and $tot -lt $nu) { Write-Log 'Instagram: koppeling verlopen, opnieuw koppelen nodig.'; return '' }
     if ((($tot - $nu).TotalDays -lt 50) -and (($nu - $van).TotalHours -gt 24)) {
         try {
-            $r = Invoke-RestMethod -Uri 'https://graph.instagram.com/refresh_access_token' -Body @{ grant_type = 'ig_refresh_token'; access_token = $tok }
+            $r = Invoke-RestMethod -TimeoutSec 30 -Uri 'https://graph.instagram.com/refresh_access_token' -Body @{ grant_type = 'ig_refresh_token'; access_token = $tok }
             if ($r.access_token) {
                 $tok = [string]$r.access_token
                 Set-Prop $k 'Token' (Protect-Text $tok); Set-Prop $k 'TokenVan' $nu.ToString('o')
@@ -1377,14 +1378,14 @@ $InstaJob = {
         $eind = (Get-Date).AddMinutes(15)
         while ($true) {
             Start-Sleep -Seconds 5
-            try { $st = Invoke-RestMethod -Uri ($g + '/' + $id) -Body @{ fields = 'status_code,status'; access_token = $token } } catch { throw ('status: ' + (Fout $_)) }
+            try { $st = Invoke-RestMethod -TimeoutSec 30 -Uri ($g + '/' + $id) -Body @{ fields = 'status_code,status'; access_token = $token } } catch { throw ('status: ' + (Fout $_)) }
             if ($st.status_code -eq 'FINISHED') { break }
             if ($st.status_code -in 'ERROR', 'EXPIRED') { throw ('Instagram kon de video niet verwerken: ' + [string]$st.status) }
             if ((Get-Date) -gt $eind) { throw 'Instagram is na 15 minuten nog niet klaar met verwerken.' }
         }
-        try { $pub = Invoke-RestMethod -Method Post -Uri ($g + '/' + $igId + '/media_publish') -Body @{ creation_id = $id; access_token = $token } } catch { throw ('publiceren: ' + (Fout $_)) }
+        try { $pub = Invoke-RestMethod -TimeoutSec 60 -Method Post -Uri ($g + '/' + $igId + '/media_publish') -Body @{ creation_id = $id; access_token = $token } } catch { throw ('publiceren: ' + (Fout $_)) }
         $link = ''
-        try { $link = [string](Invoke-RestMethod -Uri ($g + '/' + $pub.id) -Body @{ fields = 'permalink'; access_token = $token }).permalink } catch { }
+        try { $link = [string](Invoke-RestMethod -TimeoutSec 30 -Uri ($g + '/' + $pub.id) -Body @{ fields = 'permalink'; access_token = $token }).permalink } catch { }
         "OK|$([string]$pub.id)|$link"
     } catch {
         "FOUT|$(([string]$_.Exception.Message) -replace '[\r\n|]+', ' ')"
@@ -1825,7 +1826,7 @@ function Get-YouTubeAnalytics([string]$token, [string]$van) {
     $tot = (Get-Date).ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)
     $metrics = 'views,engagedViews,averageViewDuration,averageViewPercentage,shares,subscribersGained'
     $u = ('https://youtubeanalytics.googleapis.com/v2/reports?ids=channel%3D%3DMINE&startDate={0}&endDate={1}&metrics={2}&dimensions=video&sort=-views&maxResults=200' -f $van, $tot, $metrics)
-    $r = Invoke-RestMethod -Uri $u -Headers @{ Authorization = "Bearer $token" }
+    $r = Invoke-RestMethod -TimeoutSec 60 -Uri $u -Headers @{ Authorization = "Bearer $token" }
     $kol = @{}; $i = 0
     foreach ($h in @($r.columnHeaders)) { $kol[[string]$h.name] = $i; $i++ }
     $uit = @{}
@@ -1873,7 +1874,7 @@ function Get-YouTubeStats {
     $all = @($ids.Keys)
     for ($i = 0; $i -lt $all.Count; $i += 50) {
         $chunk = $all[$i..([math]::Min($i + 49, $all.Count - 1))] -join ','
-        $r = Invoke-RestMethod -Uri ('https://www.googleapis.com/youtube/v3/videos?part=statistics,snippet&id=' + $chunk) -Headers @{ Authorization = "Bearer $token" }
+        $r = Invoke-RestMethod -TimeoutSec 60 -Uri ('https://www.googleapis.com/youtube/v3/videos?part=statistics,snippet&id=' + $chunk) -Headers @{ Authorization = "Bearer $token" }
         foreach ($v in $r.items) {
             $s = $script:Done[$ids[$v.id]]
             $uur = -1; $dag = ''
@@ -1909,7 +1910,7 @@ function Get-InstaUitleg([string]$m) {
     return ('lukte nu niet (' + $m.Trim() + ').')
 }
 function Get-InstaReelCijfers([string]$token, [string]$basis, [string]$mediaId) {
-    $r = Invoke-RestMethod -Uri ($basis + '/' + $MetaVersie + '/' + $mediaId + '/insights') -Body @{ metric = 'views,ig_reels_avg_watch_time'; access_token = $token }
+    $r = Invoke-RestMethod -TimeoutSec 60 -Uri ($basis + '/' + $MetaVersie + '/' + $mediaId + '/insights') -Body @{ metric = 'views,ig_reels_avg_watch_time'; access_token = $token }
     $uit = @{ Views = 0; KijkSec = 0.0 }
     foreach ($m in @($r.data)) {
         $w = @($m.values)[0].value
@@ -2057,10 +2058,10 @@ function Get-PopulaireShorts([string]$token, [string]$game) {
     $na = (Get-Date).ToUniversalTime().AddDays(-$TrendDagen).ToString('yyyy-MM-ddTHH:mm:ssZ', $inv)
     $u = 'https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoDuration=short&order=viewCount&maxResults=25&publishedAfter=' +
         [uri]::EscapeDataString($na) + '&q=' + [uri]::EscapeDataString($game + ' #shorts')
-    $s = Invoke-RestMethod -Uri $u -Headers @{ Authorization = "Bearer $token" }
+    $s = Invoke-RestMethod -TimeoutSec 60 -Uri $u -Headers @{ Authorization = "Bearer $token" }
     $ids = @(@($s.items) | ForEach-Object { [string]$_.id.videoId } | Where-Object { $_ })
     if (-not $ids.Count) { return @() }
-    $v = Invoke-RestMethod -Uri ('https://www.googleapis.com/youtube/v3/videos?part=snippet,statistics,contentDetails&id=' + ($ids -join ',')) -Headers @{ Authorization = "Bearer $token" }
+    $v = Invoke-RestMethod -TimeoutSec 60 -Uri ('https://www.googleapis.com/youtube/v3/videos?part=snippet,statistics,contentDetails&id=' + ($ids -join ',')) -Headers @{ Authorization = "Bearer $token" }
     $uit = @(@($v.items) | ForEach-Object {
         [pscustomobject]@{ Titel = (Repair-Utf8 ([string]$_.snippet.title)); Kanaal = (Repair-Utf8 ([string]$_.snippet.channelTitle))
             Views = [int64]$_.statistics.viewCount; Duur = (ConvertFrom-IsoDuur ([string]$_.contentDetails.duration)) }
@@ -3080,7 +3081,7 @@ function Connect-YouTube {
         $tok = Get-AccessToken -ZonderKanaalCheck
         Reload-Cfg
         $kan = $null
-        try { $kan = @((Invoke-RestMethod -Uri 'https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true' -Headers @{ Authorization = "Bearer $tok" }).items) | Select-Object -First 1 } catch { }
+        try { $kan = @((Invoke-RestMethod -TimeoutSec 20 -Uri 'https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true' -Headers @{ Authorization = "Bearer $tok" }).items) | Select-Object -First 1 } catch { }
         if ($kan) {
             $naam = [string]$kan.snippet.title
             if ($script:Cfg.KanaalId -and $script:Cfg.KanaalId -ne $kan.id) {

@@ -887,6 +887,16 @@ Check $geweigerd 'andere sleutel (andere pc of account): geweigerd'
 Remove-Item -Recurse -Force $kd -ErrorAction SilentlyContinue
 Remove-Item Env:CLIPPOSTER_TESTROOT
 
+"== Netwerkvragen hebben een time-out (anders bevriest het venster als een server niet antwoordt)"
+$cpAst = [System.Management.Automation.Language.Parser]::ParseFile($src, [ref]$null, [ref]$null)
+foreach ($fn in 'Invoke-TikTokApi', 'Get-TikTokToken', 'Get-YouTubeKanaal', 'Invoke-KliplabServer') {
+    $def = $cpAst.Find({ param($a) $a -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $a.Name -eq $fn }, $true)
+    Check ($def -and $def.Extent.Text -match 'TimeoutSec') ("time-out in " + $fn)
+}
+# Alle Invoke-RestMethod-regels zonder time-out moeten video-uploads zijn (die duren lang en lopen in een taak).
+$zonder = @(Select-String -LiteralPath $src -Pattern 'Invoke-RestMethod' | Where-Object { $_.Line -notmatch 'TimeoutSec|@p\b' -and $_.Line -notmatch '-InFile|/media''\)|/init/|-Method Put' -and $_.Line -notmatch '^\s*#' })
+Check ($zonder.Count -eq 0) ("alle korte netwerkvragen met time-out " + (($zonder | ForEach-Object { 'r' + $_.LineNumber }) -join ' '))
+
 "Kliplab-account (tweestapsverificatie)"
 $accSrc = Join-Path (Join-Path (Join-Path $repo 'Kliplab') 'app') 'account.ps1'
 $t=$null;$e=$null; [void][System.Management.Automation.Language.Parser]::ParseFile($accSrc,[ref]$t,[ref]$e)
