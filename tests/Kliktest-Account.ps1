@@ -83,7 +83,7 @@ function CheckLayout($f, [string]$stap) {
 # Draait Kliplab-AccountPoort; $acties is een lijst scriptblocks die om de beurt op het inlogvenster worden uitgevoerd.
 # Elke actie krijgt het venster ($f); een actie die $false teruggeeft wacht en wordt de volgende tik opnieuw geprobeerd.
 function Draai-Poort([object[]]$acties, [int]$maxSec = 60) {
-    $script:acties = $acties; $script:actieNr = 0; $script:tikFout = ''; $script:vensterGezien = $false; $script:start = Get-Date
+    $script:acties = $acties; $script:actieNr = 0; $script:tikFout = ''; $script:vensterGezien = $false; $script:inActie = $false; $script:start = Get-Date
     $t = New-Object System.Windows.Forms.Timer; $t.Interval = 250
     $t.Add_Tick({
         $f = Venster
@@ -91,6 +91,10 @@ function Draai-Poort([object[]]$acties, [int]$maxSec = 60) {
         if (-not $f -or -not $f.Visible) { return }
         $script:vensterGezien = $true
         if ($script:actieNr -ge $script:acties.Count) { return }
+        # Kliplab roept tijdens een serververzoek DoEvents aan; dan kan deze timer opnieuw afgaan.
+        # Niet aan een volgende actie beginnen zolang de vorige nog loopt.
+        if ($script:inActie) { return }
+        $script:inActie = $true
         try {
             $voor = $Error.Count
             $r = & $script:acties[$script:actieNr] $f
@@ -98,6 +102,7 @@ function Draai-Poort([object[]]$acties, [int]$maxSec = 60) {
             if ($Error.Count -gt $voor) { for ($k = 0; $k -lt ($Error.Count - $voor); $k++) { Write-Host ("      (melding in PowerShell: " + $Error[$k].ToString() + ")") } }
             if ($r -ne $false) { $script:actieNr++ }
         } catch { $script:tikFout = "actie $($script:actieNr): $($_.Exception.Message) (regel $($_.InvocationInfo.ScriptLineNumber))"; $f.Close() }
+        finally { $script:inActie = $false }
     })
     $script:maxSec = $maxSec
     $t.Start()
