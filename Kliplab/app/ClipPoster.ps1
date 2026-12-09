@@ -1579,6 +1579,8 @@ function Update-CijfersWekelijks {
         $rows = @(Get-YouTubeStats)
         $bt = Update-BesteTijd $rows
         $geleerd = @(Format-Geleerd (Update-Geleerd $rows))
+        $tr = Update-Trends $rows
+        if ($tr) { Write-Log ('Populaire Shorts bekeken van: ' + (@($tr.Keys) -join ', ') + '.') }
         Reload-Cfg; Set-Prop $script:Cfg 'CijfersDatum' (Get-Date -Format 'yyyy-MM-dd'); Save-Cfg
         if ($bt) { Write-Log ('Cijfers bekeken: de beste clips gaan voortaan om ' + $bt + '.') }
         foreach ($r in $geleerd) { Write-Log ('Geleerd: ' + $r) }
@@ -1877,7 +1879,7 @@ function Get-YouTubeStats {
             $uur = -1; $dag = ''
             if ($s.datum) { try { $dt = [datetime]::ParseExact([string]$s.datum, 'yyyy-MM-dd HH:mm', [Globalization.CultureInfo]::InvariantCulture); $uur = $dt.Hour; $dag = $dt.ToString('ddd', [Globalization.CultureInfo]'nl-NL') } catch { } }
             $game = Get-GameFromText ([string]$v.snippet.description)
-            $row = [pscustomobject]@{ Titel = $v.snippet.title; Game = $game; Uur = $uur; Dag = $dag; Views = [int]$v.statistics.viewCount; Likes = [int]$v.statistics.likeCount; Id = $v.id
+            $row = [pscustomobject]@{ Key = [string]$ids[$v.id]; IgViews = 0; IgKijk = 0.0; Titel = $v.snippet.title; Game = $game; Uur = $uur; Dag = $dag; Views = [int]$v.statistics.viewCount; Likes = [int]$v.statistics.likeCount; Id = $v.id
                 AnViews = 0; Engaged = 0; Procent = 0.0; Delen = 0; Abonnees = 0
                 Soort = [string]$s.soort; Label = [string]$s.label; Score = $(if ($null -ne $s.score -and [string]$s.score -ne '') { [int]$s.score } else { -1 }); Gekozen = [bool]$s.gekozen
                 Start = $(if ($s.PSObject.Properties.Name -contains 'teaser') { if ($s.teaser) { 'hoogtepunt eerst' } else { 'direct bij de actie' } } else { '' })
@@ -1892,7 +1894,49 @@ function Get-YouTubeStats {
             $rows.Add($row)
         }
     }
+    try { Add-InstaCijfers $rows } catch { Write-Log ('Instagram-cijfers: ' + $_.Exception.Message) }
     return $rows.ToArray()
+}
+
+# ---------------------------------------------------------------- Instagram-cijfers
+# Van elke clip die ook op Instagram staat: weergaven en gemiddelde kijktijd van de Reel. Daaruit schat Kliplab
+# hoeveel kijkers bleven kijken (weergaven x deel van de clip dat gemiddeld bekeken werd), zodat het leren
+# (soort hooktekst, zoom, lengte) YouTube en Instagram samen gebruikt.
+$script:InstaFout = ''
+function Get-InstaUitleg([string]$m) {
+    if ($m -match '\(#10\)|\(#200\)|permission|instagram_manage_insights') { return 'nog geen toestemming voor kijkcijfers. Klik een keer op "Instagram koppelen" (Instellingen > Koppelingen) en geef toestemming voor statistieken.' }
+    if ($m.Length -gt 200) { $m = $m.Substring(0, 200) }
+    return ('lukte nu niet (' + $m.Trim() + ').')
+}
+function Get-InstaReelCijfers([string]$token, [string]$basis, [string]$mediaId) {
+    $r = Invoke-RestMethod -Uri ($basis + '/' + $MetaVersie + '/' + $mediaId + '/insights') -Body @{ metric = 'views,ig_reels_avg_watch_time'; access_token = $token }
+    $uit = @{ Views = 0; KijkSec = 0.0 }
+    foreach ($m in @($r.data)) {
+        $w = @($m.values)[0].value
+        if ([string]$m.name -eq 'views') { $uit.Views = [int]$w }
+        elseif ([string]$m.name -eq 'ig_reels_avg_watch_time') { $uit.KijkSec = [double]$w / 1000.0 }
+    }
+    return $uit
+}
+# Vult bij elke rij (een clip die op YouTube staat) de Instagram-cijfers aan, als die clip ook op Instagram staat.
+function Add-InstaCijfers($rows) {
+    $script:InstaFout = ''
+    $metInsta = @(@($rows) | Where-Object { $_.Key -and $script:Done[$_.Key] -and ([string]$script:Done[$_.Key].instagram) -match '^\d+$' })
+    if (-not $metInsta.Count) { return }
+    $token = Get-InstaToken
+    if (-not $token) { return }
+    $basis = Get-InstaBasis (Get-Koppeling $InstaFile)
+    foreach ($r in ($metInsta | Select-Object -First 50)) {
+        $s = $script:Done[$r.Key]
+        try { $c = Get-InstaReelCijfers $token $basis ([string]$s.instagram) }
+        catch { $script:InstaFout = Get-InstaUitleg ([string]$_.ErrorDetails.Message + ' ' + $_.Exception.Message); Write-Log ('Instagram-cijfers: ' + $script:InstaFout); break }
+        $duur = 0.0; if ($s.PSObject.Properties.Name -contains 'duur') { $duur = [double]$s.duur }
+        $r.IgViews = $c.Views; $r.IgKijk = [math]::Round($c.KijkSec, 1)
+        if ($c.Views -gt 0 -and $duur -gt 0) {
+            $deel = [math]::Min(1.0, $c.KijkSec / $duur)
+            $r.AnViews += $c.Views; $r.Engaged += [int][math]::Round($c.Views * $deel)
+        }
+    }
 }
 
 # "Bleef kijken": van alle keren dat een clip in beeld kwam, hoe vaak keek iemand verder dan het begin (in %).
@@ -1960,8 +2004,10 @@ function Update-Geleerd($rows) {
         lengte = (Get-Leerstand $rows 'Lengte')
     }
     try {
-        New-Item -ItemType Directory -Force -Path (Split-Path -Parent $GeleerdFile) | Out-Null
-        [IO.File]::WriteAllText($GeleerdFile, (([pscustomobject]$g) | ConvertTo-Json -Depth 6), (New-Object System.Text.UTF8Encoding($false)))
+        # De populaire Shorts (Update-Trends) staan ook in geleerd.json: die laten staan.
+        $oud = Lees-GeleerdBestand
+        if ($oud -and $oud.trends) { $g['trends'] = $oud.trends }
+        Save-GeleerdBestand $g
     } catch { Write-Log ('Geleerd bewaren lukte niet: ' + $_.Exception.Message) }
     return $g
 }
@@ -1982,6 +2028,100 @@ function Format-Geleerd($g) {
     } else { $regels.Add(('Zoom: nog te weinig clips om te vergelijken (nodig: {0} met en {0} zonder zoom).' -f $z.nodig)) }
     $l = $g.lengte
     if ($l.beste) { $regels.Add(('Lengte: clips van {0} houden kijkers het best vast ({1}%). Pas de maximale lengte aan als dat nodig is.' -f $l.beste, $l.groepen[$l.beste].bleef)) }
+    return $regels
+}
+
+# ---------------------------------------------------------------- leren van populaire Shorts van jouw games
+# Alleen openbare gegevens via de YouTube-API: titel, lengte en aantal weergaven. Kliplab downloadt geen video's van anderen.
+$TrendDagen = 14          # Shorts van de afgelopen 2 weken
+$TrendGames = 3           # de games waar je het meest van post
+$TrendVoorbeelden = 8     # zoveel titels bewaren per game
+function ConvertFrom-IsoDuur([string]$d) {
+    $m = [regex]::Match($d, '^P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$')
+    if (-not $m.Success -or -not $d -or $d -eq 'P' -or $d -eq 'PT') { return -1 }
+    $s = 0
+    if ($m.Groups[1].Success) { $s += 86400 * [int]$m.Groups[1].Value }
+    if ($m.Groups[2].Success) { $s += 3600 * [int]$m.Groups[2].Value }
+    if ($m.Groups[3].Success) { $s += 60 * [int]$m.Groups[3].Value }
+    if ($m.Groups[4].Success) { $s += [int]$m.Groups[4].Value }
+    return $s
+}
+# De games waar je het meest clips van post (uit je eigen geposte clips).
+function Get-TrendGames($rows) {
+    return @(@($rows) | Where-Object { [string]$_.Game } | Group-Object Game | Sort-Object @{ Expression = 'Count'; Descending = $true }, Name |
+        Select-Object -First $TrendGames | ForEach-Object { [string]$_.Name })
+}
+# De best bekeken Shorts over een game van de afgelopen 2 weken (titel, weergaven, lengte, kanaal).
+function Get-PopulaireShorts([string]$token, [string]$game) {
+    $inv = [Globalization.CultureInfo]::InvariantCulture
+    $na = (Get-Date).ToUniversalTime().AddDays(-$TrendDagen).ToString('yyyy-MM-ddTHH:mm:ssZ', $inv)
+    $u = 'https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoDuration=short&order=viewCount&maxResults=25&publishedAfter=' +
+        [uri]::EscapeDataString($na) + '&q=' + [uri]::EscapeDataString($game + ' #shorts')
+    $s = Invoke-RestMethod -Uri $u -Headers @{ Authorization = "Bearer $token" }
+    $ids = @(@($s.items) | ForEach-Object { [string]$_.id.videoId } | Where-Object { $_ })
+    if (-not $ids.Count) { return @() }
+    $v = Invoke-RestMethod -Uri ('https://www.googleapis.com/youtube/v3/videos?part=snippet,statistics,contentDetails&id=' + ($ids -join ',')) -Headers @{ Authorization = "Bearer $token" }
+    $uit = @(@($v.items) | ForEach-Object {
+        [pscustomobject]@{ Titel = (Repair-Utf8 ([string]$_.snippet.title)); Kanaal = (Repair-Utf8 ([string]$_.snippet.channelTitle))
+            Views = [int64]$_.statistics.viewCount; Duur = (ConvertFrom-IsoDuur ([string]$_.contentDetails.duration)) }
+    } | Where-Object { $_.Titel -and $_.Duur -gt 0 -and $_.Duur -le 180 })
+    return @($uit | Sort-Object Views -Descending)
+}
+# Wat opvalt aan de populaire Shorts: de meest bekeken titels en de gewone lengte (mediaan).
+function Get-TrendSamenvatting([string]$game, $shorts) {
+    $shorts = @($shorts | Sort-Object Views -Descending)
+    $duren = @($shorts | Select-Object -First 10 | ForEach-Object { [int]$_.Duur } | Sort-Object)
+    $med = 0; if ($duren.Count) { $med = $duren[[int][math]::Floor(($duren.Count - 1) / 2)] }
+    return [ordered]@{
+        datum = (Get-Date).ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)
+        shorts = $shorts.Count; lengte = $med
+        voorbeelden = @($shorts | Select-Object -First $TrendVoorbeelden | ForEach-Object { [ordered]@{ titel = $_.Titel; views = $_.Views; duur = $_.Duur } })
+    }
+}
+function Lees-GeleerdBestand {
+    try { if (Test-Path -LiteralPath $GeleerdFile) { return (Get-Content -LiteralPath $GeleerdFile -Raw -Encoding UTF8 | ConvertFrom-Json) } } catch { }
+    return $null
+}
+function Save-GeleerdBestand($g) {
+    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $GeleerdFile) | Out-Null
+    [IO.File]::WriteAllText($GeleerdFile, (([pscustomobject]$g) | ConvertTo-Json -Depth 8), (New-Object System.Text.UTF8Encoding($false)))
+}
+# Haalt per game (de 3 waar je het meest van post) de populaire Shorts op en bewaart wat opvalt in geleerd.json.
+# Het maken van clips geeft die titels aan Claude mee als voorbeeld voor de hooktekst.
+function Update-Trends($rows, [string]$token = '') {
+    $games = @(Get-TrendGames $rows)
+    if (-not $games.Count) { return $null }
+    if (-not $token) { $token = Get-AccessToken }
+    $trends = [ordered]@{}
+    foreach ($game in $games) {
+        try {
+            $sh = @(Get-PopulaireShorts $token $game)
+            if ($sh.Count) { $trends[$game] = Get-TrendSamenvatting $game $sh }
+        } catch { Write-Log ('Populaire Shorts van ' + $game + ' ophalen lukte niet: ' + $_.Exception.Message) }
+    }
+    if (-not $trends.Count) { return $null }
+    try {
+        $g = Lees-GeleerdBestand
+        if (-not $g) { $g = [pscustomobject]@{} }
+        Set-Prop $g 'trends' ([pscustomobject]$trends)
+        Save-GeleerdBestand $g
+    } catch { Write-Log ('Populaire Shorts bewaren lukte niet: ' + $_.Exception.Message) }
+    return $trends
+}
+function Format-Aantal([int64]$n) {
+    if ($n -ge 1000000) { return ([math]::Round($n / 1000000.0, 1).ToString([Globalization.CultureInfo]'nl-NL') + ' mln') }
+    if ($n -ge 1000) { return ([math]::Round($n / 1000.0).ToString() + 'k') }
+    return [string]$n
+}
+# Wat Kliplab weet over populaire Shorts van jouw games, in gewone taal.
+function Format-Trends($trends) {
+    $regels = New-Object System.Collections.Generic.List[string]
+    if (-not $trends) { return $regels }
+    foreach ($p in @($trends.PSObject.Properties)) {
+        $t = $p.Value
+        $regels.Add(('{0}: de best bekeken Shorts van de afgelopen 2 weken zijn meestal {1} seconden.' -f $p.Name, $t.lengte))
+        foreach ($v in @($t.voorbeelden | Select-Object -First 3)) { $regels.Add(('  "{0}" ({1} weergaven)' -f $v.titel, (Format-Aantal ([int64]$v.views)))) }
+    }
     return $regels
 }
 
@@ -2008,7 +2148,12 @@ function Format-Stats($rows) {
     $advies = New-Object System.Collections.Generic.List[string]
     $metAn = @($rows | Where-Object { [int]$_.AnViews -gt 0 })
     if ($metAn.Count) {
-        [void]$sb.AppendLine(); [void]$sb.AppendLine('Houden je clips kijkers vast? (YouTube, cijfers lopen 1 a 2 dagen achter)')
+        $ig = @($rows | Where-Object { [int]$_.IgViews -gt 0 })
+        [void]$sb.AppendLine(); [void]$sb.AppendLine(('Houden je clips kijkers vast? ({0}, cijfers lopen 1 a 2 dagen achter)' -f $(if ($ig.Count) { 'YouTube en Instagram samen' } else { 'YouTube' })))
+        if ($ig.Count) {
+            $igv = ($ig | Measure-Object IgViews -Sum).Sum; $igk = [math]::Round((($ig | Measure-Object IgKijk -Average).Average), 1)
+            [void]$sb.AppendLine(('  Instagram: {0} weergaven op {1} Reels, gemiddeld {2} s bekeken (bleef kijken is daar geschat uit de kijktijd)' -f $igv, $ig.Count, $igk.ToString([Globalization.CultureInfo]'nl-NL')))
+        }
         [void]$sb.AppendLine(('  Bleef kijken: {0}%   (van alle keren dat een clip in beeld kwam, keek men zo vaak verder dan het begin)' -f (Get-BleefProcent $metAn)))
         [void]$sb.AppendLine(('  Gemiddeld bekeken: {0}% van de clip' -f (Get-GemProcent $metAn)))
         $d = ($metAn | Measure-Object Delen -Sum).Sum; $ab = ($metAn | Measure-Object Abonnees -Sum).Sum
@@ -2029,6 +2174,7 @@ function Format-Stats($rows) {
     } elseif ($script:AnalyticsFout) {
         [void]$sb.AppendLine(); [void]$sb.AppendLine('Kijkduur per clip: ' + $script:AnalyticsFout)
     }
+    if ($script:InstaFout) { [void]$sb.AppendLine(); [void]$sb.AppendLine('Instagram-cijfers: ' + $script:InstaFout) }
     [void]$sb.AppendLine(); [void]$sb.AppendLine('Gemiddeld aantal weergaven per game:')
     foreach ($g in ($rows | Group-Object Game | Sort-Object Name)) {
         $avg = [math]::Round((($g.Group | Measure-Object Views -Average).Average), 0)
@@ -2057,6 +2203,12 @@ function Format-Stats($rows) {
     if ($geleerd.Count) {
         [void]$sb.AppendLine(); [void]$sb.AppendLine('Wat Kliplab hiervan leert (gebruikt bij de volgende clips):')
         foreach ($r in $geleerd) { [void]$sb.AppendLine('  ' + $r) }
+    }
+    $gb = Lees-GeleerdBestand
+    $tr = @(); if ($gb -and $gb.trends) { $tr = @(Format-Trends $gb.trends) }
+    if ($tr.Count) {
+        [void]$sb.AppendLine(); [void]$sb.AppendLine('Populaire Shorts van jouw games (Kliplab gebruikt deze titels als voorbeeld voor de hooktekst):')
+        foreach ($r in $tr) { [void]$sb.AppendLine('  ' + $r) }
     }
     return $sb.ToString()
 }
@@ -2881,6 +3033,9 @@ function Show-Cijfers {
         Set-Status 'Cijfers ophalen bij YouTube...'
         $rows = @(Get-YouTubeStats)
         [void](Update-BesteTijd $rows)
+        $gb = Lees-GeleerdBestand; $td = ''
+        if ($gb -and $gb.trends) { $td = @($gb.trends.PSObject.Properties | ForEach-Object { [string]$_.Value.datum } | Sort-Object)[0] }
+        if (-not $td -or $td -lt (Get-Date).AddDays(-7).ToString('yyyy-MM-dd')) { Set-Status 'Populaire Shorts van jouw games bekijken...'; try { [void](Update-Trends $rows) } catch { } }
         Reload-Cfg; Set-Prop $script:Cfg 'CijfersDatum' (Get-Date -Format 'yyyy-MM-dd'); Save-Cfg
         $txtS = Format-Stats $rows; Set-Status ''; [System.Windows.Forms.MessageBox]::Show($txtS, 'Cijfers') | Out-Null
     }
