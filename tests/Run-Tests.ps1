@@ -333,6 +333,113 @@ Save-Cfg; Save-Cfg   # zorgt voor een .bak
 Check ($script:Cfg.KanaalId -eq 'UCnieuw123') 'reservekopie gebruikt, kanaalcontrole blijft'
 Check ((Load-Json $ConfigFile $null).KanaalId -eq 'UCnieuw123') 'config.json hersteld'
 
+"=================== Meerdere kanalen (extra accounts naast het hoofdkanaal) ==================="
+$env:CLIPPOSTER_TESTROOT = New-TestRoot 'clipposter-test-kanalen'
+. $src -GeenVenster
+$hoofdQ = @(Get-Queue (Get-AllClips)).Count
+$hoofdStatus = (Get-Content -LiteralPath $StatusFile -Raw)
+"== Namen van kanalen"
+Check ((Get-KanaalSlug 'PowNews Uitgelegd!') -eq 'pownews-uitgelegd') 'naam wordt een veilige mapnaam'
+Check ((Get-KanaalSlug '..\..\Windows') -eq 'windows') 'geen map buiten de kanalenmap'
+Check ((Get-KanaalSlug 'Café Über') -eq 'cafe-uber') 'accenten weg'
+Check (-not (Get-KanaalSlug '  !!  ')) 'naam zonder letters of cijfers: leeg'
+Check ((Get-KanaalSlug 'CON') -eq 'con-kanaal') 'naam die Windows niet toestaat'
+"== Hoofdkanaal blijft zoals het was"
+Check (@(Get-Kanalen).Count -eq 1 -and (Get-Kanalen)[0].Naam -eq 'playingparentsnl' -and -not (Get-Kanalen)[0].Slug) 'alleen het hoofdkanaal'
+Check ($AppDir -eq $BasisAppDir -and $TaskName -eq 'Kliplab automatisch posten') 'hoofdkanaal: zelfde map en taak als altijd'
+Check ((Get-TaakArgumenten 'C:\Kliplab\ClipPoster.ps1') -notmatch 'Kanaal') 'taak van het hoofdkanaal zonder -Kanaal'
+"== Kanaal toevoegen"
+$slug = New-Kanaal 'PowNews Uitgelegd'
+Check ($slug -eq 'pownews-uitgelegd' -and (Test-KanaalBestaat $slug)) 'kanaal gemaakt'
+$fout = ''; try { [void](New-Kanaal 'pownews uitgelegd') } catch { $fout = $_.Exception.Message }
+Check ($fout -match 'al een kanaal') 'zelfde naam twee keer kan niet'
+$fout = ''; try { [void](New-Kanaal '!!!') } catch { $fout = $_.Exception.Message }
+Check ($fout -match 'letters') 'naam zonder letters kan niet'
+$kc = Load-Json (Join-Path (Join-Path (Get-KanalenMap) $slug) 'config.json') $null
+Check ([int]$kc.MinScore -eq 0 -and -not $kc.OrigineelVerplicht -and -not $kc.GameVerplicht -and -not $kc.KanaalId) 'nieuw kanaal: alle video''s mogen mee, nog geen YouTube-kanaal'
+Check ($kc.NtfyTopic -eq $script:Cfg.NtfyTopic) 'meldingen naar dezelfde telefoon-app'
+Check ((Format-Pad $kc.ClipsMap) -eq (Format-Pad (Get-StandaardKanaalmap $slug)) -and (Test-Path -LiteralPath (Join-Path $kc.ClipsMap 'Vandaag posten'))) 'eigen clipsmap met Vandaag posten'
+Check ((@($kc.Tijden) -join ',') -ne (@($script:Cfg.Tijden) -join ',')) 'andere posttijden dan het hoofdkanaal'
+"== Wisselen naar het extra kanaal"
+Use-Kanaal $slug
+Check ($KanaalSlug -eq $slug -and $AppDir -eq (Join-Path (Get-KanalenMap) $slug)) 'eigen gegevensmap'
+Check ((Split-Path $ConfigFile) -eq $AppDir -and (Split-Path $StatusFile) -eq $AppDir -and (Split-Path $TokenFile) -eq $AppDir -and (Split-Path $InstaFile) -eq $AppDir -and (Split-Path $TikTokFile) -eq $AppDir -and (Split-Path $LockFile) -eq $AppDir -and (Split-Path $GeleerdFile) -eq $AppDir) 'instellingen, status, inlog, koppelingen, slot en cijfers per kanaal'
+Check ($TaskName -eq 'Kliplab automatisch posten (pownews-uitgelegd)') "eigen Windows-taak: $TaskName"
+Check ((Get-TaakArgumenten 'C:\Kliplab\ClipPoster.ps1') -match '-Auto -Kanaal "pownews-uitgelegd"$') 'taak start met -Kanaal'
+Check ($script:Cfg.KanaalNaam -eq 'PowNews Uitgelegd' -and (Get-KanaalTekst) -eq 'PowNews Uitgelegd') 'eigen instellingen geladen'
+Check ((Format-Pad $SocialsDir) -eq (Format-Pad (Get-StandaardKanaalmap $slug))) 'eigen clipsmap'
+Check (@(Get-AllClips).Count -eq 0) 'ziet de clips van het hoofdkanaal niet'
+Check ((Get-HoofdKoppeling 'tiktok.json') -eq $null) 'nog geen koppelingen van het hoofdkanaal om voor te stellen'
+"== Video's van buiten Kliplab (bijv. HeyGen) in de wachtrij"
+foreach ($n in '1 - Waarom de minister wegliep', '2 - Hoe zit het met de huurprijs') {
+    [IO.File]::WriteAllBytes((Join-Path $VandaagDir ($n + '.mp4')), [byte[]](1..200))
+    [IO.File]::WriteAllText((Join-Path $VandaagDir ($n + '.txt')), "Zo zit het echt. #uitleg #nieuws", (New-Object System.Text.UTF8Encoding($true)))
+    $o = (Get-Date).AddMinutes(-30); $f = Get-Item -LiteralPath (Join-Path $VandaagDir ($n + '.mp4')); $f.CreationTime = $o; $f.LastWriteTime = $o
+}
+$kq = @(Get-Queue (Get-AllClips))
+Check ($kq.Count -eq 2 -and $kq[0].Title -eq 'Waarom de minister wegliep') "twee video's in de wachtrij ($($kq.Count))"
+"== Posten op het extra kanaal raakt het hoofdkanaal niet"
+$r = Complete-Upload $kq[0].Key $kq[0].Game 'OK|uitleg1|public|UCuitleg|PowNews Uitgelegd'
+Check ($script:Cfg.KanaalId -eq 'UCuitleg' -and -not $script:Cfg.AutoGepauzeerd) 'eerste upload: kanaal onthouden'
+Check (@(Get-Queue (Get-AllClips)).Count -eq 1) 'gepost: uit de wachtrij van dit kanaal'
+Check ((Get-Content -LiteralPath (Join-Path $BasisAppDir 'gepost-v4.json') -Raw) -eq $hoofdStatus) 'status van het hoofdkanaal onveranderd'
+Check ((Get-AnderKanaalMetYouTube 'UC0EU7Am-oiUnpg_yv9FHJkQ') -eq 'playingparentsnl' -and -not (Get-AnderKanaalMetYouTube 'UCuitleg')) 'weet welk YouTube-kanaal bij welk kanaal hoort'
+"== Meldingen met de kanaalnaam ervoor"
+$script:PhoneLog = @(); Send-Phone 'Kliplab: gepost' 'test'
+Check (@($script:PhoneLog)[-1] -like '`[PowNews Uitgelegd`] Kliplab: gepost*') "melding: $(@($script:PhoneLog)[-1])"
+"== Nooit op het YouTube-kanaal van een ander kanaal"
+$slug2 = New-Kanaal 'Tweede test'
+Use-Kanaal $slug2
+Set-Content -LiteralPath $TokenFile -Value 'nep'
+function Get-YouTubeKanaal([string]$token) { [pscustomobject]@{ id = 'UC0EU7Am-oiUnpg_yv9FHJkQ'; snippet = [pscustomobject]@{ title = 'playingparentsnl' } } }
+$fout = ''; try { Assert-YouTubeKanaal 'tok' } catch { $fout = $_.Exception.Message }
+Check ($fout -match 'playingparentsnl' -and $fout -match 'niets geüpload') 'inlog van het hoofdkanaal: upload tegengehouden'
+Check (-not (Test-Path -LiteralPath $TokenFile)) 'die inlog is weggegooid'
+function Get-YouTubeKanaal([string]$token) { [pscustomobject]@{ id = 'UCtweede'; snippet = [pscustomobject]@{ title = 'Tweede' } } }
+$fout = ''; try { Assert-YouTubeKanaal 'tok' } catch { $fout = $_.Exception.Message }
+Check (-not $fout) 'eigen YouTube-kanaal: upload mag'
+New-Item -ItemType Directory -Force $VandaagDir | Out-Null
+[IO.File]::WriteAllBytes((Join-Path $VandaagDir '1 - Test.mp4'), [byte[]](1..200)); Set-Content -LiteralPath (Join-Path $VandaagDir '1 - Test.txt') -Value 'Test #test'
+$t2 = @(Get-AllClips)[0]
+$r = Complete-Upload $t2.Key $t2.Game 'OK|x1|public|UCuitleg|PowNews Uitgelegd'
+Check ($script:Cfg.AutoGepauzeerd -and -not $script:Cfg.KanaalId -and -not (@(Get-AllClips)[0].Gepost)) 'upload op het YouTube-kanaal van een ander kanaal: niet gepost, pauze'
+"== Elk kanaal een eigen map"
+$c2 = Load-Json $ConfigFile $null; $c2.ClipsMap = Get-StandaardClipsmap; Save-Json $ConfigFile $c2
+$fout = ''; try { [void](Get-AllClips) } catch { $fout = $_.Exception.Message }
+Check ($fout -match 'dezelfde map' -and $fout -match 'playingparentsnl') 'zelfde map als het hoofdkanaal: dit kanaal stopt'
+Use-Kanaal ''
+$fout = ''; try { $hq = @(Get-Queue (Get-AllClips)).Count } catch { $fout = $_.Exception.Message }
+Check (-not $fout -and $hq -eq $hoofdQ) "hoofdkanaal gaat gewoon door ($hq in de wachtrij)"
+"== Instagram: elk kanaal een eigen account"
+Save-Json (Join-Path $BasisAppDir 'instagram.json') ([pscustomobject]@{ IgId = '1789'; IgNaam = 'playingparentsnl'; AppId = 'app1'; Soort = 'facebook' })
+Use-Kanaal $slug
+Check ((Get-HoofdKoppeling 'instagram.json').AppId -eq 'app1') 'eigen app-sleutels van het hoofdkanaal worden voorgesteld'
+Save-Json $InstaFile ([pscustomobject]@{ IgId = '1789'; IgNaam = 'playingparentsnl' })
+Check ((Get-AnderKanaalMetInsta) -eq 'playingparentsnl') 'zelfde Instagram-account als het hoofdkanaal: herkend'
+Save-Json $InstaFile ([pscustomobject]@{ IgId = '2468'; IgNaam = 'pownewsuitgelegd' })
+Check (-not (Get-AnderKanaalMetInsta)) 'eigen Instagram-account: in orde'
+"== Google-project van het hoofdkanaal gebruiken"
+Check ((Get-SecretPad) -eq $SecretFile) 'geen client_secret.json: eigen pad (centrale koppeling)'
+Set-Content -LiteralPath (Join-Path $BasisAppDir 'client_secret.json') -Value '{"installed":{"client_id":"x"}}'
+Check ((Get-SecretPad) -eq (Join-Path $BasisAppDir 'client_secret.json')) 'client_secret.json van het hoofdkanaal'
+"== Starten voor een kanaal (Windows-taak)"
+. $src -GeenVenster -Kanaal 'PowNews Uitgelegd'
+Check ($KanaalSlug -eq 'pownews-uitgelegd' -and $script:Cfg.KanaalId -eq 'UCuitleg') 'start met -Kanaal laadt dat kanaal'
+Check (@(Get-Kanalen).Count -eq 3) 'drie kanalen'
+$fout = ''; try { . $src -GeenVenster -AlsModule -Kanaal 'bestaat niet' } catch { $fout = $_.Exception.Message }
+Check ($fout -match 'bestaat niet') 'onbekend kanaal: niets posten, geen nieuw kanaal'
+Check (-not (Test-Path -LiteralPath (Join-Path (Get-KanalenMap) 'bestaat-niet'))) 'geen lege map gemaakt'
+. $src -GeenVenster
+Check (-not $KanaalSlug -and @(Get-Queue (Get-AllClips)).Count -eq $hoofdQ) 'gewoon starten: hoofdkanaal'
+"== Half wisselen kan niet (onleesbare instellingen van een kanaal)"
+. $src -GeenVenster -AlsModule
+$kapot = New-Kanaal 'Kapot kanaal'
+'{ kapot' | Set-Content (Join-Path (Join-Path (Get-KanalenMap) $kapot) 'config.json')
+$fout = ''; try { Use-Kanaal $kapot } catch { $fout = $_.Exception.Message }
+Check ($fout -match 'onleesbaar') 'wisselen naar een kapot kanaal: duidelijke melding'
+Check (-not $KanaalSlug -and $AppDir -eq $BasisAppDir -and $script:Cfg.KanaalNaam -eq 'playingparentsnl' -and $TaskName -eq 'Kliplab automatisch posten') 'helemaal terug naar het vorige kanaal'
+Check (@(Get-Queue (Get-AllClips)).Count -eq $hoofdQ) 'hoofdkanaal werkt daarna gewoon'
+
 "=================== Viraal: score, beste posttijd en cijfers (Clip-poster) ==================="
 $env:CLIPPOSTER_TESTROOT = New-TestRoot 'clipposter-test-4'
 . $src -GeenVenster

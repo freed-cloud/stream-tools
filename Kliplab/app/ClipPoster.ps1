@@ -16,12 +16,14 @@
 #   video klaarzetten en zelf uploaden. De clips die nog naar TikTok moeten staan in een eigen lijst.
 # - Instagram (met een eigen Meta-app, via de officiële Instagram Graph API): posten als Reel.
 # - Klaar op YouTube en TikTok: video en tekst gaan naar de map "Gepost". Er wordt niets verwijderd.
+# - Meerdere kanalen: naast het hoofdkanaal kunnen extra kanalen, elk met eigen koppelingen, map en wachtrij.
 # Werkt met Windows PowerShell 5.1 (standaard in Windows 10 en 11).
 #
 # Opstarten zonder venster (voor de Windows-taak):  ClipPoster.ps1 -Auto
 # Alleen kijken wat er gepost zou worden:              ClipPoster.ps1 -Auto -Proef
+# Voor een extra kanaal:                              ClipPoster.ps1 -Auto -Kanaal <naam>
 
-param([switch]$Auto, [switch]$Proef, [switch]$GeenVenster, [switch]$AlsModule)
+param([switch]$Auto, [switch]$Proef, [switch]$GeenVenster, [switch]$AlsModule, [string]$Kanaal = '')
 
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -64,25 +66,57 @@ Add-Type -AssemblyName System.Web
 if ($env:CLIPPOSTER_TESTROOT) {
     $Desktop  = Join-Path $env:CLIPPOSTER_TESTROOT 'Desktop'
     $VideosDir = Join-Path $env:CLIPPOSTER_TESTROOT 'Videos'
-    $AppDir   = Kliplab-Gegevensmap 'Posten' 'ClipPoster' (Join-Path $env:CLIPPOSTER_TESTROOT 'AppData')
+    $BasisAppDir = Kliplab-Gegevensmap 'Posten' 'ClipPoster' (Join-Path $env:CLIPPOSTER_TESTROOT 'AppData')
 } else {
     $Desktop  = [Environment]::GetFolderPath('Desktop')
     $VideosDir = [Environment]::GetFolderPath('MyVideos')
-    $AppDir   = Kliplab-Gegevensmap 'Posten' 'ClipPoster'   # vroeger %APPDATA%\ClipPoster
+    $BasisAppDir = Kliplab-Gegevensmap 'Posten' 'ClipPoster'   # vroeger %APPDATA%\ClipPoster
 }
-$ConfigFile = Join-Path $AppDir 'config.json'
-$SecretFile = Join-Path $AppDir 'client_secret.json'
-$TokenFile  = Join-Path $AppDir 'token.dat'
-$StatusFile = Join-Path $AppDir 'gepost-v4.json'
-$LogFile    = Join-Path $AppDir 'log.txt'
-# Wat Kliplab uit de cijfers geleerd heeft. Staat bij de Kliplab-instellingen, want het maken van clips leest het.
-if ($env:CLIPPOSTER_TESTROOT) { $GeleerdFile = Join-Path (Join-Path (Join-Path $env:CLIPPOSTER_TESTROOT 'AppData') 'Kliplab') 'geleerd.json' }
-else { $GeleerdFile = Join-Path (Join-Path $env:APPDATA 'Kliplab') 'geleerd.json' }
-$TaskName   = $KliplabTaaknaam   # vroeger 'Clip-poster automatisch' (wordt omgezet in Get-AutoTask)
+
+# ---------------------------------------------------------------- kanalen (meerdere accounts)
+# Kliplab kan voor meerdere kanalen posten, elk met een eigen YouTube-, Instagram- en TikTok-koppeling.
+# - Het hoofdkanaal (zoals het altijd was) houdt zijn instellingen in de Posten-map zelf.
+# - Elk extra kanaal heeft een eigen map Posten\Kanalen\<naam>: eigen instellingen, koppelingen, wachtrij-status,
+#   logboek en Windows-taak, en een eigen clipsmap (standaard Video's\Kliplab\Kanalen\<naam>).
+# Zo kan een kanaal nooit de clips of de inlog van een ander kanaal gebruiken.
+
+# Veilige mapnaam voor een kanaal: kleine letters, cijfers, - en _. Leeg als er niets bruikbaars overblijft.
+function Get-KanaalSlug([string]$naam) {
+    $s = ([string]$naam).Trim().ToLowerInvariant().Normalize([Text.NormalizationForm]::FormD) -replace '\p{Mn}', ''
+    $s = ($s -replace '[^a-z0-9_-]+', '-').Trim('-', '_')
+    if ($s.Length -gt 40) { $s = $s.Substring(0, 40).Trim('-', '_') }
+    if ($s -match '^(con|prn|aux|nul|com\d|lpt\d)$') { $s += '-kanaal' }   # namen die Windows niet toestaat
+    return $s
+}
+function Get-KanalenMap { return (Join-Path $BasisAppDir 'Kanalen') }
+function Test-KanaalBestaat([string]$slug) { return [bool]($slug -and (Test-Path -LiteralPath (Join-Path (Join-Path (Get-KanalenMap) $slug) 'config.json'))) }
+# Alle bestanden en de taaknaam voor het gekozen kanaal ('' = hoofdkanaal).
+function Set-KanaalPaden([string]$slug) {
+    $script:KanaalSlug = $slug
+    $script:AppDir = $(if ($slug) { Join-Path (Get-KanalenMap) $slug } else { $BasisAppDir })
+    if (-not (Test-Path -LiteralPath $script:AppDir)) { New-Item -ItemType Directory -Path $script:AppDir -Force | Out-Null }
+    $script:ConfigFile = Join-Path $script:AppDir 'config.json'
+    $script:SecretFile = Join-Path $script:AppDir 'client_secret.json'
+    $script:TokenFile  = Join-Path $script:AppDir 'token.dat'
+    $script:StatusFile = Join-Path $script:AppDir 'gepost-v4.json'
+    $script:LogFile    = Join-Path $script:AppDir 'log.txt'
+    # Slot: er kan per kanaal maar één upload tegelijk lopen (venster of automatische taak).
+    $script:LockFile   = Join-Path $script:AppDir 'upload.lock'
+    $script:MusicLockFile = Join-Path $script:AppDir 'muziek.lock'
+    $script:TikTokFile = Join-Path $script:AppDir 'tiktok.json'
+    $script:InstaFile  = Join-Path $script:AppDir 'instagram.json'
+    # Wat Kliplab uit de cijfers geleerd heeft. Bij het hoofdkanaal staat dat bij de Kliplab-instellingen, want
+    # het maken van clips leest het. Een extra kanaal leert apart, zodat het de clips van de stream niet beïnvloedt.
+    if ($slug) { $script:GeleerdFile = Join-Path $script:AppDir 'geleerd.json' }
+    elseif ($env:CLIPPOSTER_TESTROOT) { $script:GeleerdFile = Join-Path (Join-Path (Join-Path $env:CLIPPOSTER_TESTROOT 'AppData') 'Kliplab') 'geleerd.json' }
+    else { $script:GeleerdFile = Join-Path (Join-Path $env:APPDATA 'Kliplab') 'geleerd.json' }
+    # Elk kanaal heeft een eigen Windows-taak. (Het hoofdkanaal heette vroeger 'Clip-poster automatisch'.)
+    $script:TaskName = $(if ($slug) { $KliplabTaaknaam + ' (' + $slug + ')' } else { $KliplabTaaknaam })
+}
+Set-KanaalPaden ''
 # Naam in vensters en meldingen: in de Kliplab-map (of als onderdeel van Kliplab) heet het Kliplab.
 $Merk = 'Clip-poster'; $MerkDe = 'de Clip-poster'; $MerkDeH = 'De Clip-poster'
 if ($AlsModule -or (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'Stream-app.ps1'))) { $Merk = 'Kliplab'; $MerkDe = 'Kliplab'; $MerkDeH = 'Kliplab' }
-if (-not (Test-Path -LiteralPath $AppDir)) { New-Item -ItemType Directory -Path $AppDir -Force | Out-Null }
 # Kluis: geposte clips worden versleuteld bewaard (alleen via Kliplab te openen).
 if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'kluis.ps1')) { . (Join-Path $PSScriptRoot 'kluis.ps1') }
 
@@ -108,6 +142,20 @@ function Save-Json($path, $obj) {
 function Set-Prop($obj, [string]$name, $value) {
     if ($obj.PSObject.Properties.Name -contains $name) { $obj.$name = $value }
     else { $obj | Add-Member -NotePropertyName $name -NotePropertyValue $value }
+}
+
+# Gestart voor een extra kanaal (-Kanaal <naam>)? Alleen een kanaal dat al bestaat: een tikfout in een
+# Windows-taak mag nooit stilletjes een nieuw, leeg kanaal maken.
+if ($Kanaal) {
+    $startSlug = Get-KanaalSlug $Kanaal
+    if (-not (Test-KanaalBestaat $startSlug)) {
+        $m = ('Het kanaal "{0}" bestaat niet (meer) in {1}. Er wordt niets gepost.' -f $Kanaal, $MerkDe)
+        Write-Log $m   # in het logboek van het hoofdkanaal
+        if ($script:HasGui -and -not $AlsModule) { [System.Windows.Forms.MessageBox]::Show($m, $Merk) | Out-Null }
+        if ($AlsModule) { throw $m }
+        exit 1
+    }
+    Set-KanaalPaden $startSlug
 }
 
 # ---------------------------------------------------------------- instellingen
@@ -162,44 +210,48 @@ $DefaultCfg = [pscustomobject]@{
     BesteTijd     = ''
     CijfersDatum  = ''
 }
-$script:Cfg = Load-Json $ConfigFile $null
-if (-not $script:Cfg -and (Test-Path -LiteralPath $ConfigFile)) {
-    # config.json bestaat maar is onleesbaar: eerst de reservekopie, en anders stoppen (nooit overschrijven:
-    # dan zou de kanaalcontrole wegvallen en kunnen clips dubbel gepost worden).
-    $script:Cfg = Load-Json ($ConfigFile + '.bak') $null
-    if ($script:Cfg) { Write-Log 'config.json was onleesbaar; de reservekopie (config.json.bak) is gebruikt.'; Save-Json $ConfigFile $script:Cfg }
-    else {
-        $m = 'De instellingen (config.json in ' + $AppDir + ') zijn onleesbaar en er is geen bruikbare reservekopie. Uit veiligheid wordt er niets gepost. Herstel of verwijder het bestand.'
-        Write-Log $m
-        if ($script:HasGui) { [System.Windows.Forms.MessageBox]::Show($m, $Merk) | Out-Null }
-        if ($AlsModule) { throw $m }
-        exit 1
+function Complete-Cfg { foreach ($p in $DefaultCfg.PSObject.Properties) { if (-not ($script:Cfg.PSObject.Properties.Name -contains $p.Name)) { Set-Prop $script:Cfg $p.Name $p.Value } } }
+function Save-Cfg { Save-Json $ConfigFile $script:Cfg }
+# Instellingen van het gekozen kanaal inlezen (bij het starten, en als je in Kliplab van kanaal wisselt).
+function Initialize-Cfg {
+    $script:Cfg = Load-Json $ConfigFile $null
+    if (-not $script:Cfg -and (Test-Path -LiteralPath $ConfigFile)) {
+        # config.json bestaat maar is onleesbaar: eerst de reservekopie, en anders stoppen (nooit overschrijven:
+        # dan zou de kanaalcontrole wegvallen en kunnen clips dubbel gepost worden).
+        $script:Cfg = Load-Json ($ConfigFile + '.bak') $null
+        if ($script:Cfg) { Write-Log 'config.json was onleesbaar; de reservekopie (config.json.bak) is gebruikt.'; Save-Json $ConfigFile $script:Cfg }
+        else {
+            $m = 'De instellingen (config.json in ' + $AppDir + ') zijn onleesbaar en er is geen bruikbare reservekopie. Uit veiligheid wordt er niets gepost. Herstel of verwijder het bestand.'
+            Write-Log $m
+            if ($script:HasGui) { [System.Windows.Forms.MessageBox]::Show($m, $Merk) | Out-Null }
+            if ($AlsModule) { throw $m }
+            exit 1
+        }
+    }
+    $cfgVersie = 0
+    if ($script:Cfg -and ($script:Cfg.PSObject.Properties.Name -contains 'Versie')) { $cfgVersie = [int]$script:Cfg.Versie }
+    if (-not $script:Cfg -or $cfgVersie -lt 4) {
+        # Nieuwe installatie (of heel oude versie): beginnen met de standaardinstellingen.
+        $old = $script:Cfg
+        $script:Cfg = $DefaultCfg.PSObject.Copy()
+        if ($old -and ($old.PSObject.Properties.Name -contains 'Privacy') -and $old.Privacy) { $script:Cfg.Privacy = [string]$old.Privacy }
+        Save-Json $ConfigFile $script:Cfg
+    } elseif ($cfgVersie -eq 4) {
+        # Overstap van versie 4: wat al in config.json stond blijft staan, de rest krijgt de standaardwaarde.
+        $script:Cfg.Versie = 5
+        Save-Json $ConfigFile $script:Cfg
+    }
+    Complete-Cfg
+    if (-not $script:Cfg.NtfyTopic) {
+        $chars = 'abcdefghijkmnpqrstuvwxyz23456789'.ToCharArray()
+        $rnd = New-Object byte[] 12; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($rnd)
+        $pre = ([string]$script:Cfg.KanaalNaam).ToLower() -replace '[^a-z0-9]', ''
+        if (-not $pre) { $pre = 'clipposter' }
+        $script:Cfg.NtfyTopic = $pre + '-' + (-join ($rnd | ForEach-Object { $chars[$_ % $chars.Length] }))
+        Save-Cfg
     }
 }
-$cfgVersie = 0
-if ($script:Cfg -and ($script:Cfg.PSObject.Properties.Name -contains 'Versie')) { $cfgVersie = [int]$script:Cfg.Versie }
-if (-not $script:Cfg -or $cfgVersie -lt 4) {
-    # Nieuwe installatie (of heel oude versie): beginnen met de standaardinstellingen.
-    $old = $script:Cfg
-    $script:Cfg = $DefaultCfg.PSObject.Copy()
-    if ($old -and ($old.PSObject.Properties.Name -contains 'Privacy') -and $old.Privacy) { $script:Cfg.Privacy = [string]$old.Privacy }
-    Save-Json $ConfigFile $script:Cfg
-} elseif ($cfgVersie -eq 4) {
-    # Overstap van versie 4: wat al in config.json stond blijft staan, de rest krijgt de standaardwaarde.
-    $script:Cfg.Versie = 5
-    Save-Json $ConfigFile $script:Cfg
-}
-function Complete-Cfg { foreach ($p in $DefaultCfg.PSObject.Properties) { if (-not ($script:Cfg.PSObject.Properties.Name -contains $p.Name)) { Set-Prop $script:Cfg $p.Name $p.Value } } }
-Complete-Cfg
-function Save-Cfg { Save-Json $ConfigFile $script:Cfg }
-if (-not $script:Cfg.NtfyTopic) {
-    $chars = 'abcdefghijkmnpqrstuvwxyz23456789'.ToCharArray()
-    $rnd = New-Object byte[] 12; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($rnd)
-    $pre = ([string]$script:Cfg.KanaalNaam).ToLower() -replace '[^a-z0-9]', ''
-    if (-not $pre) { $pre = 'clipposter' }
-    $script:Cfg.NtfyTopic = $pre + '-' + (-join ($rnd | ForEach-Object { $chars[$_ % $chars.Length] }))
-    Save-Cfg
-}
+Initialize-Cfg
 # Naam voor in meldingen: de kanaalnaam, of "je kanaal".
 function Get-KanaalTekst { if ([string]$script:Cfg.KanaalNaam) { return [string]$script:Cfg.KanaalNaam } else { return 'je eigen kanaal' } }
 # "het kanaal X" of "je eigen kanaal" (anders staat er "kies het kanaal je eigen kanaal").
@@ -217,26 +269,109 @@ function Get-StandaardClipsmap {
     if ($env:CLIPPOSTER_TESTROOT -or (Test-Path -LiteralPath $oud)) { return $oud }
     return (Join-Path $VideosDir 'Kliplab\Socials')
 }
-function Set-Folders {
-    $m = [string]$script:Cfg.ClipsMap
+# Standaard clipsmap van een extra kanaal: Video's\Kliplab\Kanalen\<naam>.
+function Get-StandaardKanaalmap([string]$slug) { return (Join-Path (Join-Path (Join-Path $VideosDir 'Kliplab') 'Kanalen') $slug) }
+# De clipsmap die een kanaal echt gebruikt. Een extra kanaal valt nooit terug op de map van de stream
+# (Kliplab > Instellingen > SocialsMap): dan zou het de clips van het hoofdkanaal kunnen posten.
+function Get-EffectieveClipsmap($cfg, [string]$slug) {
+    $m = $(if ($cfg -and ($cfg.PSObject.Properties.Name -contains 'ClipsMap')) { [string]$cfg.ClipsMap } else { '' })
+    if ($slug) { if (-not $m) { $m = Get-StandaardKanaalmap $slug }; return $m }
     if (-not $m) { $m = Get-KliplabMap 'SocialsMap' }
     if (-not $m -or $env:CLIPPOSTER_TESTROOT) { $m = Get-StandaardClipsmap }
+    return $m
+}
+function Set-Folders {
+    $m = Get-EffectieveClipsmap $script:Cfg $script:KanaalSlug
     $script:SocialsDir = $m
     $script:VandaagDir = Join-Path $m 'Vandaag posten'
     $script:GepostDir  = Join-Path $m 'Gepost'
     $script:MuziekDir  = Join-Path $m 'Muziek'
     $script:InstaDir   = Join-Path $m 'Instagram posten'
+    if ($script:KanaalSlug) { $script:AiDir = Join-Path $m 'AI-clips'; return }   # AI-clips horen bij de stream
     $ai = Get-KliplabMap 'AiMap'
     if (-not $ai -and -not $env:CLIPPOSTER_TESTROOT -and $Merk -eq 'Kliplab' -and -not (Test-Path -LiteralPath (Join-Path $VideosDir 'AI-clips'))) { $ai = Join-Path $VideosDir 'Kliplab\AI-clips' }
     $script:AiDir      = $(if ($ai) { $ai } else { Join-Path $VideosDir 'AI-clips' })
 }
 Set-Folders
 
+# ---------------------------------------------------------------- kanalen beheren
+# Alle kanalen: eerst het hoofdkanaal (Slug ''), dan de extra kanalen op naam.
+function Get-Kanalen {
+    $lijst = New-Object System.Collections.Generic.List[object]
+    $bc = Load-Json (Join-Path $BasisAppDir 'config.json') $null
+    $lijst.Add([pscustomobject]@{
+        Slug = ''; Naam = $(if ($bc -and [string]$bc.KanaalNaam) { [string]$bc.KanaalNaam } else { 'Hoofdkanaal' })
+        KanaalId = $(if ($bc) { [string]$bc.KanaalId } else { '' }); Map = (Get-EffectieveClipsmap $bc '')
+    })
+    foreach ($d in @(Get-ChildItem -LiteralPath (Get-KanalenMap) -Directory -ErrorAction SilentlyContinue | Sort-Object Name)) {
+        $c = Load-Json (Join-Path $d.FullName 'config.json') $null
+        if (-not $c) { continue }
+        $lijst.Add([pscustomobject]@{
+            Slug = $d.Name; Naam = $(if ([string]$c.KanaalNaam) { [string]$c.KanaalNaam } else { $d.Name })
+            KanaalId = [string]$c.KanaalId; Map = (Get-EffectieveClipsmap $c $d.Name)
+        })
+    }
+    return $lijst.ToArray()
+}
+function Format-Pad([string]$p) {
+    try { return ([IO.Path]::GetFullPath($p)).TrimEnd('\', '/') } catch { return ([string]$p).TrimEnd('\', '/') }
+}
+# Gebruikt een ander kanaal deze clipsmap al? Dan de naam van dat kanaal, anders ''.
+function Get-AnderKanaalMetMap([string]$map) {
+    if (-not $map) { return '' }
+    $mijn = Format-Pad $map
+    foreach ($k in Get-Kanalen) { if ($k.Slug -ne $script:KanaalSlug -and (Format-Pad $k.Map) -ieq $mijn) { return [string]$k.Naam } }
+    return ''
+}
+# Hoort dit YouTube-kanaal (ID) al bij een ander kanaal in Kliplab? Dan de naam daarvan, anders ''.
+function Get-AnderKanaalMetYouTube([string]$id) {
+    if (-not $id) { return '' }
+    foreach ($k in Get-Kanalen) { if ($k.Slug -ne $script:KanaalSlug -and [string]$k.KanaalId -eq $id) { return [string]$k.Naam } }
+    return ''
+}
+# Een extra kanaal maken. Geeft de mapnaam (slug) terug.
+function New-Kanaal([string]$naam) {
+    $naam = ([string]$naam).Trim()
+    $slug = Get-KanaalSlug $naam
+    if (-not $slug) { throw 'Kies een naam met letters of cijfers.' }
+    if (Test-KanaalBestaat $slug) { throw ('Er is al een kanaal met de naam "' + $slug + '".') }
+    $map = Join-Path (Get-KanalenMap) $slug
+    New-Item -ItemType Directory -Force -Path $map | Out-Null
+    $clips = Get-StandaardKanaalmap $slug
+    $cfg = $DefaultCfg.PSObject.Copy()
+    $cfg.KanaalNaam = $naam
+    $cfg.ClipsMap = $clips
+    # Video's van buiten Kliplab (bijvoorbeeld uit HeyGen) hebben geen viraal-score: die gaan allemaal mee.
+    $cfg.MinScore = 0
+    # Iets later dan het hoofdkanaal, zodat twee kanalen niet op dezelfde minuut uploaden.
+    $cfg.Tijden = @('12:37', '16:34', '19:36', '21:33')
+    # Meldingen komen in dezelfde telefoon-app binnen als die van het hoofdkanaal (met de kanaalnaam ervoor).
+    $bc = Load-Json (Join-Path $BasisAppDir 'config.json') $null
+    if ($bc) { foreach ($n in 'NtfyTopic', 'TelefoonIngesteld') { if (($bc.PSObject.Properties.Name -contains $n) -and $bc.$n) { Set-Prop $cfg $n $bc.$n } } }
+    Save-Json (Join-Path $map 'config.json') $cfg
+    foreach ($m in $clips, (Join-Path $clips 'Vandaag posten')) { New-Item -ItemType Directory -Force -Path $m | Out-Null }
+    return $slug
+}
+# Wisselen naar een ander kanaal ('' = hoofdkanaal). Daarna werkt alles (posten, koppelen, taak) voor dat kanaal.
+function Use-Kanaal([string]$slug) {
+    if ($slug -and -not (Test-KanaalBestaat $slug)) { throw ('Het kanaal "' + $slug + '" bestaat niet.') }
+    $vorige = [string]$script:KanaalSlug
+    try { Set-KanaalPaden $slug; Initialize-Cfg; Set-Folders; Reload-State }
+    catch {
+        # Half gewisseld (bijv. onleesbare instellingen) mag nooit: dan terug naar het vorige kanaal, helemaal.
+        $fout = $_
+        try { Set-KanaalPaden $vorige; Initialize-Cfg; Set-Folders; Reload-State } catch { }
+        throw $fout
+    }
+}
+
 $script:PhoneLog = @()
 # Pushmelding naar de telefoon (app "ntfy", abonneer op het onderwerp uit de knop "Telefoon").
 # Er gaan alleen korte meldingen heen (titel van de clip, fout), geen inloggegevens.
 function Send-PhoneCore([string]$title, [string]$msg, [string]$prio = 'default') {
     if (-not $script:Cfg.NtfyTopic) { return $false }
+    # Extra kanaal: de kanaalnaam ervoor, zodat je ziet over welk kanaal een melding gaat.
+    if ($script:KanaalSlug) { $title = '[' + (Get-KanaalTekst) + '] ' + $title }
     if ($env:CLIPPOSTER_TESTROOT) { $script:PhoneLog += ,('{0}: {1}' -f $title, $msg); return $true }   # testen: niet echt versturen
     try {
         $t = ($title -replace '[^\x20-\x7E]', '')   # kopteksten mogen alleen gewone tekens bevatten
@@ -281,8 +416,7 @@ function Get-State([string]$key) {
     return $s
 }
 
-# Slot: er kan maar één upload tegelijk lopen (venster of automatische taak).
-$LockFile = Join-Path $AppDir 'upload.lock'
+# Slot: er kan per kanaal maar één upload tegelijk lopen (venster of automatische taak). $LockFile staat in Set-KanaalPaden.
 function Enter-UploadLock {
     if (Test-Path -LiteralPath $LockFile) {
         $age = (Get-Date) - (Get-Item -LiteralPath $LockFile).LastWriteTime
@@ -523,6 +657,12 @@ function Get-OpnieuwKandidaten([string[]]$mappen, [switch]$OokNieuwe) {
 function Get-AllClips {
     Reload-State
     Reload-Cfg
+    # Een extra kanaal met dezelfde clipsmap als een ander kanaal zou de clips van dat kanaal posten. Dan stopt
+    # dit kanaal (het andere kanaal gaat gewoon door) tot het een eigen map heeft.
+    if ($script:KanaalSlug) {
+        $ander = Get-AnderKanaalMetMap $SocialsDir
+        if ($ander) { throw ('Dit kanaal gebruikt dezelfde map met clips als het kanaal "{0}" ({1}). Kies bij Posttijden en regels een eigen map. Tot die tijd wordt er voor dit kanaal niets gepost.' -f $ander, $SocialsDir) }
+    }
     $list = New-Object System.Collections.Generic.List[object]
     $keys = @{}
     $ai = Get-AiTitleIndex
@@ -761,14 +901,25 @@ function New-RandomString([int]$bytes) {
     return (ConvertTo-Base64Url $buf)
 }
 
+# client_secret.json (eigen Google-project). Een extra kanaal zonder eigen bestand gebruikt dat van het
+# hoofdkanaal: met hetzelfde Google-project log je gewoon in op een ander YouTube-kanaal.
+function Get-SecretPad {
+    if ($script:KanaalSlug -and -not (Test-Path -LiteralPath $SecretFile)) {
+        $hoofd = Join-Path $BasisAppDir 'client_secret.json'
+        if (Test-Path -LiteralPath $hoofd) { return $hoofd }
+    }
+    return $SecretFile
+}
+
 function Get-ClientSecret {
-    if (-not (Test-Path -LiteralPath $SecretFile)) {
+    $pad = Get-SecretPad
+    if (-not (Test-Path -LiteralPath $pad)) {
         # Geen eigen Google-project: dan de centrale Kliplab-koppeling.
         $cfg = Get-CentraleConfig
         if ($cfg -and [string]$cfg.google_client_id) { return [pscustomobject]@{ client_id = [string]$cfg.google_client_id; Centraal = $true } }
         throw 'YouTube is nog niet gekoppeld, of de Kliplab-server is niet bereikbaar. Klik op "YouTube instellen".'
     }
-    $j = Get-Content -LiteralPath $SecretFile -Raw | ConvertFrom-Json
+    $j = Get-Content -LiteralPath $pad -Raw | ConvertFrom-Json
     if ($j.installed) { return $j.installed }
     throw 'client_secret.json is niet van het type "Desktop-app". Maak in Google Cloud een OAuth-client van het type Desktop-app.'
 }
@@ -845,7 +996,21 @@ function Get-YouTubeKanaal([string]$token) {
 # Vóór elke upload: hoort de inlog bij het ingestelde kanaal? Zo niet, dan wordt er niets geüpload.
 # (Eerder werd dat pas ná de upload gezien, en dan stond de clip al op het verkeerde kanaal.)
 function Assert-YouTubeKanaal([string]$token) {
-    if (-not $script:Cfg.KanaalId) { return }
+    if (-not $script:Cfg.KanaalId) {
+        # Nog geen kanaal onthouden (eerste upload). Bij meerdere kanalen: deze inlog mag niet bij een ander
+        # kanaal in Kliplab horen, anders komen de video's van dit kanaal op dat andere kanaal.
+        if (@(Get-Kanalen).Count -gt 1) {
+            $kan = Get-YouTubeKanaal $token
+            $ander = $(if ($kan) { Get-AnderKanaalMetYouTube ([string]$kan.id) } else { '' })
+            if ($ander) {
+                Remove-Item -LiteralPath $TokenFile -ErrorAction SilentlyContinue
+                $msg = ('Je bent bij Google ingelogd op het YouTube-kanaal "{0}", en dat hoort in {1} al bij het kanaal "{2}". Er is niets geüpload. Klik bij Instellingen > Koppelingen op YouTube koppelen en kies het YouTube-kanaal van {3}.' -f [string]$kan.snippet.title, $MerkDe, $ander, (Get-KanaalTekst))
+                Write-Log $msg
+                throw $msg
+            }
+        }
+        return
+    }
     $kan = Get-YouTubeKanaal $token
     # Niet op te vragen (oude inlog zonder leesrecht, of storing): dan vangt de controle na de upload het nog op.
     if (-not $kan) { return }
@@ -899,8 +1064,7 @@ function Get-AccessTokenRuw {
 # ---------------------------------------------------------------- TikTok en Instagram (koppelen en posten)
 # Beide gebruiken een eigen app van de gebruiker (TikTok for Developers en Meta for Developers), net als
 # YouTube een eigen Google-project gebruikt. Sleutels en inlogcodes staan alleen op deze pc, versleuteld (DPAPI).
-$TikTokFile   = Join-Path $AppDir 'tiktok.json'
-$InstaFile    = Join-Path $AppDir 'instagram.json'
+# Elk kanaal heeft zijn eigen tiktok.json en instagram.json ($TikTokFile en $InstaFile, zie Set-KanaalPaden).
 $KoppelPoort  = 53682
 $TikTokRedirect = 'http://127.0.0.1:53682/tiktok/'
 # Meta staat alleen https toe. Deze pagina stuurt het antwoord door naar http://localhost:53682/instagram/.
@@ -938,6 +1102,24 @@ function Get-ApiFout($err) {
 }
 function Get-Koppeling([string]$path) { return (Load-Json $path $null) }
 function Save-Koppeling([string]$path, $obj) { Save-Json $path $obj }
+# Hoort het gekoppelde Instagram-account al bij een ander kanaal in Kliplab? Dan de naam daarvan, anders ''.
+function Get-AnderKanaalMetInsta {
+    $k = Get-Koppeling $InstaFile
+    if (-not ($k -and [string]$k.IgId)) { return '' }
+    foreach ($kn in Get-Kanalen) {
+        if ($kn.Slug -eq $script:KanaalSlug) { continue }
+        $map = $(if ($kn.Slug) { Join-Path (Get-KanalenMap) $kn.Slug } else { $BasisAppDir })
+        $o = Load-Json (Join-Path $map 'instagram.json') $null
+        if ($o -and [string]$o.IgId -eq [string]$k.IgId) { return [string]$kn.Naam }
+    }
+    return ''
+}
+# Voor een extra kanaal: de koppeling van het hoofdkanaal ('tiktok.json' of 'instagram.json'), zodat dezelfde
+# eigen app-sleutels voorgesteld worden. Alleen de app-sleutels; de inlog zelf is altijd per kanaal.
+function Get-HoofdKoppeling([string]$bestand) {
+    if (-not $script:KanaalSlug) { return $null }
+    return (Load-Json (Join-Path $BasisAppDir $bestand) $null)
+}
 function Get-Geheim($obj, [string]$naam) {
     if (-not $obj -or -not ($obj.PSObject.Properties.Name -contains $naam) -or -not [string]$obj.$naam) { return '' }
     try { return (Unprotect-Text ([string]$obj.$naam)) } catch { return '' }
@@ -1458,7 +1640,9 @@ function Complete-Upload([string]$key, [string]$game, [string]$out, [string]$wan
     $parts = $out.Split('|')
     Reload-State; Reload-Cfg
     $s = Get-State $key
-    if ($script:Cfg.KanaalId -and $parts[3] -and $parts[3] -ne $script:Cfg.KanaalId) {
+    # Eerste upload van dit kanaal, maar op een YouTube-kanaal dat al bij een ander kanaal in Kliplab hoort: ook verkeerd.
+    $anderKanaal = $(if (-not $script:Cfg.KanaalId -and $parts[3]) { Get-AnderKanaalMetYouTube $parts[3] } else { '' })
+    if (($script:Cfg.KanaalId -and $parts[3] -and $parts[3] -ne $script:Cfg.KanaalId) -or $anderKanaal) {
         # Verkeerd kanaal: NIET als gepost tellen, zodat de clip in de wachtrij blijft voor het goede kanaal.
         $s.verkeerd = $parts[1]; Save-Status
         # Deze inlog hoort bij het verkeerde kanaal: weggooien, zodat de volgende upload er niet ook heen gaat.
@@ -1492,7 +1676,8 @@ function Complete-Upload([string]$key, [string]$game, [string]$out, [string]$wan
         $msg += "`nLET OP: " + $script:Cfg.AutoReden + ' Posten staat op pauze.'
         Send-Phone ($Merk + ': video op prive, op pauze') $msg 'high'
     } else {
-        Send-Phone ($Merk + ': gepost op YouTube') ('[{0}] https://youtube.com/shorts/{1}  -  zet hem ook op TikTok (TikTok-ronde).' -f $game, $parts[1]) 'low'
+        $gameDeel = $(if ($game) { '[' + $game + '] ' } else { '' })   # kanalen zonder games: geen lege []
+        Send-Phone ($Merk + ': gepost op YouTube') ('{0}https://youtube.com/shorts/{1}  -  zet hem ook op TikTok (TikTok-ronde).' -f $gameDeel, $parts[1]) 'low'
     }
     Write-Log $msg
     return $msg
@@ -1599,8 +1784,15 @@ function Update-CijfersWekelijks {
 function Get-AutoPlatforms { if (Test-InstaAuto) { return 'YouTube en Instagram' } else { return 'alleen YouTube' } }
 
 function Get-AutoTask {
-    if (-not $env:CLIPPOSTER_TESTROOT) { [void](Zet-TaakOm) }   # oude naam 'Clip-poster automatisch' een keer omzetten
+    if (-not $env:CLIPPOSTER_TESTROOT -and -not $script:KanaalSlug) { [void](Zet-TaakOm) }   # oude naam 'Clip-poster automatisch' een keer omzetten
     try { return (Get-ScheduledTask -TaskName $TaskName -ErrorAction Stop) } catch { return $null }
+}
+
+# Wat de Windows-taak start: ClipPoster.ps1 -Auto, en voor een extra kanaal ook -Kanaal <naam>.
+function Get-TaakArgumenten([string]$scriptPath, [string]$slug = $script:KanaalSlug) {
+    $a = '-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "{0}" -Auto' -f $scriptPath
+    if ($slug) { $a += ' -Kanaal "' + $slug + '"' }
+    return $a
 }
 
 function Set-AutoTask([bool]$on, [switch]$HoudPauze) {
@@ -1610,7 +1802,7 @@ function Set-AutoTask([bool]$on, [switch]$HoudPauze) {
         return
     }
     $scriptPath = $PSCommandPath
-    $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument ('-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "{0}" -Auto' -f $scriptPath)
+    $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument (Get-TaakArgumenten $scriptPath)
     $triggers = @()
     foreach ($t in @($script:Cfg.Tijden)) {
         $at = [datetime]::ParseExact(([string]$t).Trim(), [string[]]@('HH:mm', 'H:mm'), [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::None)
@@ -1618,7 +1810,9 @@ function Set-AutoTask([bool]$on, [switch]$HoudPauze) {
     }
     $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Hours 1) -MultipleInstances IgnoreNew
     $principal = New-ScheduledTaskPrincipal -UserId ([Security.Principal.WindowsIdentity]::GetCurrent().Name) -LogonType Interactive -RunLevel Limited
-    Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $triggers -Settings $settings -Principal $principal -Description ($Merk + ': zet op vaste tijden de volgende clip op YouTube.') -Force | Out-Null
+    $omschrijving = $Merk + ': zet op vaste tijden de volgende clip op YouTube.'
+    if ($script:KanaalSlug) { $omschrijving = $Merk + ': zet op vaste tijden de volgende clip van het kanaal ' + (Get-KanaalTekst) + ' op YouTube.' }
+    Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $triggers -Settings $settings -Principal $principal -Description $omschrijving -Force | Out-Null
     if (-not $HoudPauze) { $script:Cfg.AutoGepauzeerd = $false; $script:Cfg.AutoReden = '' }
     Save-Cfg
     Write-Log ('Automatisch posten ingesteld: ' + (@($script:Cfg.Tijden) -join ', '))
@@ -1785,7 +1979,7 @@ function Add-MusicToClip($c, [string]$ffmpeg) {
 }
 
 # Muziek onder de volgende echo-clips (oud naar nieuw). $max = hoeveel er maximaal gemaakt worden.
-$MusicLockFile = Join-Path $AppDir 'muziek.lock'
+# ($MusicLockFile staat per kanaal in Set-KanaalPaden.)
 function Invoke-MusicBatch([int]$max) {
     $ff = Find-Ffmpeg
     if (-not $ff) { throw 'ffmpeg is nog niet geïnstalleerd. Klik op "Muziek eronder" in het venster om het te installeren.' }
@@ -2354,6 +2548,7 @@ function Save-Shot($frm, [string]$path) {
 function Show-Settings([bool]$eerste) {
     $d = New-Object System.Windows.Forms.Form
     $d.Text = ('Instellingen - ' + $Merk + '')
+    if ($script:KanaalSlug) { $d.Text = ('Instellingen voor ' + (Get-KanaalTekst) + ' - ' + $Merk) }
     $extraH = if ($eerste) { 40 } else { 0 }
     $d.ClientSize = New-Object System.Drawing.Size(660, (700 + $extraH))
     $d.StartPosition = 'CenterParent'; $d.FormBorderStyle = 'FixedDialog'; $d.MaximizeBox = $false; $d.MinimizeBox = $false
@@ -2423,16 +2618,19 @@ function Show-Settings([bool]$eerste) {
         $onbekend = @(($tbRot.Text -split ',') | ForEach-Object { $_.Trim() } | Where-Object { $_ } | Where-Object { $n = $_; -not @($games | Where-Object { $_.Naam -ieq $n }).Count })
         if ($onbekend.Count) { [System.Windows.Forms.MessageBox]::Show(('Bij "om en om posten" staat een game die niet in de lijst met games staat: {0}' -f ($onbekend -join ', ')), 'Instellingen') | Out-Null; return }
         $map = $tbMap.Text.Trim().Trim('"').Trim()
-        if (-not $map) { $map = Get-StandaardClipsmap }
+        if (-not $map) { $map = $(if ($script:KanaalSlug) { Get-StandaardKanaalmap $script:KanaalSlug } else { Get-StandaardClipsmap }) }
         if (-not [IO.Path]::IsPathRooted($map)) { [System.Windows.Forms.MessageBox]::Show('Kies een volledig pad voor de map met clips, bijvoorbeeld C:\Users\jij\Videos\Clips (of gebruik Bladeren).', 'Instellingen') | Out-Null; return }
         $map = [IO.Path]::GetFullPath($map).TrimEnd('\')
+        # Elk kanaal een eigen map: anders kan een kanaal de clips van een ander kanaal posten.
+        $anderMap = Get-AnderKanaalMetMap $map
+        if ($anderMap) { [System.Windows.Forms.MessageBox]::Show(('Deze map gebruikt het kanaal "{0}" al. Kies voor elk kanaal een eigen map met clips.' -f $anderMap), 'Instellingen') | Out-Null; return }
         try { if (-not (Test-Path -LiteralPath $map)) { New-Item -ItemType Directory -Path $map -Force | Out-Null } }
         catch { [System.Windows.Forms.MessageBox]::Show(('De map "{0}" kan niet worden gemaakt.' -f $map), 'Instellingen') | Out-Null; return }
         Reload-Cfg
         $oudeTijden = (@($script:Cfg.Tijden) -join ',')
         $script:Cfg.KanaalNaam = $tbKanaal.Text.Trim()
         $script:Cfg.TwitchRegel = $tbRegel.Text.Trim()
-        $script:Cfg.ClipsMap = $(if ($map -eq (Get-StandaardClipsmap)) { '' } else { $map })
+        $script:Cfg.ClipsMap = $(if (-not $script:KanaalSlug -and $map -eq (Get-StandaardClipsmap)) { '' } else { $map })
         $script:Cfg.Games = $games.ToArray()
         $script:Cfg.Rotatie = @(($tbRot.Text -split ',') | ForEach-Object { $_.Trim() } | Where-Object { $_ })
         $script:Cfg.Tijden = $tijden
@@ -2810,6 +3008,7 @@ function Show-InstaPost($c) {
 function Show-Socials {
     $d = New-Object System.Windows.Forms.Form
     $d.Text = 'Socials koppelen - Kliplab'
+    if ($script:KanaalSlug) { $d.Text = 'Socials koppelen voor ' + (Get-KanaalTekst) + ' - Kliplab' }
     $d.ClientSize = New-Object System.Drawing.Size(700, 750)
     $d.StartPosition = 'CenterParent'; $d.FormBorderStyle = 'FixedDialog'; $d.MaximizeBox = $false; $d.MinimizeBox = $false
     $d.BackColor = $Kleur.Bg; $d.ForeColor = $Kleur.Text; $d.Font = $Letter.Body
@@ -2868,6 +3067,9 @@ function Show-Socials {
 
     # Standaard koppelt Kliplab via de centrale Kliplab-apps (alleen inloggen). Eigen app-sleutels zijn voor ontwikkelaars.
     $kt0 = Get-Koppeling $TikTokFile; $ki0 = Get-Koppeling $InstaFile
+    # Extra kanaal dat nog niets gekoppeld heeft: kijk naar de app-sleutels van het hoofdkanaal.
+    if (-not $kt0) { $kt0 = Get-HoofdKoppeling 'tiktok.json' }
+    if (-not $ki0) { $ki0 = Get-HoofdKoppeling 'instagram.json' }
     $heeftEigen = [bool](($kt0 -and $kt0.ClientKey -and -not $kt0.Centraal) -or ($ki0 -and $ki0.AppId -and [string]$ki0.Soort -ne 'instagram'))
     $centraalOk = (Test-Centraal 'tiktok_client_key') -or (Test-Centraal 'instagram_app_id')
     $chkEigen = New-Vink $d 'Eigen app-sleutels gebruiken (voor ontwikkelaars)' 20 672
@@ -2887,6 +3089,7 @@ function Show-Socials {
             $btnTtK.Text = 'Opnieuw koppelen'; $btnTtU.Enabled = $true
         } else { $lblTt.Text = 'Niet gekoppeld. TikTok gaat dan zoals eerst: video klaarzetten en zelf uploaden.'; $lblTt.ForeColor = $Kleur.Muted; $btnTtK.Text = 'TikTok koppelen'; $btnTtU.Enabled = [bool]$kt }
         if ($kt) { $tbKey.Text = [string]$kt.ClientKey; $chkOk.Checked = [bool]$kt.Goedgekeurd }
+        else { $hk = Get-HoofdKoppeling 'tiktok.json'; if ($hk -and -not $hk.Centraal) { $tbKey.Text = [string]$hk.ClientKey } }
         $tbSec.Text = ''; $tbSec.Tag = $(if ($kt) { 'bewaard' } else { '' })
         $ki = Get-Koppeling $InstaFile
         if (Test-InstaGekoppeld) {
@@ -2894,12 +3097,14 @@ function Show-Socials {
             $btnIgK.Text = 'Opnieuw koppelen'; $btnIgU.Enabled = $true
         } else { $lblIg.Text = 'Niet gekoppeld.'; $lblIg.ForeColor = $Kleur.Muted; $btnIgK.Text = 'Instagram koppelen'; $btnIgU.Enabled = [bool]$ki }
         if ($ki) { $tbApp.Text = [string]$ki.AppId; $chkAuto.Checked = [bool]$ki.Auto }
+        else { $hk = Get-HoofdKoppeling 'instagram.json'; if ($hk -and [string]$hk.Soort -ne 'instagram') { $tbApp.Text = [string]$hk.AppId } }
         $tbAppS.Text = ''
         $chkAuto.Enabled = (Test-InstaGekoppeld); $chkOk.Enabled = [bool]$kt
     }
     $btnTtK.Add_Click({
         $sec = $tbSec.Text
         if (-not $sec) { $sec = Get-Geheim (Get-Koppeling $TikTokFile) 'Secret' }
+        if (-not $sec) { $sec = Get-Geheim (Get-HoofdKoppeling 'tiktok.json') 'Secret' }
         if (-not $chkEigen.Checked) { $sec = '' }
         $key = $(if ($chkEigen.Checked) { $tbKey.Text } else { '' })
         try { $lblSt.Text = 'Log in bij TikTok in je browser en geef toestemming...'; [void](Connect-TikTok $key $sec); $lblSt.Text = 'TikTok is gekoppeld.' }
@@ -2917,9 +3122,18 @@ function Show-Socials {
     $btnIgK.Add_Click({
         $sec = $tbAppS.Text
         if (-not $sec) { $sec = Get-Geheim (Get-Koppeling $InstaFile) 'Secret' }
+        if (-not $sec) { $sec = Get-Geheim (Get-HoofdKoppeling 'instagram.json') 'Secret' }
         try {
             if ($chkEigen.Checked) { $lblSt.Text = 'Log in bij Facebook in je browser, kies je pagina en Instagram-account en geef toestemming...'; [void](Connect-Instagram $tbApp.Text $sec) }
             else { $lblSt.Text = 'Log in bij Instagram in je browser en geef toestemming...'; [void](Connect-InstagramCentraal) }
+            # Hetzelfde Instagram-account bij twee kanalen zou clips op het verkeerde account zetten: dan niet koppelen.
+            $ander = Get-AnderKanaalMetInsta
+            if ($ander) {
+                $ig = [string](Get-Koppeling $InstaFile).IgNaam
+                Remove-Item -LiteralPath $InstaFile -ErrorAction SilentlyContinue
+                Write-Log ('Instagram niet gekoppeld: @' + $ig + ' hoort al bij het kanaal "' + $ander + '".')
+                throw ('Niet gekoppeld: @{0} hoort al bij het kanaal "{1}". Koppel opnieuw en kies het Instagram-account van {2}.' -f $ig, $ander, (Get-KanaalTekst))
+            }
             $lblSt.Text = 'Instagram is gekoppeld.' }
         catch { $lblSt.ForeColor = $Kleur.Amber; $lblSt.Text = $_.Exception.Message }
         & $ververs
@@ -3063,7 +3277,7 @@ function Invoke-InstellingenKnop { if (Show-Settings $false) { Set-Status 'Inste
 function Connect-YouTube {
     # Geen eigen Google-project nodig: dan logt de klant direct in via de centrale Kliplab-koppeling.
     # Ook met een bestaand eigen client_secret.json (oude installaties) alleen nog inloggen, geen uitleg over Google Cloud.
-    if ((Test-Path -LiteralPath $SecretFile) -or (Test-Centraal 'google_client_id')) {
+    if ((Test-Path -LiteralPath (Get-SecretPad)) -or (Test-Centraal 'google_client_id')) {
         $msg = "Je browser opent zo.`n`nLog in bij Google, kies {0} en laat alle vinkjes aan staan." -f (Get-KanaalKeuze)
         if ([System.Windows.Forms.MessageBox]::Show($msg, 'YouTube koppelen', 'OKCancel') -ne 'OK') { return }
     } else {
@@ -3084,6 +3298,13 @@ function Connect-YouTube {
         try { $kan = @((Invoke-RestMethod -TimeoutSec 20 -Uri 'https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true' -Headers @{ Authorization = "Bearer $tok" }).items) | Select-Object -First 1 } catch { }
         if ($kan) {
             $naam = [string]$kan.snippet.title
+            # Dit YouTube-kanaal hoort al bij een ander kanaal in Kliplab: niet koppelen.
+            $ander = Get-AnderKanaalMetYouTube ([string]$kan.id)
+            if ($ander) {
+                Remove-Item -LiteralPath $TokenFile -ErrorAction SilentlyContinue
+                Set-Status ('Niet gekoppeld: het YouTube-kanaal "{0}" hoort al bij het kanaal "{1}". Klik opnieuw op YouTube koppelen en kies het YouTube-kanaal van {2}.' -f $naam, $ander, (Get-KanaalTekst))
+                Refresh-List; return
+            }
             if ($script:Cfg.KanaalId -and $script:Cfg.KanaalId -ne $kan.id) {
                 $a = [System.Windows.Forms.MessageBox]::Show(("Je bent ingelogd op het kanaal ""{0}"".`n`nTot nu toe postte $($MerkDe) naar ""{1}"".`n`nVoortaan naar ""{0}"" posten?" -f $naam, (Get-KanaalTekst)), 'Ander kanaal', 'YesNo')
                 # Deze inlog hoort bij het verkeerde kanaal: weggooien, zodat er niet per ongeluk naartoe geüpload wordt.

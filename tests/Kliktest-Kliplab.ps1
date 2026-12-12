@@ -210,5 +210,24 @@ foreach ($aan in $false, $true) {
 }
 Bewaar-Scherm 'kliplab-instellingen-alle-mappen'
 $chkMappen.Checked = $false
+# Meerdere kanalen: een extra kanaal maken (zonder het invulvenster), ernaar wisselen en weer terug.
+Toon-Pagina 'Posten'; [System.Windows.Forms.Application]::DoEvents()
+try {
+    $voorAantal = $lvPost.Items.Count
+    $laatste = [string]$cmbKanaal.Items[$cmbKanaal.Items.Count - 1]
+    if ($cmbKanaal.Items.Count -lt 2 -or $laatste -notlike '+ Kanaal toevoegen*') { $script:klikFouten.Add('Posten: de kanaalkeuze mist "+ Kanaal toevoegen..."') }
+    $ks = New-Kanaal 'Kliktest kanaal'
+    Wissel-Kanaal $ks; [System.Windows.Forms.Application]::DoEvents()
+    $script:klikRegels.Add(('KANAAL     gewisseld naar "{0}": {1} clips in de lijst, keuze toont "{2}"' -f $ks, $lvPost.Items.Count, $cmbKanaal.Text))
+    if ($KanaalSlug -ne $ks) { $script:klikFouten.Add('Posten: wisselen naar het extra kanaal lukte niet') }
+    if ($lvPost.Items.Count -ne 0) { $script:klikFouten.Add('Posten: het extra kanaal toont clips van het hoofdkanaal') }
+    Toon-Pagina 'Instellingen'; [System.Windows.Forms.Application]::DoEvents()
+    if ($lKoppel.Text -notlike '*Kliktest kanaal*') { $script:klikFouten.Add('Instellingen: koppelingen tonen niet voor welk kanaal ze zijn') }
+    Toon-Pagina 'Posten'; [System.Windows.Forms.Application]::DoEvents()
+    Bewaar-Scherm 'kliplab-posten-extra-kanaal'
+    Wissel-Kanaal ''; [System.Windows.Forms.Application]::DoEvents()
+    if ($KanaalSlug -or $lvPost.Items.Count -ne $voorAantal) { $script:klikFouten.Add(('Posten: terug naar het hoofdkanaal lukte niet ({0} in plaats van {1} clips)' -f $lvPost.Items.Count, $voorAantal)) }
+    else { $script:klikRegels.Add(('KANAAL     terug naar het hoofdkanaal: {0} clips in de lijst' -f $lvPost.Items.Count)) }
+} catch { $script:klikFouten.Add('Posten: kanalen: ' + $_.Exception.Message) }
 Toon-Pagina 'Overzicht'
 $script:klikSluiter.Stop()
