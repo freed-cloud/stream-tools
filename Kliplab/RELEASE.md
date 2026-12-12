@@ -2,7 +2,13 @@
 
 **Installeren:** download `Kliplab-Setup.exe` hieronder en dubbelklik. Geen beheerdersrechten nodig. Een eerdere versie van Kliplab wordt netjes bijgewerkt; je instellingen en koppelingen blijven staan.
 
-**Nieuw in 1.8.1: venster bevriest niet meer**
+**Nieuw in 1.9.0: meerdere kanalen**
+- *Meer dan één kanaal:* bij *Posten* kies je bovenaan het kanaal, of je voegt er een toe met *+ Kanaal toevoegen...*. Elk kanaal heeft zijn eigen YouTube-, Instagram- en TikTok-koppeling, een eigen map met clips, een eigen wachtrij en eigen posttijden. Je bestaande instellingen blijven gewoon staan als het hoofdkanaal.
+- *Video's van buiten Kliplab:* zet een video met een .txt met dezelfde naam in *Vandaag posten* van een kanaal (bijvoorbeeld een video uit HeyGen). Ze gaan allemaal mee, ook zonder viraal-score.
+- *Automatisch posten per kanaal:* elk kanaal krijgt een eigen Windows-taak. Meldingen op je telefoon krijgen de naam van het kanaal ervoor.
+- *Nooit op het verkeerde kanaal:* Kliplab koppelt een YouTube-kanaal of Instagram-account niet als dat al bij een ander kanaal hoort, en houdt een upload tegen als de inlog bij een ander kanaal hoort. Een extra kanaal met dezelfde map als een ander kanaal stopt, het andere kanaal gaat gewoon door.
+
+**Ook in 1.8.1: venster bevriest niet meer**
 - *Geen vastloper bij TikTok:* reageerde TikTok (of een andere dienst) niet, dan bleef Kliplab eindeloos wachten en kwam er "Kliplab reageert niet". Nu geeft Kliplab het na hooguit een minuut op en zie je een duidelijke melding. Video-uploads zelf mogen gewoon lang duren.
 
 **Ook in 1.8.0: clips die beter vasthouden**

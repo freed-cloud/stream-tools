@@ -25,7 +25,7 @@ try {
 } catch { }
 
 # ---------- paden ----------
-$KliplabVersie = '1.8.1'
+$KliplabVersie = '1.9.0'
 $app     = $PSScriptRoot                                           # programmabestanden
 . (Join-Path $app 'onderdelen.ps1')                                # standaardmappen, ffmpeg en Python zoeken
 . (Join-Path $app 'kliplab-namen.ps1')                             # alles heet Kliplab (clips, gegevens, taak)
@@ -1068,6 +1068,50 @@ $rPost.BringToFront()
 $rijPost = New-Object System.Windows.Forms.FlowLayoutPanel
 $rijPost.Dock = 'Fill'; $rijPost.BackColor = $cAchter; $rijPost.Padding = '8,8,8,0'
 $rijPost.AutoSize = $true; $rijPost.AutoSizeMode = 'GrowAndShrink'; $rijPost.Margin = '0,0,0,0'
+# Kanaal kiezen: Kliplab kan voor meerdere kanalen posten. Elk kanaal heeft eigen koppelingen (YouTube,
+# Instagram, TikTok), een eigen map met clips, een eigen wachtrij en eigen posttijden.
+$script:cmbKanaal = Nieuwe-Keuze
+$cmbKanaal.Width = 240; $cmbKanaal.Font = $fBasis; $cmbKanaal.Margin = '0,8,8,8'
+$script:kanaalSlugs = @(); $script:kanaalVullen = $false
+function Vul-Kanalen {
+    if (-not $script:posterGeladen) { $cmbKanaal.Visible = $false; return }
+    $script:kanaalVullen = $true
+    $cmbKanaal.BeginUpdate()
+    try {
+        $lijst = @(Get-Kanalen)
+        $cmbKanaal.Items.Clear()
+        $script:kanaalSlugs = @($lijst | ForEach-Object { [string]$_.Slug })
+        foreach ($k in $lijst) { [void]$cmbKanaal.Items.Add('Kanaal: ' + [string]$k.Naam) }
+        [void]$cmbKanaal.Items.Add('+ Kanaal toevoegen...')
+        $cmbKanaal.SelectedIndex = [math]::Max(0, [array]::IndexOf($script:kanaalSlugs, [string]$script:KanaalSlug))
+    } catch { } finally { $cmbKanaal.EndUpdate(); $script:kanaalVullen = $false }
+}
+function Wissel-Kanaal([string]$slug) {
+    $ErrorActionPreference = 'Stop'
+    try { Use-Kanaal $slug } catch { Meld ('Wisselen van kanaal lukte niet: ' + $_.Exception.Message) }
+    Vul-Kanalen
+    $cmbPriv.SelectedIndex = [math]::Max(0, [array]::IndexOf(@('public', 'unlisted', 'private'), [string]$script:Cfg.Privacy))
+    $lPStatus.Text = ''
+    Ververs-Posten
+    try { Ververs-Koppelingen } catch { }
+}
+function Kies-Kanaal {
+    if ($script:kanaalVullen -or -not $script:posterGeladen) { return }
+    $i = $cmbKanaal.SelectedIndex
+    if ($i -lt 0) { return }
+    if ($i -lt $script:kanaalSlugs.Count) { if ($script:kanaalSlugs[$i] -ne [string]$script:KanaalSlug) { Wissel-Kanaal $script:kanaalSlugs[$i] }; return }
+    # Laatste regel: een kanaal toevoegen.
+    $naam = [string][Microsoft.VisualBasic.Interaction]::InputBox('Naam van het nieuwe kanaal (bijvoorbeeld de naam van het YouTube-kanaal):', 'Kanaal toevoegen', '')
+    if (-not $naam.Trim()) { Vul-Kanalen; return }
+    $ErrorActionPreference = 'Stop'
+    try { $slug = New-Kanaal $naam } catch { Meld ('Kanaal toevoegen lukte niet: ' + $_.Exception.Message); Vul-Kanalen; return }
+    Wissel-Kanaal $slug
+    Meld ('Het kanaal "' + $naam.Trim() + '" is gemaakt.' + "`r`n`r`n" +
+        'Zet de video''s voor dit kanaal (mp4 + .txt met dezelfde naam) in:' + "`r`n" + $VandaagDir + "`r`n`r`n" +
+        'Koppel daarna bij Instellingen > Koppelingen YouTube, Instagram en TikTok voor dit kanaal, en zet Automatisch posten aan.')
+}
+$cmbKanaal.Add_SelectionChangeCommitted({ try { Kies-Kanaal } catch { Meld ('Dat lukte niet: ' + $_.Exception.Message) } })
+$rijPost.Controls.Add($cmbKanaal)
 $script:knopPostNu = Knop 'Post volgende clip' 'hoofd' { Post-Volgende }
 $script:knopAuto = Knop 'Automatisch posten' 'gewoon' { Toon-AutoMenu }
 $rijPost.Controls.Add($knopPostNu); $rijPost.Controls.Add($knopAuto)
@@ -1205,8 +1249,21 @@ $rPost.Controls.Add($kPLog, 0, 2); $rPost.SetColumnSpan($kPLog, 2)
 function Controleer-PostTaak {
     $taak = $null
     [void](Zet-TaakOm)
-    try { $taak = Get-ScheduledTask -TaskName $KliplabTaaknaam -ErrorAction Stop } catch { return $null }
     $doel = Join-Path $app 'ClipPoster.ps1'
+    # Extra kanalen hebben elk een eigen taak ("Kliplab automatisch posten (naam)"): ook die naar deze ClipPoster.ps1.
+    if ($script:posterGeladen -and (Test-Path -LiteralPath $doel)) {
+        foreach ($k in @(Get-Kanalen | Where-Object { $_.Slug })) {
+            try {
+                $tk = Get-ScheduledTask -TaskName ($KliplabTaaknaam + ' (' + $k.Slug + ')') -ErrorAction Stop
+                $ak = (@($tk.Actions | ForEach-Object { [string]$_.Arguments }) -join ' ')
+                if ($ak -notlike ('*' + $doel + '*')) {
+                    $act = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument (Get-TaakArgumenten $doel $k.Slug) -WorkingDirectory $app
+                    Set-ScheduledTask -TaskName $tk.TaskName -TaskPath $tk.TaskPath -Action $act -ErrorAction Stop | Out-Null
+                }
+            } catch { }
+        }
+    }
+    try { $taak = Get-ScheduledTask -TaskName $KliplabTaaknaam -ErrorAction Stop } catch { return $null }
     $arg = (@($taak.Actions | ForEach-Object { [string]$_.Arguments }) -join ' ')
     if ((Test-Path -LiteralPath $doel) -and $arg -notlike ('*' + $doel + '*')) {
         try {
@@ -1450,6 +1507,7 @@ $cmbBeeld.Add_SelectedIndexChanged({ Refresh-List })
 if ($script:posterGeladen) {
     $cmbPriv.SelectedIndex = [math]::Max(0, [array]::IndexOf(@('public', 'unlisted', 'private'), [string]$script:Cfg.Privacy))
 } else { $cmbPriv.SelectedIndex = 0 }
+Vul-Kanalen
 
 # ===== Aan de slag =====
 # Stap voor stap instellen. Verschijnt bij de eerste start en blijft in het menu tot alles klaar is.
@@ -1611,7 +1669,10 @@ function Ververs-Koppelingen {
         $tt = $(if (Test-TikTokGekoppeld) { 'gekoppeld' } else { 'nog niet gekoppeld (clips zelf uploaden)' })
         $tel = $(if ($script:Cfg.TelefoonIngesteld) { 'aan' } else { 'nog niet ingesteld' })
         $tijden = (@($script:Cfg.Tijden) -join ', ')
-        $lKoppel.Text = ('YouTube: {0}' -f $yt) + "`r`n" + ('Instagram: {0}' -f $ig) + "`r`n" + ('TikTok: {0}' -f $tt) + "`r`n" +
+        # Meerdere kanalen: laten zien voor welk kanaal deze koppelingen zijn (wisselen kan bij Posten).
+        $kop = ''
+        if (@(Get-Kanalen).Count -gt 1) { $kop = ('Kanaal: {0}  (ander kanaal kiezen kan bij Posten)' -f (Get-KanaalTekst)) + "`r`n" }
+        $lKoppel.Text = $kop + ('YouTube: {0}' -f $yt) + "`r`n" + ('Instagram: {0}' -f $ig) + "`r`n" + ('TikTok: {0}' -f $tt) + "`r`n" +
             ('Meldingen op je telefoon: {0}' -f $tel) + "`r`n" + ('Posttijden: {0}' -f $tijden)
     } catch { $lKoppel.Text = '' }
 }
