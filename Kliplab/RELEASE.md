@@ -2,7 +2,10 @@
 
 **Installeren:** download `Kliplab-Setup.exe` hieronder en dubbelklik. Geen beheerdersrechten nodig. Een eerdere versie van Kliplab wordt netjes bijgewerkt; je instellingen en koppelingen blijven staan.
 
-**Nieuw in 1.9.0: meerdere kanalen**
+**Nieuw in 1.9.1: meldingen op je telefoon werken weer**
+- *Telefoonmeldingen:* sinds 1.8.1 kwamen meldingen op je telefoon (na een post of bij een fout) niet meer aan door een fout in Kliplab. Dat is opgelost.
+
+**Ook in 1.9.0: meerdere kanalen**
 - *Meer dan één kanaal:* bij *Posten* kies je bovenaan het kanaal, of je voegt er een toe met *+ Kanaal toevoegen...*. Elk kanaal heeft zijn eigen YouTube-, Instagram- en TikTok-koppeling, een eigen map met clips, een eigen wachtrij en eigen posttijden. Je bestaande instellingen blijven gewoon staan als het hoofdkanaal.
 - *Video's van buiten Kliplab:* zet een video met een .txt met dezelfde naam in *Vandaag posten* van een kanaal (bijvoorbeeld een video uit HeyGen). Ze gaan allemaal mee, ook zonder viraal-score.
 - *Automatisch posten per kanaal:* elk kanaal krijgt een eigen Windows-taak. Meldingen op je telefoon krijgen de naam van het kanaal ervoor.

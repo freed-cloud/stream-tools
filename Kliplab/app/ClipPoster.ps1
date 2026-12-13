@@ -376,7 +376,7 @@ function Send-PhoneCore([string]$title, [string]$msg, [string]$prio = 'default')
     try {
         $t = ($title -replace '[^\x20-\x7E]', '')   # kopteksten mogen alleen gewone tekens bevatten
         Invoke-RestMethod -TimeoutSec 15 -Method Post -Uri ('https://ntfy.sh/' + $script:Cfg.NtfyTopic) -Body ([Text.Encoding]::UTF8.GetBytes($msg)) `
-            -Headers @{ Title = $t; Priority = $prio; Tags = 'clapper' } -ContentType 'text/plain; charset=utf-8' -TimeoutSec 15 | Out-Null
+            -Headers @{ Title = $t; Priority = $prio; Tags = 'clapper' } -ContentType 'text/plain; charset=utf-8' | Out-Null
         return $true
     } catch { return $false }
 }
