@@ -8,6 +8,7 @@
 # Mappen uit de Kliplab-instellingen (%APPDATA%\Kliplab\instellingen.json), anders de standaard
 . (Join-Path $PSScriptRoot 'onderdelen.ps1')
 . (Join-Path $PSScriptRoot 'kliplab-namen.ps1')     # clips heten "Kliplab ..." (oude kniplijsten: "Replay ...")
+. (Join-Path $PSScriptRoot 'game-herkenning.ps1')   # game van een clip aan het beeld herkennen
 $std = Kliplab-Standaardmappen
 $cfg = $null
 try { $cfg = Get-Content -LiteralPath (Join-Path $env:APPDATA 'Kliplab\instellingen.json') -Raw -Encoding UTF8 | ConvertFrom-Json } catch { }
@@ -20,6 +21,7 @@ $geluid  = Join-Path $root 'Geluid'
 $knippen = Join-Path $root 'Knippen'
 $aiMap   = Uit-Cfg 'AiMap' $std.AiMap
 $f9Map   = Uit-Cfg 'F9Map' $std.F9Map
+$socialsMap = Uit-Cfg 'SocialsMap' $std.SocialsMap
 $inv     = [System.Globalization.CultureInfo]::InvariantCulture
 $minMinuten = 10                                 # kortere opnames overslaan
 $overgeslagen = @{}
@@ -30,6 +32,8 @@ $kortLijst = Join-Path $hulpData 'korte-opnames.txt'   # opnames die te kort zij
 $script:laatsteStatus = ''
 $zoekScript = Join-Path $PSScriptRoot 'zoek_momenten.py'
 $staandScript = Join-Path $PSScriptRoot 'maak-staand.ps1'          # staande 9:16-clips voor socials
+$gameScript = Join-Path $PSScriptRoot 'game_herkennen.py'          # welke game is het? (aan het beeld)
+$script:gameVolgende = Get-Date
 $script:python = $null
 $script:pyKlaar = $false
 $script:pyVolgende = Get-Date
@@ -329,6 +333,27 @@ function Zoek-Momenten {
     }
 }
 
+function Herken-Games {
+    # Clips zonder game (geen #gta6 enz. in de tekst) worden niet gepost. Kliplab herkent de game aan het beeld,
+    # door te vergelijken met clips waarvan de game wel bekend is. Hooguit elke 10 minuten.
+    if ((Get-Date) -lt $script:gameVolgende) { return }
+    $script:gameVolgende = (Get-Date).AddMinutes(10)
+    if (-not (Python-Klaar)) { return }
+    $r = Kliplab-HerkenGames -Socials $socialsMap -Hulp $hulpData -Python $script:python -Ffmpeg $ffmpeg -Script $gameScript
+    if (-not $r) { return }
+    if ($r.Fout) {
+        if (-not $gemeld.ContainsKey('game ' + $r.Fout)) { $gemeld['game ' + $r.Fout] = $true; Zeg ('Game herkennen: ' + $r.Fout + '.') }
+        return
+    }
+    if ($r.Gezet) {
+        $per = @($r.PerGame.Keys | Sort-Object | ForEach-Object { [string]$r.PerGame[$_] + ' ' + $_ })
+        Zeg ('Game herkend aan het beeld: ' + ($per -join ', ') + '. Deze clips gaan nu mee in de wachtrij.')
+    }
+    if ($r.Twijfel) {
+        Zeg ([string]$r.Twijfel + ' clip(s): game niet zeker herkend. Die blijven bij Overgeslagen tot de game in de tekst staat (bijv. #gta6).')
+    }
+}
+
 function Toon-Status {
     # Laat in het venster zien waar het systeem op wacht (alleen als dat verandert).
     $wachtOpBot = @(Get-ChildItem -LiteralPath $geluid -File -Filter '*.m4a' |
@@ -364,5 +389,6 @@ while ($true) {
             & $staandScript -Ffmpeg $ffmpeg -Ffprobe $ffprobe -Python $py
         }
     } catch { Zeg ('Fout bij staande clips: ' + $_.Exception.Message) }
+    try { Herken-Games } catch { Zeg ('Fout bij game herkennen: ' + $_.Exception.Message) }
     Start-Sleep -Seconds 60
 }

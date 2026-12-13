@@ -202,6 +202,8 @@ $DefaultCfg = [pscustomobject]@{
     TikTokLaatsteSlot = ''
     AutoGepauzeerd = $false
     AutoReden     = ''
+    # Datum van de laatste melding 'bijna geen clips meer' (een keer per dag).
+    LaagGemeld    = ''
     # Viraal-score (Kliplab zet die bij het maken van een staande clip): clips onder deze score gaan niet
     # vanzelf online, maar staan bij Overgeslagen en kunnen met de hand. 0 = alles posten.
     MinScore      = 30
@@ -1694,6 +1696,28 @@ function Test-FileReady([string]$path) {
     } catch { return $false }
 }
 
+# Clips die niet gepost worden omdat de game niet bekend is (de clip-hulp herkent die meestal vanzelf aan het beeld).
+function Get-GeenGameTekst($all) {
+    $n = @($all | Where-Object { -not $_.Gepost -and ([string]$_.Probleem) -like 'game onbekend*' }).Count
+    if (-not $n) { return '' }
+    return (' {0} clips wachten op een game: zet de game als hashtag in de tekst (bijv. #gta6), of laat de clip-hulp draaien, die herkent de game aan het beeld.' -f $n)
+}
+# Bijna geen clips meer? Een keer per dag een melding op de telefoon, voordat de wachtrij echt leeg is.
+function Send-VoorraadLaag($all, $q) {
+    $perDag = [math]::Max(1, @($script:Cfg.Tijden).Count)
+    $n = @($q).Count
+    if (-not $n -or $n -gt 2 * $perDag) { return }
+    $vandaag = Get-Date -Format 'yyyy-MM-dd'
+    if ([string]$script:Cfg.LaagGemeld -eq $vandaag) { return }
+    $dagen = [math]::Floor($n / $perDag)
+    $m = $(if ($dagen -ge 1) { 'Nog {0} clips klaar, genoeg voor ongeveer {1} dag(en).' -f $n, $dagen } else { 'Nog {0} clip(s) klaar, minder dan een dag.' -f $n })
+    $m += ' Na een nieuwe stream maakt Kliplab er vanzelf nieuwe bij (laat de clip-hulp aan staan).'
+    $m += (Get-GeenGameTekst $all)
+    Write-Log ('Voorraad bijna op: ' + $m)
+    Send-Phone ($Merk + ': bijna geen clips meer') $m
+    Set-Prop $script:Cfg 'LaagGemeld' $vandaag; Save-Cfg
+}
+
 function Invoke-AutoPost {
     Reload-Cfg
     if ($script:Cfg.AutoGepauzeerd) { Write-Log ('Automatisch posten staat op pauze: ' + $script:Cfg.AutoReden); return }
@@ -1713,11 +1737,13 @@ function Invoke-AutoPost {
     if (-not $q.Count) {
         $zw = @($all | Where-Object { $_.Zwak -and -not $_.Gepost -and -not $_.Probleem }).Count
         $extraZwak = ''; if ($zw) { $extraZwak = (' ({0} zwakke clips overgeslagen: die kun je met de hand posten.)' -f $zw) }
+        $extraZwak += (Get-GeenGameTekst $all)
         Write-Log ('Geen clips meer in de wachtrij. Zet nieuwe clips klaar.' + $extraZwak)
         $vandaag = Get-Date -Format 'yyyy-MM-dd'
         if ([string]$script:Cfg.LeegGemeld -ne $vandaag) { Send-Phone ($Merk + ': wachtrij leeg') ('Er staan geen clips meer klaar om te posten. Zet nieuwe clips klaar.' + $extraZwak) 'high'; Set-Prop $script:Cfg 'LeegGemeld' $vandaag; Save-Cfg }
         return
     }
+    if (-not $Proef) { Send-VoorraadLaag $all $q }
     $c = Select-Volgende $q (Get-Date)
     if ($Proef) { Write-Log ('PROEF: zou nu posten: [{0}] {1}  ({2}{3})' -f $c.Game, $c.Title, (Split-Path $c.Mp4 -Leaf), $(if ($c.Score -ge 0) { ', viraal-score ' + $c.Score } else { '' })); return }
     if (-not (Enter-UploadLock)) { Write-Log 'Er loopt al een upload (venster of taak). Deze beurt wordt overgeslagen.'; return }

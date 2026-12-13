@@ -86,6 +86,8 @@ $kanaalTag = ''; if ($kanaal) { $kanaalTag = '#' + (($kanaal -replace '[^A-Za-z0
 if ($kanaalTag -eq '#') { $kanaalTag = '' }
 $omschrijving = (Uit-Cfg 'Omschrijving' 'een gamestream').Trim()
 $vasteTags = (Uit-Cfg 'Hashtags' '#gaming').Trim()
+# Elk woord wordt een hashtag ("gamendeouders" in de instellingen wordt "#gamendeouders").
+$vasteTags = (@($vasteTags -split '[\s,]+' | Where-Object { $_ } | ForEach-Object { if ($_ -match '^[A-Za-z0-9_]+$') { '#' + $_ } else { $_ } }) -join ' ')
 $watermerk = [bool]$kanaal
 if ($cfg -and ($cfg.PSObject.Properties.Name -contains 'Watermerk') -and -not [bool]$cfg.Watermerk) { $watermerk = $false }
 $hulp      = Join-Path $dataMap 'Hulp'
