@@ -2837,6 +2837,12 @@ if ($env:KLIPLAB_ROOKTEST) {
                 $uit += ('BEWEGING {0}, {1}: {2:N1}% van een processorkern, {3:N0} beeldjes per seconde, gemiddeld {4:N2} ms per tik' -f $(if ($stand) { 'aan' } else { 'uit' }), $deel[0], $cpu, ($bw.Tikken / $deel[1]), $(if ($bw.Tikken) { $bw.TikMs / $bw.Tikken } else { 0 }))
             }
         }
+        # Het vinkje bij Instellingen: uit en weer aan (moet meteen werken en bewaard worden).
+        $chkBeweging.Checked = $false; Zet-Beweging $false
+        $uitOk = (-not $bw.Aan) -and ((Get-Content -Raw -LiteralPath $cfgPad | ConvertFrom-Json).Animaties -eq $false) -and $form.Opacity -eq 1.0
+        $chkBeweging.Checked = $true; Zet-Beweging $true
+        $aanOk = $bw.Aan -and ((Get-Content -Raw -LiteralPath $cfgPad | ConvertFrom-Json).Animaties -eq $true)
+        if ($uitOk -and $aanOk) { $uit += 'BEWEGING vinkje uit en weer aan: werkt meteen en wordt bewaard' } else { $uit += ('FOUT beweging: vinkje uit/aan werkt niet goed (uit {0}, aan {1})' -f $uitOk, $aanOk) }
         # Terug naar de toestand van de test: vaste tijd, alles in het eindbeeld.
         $bw.Aan = $true; $bw.Stil = $true; $bw.TestTijd = 102.5; $script:hulpAan = $false
         Bw-AllesKlaar; Bw-Tik
