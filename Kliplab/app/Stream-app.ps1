@@ -57,6 +57,7 @@ function Standaard-Instellingen {
         Ondertitels = $true
         AutoZoom   = $true        # op het hoogtepunt even inzoomen op het spelbeeld
         HookSoort  = 'wissel'     # soort hooktekst: wissel (om en om, om te leren wat werkt) of vraag/schok/uitspraak/herkenning
+        ClipStijl  = 'automatisch' # stijl van de staande clips: automatisch (per game, leert wat werkt), reactie, chaos, filmisch of klassiek
         MinScore   = 30
         MaxSeconden = 35
         OndertitelModel = 'small'
@@ -73,6 +74,7 @@ function Geleerd-Tekst {
     $t = 'Geleerd uit ' + [int]$g.clips + ' clips (' + [string]$g.datum + '): '
     if ([string]$g.hooksoort.beste) { $t += 'hooktekst "' + [string]$g.hooksoort.beste + '" werkt het best' } else { $t += 'nog te weinig clips per soort hooktekst (' + [int]$g.hooksoort.nodig + ' nodig)' }
     if ([string]$g.zoom.beste) { $t += ', ' + [string]$g.zoom.beste + ' werkt beter' }
+    if ($g.stijl -and [string]$g.stijl.beste) { $t += ', clipstijl "' + [string]$g.stijl.beste + '" werkt het best' }
     return $t + '. Meer bij Posten > Meer > Cijfers van YouTube.'
 }
 function Lees-Instellingen {
@@ -1631,6 +1633,19 @@ $script:chkOnder = Nieuw-Vinkje 'Ondertitels in beeld, woord voor woord (op deze
 [void](Regel $kInstViraal $chkOnder)
 $script:chkZoom = Nieuw-Vinkje 'Auto-zoom: op het hoogtepunt zoomt het spelbeeld even in (1 van de 5 clips zonder, om te vergelijken)' $cTekst
 [void](Regel $kInstViraal $chkZoom)
+# Clipstijl: hoe de staande clips eruitzien (technieken van grote gaming-clipaccounts, maak-staand.ps1).
+[void](Regel $kInstViraal (Label-Maak 'Clipstijl' $fKlein $cZacht))
+$script:StijlKeuzes = [ordered]@{
+    automatisch = 'Automatisch: per game de passende stijl, en leren wat werkt'
+    reactie     = 'Reactie: grote ondertitels, webcam zoomt in op het hoogtepunt'
+    chaos       = 'Chaos: neon-ondertitels, zoom met schok, slow motion en bas'
+    filmisch    = 'Filmisch: rustig, zwarte balken, kleine ondertitels'
+    klassiek    = 'Klassiek: zoals Kliplab clips maakte voor versie 1.12'
+}
+$script:cmbStijl = Nieuwe-Keuze
+$cmbStijl.Font = $fBasis; $cmbStijl.Width = 520; $cmbStijl.Margin = '0,0,0,8'
+[void]$cmbStijl.Items.AddRange(@($StijlKeuzes.Values))
+[void](Regel $kInstViraal $cmbStijl)
 [void](Regel $kInstViraal (Label-Maak (Geleerd-Tekst) $fKlein $cZacht))
 Veld $kInstViraal 'MinScore' 'Minimale viraal-score' 'Elke clip krijgt een score van 0 tot 100. Lager dan dit gaat niet vanzelf online (wel met de hand). 0 = alles posten.' $false
 [void](Regel $kInstViraal (Label-Maak 'Clips die al klaarstaan opnieuw laten maken met deze instellingen: Posten > Meer > Alle oude clips opnieuw maken.' $fKlein $cZacht))
@@ -1695,6 +1710,7 @@ $kOpslaan = Knop 'Opslaan' 'hoofd' {
     $n.Kanaal = $n.Kanaal.TrimStart('@', '#')
     $n.Watermerk = [bool]$chkWatermerk.Checked
     $n.SterkeStart = [bool]$chkSterk.Checked; $n.Hooktekst = [bool]$chkHook.Checked; $n.Ondertitels = [bool]$chkOnder.Checked; $n.AutoZoom = [bool]$chkZoom.Checked
+    $n.ClipStijl = $(if ($cmbStijl.SelectedIndex -ge 0) { @($StijlKeuzes.Keys)[$cmbStijl.SelectedIndex] } else { 'automatisch' })
     $ms = 0
     if (-not [int]::TryParse(([string]$n.MinScore).Trim(), [ref]$ms) -or $ms -lt 0 -or $ms -gt 100) { Meld 'Vul bij Minimale viraal-score een getal van 0 tot 100 in.'; return }
     $n.MinScore = $ms
@@ -1721,6 +1737,8 @@ function Vul-Velden {
     }
     $chkWatermerk.Checked = [bool]$Inst.Watermerk
     $chkSterk.Checked = [bool]$Inst.SterkeStart; $chkHook.Checked = [bool]$Inst.Hooktekst; $chkOnder.Checked = [bool]$Inst.Ondertitels; $chkZoom.Checked = [bool]$Inst.AutoZoom
+    $si = [array]::IndexOf(@($StijlKeuzes.Keys), ([string]$Inst.ClipStijl).ToLower()); if ($si -lt 0) { $si = 0 }
+    $cmbStijl.SelectedIndex = $si
     # Wijkt een van de andere mappen af van de standaard, laat ze dan meteen zien.
     $std = Standaard-Instellingen
     $chkMappen.Checked = [bool](@('AiMap', 'F9Map', 'DataMap', 'ObsPad') | Where-Object { [string]$Inst[$_] -and [string]$Inst[$_] -ne [string]$std[$_] })

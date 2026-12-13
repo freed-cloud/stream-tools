@@ -1658,7 +1658,7 @@ function Complete-Upload([string]$key, [string]$game, [string]$out, [string]$wan
     $s.youtube = $parts[1]; $s.kanaal = $parts[3]; $s.datum = (Get-Date -Format 'yyyy-MM-dd HH:mm')
     # Viraal-gegevens bij de post bewaren: dan kunnen de cijfers later laten zien wat werkt.
     $ci = Get-ClipInfo $key
-    if ($ci) { foreach ($n in 'score', 'label', 'soort', 'teaser', 'ondertitels', 'duur', 'hook', 'hooksoort', 'zoom', 'edits') { if ($ci.PSObject.Properties.Name -contains $n) { Set-Prop $s $n $ci.$n } } }
+    if ($ci) { foreach ($n in 'score', 'label', 'soort', 'teaser', 'ondertitels', 'duur', 'hook', 'hooksoort', 'zoom', 'edits', 'stijl') { if ($ci.PSObject.Properties.Name -contains $n) { Set-Prop $s $n $ci.$n } } }
     Save-Status
     # Eerste geslaagde upload: dit kanaal onthouden, zodat een upload naar een ander kanaal later opvalt.
     if (-not $script:Cfg.KanaalId -and $parts[3]) {
@@ -2081,6 +2081,7 @@ function Get-YouTubeStats {
                 Ondertitels = $(if ($s.PSObject.Properties.Name -contains 'ondertitels') { if ($s.ondertitels) { 'met ondertitels' } else { 'zonder ondertitels' } } else { '' })
                 Hooksoort = $(if ($HookSoortNamen -contains [string]$s.hooksoort) { [string]$s.hooksoort } else { '' })
                 Zoom = $(if ($s.PSObject.Properties.Name -contains 'zoom') { if ([int]$s.zoom -gt 0) { 'met zoom' } else { 'zonder zoom' } } else { '' })
+                Stijl = $(if ($StijlNamen -contains [string]$s.stijl) { [string]$s.stijl } else { '' })
                 Lengte = $(if ($s.PSObject.Properties.Name -contains 'duur' -and [double]$s.duur -gt 0) { Get-Lengtegroep ([double]$s.duur) } else { '' }) }
             if ($an.ContainsKey([string]$v.id)) {
                 $x = $an[[string]$v.id]
@@ -2172,6 +2173,8 @@ function Update-BesteTijd($rows) {
 # ---------------------------------------------------------------- leren wat werkt
 # De soorten hooktekst die het maken van clips gebruikt (maak-staand.ps1).
 $HookSoortNamen = @('vraag', 'schok', 'uitspraak', 'herkenning')
+# De clipstijlen van maak-staand.ps1 (reactie, chaos, filmisch; klassiek = de stijl van voor 1.12).
+$StijlNamen = @('reactie', 'chaos', 'filmisch', 'klassiek')
 # Pas iets leren als elke groep die meetelt minstens zoveel clips met kijkcijfers heeft.
 $LeerMinimum = 5
 function Get-Lengtegroep([double]$d) {
@@ -2197,7 +2200,15 @@ function Update-Geleerd($rows) {
         hooksoort = (Get-Leerstand $rows 'Hooksoort' $HookSoortNamen)
         zoom = (Get-Leerstand $rows 'Zoom')
         lengte = (Get-Leerstand $rows 'Lengte')
+        stijl = (Get-Leerstand $rows 'Stijl' $StijlNamen)
     }
+    # Per game de beste clipstijl (alleen games met genoeg clips per stijl); maak-staand gebruikt die voor die game.
+    $perGame = [ordered]@{}
+    foreach ($gg in (@($rows) | Where-Object { [string]$_.Game } | Group-Object Game)) {
+        $ls = Get-Leerstand $gg.Group 'Stijl' $StijlNamen
+        if ($ls.beste) { $perGame[[string]$gg.Name] = $ls.beste }
+    }
+    $g.stijl['games'] = $perGame
     try {
         # De populaire Shorts (Update-Trends) staan ook in geleerd.json: die laten staan.
         $oud = Lees-GeleerdBestand
@@ -2221,6 +2232,14 @@ function Format-Geleerd($g) {
         if ($z.beste -eq 'zonder zoom') { $regels.Add(('Zoom: clips zonder zoom houden kijkers beter vast ({0}% tegen {1}%). Kliplab zoomt nu nog maar bij 1 van de 5 clips.' -f $z.groepen['zonder zoom'].bleef, $z.groepen['met zoom'].bleef)) }
         else { $regels.Add(('Zoom: clips met zoom houden kijkers beter vast ({0}% tegen {1}%). Kliplab blijft zoomen.' -f $z.groepen['met zoom'].bleef, $z.groepen['zonder zoom'].bleef)) }
     } else { $regels.Add(('Zoom: nog te weinig clips om te vergelijken (nodig: {0} met en {0} zonder zoom).' -f $z.nodig)) }
+    $st = $g.stijl
+    if ($st -and $st.beste) {
+        $regels.Add(('Clipstijl: "{0}" houdt kijkers het best vast ({1}% bleef kijken). Kliplab gebruikt die nu bij ongeveer 3 van de 4 clips (bij automatisch).' -f $st.beste, $st.groepen[$st.beste].bleef))
+        foreach ($k in @($st.games.Keys)) { $regels.Add(('Clipstijl bij {0}: "{1}" werkt het best.' -f $k, $st.games[$k])) }
+    } elseif ($st) {
+        $nu = @($st.groepen.Keys | ForEach-Object { $_ + ' ' + $st.groepen[$_].clips }) -join ', '
+        $regels.Add(('Clipstijl: Kliplab kiest nog per game en probeert af en toe een andere stijl. Nodig: per stijl {0} clips met cijfers{1}.' -f $st.nodig, $(if ($nu) { ' (nu: ' + $nu + ')' } else { '' })))
+    }
     $l = $g.lengte
     if ($l.beste) { $regels.Add(('Lengte: clips van {0} houden kijkers het best vast ({1}%). Pas de maximale lengte aan als dat nodig is.' -f $l.beste, $l.groepen[$l.beste].bleef)) }
     return $regels
