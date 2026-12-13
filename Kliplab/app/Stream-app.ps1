@@ -922,7 +922,7 @@ function Start-KanaalOvergang([string]$naam, $p, [switch]$Direct) {
     $naar1 = Kleur ([string]$p.A1); $naar2 = Kleur ([string]$p.A2)
     if ($Direct) { Zet-ThemaKleuren $naar1 $naar2; $form.Invalidate($true); return }
     $script:Overgang = @{ Van1 = $script:Thema.A1; Van2 = $script:Thema.A2; Naar1 = $naar1; Naar2 = $naar2
-        Klok = [Diagnostics.Stopwatch]::StartNew(); Naam = $naam; Soort = ([string]$p.OnderwerpNaam + '  ' + [char]0x00B7 + '  ' + [string]$p.BronNaam + '  ' + [char]0x00B7 + '  ' + [string]$p.DoelNaam) }
+        Klok = [Diagnostics.Stopwatch]::StartNew(); Naam = $naam; Soort = ([string]$p.OnderwerpNaam + '  ' + [char]0x00B7 + '  ' + [string]$p.BronNaam) }
     # Het kaartje komt rechts in de kop van de pagina die open is (daar is plek, en het schuift er van boven in).
     $kop = @($script:Koppen | Where-Object { $_.Pagina.Visible } | Select-Object -First 1)
     $ouder = $(if ($kop.Count) { $kop[0].Kop } else { $inhoud })

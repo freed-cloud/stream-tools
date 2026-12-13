@@ -372,9 +372,9 @@ $KanaalDoelen = [ordered]@{ geld = 'Geld via het platform'; klanten = 'Klanten';
 # voor donkere tekst op de hoofdknoppen.
 $KanaalKleuren = [ordered]@{
     limoen   = @{ Naam = 'Limoen';   A1 = '#C8F560'; A2 = '#38E1F0' }
-    oranje   = @{ Naam = 'Oranje';   A1 = '#FFA24C'; A2 = '#FFD166' }
+    oranje   = @{ Naam = 'Oranje';   A1 = '#FFA24C'; A2 = '#FF6B6B' }
     roze     = @{ Naam = 'Roze';     A1 = '#FF6FB5'; A2 = '#B48CFF' }
-    geel     = @{ Naam = 'Geel';     A1 = '#FFD84D'; A2 = '#FF9F6B' }
+    geel     = @{ Naam = 'Geel';     A1 = '#FFE066'; A2 = '#C8F560' }
     blauw    = @{ Naam = 'Blauw';    A1 = '#5AA9FF'; A2 = '#5CF0E6' }
     turkoois = @{ Naam = 'Turkoois'; A1 = '#38E1F0'; A2 = '#8B7CFF' }
     paars    = @{ Naam = 'Paars';    A1 = '#A78BFA'; A2 = '#F472B6' }
