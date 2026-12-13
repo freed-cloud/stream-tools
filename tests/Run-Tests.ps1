@@ -1167,5 +1167,26 @@ Remove-Item Env:KLIPLAB_SERVER
 Remove-Item -Recurse -Force $env:APPDATA -ErrorAction SilentlyContinue
 $env:APPDATA = $oudAppData
 
+"== Kliplab: beweging (animaties) =="
+# Tekencode in een .GetNewClosure() ziet de functies van Stream-app.ps1 niet (die draait in een eigen module).
+# Zo'n aanroep geeft pas een fout op het moment dat er getekend wordt; deze test vangt dat vooraf.
+$sa = Join-Path (Join-Path (Join-Path $repo 'Kliplab') 'app') 'Stream-app.ps1'
+$tk = $null; $pe = $null
+$ast = [System.Management.Automation.Language.Parser]::ParseFile($sa, [ref]$tk, [ref]$pe)
+Check ($pe.Count -eq 0) 'Stream-app.ps1 zonder syntaxfouten'
+$eigen = @($ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $true) | ForEach-Object { $_.Name })
+$sluit = @($ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.InvokeMemberExpressionAst] -and [string]$n.Member -eq 'GetNewClosure' }, $true))
+$mis = @()
+foreach ($c in $sluit) {
+    foreach ($cmd in $c.Expression.FindAll({ param($n) $n -is [System.Management.Automation.Language.CommandAst] }, $true)) {
+        $nm = $cmd.GetCommandName()
+        if ($nm -and $eigen -contains $nm) { $mis += ($nm + ' (regel ' + $cmd.Extent.StartLineNumber + ')') }
+    }
+}
+Check ($sluit.Count -ge 5 -and $mis.Count -eq 0) ("geen eigen functies in tekencode met GetNewClosure ($($sluit.Count) blokken) $($mis -join ', ')")
+$bron = Get-Content -Raw -LiteralPath $sa
+Check ($bron -match 'Animaties\s+=\s+\$true' -and $bron -match "'HookSoort', 'Animaties'") 'instelling Animaties: standaard aan en blijft bewaard bij Opslaan'
+Check ($bron -match 'catch \{\s*# Gaat er iets mis in de beweging[\s\S]{0,200}\$form\.Opacity = 1\.0') 'fout in de beweging: venster wordt altijd zichtbaar (geen onzichtbaar venster)'
+
 ""
 if ($script:fails) { "MISLUKT: $script:fails test(s)"; exit 1 } else { 'ALLE TESTS GESLAAGD'; exit 0 }

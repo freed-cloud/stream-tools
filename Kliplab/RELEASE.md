@@ -2,7 +2,14 @@
 
 **Installeren:** download `Kliplab-Setup.exe` hieronder en dubbelklik. Geen beheerdersrechten nodig. Een eerdere versie van Kliplab wordt netjes bijgewerkt; je instellingen en koppelingen blijven staan.
 
-**Nieuw in 1.10.0: Kliplab past zich aan wat je post**
+**Nieuw in 1.11.0: Kliplab beweegt**
+- *Pagina's komen tot leven:* open je een pagina, dan lichten de kaarten een voor een op (de rand gloeit even in je kanaalkleur en de lichtlijn bovenaan groeit van links naar rechts) en schuift de titel in beeld. Kliplab zelf komt bij het opstarten zacht in beeld.
+- *Altijd een beetje beweging:* over de lichtlijnen van de kaarten glijdt rustig een lichtje, over de hoofdknoppen gaat af en toe een glans en de neon-gloed achter het logo ademt.
+- *Knoppen reageren:* hover loopt vloeiend aan en uit (ook in het menu links), een klik geeft een korte lichtflits en het streepje bij de gekozen pagina groeit aan.
+- *Je ziet dat Kliplab werkt:* draait de clip-hulp, dan pulseert de stip en loopt er onderin de zijbalk een scanlijn heen en weer. Tijdens het uploaden naar YouTube en het installeren van de momenten-zoeker beweegt er een voortgangsbalk.
+- *Licht voor je pc:* de beweging draait alleen als Kliplab het actieve venster is, dus tijdens het gamen of streamen kost het niets. Uit te zetten bij *Instellingen > Deze pc > Beweging en animaties*.
+
+**Ook in 1.10.0: Kliplab past zich aan wat je post**
 - *Wat ga je posten?* Per kanaal drie korte vragen: waar gaat het over (24 onderwerpen, van gamen en nieuws tot eten, een lokale zaak of een kinderkanaal), waar komen je video's vandaan (stream, lange video of podcast, telefoon, AI of animatie, video's van anderen) en wat is je doel (geld via het platform, klanten, sponsors of alleen familie en vrienden). Je kiest het bij *Aan de slag*, bij *+ Kanaal toevoegen...* en bij *Posten* naast de kanaalkeuze (*wijzigen*). Een bestaand kanaal blijft werken zoals altijd tot je zelf iets kiest.
 - *Juiste instellingen per platform:* Kliplab kiest de YouTube-categorie, zet "gemaakt voor kinderen" aan bij een kinderkanaal, zet het AI-label aan op YouTube en TikTok als beeld of stem echt lijkt, en meldt reclame (betaalde productplaatsing op YouTube; op TikTok zegt Kliplab dat je bekendmaken aan moet zetten).
 - *Regels per soort:* nieuws gaat niet online zonder een regel "Bron: ..." en de nieuwste video gaat eerst. Met "DATUM: 20-12-2026" in de .txt (evenementen, vacatures) post Kliplab de video op tijd en daarna niet meer. Met "RECLAME: merknaam" zet Kliplab #adv in de tekst. Bij een kanaal voor klanten komt je website of adres onder elke post. Bij alleen familie en vrienden staat YouTube standaard op verborgen en gaat Instagram niet vanzelf (via Kliplab altijd openbaar). Wat niet mag, staat bij *Overgeslagen*, met de reden erbij.
