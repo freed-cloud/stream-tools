@@ -1004,6 +1004,20 @@ foreach ($fn in 'Invoke-TikTokApi', 'Get-TikTokToken', 'Get-YouTubeKanaal', 'Inv
 $zonder = @(Select-String -LiteralPath $src -Pattern 'Invoke-RestMethod|Invoke-WebRequest' | Where-Object { $_.Line -notmatch 'TimeoutSec|@p\b' -and $_.Line -notmatch '^\s*#' })
 Check ($zonder.Count -eq 0) ("alle korte netwerkvragen met time-out " + (($zonder | ForEach-Object { 'r' + $_.LineNumber }) -join ' '))
 
+# Een parameter twee keer geven (bijv. -TimeoutSec 15 ... -TimeoutSec 15) is een fout die pas optreedt als de regel
+# draait; binnen try/catch zie je er niets van (zo werkten telefoonmeldingen in 1.8.1 tot 1.9.0 niet). Externe
+# programma's (& $ffmpeg ...) mogen wel dubbele opties hebben.
+$dubbel = @()
+foreach ($ps in (Get-ChildItem -LiteralPath (Join-Path (Join-Path $repo 'Kliplab') 'app') -Filter *.ps1)) {
+    $a = [System.Management.Automation.Language.Parser]::ParseFile($ps.FullName, [ref]$null, [ref]$null)
+    foreach ($c in $a.FindAll({ param($x) $x -is [System.Management.Automation.Language.CommandAst] }, $true)) {
+        if ($c.InvocationOperator -ne 'Unknown' -or -not $c.GetCommandName()) { continue }
+        $namen = @($c.CommandElements | Where-Object { $_ -is [System.Management.Automation.Language.CommandParameterAst] } | ForEach-Object { $_.ParameterName.ToLower() })
+        if (@($namen | Group-Object | Where-Object { $_.Count -gt 1 }).Count) { $dubbel += ($ps.Name + ' r' + $c.Extent.StartLineNumber) }
+    }
+}
+Check ($dubbel.Count -eq 0) ("geen parameter twee keer in een opdracht " + ($dubbel -join ' '))
+
 "Kliplab-account (tweestapsverificatie)"
 $accSrc = Join-Path (Join-Path (Join-Path $repo 'Kliplab') 'app') 'account.ps1'
 $t=$null;$e=$null; [void][System.Management.Automation.Language.Parser]::ParseFile($accSrc,[ref]$t,[ref]$e)
