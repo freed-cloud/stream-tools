@@ -366,9 +366,11 @@ function Gloed-Rand($c, [int]$r, [switch]$Licht) {
         $p.AddArc(0, 0, $d, $d, 180, 90); $p.AddArc($w - $d, 0, $d, $d, 270, 90)
         $p.AddArc($w - $d, $h - $d, $d, $d, 0, 90); $p.AddArc(0, $h - $d, $d, $d, 90, 90); $p.CloseFigure()
         # Tijdens het oplichten gloeit de rand even in de accentkleur en dooft dan uit naar de gewone rand.
+        # Muis boven de kaart (h): de rand licht vloeiend op.
+        $m = 0.5 * $st.H
+        if ($q -ge 0.0 -and $q -lt 1.0) { $m = [Math]::Max($m, 0.8 * (1.0 - $q)) }
         $rk = $rand
-        if ($q -ge 0.0 -and $q -lt 1.0) {
-            $m = 0.75 * (1.0 - $q)
+        if ($m -gt 0.0) {
             $rk = [System.Drawing.Color]::FromArgb([int]($rand.R + ($a1.R - $rand.R) * $m), [int]($rand.G + ($a1.G - $rand.G) * $m), [int]($rand.B + ($a1.B - $rand.B) * $m))
         }
         $pen = New-Object System.Drawing.Pen($rk, 1); $g.DrawPath($pen, $p); $pen.Dispose(); $p.Dispose()
@@ -388,24 +390,24 @@ function Gloed-Rand($c, [int]$r, [switch]$Licht) {
             }
             if ($bw.Aan) {
                 # Een lichtje: bij het oplichten op de kop van de lijn, daarna glijdt het rustig heen en weer over de lijn.
-                if ($q -lt 1.0) { $x = $r + $breed - 40 }
+                if ($q -lt 1.0) { $x = $r + $breed - 55 }
                 else {
                     $f = (($bw.T / 7.0) + $st.Fase) % 1.0
                     $f = 0.5 - 0.5 * [Math]::Cos($f * 2.0 * [Math]::PI)
-                    $x = [int]($r - 40 + ($w - $d) * $f)
+                    $x = [int]($r - 55 + ($w - $d) * $f)
                 }
                 $wit = [System.Drawing.Color]::White
                 $kl = [System.Drawing.Color]::FromArgb([int]($a1.R + ($wit.R - $a1.R) * 0.55), [int]($a1.G + ($wit.G - $a1.G) * 0.55), [int]($a1.B + ($wit.B - $a1.B) * 0.55))
-                $lv = New-Object System.Drawing.Rectangle($x, 0, 80, 2)
+                $lv = New-Object System.Drawing.Rectangle($x, 0, 110, 2)
                 $lb = New-Object System.Drawing.Drawing2D.LinearGradientBrush($lv, $kl, $kl, 0.0)
                 $lm = New-Object System.Drawing.Drawing2D.ColorBlend(3)
                 $lm.Colors = @([System.Drawing.Color]::FromArgb(0, $kl), [System.Drawing.Color]::FromArgb(255, $kl), [System.Drawing.Color]::FromArgb(0, $kl))
                 $lm.Positions = [single[]]@(0.0, 0.5, 1.0); $lb.InterpolationColors = $lm
                 $g.SetClip((New-Object System.Drawing.Rectangle($r, 0, [Math]::Max(1, $w - $d), 2)))
                 $g.SmoothingMode = 'None'
-                $g.FillRectangle($lb, $x, 0, 80, 1); $lb.Dispose()
+                $g.FillRectangle($lb, $x, 0, 110, 1); $lb.Dispose()
                 # Zachte nagloed een pixel lager.
-                $zb = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(50, $kl)); $g.FillRectangle($zb, ($x + 20), 1, 40, 1); $zb.Dispose()
+                $zb = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(90, $kl)); $g.FillRectangle($zb, ($x + 30), 1, 50, 1); $zb.Dispose()
                 $g.ResetClip()
             }
         }
@@ -481,7 +483,7 @@ function Start-PaginaIntro($pagina) {
 # De klok: een timer van ongeveer 30 beeldjes per seconde zolang er iets beweegt of Kliplab het actieve venster is,
 # anders 4 keer per seconde (en dan wordt er niets getekend). Geminimaliseerd: niets.
 $script:bwTimer = New-Object System.Windows.Forms.Timer
-$script:bwTimer.Interval = 33
+$script:bwTimer.Interval = 30   # Windows rondt timers af op 15,6 ms: 30 ms = ongeveer 32 beeldjes per seconde
 $script:bwTimer.Add_Tick({
     try { Bw-Tik }
     catch {
@@ -492,7 +494,7 @@ $script:bwTimer.Add_Tick({
         if ($env:KLIPLAB_ROOKTEST) { try { Add-Content -LiteralPath $env:KLIPLAB_ROOKTEST -Value ('FOUT beweging: ' + $_.Exception.Message + ' (regel ' + $_.InvocationInfo.ScriptLineNumber + ')') -Encoding UTF8 } catch { } }
     }
 })
-function Bw-Wek { if ($script:bwTimer.Interval -ne 33) { $script:bwTimer.Interval = 33 } }
+function Bw-Wek { if ($script:bwTimer.Interval -ne 30) { $script:bwTimer.Interval = 30 } }
 function Bw-Tik {
     $bw = $script:Bw
     $klok = [Diagnostics.Stopwatch]::StartNew()
@@ -503,7 +505,7 @@ function Bw-Tik {
     if ($form.WindowState -eq 'Minimized') { $script:bwTimer.Interval = 500; return }
     $bw.Actief = ([System.Windows.Forms.Form]::ActiveForm -eq $form) -or [bool]$env:KLIPLAB_ROOKTEST
     $druk = Bw-Stap $dt
-    $script:bwTimer.Interval = $(if ($druk -or $bw.Actief -or $bw.Wek) { 33 } else { 250 })
+    $script:bwTimer.Interval = $(if ($druk -or $bw.Actief -or $bw.Wek) { 30 } else { 250 })
     $bw.Wek = $false
     $bw.TikMs += $klok.Elapsed.TotalMilliseconds; $bw.Tikken++
 }
@@ -533,10 +535,21 @@ function Bw-Stap([double]$dt) {
         $k.Streep.Width = [int](2 + 20 * $u)
         $druk = $true
     }
-    # Kaarten: oplichten bij het openen, daarna het lichtje over de lichtlijn.
+    # Kaarten: oplichten bij het openen, rand licht op onder de muis, daarna het lichtje over de lichtlijn.
+    $muis = $null
+    if ($mooi -and $null -eq $bw.TestTijd) { $muis = [System.Windows.Forms.Cursor]::Position }
+    $stap = $dt / 0.16
     foreach ($c in $script:BwRanden) {
         if (-not $c.Visible) { continue }
         $st = $bw.Staat[$c]
+        if ($null -ne $muis) { $st.Doel = $(if ($c.RectangleToScreen($c.ClientRectangle).Contains($muis)) { 1.0 } else { 0.0 }) }
+        elseif ($null -eq $bw.TestTijd) { $st.Doel = 0.0 }
+        if ($st.H -ne $st.Doel) {
+            if (-not $aan) { $st.H = $st.Doel }
+            elseif ($st.H -lt $st.Doel) { $st.H = [Math]::Min($st.Doel, $st.H + $stap) }
+            else { $st.H = [Math]::Max($st.Doel, $st.H - $stap) }
+            $c.Invalidate(); $druk = $true; continue
+        }
         if (-not $st.Klaar) {
             if ($t -ge $st.Start + 0.65 -or -not $aan) { $st.Klaar = $true }
             $c.Invalidate(); $druk = $true
@@ -545,7 +558,6 @@ function Bw-Stap([double]$dt) {
         }
     }
     # Hoofdknoppen: hover vloeiend, klikflits, glans.
-    $stap = $dt / 0.16
     foreach ($k in $script:BwKnoppen) {
         if (-not $k.Visible) { continue }
         $st = $bw.Staat[$k]
@@ -585,7 +597,7 @@ function Bw-Stap([double]$dt) {
         } elseif ($zijPunt.ForeColor.ToArgb() -ne $a1.ToArgb()) { $zijPunt.ForeColor = $a1; $lblHulp.ForeColor = $a1 }
     }
     # Logo: ademende gloed.
-    if ($mooi -and $even) { $zijKop.Invalidate((New-Object System.Drawing.Rectangle(0, 0, 54, 50)), $true) }
+    if ($mooi -and $even) { $zijKop.Invalidate((New-Object System.Drawing.Rectangle(0, 0, 58, 56)), $true) }
     # Voortgangsbalken die zichtbaar zijn.
     if ($mooi) { foreach ($b in $script:BwBalken) { if ($b.Visible) { $b.Invalidate() } } }
     return $druk
@@ -654,12 +666,12 @@ function Verloop-Knop($k) {
             # Glans: elke 5 seconden glijdt er een schuine lichtstreep over de knop.
             $u = (($bw.T - $st.Fase * 0.8) % 5.0) / 0.9
             if ($u -ge 0.0 -and $u -lt 1.0) {
-                $bb = 64; $x = [int](-$bb + ($vak.Width + $bb) * $u)
+                $bb = 80; $x = [int](-$bb + ($vak.Width + $bb) * $u)
                 $gv = New-Object System.Drawing.Rectangle($x, 0, $bb, $vak.Height)
                 $wit = [System.Drawing.Color]::White
                 $gb = New-Object System.Drawing.Drawing2D.LinearGradientBrush($gv, $wit, $wit, 20.0)
                 $gm = New-Object System.Drawing.Drawing2D.ColorBlend(3)
-                $gm.Colors = @([System.Drawing.Color]::FromArgb(0, $wit), [System.Drawing.Color]::FromArgb(110, $wit), [System.Drawing.Color]::FromArgb(0, $wit))
+                $gm.Colors = @([System.Drawing.Color]::FromArgb(0, $wit), [System.Drawing.Color]::FromArgb(160, $wit), [System.Drawing.Color]::FromArgb(0, $wit))
                 $gm.Positions = [single[]]@(0.0, 0.5, 1.0); $gb.InterpolationColors = $gm
                 $g.FillRectangle($gb, $gv); $gb.Dispose()
             }
@@ -1006,11 +1018,11 @@ $zijKop.Add_Paint({
     $a1 = $script:Thema.A1
     $m = 0.6
     if ($script:Bw.Aan) { $m = 0.55 + 0.45 * [Math]::Sin($script:Bw.T * 2.0 * [Math]::PI / 3.2) }
-    $rr = 25 + 3 * $m
+    $rr = 30 + 4 * $m
     $p = New-Object System.Drawing.Drawing2D.GraphicsPath
     $p.AddEllipse([single](22 - $rr), [single](20 - $rr), [single](2 * $rr), [single](2 * $rr))
     $pb = New-Object System.Drawing.Drawing2D.PathGradientBrush($p)
-    $pb.CenterColor = [System.Drawing.Color]::FromArgb([int](30 + 45 * $m), $a1)
+    $pb.CenterColor = [System.Drawing.Color]::FromArgb([int](60 + 80 * $m), $a1)
     $pb.SurroundColors = @([System.Drawing.Color]::FromArgb(0, $a1))
     $e.Graphics.SmoothingMode = 'AntiAlias'
     $e.Graphics.FillPath($pb, $p); $pb.Dispose(); $p.Dispose()
@@ -2790,7 +2802,8 @@ if ($env:KLIPLAB_ROOKTEST) {
         $n = 0; $ms = 0.0
         foreach ($d in $tijden) {
             if ([Math]::Abs($d - 2.0) -lt 0.001) { $sh.Doel = 1.0 }
-            if ([Math]::Abs($d - 3.2) -lt 0.001) { $sh.Doel = 0.0 }
+            if ([Math]::Abs($d - 3.2) -lt 0.001) { $sh.Doel = 0.0; (Bw-Staat $kHulp).Doel = 1.0 }
+            if ([Math]::Abs($d - 4.6) -lt 0.001) { (Bw-Staat $kHulp).Doel = 0.0 }
             if ([Math]::Abs($d - 4.0) -lt 0.001) { Zet-HulpKnop $true; $lblHulp.Text = 'Draait'; $zijTekst.Text = 'Draait op deze pc'; $script:hulpAan = $true }
             $bw.TestTijd = $t0 + $d
             $sw = [Diagnostics.Stopwatch]::StartNew(); Bw-Tik; [System.Windows.Forms.Application]::DoEvents(); $ms += $sw.Elapsed.TotalMilliseconds
@@ -2800,14 +2813,19 @@ if ($env:KLIPLAB_ROOKTEST) {
         }
         $uit = @(('BEWEGING {0} beeldjes vastgelegd, gemiddeld {1:N1} ms rekenen en tekenen per beeldje (budget 33 ms)' -f $n, ($ms / $n)))
         # Echt laten lopen: hoeveel procent van een processorkern kost het, met en zonder beweging?
+        # Eerst de eerste seconde na het openen van een pagina (kaarten lichten op), dan 4 seconden rustig.
+        $script:hulpAan = $false
         foreach ($stand in @($true, $false)) {
-            $bw.Aan = $stand; $bw.TestTijd = $null; $bw.TikMs = 0.0; $bw.Tikken = 0
+            $bw.Aan = $stand; $bw.TestTijd = $null
             Toon-Pagina 'Overzicht'
-            $proc = Get-Process -Id $PID; $cpu0 = $proc.TotalProcessorTime
-            $sw = [Diagnostics.Stopwatch]::StartNew()
-            while ($sw.Elapsed.TotalSeconds -lt 3.0) { [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 5 }
-            $proc.Refresh(); $cpu = ($proc.TotalProcessorTime - $cpu0).TotalMilliseconds / $sw.Elapsed.TotalMilliseconds * 100.0
-            $uit += ('BEWEGING {0}: {1:N1}% van een processorkern in 3 seconden, {2} tikken, gemiddeld {3:N2} ms per tik' -f $(if ($stand) { 'aan' } else { 'uit' }), $cpu, $bw.Tikken, $(if ($bw.Tikken) { $bw.TikMs / $bw.Tikken } else { 0 }))
+            foreach ($deel in @(@('opstart', 1.0), @('rustig', 4.0))) {
+                $bw.TikMs = 0.0; $bw.Tikken = 0
+                $proc = Get-Process -Id $PID; $cpu0 = $proc.TotalProcessorTime
+                $sw = [Diagnostics.Stopwatch]::StartNew()
+                while ($sw.Elapsed.TotalSeconds -lt $deel[1]) { [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 5 }
+                $proc.Refresh(); $cpu = ($proc.TotalProcessorTime - $cpu0).TotalMilliseconds / $sw.Elapsed.TotalMilliseconds * 100.0
+                $uit += ('BEWEGING {0}, {1}: {2:N1}% van een processorkern, {3:N0} beeldjes per seconde, gemiddeld {4:N2} ms per tik' -f $(if ($stand) { 'aan' } else { 'uit' }), $deel[0], $cpu, ($bw.Tikken / $deel[1]), $(if ($bw.Tikken) { $bw.TikMs / $bw.Tikken } else { 0 }))
+            }
         }
         # Terug naar de toestand van de test: vaste tijd, alles in het eindbeeld.
         $bw.Aan = $true; $bw.Stil = $true; $bw.TestTijd = 102.5; $script:hulpAan = $false
