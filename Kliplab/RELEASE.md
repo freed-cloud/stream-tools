@@ -11,6 +11,22 @@
 - *Loop-einde:* bij Reactie en Chaos stopt de clip kort na de laatste zin als het hoogtepunt al geweest is, zodat hij vloeiend opnieuw begint.
 - *Opgelost:* ondertitels konden tot een halve seconde te vroeg of te laat staan (de tijd werd afgerond op hele seconden).
 
+**Ook in 1.11.0: Kliplab beweegt**
+- *Pagina's komen tot leven:* open je een pagina, dan lichten de kaarten een voor een op (de rand gloeit even in je kanaalkleur en de lichtlijn bovenaan groeit van links naar rechts) en schuift de titel in beeld. Kliplab zelf komt bij het opstarten zacht in beeld.
+- *Een lichtgolf:* elke 9 seconden glijdt er een lichtje over de lichtlijnen van de kaarten (van boven naar beneden), gaat er een glans over de hoofdknoppen en licht de neon-gloed achter het logo op. Daartussen staat alles rustig.
+- *Alles reageert op je muis:* de rand van een kaart licht op als je muis erboven is, hover op knoppen loopt vloeiend aan en uit (ook in het menu links), een klik geeft een korte lichtflits en het streepje bij de gekozen pagina groeit aan.
+- *Je ziet dat Kliplab werkt:* draait de clip-hulp, dan pulseert de stip en loopt er onderin de zijbalk een scanlijn heen en weer. Tijdens het uploaden naar YouTube en het installeren van de momenten-zoeker beweegt er een voortgangsbalk.
+- *Licht voor je pc:* de beweging draait alleen als Kliplab het actieve venster is, dus tijdens het gamen of streamen kost het niets. Uit te zetten bij *Instellingen > Deze pc > Beweging en animaties*.
+
+**Ook in 1.10.0: Kliplab past zich aan wat je post**
+- *Wat ga je posten?* Per kanaal drie korte vragen: waar gaat het over (24 onderwerpen, van gamen en nieuws tot eten, een lokale zaak of een kinderkanaal), waar komen je video's vandaan (stream, lange video of podcast, telefoon, AI of animatie, video's van anderen) en wat is je doel (geld via het platform, klanten, sponsors of alleen familie en vrienden). Je kiest het bij *Aan de slag*, bij *+ Kanaal toevoegen...* en bij *Posten* naast de kanaalkeuze (*wijzigen*). Een bestaand kanaal blijft werken zoals altijd tot je zelf iets kiest.
+- *Juiste instellingen per platform:* Kliplab kiest de YouTube-categorie, zet "gemaakt voor kinderen" aan bij een kinderkanaal, zet het AI-label aan op YouTube en TikTok als beeld of stem echt lijkt, en meldt reclame (betaalde productplaatsing op YouTube; op TikTok zegt Kliplab dat je bekendmaken aan moet zetten).
+- *Regels per soort:* nieuws gaat niet online zonder een regel "Bron: ..." en de nieuwste video gaat eerst. Met "DATUM: 20-12-2026" in de .txt (evenementen, vacatures) post Kliplab de video op tijd en daarna niet meer. Met "RECLAME: merknaam" zet Kliplab #adv in de tekst. Bij een kanaal voor klanten komt je website of adres onder elke post. Bij alleen familie en vrienden staat YouTube standaard op verborgen en gaat Instagram niet vanzelf (via Kliplab altijd openbaar). Wat niet mag, staat bij *Overgeslagen*, met de reden erbij.
+- *Goed om te weten:* bij elke keuze zie je meteen wat Kliplab regelt en waar je zelf op moet letten, zoals de registratiecheck van het Commissariaat voor de Media, de regels van de AFM bij beleggen en de ontheffingsplicht die eraan komt voor vlogs met kinderen.
+- *Aan de slag per soort:* wie niet streamt, krijgt geen stappen voor OBS, de clip-hulp en de grote downloads. Wie lange video's of podcasts heeft, kan er een kiezen en Kliplab knipt er clips uit.
+- *Leren per soort:* Kliplab vergelijkt nu ook de lengte van video's die het niet zelf maakte (bijvoorbeeld uit HeyGen) en welke hashtags kijkers het best vasthouden, en bekijkt populaire Shorts over jouw onderwerpen. Is je doel geld, dan zie je bij *Cijfers van YouTube* hoe ver je bent richting het YouTube-partnerprogramma, ook met de hogere drempels vanaf 1 februari 2027.
+- *Eigen kleur per kanaal:* elk kanaal heeft een kleur (te kiezen uit zeven). Wissel je van kanaal, dan loopt de kleur vloeiend over, glijdt er een lichtje over de bovenrand en zie je even een kaartje met de naam en de soort van het kanaal. In de kanaalkeuze staat bij elk kanaal een stip in zijn kleur.
+
 **Ook in 1.9.1: meldingen op je telefoon werken weer**
 - *Telefoonmeldingen:* sinds 1.8.1 kwamen meldingen op je telefoon (na een post of bij een fout) niet meer aan door een fout in Kliplab. Dat is opgelost.
 
