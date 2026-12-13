@@ -1033,58 +1033,54 @@ Send-VoorraadLaag $nep @(1..3)
 Check (@($script:PhoneLog).Count -eq 1) 'maar een melding per dag'
 
 $ghSrc = Join-Path (Join-Path (Join-Path $repo 'Kliplab') 'app') 'game-herkenning.ps1'
-$ghPy = Join-Path (Join-Path (Join-Path $repo 'Kliplab') 'app') 'game_herkennen.py'
 $t=$null;$e=$null; [void][System.Management.Automation.Language.Parser]::ParseFile($ghSrc,[ref]$t,[ref]$e)
 Check ($e.Count -eq 0) "game-herkenning.ps1 syntax ($($e.Count) fouten)"
 . $ghSrc
 $tg = GameHerkenning-TekstMetTag ("Weer een moment uit de stream! x`r`n`r`n#playingparentsnl gamendeouders`r`n") '#gta6'
 Check ($tg -eq "Weer een moment uit de stream! x`r`n`r`n#playingparentsnl #gamendeouders #gta6`r`n") 'game-hashtag erbij en vaste hashtag krijgt een #'
 Check ((GameHerkenning-TekstMetTag 'Alleen tekst' '#arma') -eq "Alleen tekst`r`n`r`n#arma`r`n") 'tekst zonder hashtags: nieuwe regel'
-$ff = Get-Command ffmpeg -ErrorAction SilentlyContinue
-$npOk = $false; try { & $py -c 'import numpy' 2>$null; $npOk = ($LASTEXITCODE -eq 0) } catch { }
-if (-not $ff -or -not $npOk) { '  (game herkennen aan het beeld overgeslagen: ffmpeg of numpy ontbreekt)' } else {
-    $gr = Join-Path ([IO.Path]::GetTempPath()) 'kliplab-game-test'
-    Remove-Item -Recurse -Force $gr -ErrorAction SilentlyContinue
-    $soc = Join-Path $gr 'Socials'; $gep = Join-Path $soc 'Gepost'; $hulpT = Join-Path $gr 'Hulp'
-    New-Item -ItemType Directory -Force $gep, $hulpT | Out-Null
-    $cfgT = Join-Path $gr 'config.json'
-    [ordered]@{ Games = @([ordered]@{ Naam = 'GTA 6'; Tags = @('gta6') }, [ordered]@{ Naam = 'Arma Reforger'; Tags = @('armareforger', 'arma') }) } | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $cfgT -Encoding UTF8
-    # Twee "games" die er heel anders uitzien. 5 bekende clips per game (gepost, met hashtag), 2 onbekende van een nieuwe stream.
-    $bronnen = @{ 'GTA 6' = 'testsrc2=s=270x480:d=8'; 'Arma Reforger' = 'mandelbrot=s=270x480:r=10' }
-    $tags = @{ 'GTA 6' = '#gta6'; 'Arma Reforger' = '#armareforger' }
-    $nr = 1
-    foreach ($g in 'GTA 6', 'Arma Reforger') {
-        for ($i = 1; $i -le 7; $i++) {
-            $bekend = ($i -le 5)
-            $stream = $(if ($bekend) { $(if ($g -eq 'GTA 6') { '2026-11-19 16-47-23' } else { '2026-11-16 15-14-01' }) } else { '2026-12-10 23-41-45' })
-            $base = 'Kliplab {0} moment {1:D2}' -f $stream, $nr; $nr++
-            $map = $(if ($bekend) { $gep } else { $soc })
-            & ffmpeg -hide_banner -loglevel error -y -f lavfi -i ($bronnen[$g] + ',hue=h=' + (7 * $i)) -t 8 -pix_fmt yuv420p -c:v libx264 -preset ultrafast (Join-Path $map ($base + ' - staand.mp4'))
-            $tekst = $(if ($bekend) { "Leuk moment`r`n`r`n#playingparentsnl " + $tags[$g] + "`r`n" } else { "Weer een moment uit de stream!`r`n`r`n#playingparentsnl gamendeouders`r`n" })
-            [IO.File]::WriteAllText((Join-Path $map ($base + ' - tekst.txt')), $tekst)
-            [IO.File]::WriteAllText((Join-Path $map ($base + ' - info.json')), '{"versie":2,"score":60,"game":""}')
-        }
-    }
-    $r = Kliplab-HerkenGames -Socials $soc -Hulp $hulpT -Python $py -Ffmpeg $ff.Source -Script $ghPy -ConfigPad $cfgT
-    Check ($r -and -not $r.Fout -and $r.Gezet -eq 4) "4 onbekende clips herkend (gezet $($r.Gezet), twijfel $($r.Twijfel), fout '$($r.Fout)')"
-    $goed = 0
-    foreach ($f in Get-ChildItem -LiteralPath $soc -Filter '* - tekst.txt') {
-        $n = [int]($f.Name -replace '^.* moment (\d+) - tekst\.txt$', '$1')
-        $verwacht = $(if ($n -le 7) { '#gta6' } else { '#armareforger' })
-        if ([IO.File]::ReadAllText($f.FullName) -match ([regex]::Escape($verwacht) + '\b')) { $goed++ }
-    }
-    Check ($goed -eq 4) "juiste game-hashtag in de tekst ($goed van 4)"
-    $inf = Get-Content -Raw -LiteralPath (Get-ChildItem -LiteralPath $soc -Filter '* - info.json' | Select-Object -First 1).FullName | ConvertFrom-Json
-    Check ($inf.game -and $inf.gamebron -eq 'beeld' -and [double]$inf.gamezeker -ge 0.75) "info.json: game $($inf.game), bron $($inf.gamebron)"
-    $gepostVoor = (Get-ChildItem -LiteralPath $gep -Filter '* - tekst.txt' | ForEach-Object { [IO.File]::ReadAllText($_.FullName) }) -join '|'
-    Check ($null -eq (Kliplab-HerkenGames -Socials $soc -Hulp $hulpT -Python $py -Ffmpeg $ff.Source -Script $ghPy -ConfigPad $cfgT)) 'tweede keer: niets meer te doen'
-    Check ($gepostVoor -notmatch 'gamendeouders') 'geposte clips worden niet aangepast'
-    # De Clip-poster ziet de game nu en zet de clips in de wachtrij.
-    Check ((Get-GameFromText ([IO.File]::ReadAllText((Get-ChildItem -LiteralPath $soc -Filter '* - tekst.txt' | Select-Object -First 1).FullName))) -in @('GTA 6', 'Arma Reforger')) 'Clip-poster herkent de game in de aangevulde tekst'
-    $tst = Kliplab-HerkenGames -Socials $soc -Hulp $hulpT -Python $py -Ffmpeg $ff.Source -Script $ghPy -ConfigPad $cfgT -Test
-    Check ($tst.test.zonder_eigen_clip.fout -eq 0 -and $tst.test.zonder_eigen_clip.goed -ge 8) "testmeting: $($tst.test.zonder_eigen_clip.goed) goed, $($tst.test.zonder_eigen_clip.fout) fout"
-    Remove-Item -Recurse -Force $gr -ErrorAction SilentlyContinue
+Check ((GameHerkenning-Stream 'Kliplab 2026-12-07 17-38-02 moment 04 - staand') -eq '2026-12-07 17-38-02') 'stream uit de clipnaam'
+
+$gr = Join-Path ([IO.Path]::GetTempPath()) 'kliplab-game-test'
+Remove-Item -Recurse -Force $gr -ErrorAction SilentlyContinue
+$soc = Join-Path $gr 'Socials'; $hulpT = Join-Path $gr 'Hulp'
+New-Item -ItemType Directory -Force $soc, $hulpT | Out-Null
+$cfgT = Join-Path $gr 'config.json'; $stT = Join-Path $gr 'gepost-v4.json'
+$gamesT = @([ordered]@{ Naam = 'GTA 6'; Tags = @('gta6', 'gtavi') }, [ordered]@{ Naam = 'Arma Reforger'; Tags = @('armareforger', 'arma') })
+[ordered]@{ Games = $gamesT; NtfyTopic = '' } | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $cfgT -Encoding UTF8
+'{"2026-12-01 01-44-00 m05":{"youtube":"abc"}}' | Set-Content -LiteralPath $stT -Encoding UTF8
+function Maak-Clip([string]$stream, [int]$nr, [string]$tags) {
+    $base = 'Kliplab {0} moment {1:D2}' -f $stream, $nr
+    [IO.File]::WriteAllText((Join-Path $soc ($base + ' - staand.mp4')), 'x')
+    [IO.File]::WriteAllText((Join-Path $soc ($base + ' - tekst.txt')), ("Weer een moment uit de stream!`r`n`r`n#playingparentsnl gamendeouders" + $tags + "`r`n"))
+    [IO.File]::WriteAllText((Join-Path $soc ($base + ' - info.json')), '{"versie":2,"score":60,"game":""}')
 }
+# Stream A: 3 clips met #gta6 (bijv. via Claude) en 3 zonder game -> die 3 worden GTA 6. Een geposte clip blijft zoals hij is.
+1..3 | ForEach-Object { Maak-Clip '2026-12-01 01-44-00' $_ ' #gta6' }; 4..6 | ForEach-Object { Maak-Clip '2026-12-01 01-44-00' $_ '' }
+# Stream B: geen enkele clip met game -> Kliplab moet het vragen.
+1..4 | ForEach-Object { Maak-Clip '2026-12-07 17-38-02' $_ '' }
+$r = Kliplab-HerkenGames -Socials $soc -Hulp $hulpT -ConfigPad $cfgT -StatusPad $stT
+Check ($r -and $r.Gezet -eq 2 -and $r.PerGame['GTA 6'] -eq 2) "stream met bekende game: 2 clips aangevuld (gezet $($r.Gezet))"
+Check (@($r.Vragen).Count -eq 1 -and $r.Vragen[0].Stream -eq '2026-12-07 17-38-02' -and $r.Vragen[0].Aantal -eq 4) 'stream zonder game: wordt gevraagd'
+$tA = [IO.File]::ReadAllText((Join-Path $soc 'Kliplab 2026-12-01 01-44-00 moment 04 - tekst.txt'))
+Check ($tA -match '#gta6' -and $tA -match '#gamendeouders') "tekst aangevuld: $($tA.Trim() -replace "`r?`n", ' / ')"
+Check ([IO.File]::ReadAllText((Join-Path $soc 'Kliplab 2026-12-01 01-44-00 moment 05 - tekst.txt')) -notmatch '#gta6') 'geposte clip niet aangepast'
+$iA = Get-Content -Raw -LiteralPath (Join-Path $soc 'Kliplab 2026-12-01 01-44-00 moment 04 - info.json') | ConvertFrom-Json
+Check ($iA.game -eq 'GTA 6' -and $iA.gamebron -eq 'stream') 'info.json: game en bron'
+Check ((Kliplab-StreamGame $hulpT 'Kliplab 2026-12-01 01-44-00 moment 09') -eq 'GTA 6') 'nieuwe clip van dezelfde stream krijgt de game (maak-staand)'
+Check ((Kliplab-StreamGame $hulpT 'Kliplab 2026-12-07 17-38-02 moment 09') -eq '') 'stream zonder keuze: nog geen game'
+# Jij kiest: hele stream B is GTA 6.
+$n = Kliplab-ZetGame -Socials $soc -Hulp $hulpT -Games $gamesT -Game 'GTA 6' -Stream '2026-12-07 17-38-02' -StatusPad $stT
+Check ($n -eq 4) "game gekozen voor de stream: $n clips"
+Check ((Kliplab-StreamGame $hulpT 'Kliplab 2026-12-07 17-38-02 moment 11') -eq 'GTA 6') 'keuze onthouden voor latere clips'
+Check ($null -eq (Kliplab-HerkenGames -Socials $soc -Hulp $hulpT -ConfigPad $cfgT -StatusPad $stT)) 'daarna niets meer te doen'
+# Alleen een clip: een andere stream, een clip.
+Maak-Clip '2026-11-18 22-05-45' 1 ''; Maak-Clip '2026-11-18 22-05-45' 2 ''
+$n = Kliplab-ZetGame -Socials $soc -Hulp $hulpT -Games $gamesT -Game 'Arma Reforger' -Clip 'Kliplab 2026-11-18 22-05-45 moment 01' -StatusPad $stT
+Check ($n -eq 1 -and [IO.File]::ReadAllText((Join-Path $soc 'Kliplab 2026-11-18 22-05-45 moment 01 - tekst.txt')) -match '#armareforger' -and
+    [IO.File]::ReadAllText((Join-Path $soc 'Kliplab 2026-11-18 22-05-45 moment 02 - tekst.txt')) -notmatch '#arma') 'game voor alleen een clip'
+Check ((Get-GameFromText ([IO.File]::ReadAllText((Join-Path $soc 'Kliplab 2026-12-07 17-38-02 moment 01 - tekst.txt')))) -eq 'GTA 6') 'Clip-poster herkent de game in de aangevulde tekst'
+Remove-Item -Recurse -Force $gr -ErrorAction SilentlyContinue
 
 "Kliplab-account (tweestapsverificatie)"
 $accSrc = Join-Path (Join-Path (Join-Path $repo 'Kliplab') 'app') 'account.ps1'

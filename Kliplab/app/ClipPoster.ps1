@@ -1696,11 +1696,11 @@ function Test-FileReady([string]$path) {
     } catch { return $false }
 }
 
-# Clips die niet gepost worden omdat de game niet bekend is (de clip-hulp herkent die meestal vanzelf aan het beeld).
+# Clips die niet gepost worden omdat de game niet bekend is (de clip-hulp vult die per stream aan als hij hem weet).
 function Get-GeenGameTekst($all) {
     $n = @($all | Where-Object { -not $_.Gepost -and ([string]$_.Probleem) -like 'game onbekend*' }).Count
     if (-not $n) { return '' }
-    return (' {0} clips wachten op een game: zet de game als hashtag in de tekst (bijv. #gta6), of laat de clip-hulp draaien, die herkent de game aan het beeld.' -f $n)
+    return (' {0} clips wachten op een game: kies die bij Posten > Overgeslagen > kies een clip > Meer > Game kiezen.' -f $n)
 }
 # Bijna geen clips meer? Een keer per dag een melding op de telefoon, voordat de wachtrij echt leeg is.
 function Send-VoorraadLaag($all, $q) {

@@ -2,7 +2,12 @@
 
 **Installeren:** download `Kliplab-Setup.exe` hieronder en dubbelklik. Geen beheerdersrechten nodig. Een eerdere versie van Kliplab wordt netjes bijgewerkt; je instellingen en koppelingen blijven staan.
 
-**Nieuw in 1.9.1: meldingen op je telefoon werken weer**
+**Nieuw in 1.9.2: clips met een onbekende game gaan weer mee**
+- *Game per stream:* clips zonder game-hashtag (zoals #gta6) bleven bij *Overgeslagen* staan, ook als ze goed waren. Kliplab onthoudt nu de game per stream. Hebben andere clips van dezelfde stream al een game, dan krijgen de rest die vanzelf. Weet Kliplab het niet, dan krijg je een melding op je telefoon en kies je het één keer bij *Posten > Overgeslagen > Meer > Game kiezen*. Nieuwe clips van die stream krijgen de game daarna meteen.
+- *Melding als de voorraad bijna op is:* staan er minder dan 2 dagen clips klaar, dan krijg je een melding op je telefoon (een keer per dag), ook met hoeveel clips op een game wachten.
+- *Vaste hashtags:* een vaste hashtag zonder # in de instellingen (zoals "gamendeouders") wordt nu een echte hashtag.
+
+**Ook in 1.9.1: meldingen op je telefoon werken weer**
 - *Telefoonmeldingen:* sinds 1.8.1 kwamen meldingen op je telefoon (na een post of bij een fout) niet meer aan door een fout in Kliplab. Dat is opgelost.
 
 **Ook in 1.9.0: meerdere kanalen**

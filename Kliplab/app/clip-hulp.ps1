@@ -8,7 +8,7 @@
 # Mappen uit de Kliplab-instellingen (%APPDATA%\Kliplab\instellingen.json), anders de standaard
 . (Join-Path $PSScriptRoot 'onderdelen.ps1')
 . (Join-Path $PSScriptRoot 'kliplab-namen.ps1')     # clips heten "Kliplab ..." (oude kniplijsten: "Replay ...")
-. (Join-Path $PSScriptRoot 'game-herkenning.ps1')   # game van een clip aan het beeld herkennen
+. (Join-Path $PSScriptRoot 'game-herkenning.ps1')   # game per stream aanvullen bij clips zonder game
 $std = Kliplab-Standaardmappen
 $cfg = $null
 try { $cfg = Get-Content -LiteralPath (Join-Path $env:APPDATA 'Kliplab\instellingen.json') -Raw -Encoding UTF8 | ConvertFrom-Json } catch { }
@@ -32,7 +32,6 @@ $kortLijst = Join-Path $hulpData 'korte-opnames.txt'   # opnames die te kort zij
 $script:laatsteStatus = ''
 $zoekScript = Join-Path $PSScriptRoot 'zoek_momenten.py'
 $staandScript = Join-Path $PSScriptRoot 'maak-staand.ps1'          # staande 9:16-clips voor socials
-$gameScript = Join-Path $PSScriptRoot 'game_herkennen.py'          # welke game is het? (aan het beeld)
 $script:gameVolgende = Get-Date
 $script:python = $null
 $script:pyKlaar = $false
@@ -334,23 +333,32 @@ function Zoek-Momenten {
 }
 
 function Herken-Games {
-    # Clips zonder game (geen #gta6 enz. in de tekst) worden niet gepost. Kliplab herkent de game aan het beeld,
-    # door te vergelijken met clips waarvan de game wel bekend is. Hooguit elke 10 minuten.
+    # Clips zonder game (geen #gta6 enz. in de tekst) worden niet gepost. Kliplab vult de game per stream aan
+    # (game-herkenning.ps1). Weet hij de game van een stream niet, dan een keer een melding op de telefoon.
     if ((Get-Date) -lt $script:gameVolgende) { return }
-    $script:gameVolgende = (Get-Date).AddMinutes(10)
-    if (-not (Python-Klaar)) { return }
-    $r = Kliplab-HerkenGames -Socials $socialsMap -Hulp $hulpData -Python $script:python -Ffmpeg $ffmpeg -Script $gameScript
+    $script:gameVolgende = (Get-Date).AddMinutes(5)
+    $r = Kliplab-HerkenGames -Socials $socialsMap -Hulp $hulpData
     if (-not $r) { return }
-    if ($r.Fout) {
-        if (-not $gemeld.ContainsKey('game ' + $r.Fout)) { $gemeld['game ' + $r.Fout] = $true; Zeg ('Game herkennen: ' + $r.Fout + '.') }
-        return
-    }
     if ($r.Gezet) {
         $per = @($r.PerGame.Keys | Sort-Object | ForEach-Object { [string]$r.PerGame[$_] + ' ' + $_ })
-        Zeg ('Game herkend aan het beeld: ' + ($per -join ', ') + '. Deze clips gaan nu mee in de wachtrij.')
+        Zeg ('Game aangevuld (zelfde game als de rest van de stream): ' + ($per -join ', ') + '. Deze clips gaan nu mee in de wachtrij.')
     }
-    if ($r.Twijfel) {
-        Zeg ([string]$r.Twijfel + ' clip(s): game niet zeker herkend. Die blijven bij Overgeslagen tot de game in de tekst staat (bijv. #gta6).')
+    foreach ($v in @($r.Vragen | Where-Object { -not $_.Gevraagd })) {
+        # Pas vragen als de stream klaar is met knippen (anders komt er na een paar minuten weer een melding).
+        if ((Get-ChildItem -LiteralPath $knippen -Filter ($v.Stream + '.txt') -File -ErrorAction SilentlyContinue)) { continue }
+        $wanneer = $v.Stream
+        try { $wanneer = ([datetime]::ParseExact($v.Stream, 'yyyy-MM-dd HH-mm-ss', $inv)).ToString('d MMM HH:mm', [Globalization.CultureInfo]::GetCultureInfo('nl-NL')) } catch { }
+        $m = ('Welke game speelde je in de stream van ' + $wanneer + '? ' + $v.Aantal + ' clip(s) wachten daarop en worden tot dan niet gepost. Kies het in Kliplab: Posten > lijst Overgeslagen > kies een clip > Meer > Game kiezen.')
+        Zeg $m
+        if ($r.Ntfy) {
+            try {
+                Invoke-RestMethod -TimeoutSec 15 -Method Post -Uri ('https://ntfy.sh/' + $r.Ntfy) -Body ([Text.Encoding]::UTF8.GetBytes($m)) `
+                    -Headers @{ Title = 'Kliplab: welke game?'; Priority = 'default'; Tags = 'video_game' } -ContentType 'text/plain; charset=utf-8' | Out-Null
+            } catch { }
+        }
+        $sg = Lees-StreamGames $hulpData
+        $sg.Gevraagd[$v.Stream] = (Get-Date).ToString('yyyy-MM-dd HH:mm')
+        try { Bewaar-StreamGames $hulpData $sg } catch { }
     }
 }
 
