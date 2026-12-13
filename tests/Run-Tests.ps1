@@ -440,6 +440,145 @@ Check ($fout -match 'onleesbaar') 'wisselen naar een kapot kanaal: duidelijke me
 Check (-not $KanaalSlug -and $AppDir -eq $BasisAppDir -and $script:Cfg.KanaalNaam -eq 'playingparentsnl' -and $TaskName -eq 'Kliplab automatisch posten') 'helemaal terug naar het vorige kanaal'
 Check (@(Get-Queue (Get-AllClips)).Count -eq $hoofdQ) 'hoofdkanaal werkt daarna gewoon'
 
+"=================== Soorten kanalen (wat post je?) ==================="
+$env:CLIPPOSTER_TESTROOT = New-TestRoot 'clipposter-test-soorten'
+. $src -GeenVenster
+function Zet-Video([string]$naam, [string]$tekst, [int]$minutenGeleden) {
+    New-Item -ItemType Directory -Force $VandaagDir | Out-Null
+    [IO.File]::WriteAllBytes((Join-Path $VandaagDir ($naam + '.mp4')), [byte[]](1..200))
+    [IO.File]::WriteAllText((Join-Path $VandaagDir ($naam + '.txt')), $tekst, (New-Object System.Text.UTF8Encoding($true)))
+    $o = (Get-Date).AddMinutes(-$minutenGeleden)
+    foreach ($x in '.mp4', '.txt') { $f = Get-Item -LiteralPath (Join-Path $VandaagDir ($naam + $x)); $f.CreationTime = $o; $f.LastWriteTime = $o }
+}
+"== Bestaand kanaal: niets verandert"
+$p0 = Get-KanaalProfiel
+Check (-not $p0.Ingesteld -and $p0.Onderwerp -eq 'gamen' -and $p0.Bron -eq 'stream' -and $p0.Doel -eq 'geld' -and $p0.Kleur -eq 'limoen') 'nog geen soort gekozen: gamen en streamen, limoen'
+$m0 = New-UploadMeta 'T' 'Tekst #gta6' 'public' | ConvertFrom-Json
+Check ($m0.snippet.categoryId -eq '20' -and $m0.status.selfDeclaredMadeForKids -eq $false -and $m0.status.PSObject.Properties.Name -notcontains 'containsSyntheticMedia' -and $m0.PSObject.Properties.Name -notcontains 'paidProductPlacementDetails') 'YouTube-gegevens zoals altijd (categorie Gaming)'
+"== Wat Kliplab kent"
+Check ($KanaalOnderwerpen.Count -eq 24) "24 onderwerpen ($($KanaalOnderwerpen.Count))"
+$cats = @('2', '10', '15', '17', '19', '20', '22', '23', '24', '25', '26', '27', '28', '29')
+Check (@($KanaalOnderwerpen | Where-Object { $KanaalGroepen.Contains($_.Groep) -and $cats -contains $_.Categorie }).Count -eq 24) 'elk onderwerp: een groep en een YouTube-categorie die je kunt kiezen'
+Check ($KanaalBronnen.Count -eq 5 -and $KanaalDoelen.Count -eq 4 -and $KanaalKleuren.Count -eq 7) 'vijf bronnen, vier doelen, zeven kleuren'
+Add-Type -AssemblyName System.Drawing
+Check (@($KanaalKleuren.Values | Where-Object { ([System.Drawing.ColorTranslator]::FromHtml($_.A1)).GetBrightness() -ge 0.55 }).Count -eq 7) 'alle kanaalkleuren licht genoeg voor donkere tekst op de knoppen'
+"== Nieuws en uitleg, gemaakt met AI"
+$slug = New-Kanaal 'PowNews Uitgelegd' @{ Onderwerp = 'nieuws'; Bron = 'ai'; Doel = 'geld'; AiEcht = $true }
+Use-Kanaal $slug
+$p = Get-KanaalProfiel
+Check ($p.Ingesteld -and $p.OnderwerpNaam -eq 'Nieuws en uitleg' -and $p.Categorie -eq '25' -and $p.Kleur -eq 'oranje' -and $p.AiLabel -and $p.NieuwsteEerst -and $p.BronVerplicht -and -not $p.Games -and -not $p.Clips) 'profiel: categorie nieuws, oranje, AI-label, nieuwste eerst, bron verplicht'
+Check ((Get-KanaalSoortTekst) -match 'Nieuws en uitleg' -and (Get-KanaalSoortTekst) -match 'AI of animatie' -and (Get-KanaalSoortTekst) -match 'Geld via het platform') "soort in gewone taal: $(Get-KanaalSoortTekst)"
+Check ([int]$script:Cfg.MinScore -eq 0) 'eigen video''s: geen viraal-score nodig'
+Zet-Video '1 - Oud nieuws' "YOUTUBE-TITEL: Oud nieuws`nTEKST:`nZo zit het.`nBron: NOS`n#nieuws #uitleg" 300
+Zet-Video '2 - Vers nieuws' "YOUTUBE-TITEL: Vers nieuws`nTEKST:`nDit gebeurde vandaag.`nBron: RTL Nieuws`n#nieuws" 30
+Zet-Video '3 - Zonder bron' "Iets zonder bron #nieuws" 20
+$all = @(Get-AllClips); $q = @(Get-Queue $all)
+Check ($q.Count -eq 2 -and $q[0].Title -eq 'Vers nieuws' -and $q[1].Title -eq 'Oud nieuws') "nieuwste eerst: $(@($q | ForEach-Object { $_.Title }) -join ', ')"
+$zb = @($all | Where-Object { $_.Mp4 -like '*Zonder bron*' })[0]
+Check ($zb.Probleem -match 'geen bron') "zonder bron: overgeslagen ($($zb.Probleem))"
+$mq = New-UploadMeta $q[0].Title $q[0].Text 'public' $q[0] | ConvertFrom-Json
+Check ($mq.snippet.categoryId -eq '25' -and $mq.status.containsSyntheticMedia -eq $true -and $mq.status.selfDeclaredMadeForKids -eq $false) 'YouTube: categorie Nieuws en politiek, AI-label aan'
+Check ([datetime]$q[0].Toegevoegd -gt (Get-Date).AddHours(-1)) 'weet wanneer een video klaargezet is'
+Check (-not ((Get-Checks $all) -match 'langer dan 3 dagen')) 'controle: geen oud nieuws'
+"== Regels in de .txt voor Kliplab (DATUM, RECLAME)"
+$sp1 = Split-ClipTxt "Kom naar de markt!`nDATUM: 20-12-2026`nRECLAME: Bakkerij Jansen`n#venlo"
+Check ($sp1.Tot -eq [datetime]'2026-12-20' -and $sp1.Reclame -eq $true -and $sp1.Merk -eq 'Bakkerij Jansen' -and $sp1.Text -notmatch 'DATUM|RECLAME' -and $sp1.Text -match 'Kom naar de markt') 'DATUM en RECLAME gelezen en uit de posttekst gehaald'
+$sp2 = Split-ClipTxt "YOUTUBE-TITEL: Vacature`nTEKST:`nWij zoeken jou!`nTOT: 31 december 2026`n---`nvoetnoot"
+Check ($sp2.Tot -eq [datetime]'2026-12-31' -and $sp2.Text -eq 'Wij zoeken jou!' -and $sp2.Title -eq 'Vacature') 'TOT met de maand voluit, in het vaste formaat'
+$sp3 = Split-ClipTxt "Tot: morgen!`nGEEN RECLAME"
+Check ($null -eq $sp3.Tot -and $sp3.Reclame -eq $false -and $sp3.Text -eq 'Tot: morgen!') 'geen datum: de regel blijft gewone tekst; GEEN RECLAME gelezen'
+$sp4 = Split-ClipTxt "Gewone tekst`nmet twee regels #test"
+Check ($sp4.Text -eq "Gewone tekst`nmet twee regels #test" -and $null -eq $sp4.Reclame) 'tekst zonder Kliplab-regels blijft precies gelijk'
+Check ((ConvertFrom-NlDatum '2026-12-20') -eq [datetime]'2026-12-20' -and (ConvertFrom-NlDatum '20/12/2026') -eq [datetime]'2026-12-20' -and (ConvertFrom-NlDatum '20-12-26') -eq [datetime]'2026-12-20' -and -not (ConvertFrom-NlDatum 'morgen')) 'datums zoals mensen ze typen'
+"== Evenementen voor klanten: eerst wat het eerst is, daarna niet meer"
+$ev = New-Kanaal 'Markt Venlo' @{ Onderwerp = 'evenementen'; Bron = 'telefoon'; Doel = 'klanten'; Regel = 'www.marktvenlo.nl' }
+Use-Kanaal $ev
+$inv = [Globalization.CultureInfo]::InvariantCulture
+Zet-Video '1 - Kerstmarkt' ("Kerstmarkt!`nDATUM: " + (Get-Date).AddDays(7).ToString('yyyy-MM-dd', $inv)) 60
+Zet-Video '2 - Braderie' ("Braderie morgen`nDATUM: " + (Get-Date).AddDays(1).ToString('yyyy-MM-dd', $inv)) 50
+Zet-Video '3 - Voorbij' ("Was leuk`nDATUM: " + (Get-Date).AddDays(-1).ToString('yyyy-MM-dd', $inv)) 40
+Zet-Video '4 - Zonder datum' "Altijd welkom" 30
+$all = @(Get-AllClips); $q = @(Get-Queue $all)
+Check ((@($q | ForEach-Object { $_.Title }) -join '|') -eq 'Braderie|Kerstmarkt|Zonder datum') "eerste datum eerst, zonder datum achteraan: $(@($q | ForEach-Object { $_.Title }) -join ', ')"
+Check ((@($all | Where-Object { $_.Title -eq 'Voorbij' })[0]).Probleem -match 'datum voorbij') 'datum voorbij: wordt niet meer gepost'
+Check ((Get-Checks $all) -match 'zonder datum') 'controle: meldt een video zonder datum'
+$mk = New-UploadMeta 'Braderie' ($q[0].Text) 'public' $q[0] | ConvertFrom-Json
+Check ($mk.snippet.categoryId -eq '19' -and $mk.snippet.description -match 'www\.marktvenlo\.nl') 'categorie evenementen, website onder de post'
+Check ((Get-TikTokTekst $q[0]) -match 'marktvenlo' -and (Get-InstaCaption $q[0]) -match 'marktvenlo') 'klanten: vaste regel ook op TikTok en Instagram'
+"== Sponsors: reclame herkenbaar"
+$sk = New-Kanaal 'Review kanaal' @{ Onderwerp = 'tech'; Bron = 'telefoon'; Doel = 'sponsors' }
+Use-Kanaal $sk
+Zet-Video '1 - Met regel' "Deze koptelefoon is top`nRECLAME: Sony" 60
+Zet-Video '2 - Kortingscode' "Gebruik mijn kortingscode FREDDY10!" 50
+Zet-Video '3 - Al gemeld' "#adv Nieuwe muis getest" 40
+Zet-Video '4 - Geen reclame' "Mijn eigen setup, zelf gekocht. Geen sponsor.`nGEEN RECLAME" 30
+$all = @(Get-AllClips)
+$r1 = @($all | Where-Object { $_.Title -eq 'Met regel' })[0]; $r2 = @($all | Where-Object { $_.Title -eq 'Kortingscode' })[0]
+$r3 = @($all | Where-Object { $_.Title -eq 'Al gemeld' })[0]; $r4 = @($all | Where-Object { $_.Title -eq 'Geen reclame' })[0]
+Check ($r1.Reclame -and $r1.Text -match '^#adv ' -and -not $r1.Probleem -and $r1.Merk -eq 'Sony') 'RECLAME-regel: #adv vooraan in de tekst'
+Check ($r2.Probleem -match 'lijkt reclame') 'kortingscode zonder melding: tegengehouden'
+Check ($r3.Reclame -and ([regex]::Matches($r3.Text, '#adv').Count -eq 1)) 'al gemeld: niet dubbel'
+Check (-not $r4.Reclame -and -not $r4.Probleem) 'GEEN RECLAME: gewoon posten'
+$mr = New-UploadMeta $r1.Title $r1.Text 'public' $r1 | ConvertFrom-Json
+Check ($mr.paidProductPlacementDetails.hasPaidProductPlacement -eq $true -and $mr.snippet.categoryId -eq '28') 'YouTube: betaalde productplaatsing gemeld'
+Check ((New-UploadMeta 'x' 'y' 'public' $r4 | ConvertFrom-Json).PSObject.Properties.Name -notcontains 'paidProductPlacementDetails') 'geen reclame: geen melding'
+Check ((Get-Checks $all) -match 'zijn reclame') 'controle: zegt welke video''s reclame zijn'
+"== Familie: kinderen en niet openbaar"
+$fam = New-Kanaal 'Onze familie' @{ Onderwerp = 'familievlog'; Bron = 'telefoon'; Doel = 'familie'; VoorKinderen = $true }
+Use-Kanaal $fam
+$pf = Get-KanaalProfiel
+Check ($pf.VoorKinderen -and $pf.NietOpenbaar -and $script:Cfg.Privacy -eq 'unlisted') 'familievlog voor kinderen, YouTube standaard verborgen'
+Check ((New-UploadMeta 'x' 'y' 'unlisted' | ConvertFrom-Json).status.selfDeclaredMadeForKids -eq $true) 'YouTube: gemaakt voor kinderen'
+Save-Json $InstaFile ([pscustomobject]@{ IgId = '99'; IgNaam = 'familie' })
+function Test-InstaGekoppeld { $true }
+Set-Prop (Get-Koppeling $InstaFile) 'Auto' $true
+$kj = Get-Koppeling $InstaFile; Set-Prop $kj 'Auto' $true; Save-Json $InstaFile $kj
+Check (-not (Test-InstaAuto)) 'Instagram gaat niet vanzelf (via Kliplab altijd openbaar)'
+$fout = ''; try { Set-InstaAuto $true } catch { $fout = $_.Exception.Message }
+Check ($fout -match 'altijd openbaar') 'Instagram automatisch aanzetten kan niet, met uitleg'
+Remove-Item function:Test-InstaGekoppeld
+Check ((Get-KanaalWaarschuwingen) -match 'ontheffingsplicht' -and -not ((Get-KanaalWaarschuwingen) -match 'cvdm')) 'familie: uitleg ontheffingsplicht, geen registratiecheck'
+"== Kinderkanaal en zelf een kleur kiezen"
+$kin = New-Kanaal 'Kids' @{ Onderwerp = 'kinderen'; Bron = 'ai'; Doel = 'geld' }
+Use-Kanaal $kin
+Check ((Get-KanaalProfiel).VoorKinderen -and -not (Get-KanaalProfiel).AiLabel) 'kinderkanaal: altijd voor kinderen; tekenfilm zonder AI-label'
+Set-KanaalSoort $script:Cfg @{ Onderwerp = 'kinderen'; Bron = 'ai'; Doel = 'geld'; Kleur = 'paars' }; Save-Cfg
+Check ((Get-KanaalProfiel).Kleur -eq 'paars' -and (Get-KanaalProfiel).A1 -eq '#A78BFA') 'eigen kleur gekozen'
+"== Goed om te weten"
+Check ((Get-KanaalWaarschuwingen (Get-KanaalProfiel ([pscustomobject]@{ Onderwerp = 'geld' }))) -match 'AFM') 'geld en beleggen: regels van de AFM'
+Check ((Get-KanaalWaarschuwingen (Get-KanaalProfiel ([pscustomobject]@{ Onderwerp = 'muziek' }))) -match 'claim') 'muziek: kans op een claim'
+Check ((Get-KanaalWaarschuwingen (Get-KanaalProfiel ([pscustomobject]@{ Onderwerp = 'vlog'; Doel = 'sponsors' }))) -match 'registratiecheck') 'geld verdienen: registratiecheck van het Commissariaat voor de Media'
+"== Leren per soort"
+Use-Kanaal $slug
+Check ((Get-Lengtegroep 50) -eq '45 tot 60 s' -and (Get-Lengtegroep 20) -eq 'korter dan 30 s' -and (Get-Lengtegroep 100) -eq 'langer dan 90 s') 'lengtegroepen voor uitlegvideo''s'
+Check ((@(Get-Hashtags '#Nieuws #shorts #uitleg #adv #nieuws') -join ',') -eq 'nieuws,uitleg') 'hashtags: klein, zonder algemene, zonder dubbele'
+$hr = 1..12 | ForEach-Object { [pscustomobject]@{ AnViews = 100; Engaged = $(if ($_ % 2) { 70 } else { 30 }); Views = 100; Hashtags = @('nieuws', $(if ($_ % 2) { 'politiek' } else { 'economie' })); Game = ''; Lengte = ''; Hooksoort = ''; Zoom = ''
+    Titel = "Uitleg $_"; Uur = 19; Dag = 'za'; Likes = 0; Id = "u$_"; Procent = 60.0; Delen = 0; Abonnees = 0; IgViews = 0; IgKijk = 0.0; Gekozen = $false; Label = ''; Soort = ''; Start = ''; Ondertitels = ''; Score = -1 } }
+$hs = Get-HashtagStand $hr
+Check (@($hs.beste)[0] -eq 'politiek' -and $hs.groepen['politiek'].bleef -eq 70 -and $hs.gemiddeld -eq 50) 'hashtag die kijkers vasthoudt: #politiek'
+Check (@(Get-TrendGames $hr)[0] -eq '#nieuws') 'populaire Shorts per onderwerp: je meest gebruikte hashtags'
+$fg = (@(Format-Geleerd (Update-Geleerd $hr)) -join ' ')
+Check ($fg -match '#politiek' -and $fg -notmatch 'Hooktekst' -and $fg -notmatch 'Zoom') "wat Kliplab leert: hashtags, geen hooktekst of zoom bij eigen video's"
+Check ($GeleerdFile -like ('*' + $slug + '*geleerd.json') -and (Test-Path -LiteralPath $GeleerdFile)) 'dit kanaal leert apart'
+Check ((Format-Stats $hr) -match 'Per hashtag' -and (Format-Stats $hr) -notmatch 'per game') 'cijfers: per hashtag, niet per game'
+"== Op weg naar het partnerprogramma"
+$d1 = Get-YppDrempels ([datetime]'2026-12-13'); $d2 = Get-YppDrempels ([datetime]'2027-02-01')
+Check ($d1.Uren -eq 4000 -and $d1.Shorts -eq 10000000 -and $d2.Uren -eq 8000 -and $d2.Shorts -eq 20000000 -and $d2.Abonnees -eq 1000) 'drempels voor en vanaf 1 februari 2027'
+function Invoke-RestMethod { param($Uri, $Headers, $TimeoutSec)
+    if ($Uri -like '*channels?*') { return [pscustomobject]@{ items = @([pscustomobject]@{ statistics = [pscustomobject]@{ subscriberCount = '312'; hiddenSubscriberCount = $false } }) } }
+    return [pscustomobject]@{ columnHeaders = @([pscustomobject]@{ name = 'creatorContentType' }, [pscustomobject]@{ name = 'views' }, [pscustomobject]@{ name = 'estimatedMinutesWatched' })
+        rows = @(@('SHORTS', 1500000, 90000), @('VIDEO_ON_DEMAND', 2000, 6000)) }
+}
+$v = Get-YppVoortgang 'nep-token'
+Remove-Item function:Invoke-RestMethod
+Check ($v.Abonnees -eq 312 -and $v.Uren -eq 100 -and $v.Shorts -eq 1500000 -and -not $v.Fout) "stand: abonnees, kijkuren zonder Shorts, Shorts-weergaven ($($v.Abonnees), $($v.Uren), $($v.Shorts))"
+$fv = (Format-YppVoortgang $v) -join ' '
+Check ($fv -match '312 van 1\.000' -and $fv -match 'schatting' -and $fv -match 'YouTube Studio') "in gewone taal, met de kanttekening"
+"== Terug naar het hoofdkanaal"
+Use-Kanaal ''
+$kl = @(Get-Kanalen)
+Check ((Get-KanaalProfiel).Onderwerp -eq 'gamen' -and @($kl | Where-Object { $_.Slug -eq $slug })[0].Profiel.Kleur -eq 'oranje' -and $kl[0].Profiel.Kleur -eq 'limoen') 'hoofdkanaal blijft gamen; de lijst kent de kleur van elk kanaal'
+
 "=================== Viraal: score, beste posttijd en cijfers (Clip-poster) ==================="
 $env:CLIPPOSTER_TESTROOT = New-TestRoot 'clipposter-test-4'
 . $src -GeenVenster

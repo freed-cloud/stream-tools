@@ -210,24 +210,54 @@ foreach ($aan in $false, $true) {
 }
 Bewaar-Scherm 'kliplab-instellingen-alle-mappen'
 $chkMappen.Checked = $false
-# Meerdere kanalen: een extra kanaal maken (zonder het invulvenster), ernaar wisselen en weer terug.
+# Wat ga je posten? Het venster met de drie vragen, met een voorbeeldkeuze vastgelegd (het venster sluit zichzelf).
+$script:klikSluiter.Stop()
+try {
+    $env:KLIPLAB_SOORT_SCHERM = Join-Path $schermMap 'kliplab-wat-ga-je-posten.png'
+    $kz = Show-KanaalSoort $null -MetNaam -titel 'Kanaal toevoegen'
+    if ($kz) { $script:klikFouten.Add('Wat ga je posten: het venster gaf een keuze terug zonder Opslaan') }
+    if (-not (Test-Path -LiteralPath $env:KLIPLAB_SOORT_SCHERM)) { $script:klikFouten.Add('Wat ga je posten: geen schermafbeelding van het venster') }
+    else { $script:klikRegels.Add('SOORT      venster "Wat ga je posten?" geopend, ingevuld en vastgelegd') }
+} catch { $script:klikFouten.Add('Wat ga je posten: ' + $_.Exception.Message) }
+finally { $env:KLIPLAB_SOORT_SCHERM = ''; $script:klikSluiter.Start() }
+# Wacht tot een kanaalwissel (kleurovergang en kaartje) klaar is.
+function Wacht-Overgang {
+    for ($i = 0; $i -lt 60 -and $script:Overgang; $i++) { [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 50 }
+    [System.Windows.Forms.Application]::DoEvents()
+}
+# Meerdere kanalen: een extra kanaal (nieuws, met AI) maken, ernaar wisselen en weer terug. De kleur loopt mee over.
 Toon-Pagina 'Posten'; [System.Windows.Forms.Application]::DoEvents()
 try {
     $voorAantal = $lvPost.Items.Count
+    $voorKleur = $script:Thema.A1.ToArgb()
     $laatste = [string]$cmbKanaal.Items[$cmbKanaal.Items.Count - 1]
     if ($cmbKanaal.Items.Count -lt 2 -or $laatste -notlike '+ Kanaal toevoegen*') { $script:klikFouten.Add('Posten: de kanaalkeuze mist "+ Kanaal toevoegen..."') }
-    $ks = New-Kanaal 'Kliktest kanaal'
-    Wissel-Kanaal $ks; [System.Windows.Forms.Application]::DoEvents()
-    $script:klikRegels.Add(('KANAAL     gewisseld naar "{0}": {1} clips in de lijst, keuze toont "{2}"' -f $ks, $lvPost.Items.Count, $cmbKanaal.Text))
+    $ks = New-Kanaal 'Kliktest kanaal' @{ Onderwerp = 'nieuws'; Bron = 'ai'; Doel = 'geld' }
+    Wissel-Kanaal $ks
+    # Halverwege de overgang vastleggen (kaartje in beeld), daarna wachten tot hij klaar is.
+    for ($i = 0; $i -lt 8; $i++) { [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 40 }
+    Bewaar-Scherm 'kliplab-kanaal-wissel'
+    Wacht-Overgang
+    $script:klikRegels.Add(('KANAAL     gewisseld naar "{0}": {1} clips in de lijst, keuze toont "{2}", soort "{3}"' -f $ks, $lvPost.Items.Count, $cmbKanaal.Text, $lnkSoort.Text))
     if ($KanaalSlug -ne $ks) { $script:klikFouten.Add('Posten: wisselen naar het extra kanaal lukte niet') }
     if ($lvPost.Items.Count -ne 0) { $script:klikFouten.Add('Posten: het extra kanaal toont clips van het hoofdkanaal') }
+    if ($script:Overgang) { $script:klikFouten.Add('Posten: de kleurovergang stopt niet') }
+    if ($script:Thema.A1.ToArgb() -ne (Kleur '#FFA24C').ToArgb()) { $script:klikFouten.Add('Posten: het nieuwskanaal heeft niet zijn eigen kleur (oranje)') }
+    elseif ($knopPostNu.BackColor.ToArgb() -ne (Kleur '#FFA24C').ToArgb()) { $script:klikFouten.Add('Posten: de hoofdknop kreeg de kleur van het kanaal niet') }
+    else { $script:klikRegels.Add('KLEUR      nieuwskanaal: oranje, ook de hoofdknop') }
+    if ($lnkSoort.Text -notlike 'Nieuws en uitleg*') { $script:klikFouten.Add('Posten: de soort van het kanaal staat er niet bij') }
+    if ($lvPost.Columns[1].Text -ne 'Datum') { $script:klikFouten.Add('Posten: bij een kanaal zonder games hoort de kolom Datum') }
     Toon-Pagina 'Instellingen'; [System.Windows.Forms.Application]::DoEvents()
     if ($lKoppel.Text -notlike '*Kliktest kanaal*') { $script:klikFouten.Add('Instellingen: koppelingen tonen niet voor welk kanaal ze zijn') }
+    Toon-Pagina 'Aan de slag'; [System.Windows.Forms.Application]::DoEvents()
+    Bewaar-Scherm 'kliplab-aan-de-slag-met-nieuwskanaal'
     Toon-Pagina 'Posten'; [System.Windows.Forms.Application]::DoEvents()
     Bewaar-Scherm 'kliplab-posten-extra-kanaal'
-    Wissel-Kanaal ''; [System.Windows.Forms.Application]::DoEvents()
+    Wissel-Kanaal ''; Wacht-Overgang
     if ($KanaalSlug -or $lvPost.Items.Count -ne $voorAantal) { $script:klikFouten.Add(('Posten: terug naar het hoofdkanaal lukte niet ({0} in plaats van {1} clips)' -f $lvPost.Items.Count, $voorAantal)) }
     else { $script:klikRegels.Add(('KANAAL     terug naar het hoofdkanaal: {0} clips in de lijst' -f $lvPost.Items.Count)) }
+    if ($script:Thema.A1.ToArgb() -ne $voorKleur) { $script:klikFouten.Add('Posten: terug naar het hoofdkanaal, maar de kleur kwam niet terug') }
+    if ($lvPost.Columns[1].Text -ne 'Game') { $script:klikFouten.Add('Posten: bij het gamekanaal hoort de kolom Game') }
 } catch { $script:klikFouten.Add('Posten: kanalen: ' + $_.Exception.Message) }
 Toon-Pagina 'Overzicht'
 $script:klikSluiter.Stop()

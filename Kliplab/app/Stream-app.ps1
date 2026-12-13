@@ -25,7 +25,7 @@ try {
 } catch { }
 
 # ---------- paden ----------
-$KliplabVersie = '1.9.1'
+$KliplabVersie = '1.10.0'
 $app     = $PSScriptRoot                                           # programmabestanden
 . (Join-Path $app 'onderdelen.ps1')                                # standaardmappen, ffmpeg en Python zoeken
 . (Join-Path $app 'kliplab-namen.ps1')                             # alles heet Kliplab (clips, gegevens, taak)
@@ -194,6 +194,10 @@ $fKop     = New-Object System.Drawing.Font('Segoe UI Semibold', 13)
 $fTitel   = New-Object System.Drawing.Font('Segoe UI Semibold', 24)
 $fGroot   = New-Object System.Drawing.Font('Segoe UI Semibold', 16)
 $bKop     = New-Object System.Drawing.SolidBrush($cKaart2)
+# Kleur van het gekozen kanaal. Getekende onderdelen (gloedranden, hoofdknoppen) lezen hem uit deze tabel, zodat een
+# ander kanaal zijn eigen kleur krijgt, met een vloeiende overgang (Start-KanaalOvergang).
+$script:Thema = @{ A1 = $cAccent; A2 = $cCyaan; L1 = $cAccentL; L2 = (Kleur '#7AF0F8') }
+$script:Keuzes = New-Object System.Collections.Generic.List[object]   # alle keuzelijsten (voor hun accentkleur)
 
 # ---------- hulpfuncties ----------
 function Vraag([string]$tekst) {
@@ -346,10 +350,11 @@ function Rond($c, [int]$r) {
 }
 # Dunne, gladde rand om een afgeronde kaart, met bovenaan een lichtlijn van limoen naar cyaan (de 'neon'-look).
 function Gloed-Rand($c, [int]$r, [switch]$Licht) {
-    $rand = $cRand; $a1 = $cAccent; $a2 = $cCyaan; $licht = [bool]$Licht
+    $rand = $cRand; $thema = $script:Thema; $licht = [bool]$Licht
     $teken = {
         param($s, $e)
         if ($s.Width -lt 8 -or $s.Height -lt 8) { return }
+        $a1 = $thema.A1; $a2 = $thema.A2
         $g = $e.Graphics; $g.SmoothingMode = 'AntiAlias'
         $d = $r * 2; $w = $s.Width - 1; $h = $s.Height - 1
         $p = New-Object System.Drawing.Drawing2D.GraphicsPath
@@ -370,12 +375,17 @@ function Gloed-Rand($c, [int]$r, [switch]$Licht) {
     }.GetNewClosure()
     $c.Add_Paint($teken)
     $c.Add_Resize({ param($s, $e) $s.Invalidate() })
+    if ($licht) { $script:Gloeden.Add($c) }   # bij een kanaalwissel opnieuw tekenen (lichtlijn in de kanaalkleur)
 }
+$script:Gloeden = New-Object System.Collections.Generic.List[object]
+$script:Strepen = New-Object System.Collections.Generic.List[object]
+$script:Koppen = New-Object System.Collections.Generic.List[object]   # kop (titelbalk) van elke pagina
 # Hoofdknop: verloop van limoen naar cyaan met donkere tekst. Wisselt een knop van stijl (BackColor), dan tekent hij weer gewoon.
 function Verloop-Knop($k) {
-    $a1 = $cAccent; $a2 = $cCyaan; $l1 = $cAccentL; $l2 = Kleur '#7AF0F8'; $grijs = Kleur '#3A4150'
+    $thema = $script:Thema; $grijs = Kleur '#3A4150'
     $k.Add_Paint({
         param($s, $e)
+        $a1 = $thema.A1; $a2 = $thema.A2; $l1 = $thema.L1; $l2 = $thema.L2
         if ($s.BackColor.ToArgb() -ne $a1.ToArgb()) { return }
         $vak = $s.ClientRectangle
         if ($vak.Width -lt 2 -or $vak.Height -lt 2) { return }
@@ -456,6 +466,8 @@ function Nieuwe-Keuze {
     $c = $null
     try { $c = New-Object Kliplab.Keuze } catch { $c = New-Object System.Windows.Forms.ComboBox; $c.DropDownStyle = 'DropDownList'; Donkere-Keuze $c }
     $c.BackColor = $cKaart2; $c.ForeColor = $cTekst; $c.Cursor = 'Hand'
+    try { $c.Accent = $script:Thema.A1; $c.Kies = $cSelectie } catch { }
+    $script:Keuzes.Add($c)
     return $c
 }
 # Oude manier (terugval): eigen tekening van de regels.
@@ -524,6 +536,15 @@ namespace Kliplab {
     // Keuzelijst die zichzelf helemaal tekent: Windows tekent een gesloten keuzelijst anders altijd wit.
     public class Keuze : ComboBox {
         public Color Rand = Color.FromArgb(0x2C, 0x35, 0x45), Accent = Color.FromArgb(0xC8, 0xF5, 0x60), Pijl = Color.FromArgb(0x9A, 0xA6, 0xB8), Kies = Color.FromArgb(0x1A, 0x2A, 0x22);
+        // Gekleurde stip voor een regel (bijvoorbeeld de kleur van elk kanaal). Leeg (Transparent) = geen stip.
+        public System.Collections.Generic.List<Color> Stippen = null;
+        Color Stip(int i) { return (Stippen != null && i >= 0 && i < Stippen.Count) ? Stippen[i] : Color.Transparent; }
+        void TekenStip(Graphics g, Color c, int x, int midden) {
+            if (c.A == 0) return;
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            using (SolidBrush b = new SolidBrush(c)) g.FillEllipse(b, x, midden - 5, 10, 10);
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.Default;
+        }
         bool boven;
         public Keuze() {
             DropDownStyle = ComboBoxStyle.DropDownList; DrawMode = DrawMode.OwnerDrawFixed; ItemHeight = 24; FlatStyle = FlatStyle.Flat;
@@ -539,7 +560,10 @@ namespace Kliplab {
             using (SolidBrush b = new SolidBrush(BackColor)) g.FillRectangle(b, ClientRectangle);
             using (Pen p = new Pen((boven || Focused) ? Accent : Rand)) g.DrawRectangle(p, 0, 0, Width - 1, Height - 1);
             string t = SelectedIndex >= 0 ? GetItemText(SelectedItem) : Text;
-            TextRenderer.DrawText(g, t, Font, new Rectangle(10, 0, Math.Max(1, Width - 36), Height), Enabled ? ForeColor : Pijl,
+            Color st = Stip(SelectedIndex);
+            int tx = st.A == 0 ? 10 : 28;
+            TekenStip(g, st, 11, Height / 2);
+            TextRenderer.DrawText(g, t, Font, new Rectangle(tx, 0, Math.Max(1, Width - tx - 26), Height), Enabled ? ForeColor : Pijl,
                 TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
             int cx = Width - 16, cy = Height / 2;
             g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
@@ -549,7 +573,10 @@ namespace Kliplab {
             if (e.Index < 0) return;
             bool sel = (e.State & DrawItemState.Selected) != 0;
             using (SolidBrush b = new SolidBrush(sel ? Kies : BackColor)) e.Graphics.FillRectangle(b, e.Bounds);
-            TextRenderer.DrawText(e.Graphics, GetItemText(Items[e.Index]), Font, new Rectangle(e.Bounds.X + 8, e.Bounds.Y, Math.Max(1, e.Bounds.Width - 10), e.Bounds.Height),
+            Color st = Stip(e.Index);
+            int tx = st.A == 0 ? 8 : 26;
+            TekenStip(e.Graphics, st, e.Bounds.X + 9, e.Bounds.Y + e.Bounds.Height / 2);
+            TextRenderer.DrawText(e.Graphics, GetItemText(Items[e.Index]), Font, new Rectangle(e.Bounds.X + tx, e.Bounds.Y, Math.Max(1, e.Bounds.Width - tx - 2), e.Bounds.Height),
                 sel ? Accent : ForeColor, TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
         }
     }
@@ -773,11 +800,146 @@ function Kopregel($pagina, [string]$klein, [string]$groot) {
     $x = 8 - $pagina.Padding.Left
     $streep = New-Object System.Windows.Forms.Panel; $streep.Location = New-Object System.Drawing.Point($x, 6); $streep.Size = '22,3'
     $streep.Add_Paint({ param($s, $e) $vb = New-Object System.Drawing.Drawing2D.LinearGradientBrush($s.ClientRectangle, $cAccent, $cCyaan, 0.0); $e.Graphics.FillRectangle($vb, $s.ClientRectangle); $vb.Dispose() })
-    $k.Controls.Add($streep)
+    $k.Controls.Add($streep); $script:Strepen.Add($streep)
+    $script:Koppen.Add([pscustomobject]@{ Pagina = $pagina; Kop = $k })
     $a = Label-Maak $klein $fKlein (Kleur '#8FE3EC'); $a.Location = New-Object System.Drawing.Point(($x + 28), 0); $k.Controls.Add($a)
     $b = Label-Maak $groot $fTitel $cTekst; $b.Location = New-Object System.Drawing.Point(($x - 4), 16); $k.Controls.Add($b)
     $pagina.Controls.Add($k)
     return $b
+}
+
+# ----- kleur per kanaal, met een vloeiende overgang -----
+# Elk kanaal heeft een eigen kleur (soort kanaal). Bij een wissel loopt de kleur in ongeveer een halve seconde over,
+# glijdt er een lichtje over de lichtlijn bovenaan en komt er even een kaartje met de naam en de soort van het kanaal.
+function Meng-Kleur($a, $b, [double]$t) {
+    $t = [Math]::Max(0.0, [Math]::Min(1.0, $t))
+    return [System.Drawing.Color]::FromArgb([int]($a.R + ($b.R - $a.R) * $t), [int]($a.G + ($b.G - $a.G) * $t), [int]($a.B + ($b.B - $a.B) * $t))
+}
+function Uitloop([double]$t) { $t = [Math]::Max(0.0, [Math]::Min(1.0, $t)); return (1.0 - [Math]::Pow(1.0 - $t, 3)) }
+# Zet de accentkleuren van heel Kliplab (A1 = hoofdkleur, A2 = einde van het verloop).
+function Zet-ThemaKleuren($a1, $a2) {
+    $oud = $script:Thema.A1
+    $wit = [System.Drawing.Color]::White
+    $l1 = Meng-Kleur $a1 $wit 0.35; $l2 = Meng-Kleur $a2 $wit 0.35
+    $script:Thema.A1 = $a1; $script:Thema.A2 = $a2; $script:Thema.L1 = $l1; $script:Thema.L2 = $l2
+    $script:cAccent = $a1; $script:cCyaan = $a2; $script:cAccentL = $l1
+    # Gekozen regel in lijsten: een donkere tint van de kanaalkleur (bij limoen precies zoals altijd).
+    $script:cSelectie = $(if ($a1.ToArgb() -eq (Kleur '#C8F560').ToArgb()) { Kleur '#1A2A22' } else { Meng-Kleur $cKaart $a1 0.10 })
+    # Hoofdknoppen (die hebben de accentkleur als achtergrond) krijgen de nieuwe kleur.
+    foreach ($k in @($script:KnopActies.Keys)) {
+        if ($k -is [System.Windows.Forms.Button] -and $k.BackColor.ToArgb() -eq $oud.ToArgb()) {
+            $k.BackColor = $a1; $k.FlatAppearance.MouseOverBackColor = $l1; $k.FlatAppearance.MouseDownBackColor = $a1
+        }
+    }
+    foreach ($c in $script:Keuzes) { try { $c.Accent = $a1; $c.Kies = $script:cSelectie } catch { } }
+    try { if ($script:lnkSoort) { $lnkSoort.LinkColor = $a1; $lnkSoort.ActiveLinkColor = $l1 } } catch { }
+    # Vensters van posten (TikTok, Instagram, instellingen) openen in dezelfde kleur.
+    try { $Kleur.Accent = $a1; $Kleur.Accent2 = (Meng-Kleur $a1 ([System.Drawing.Color]::Black) 0.22) } catch { }
+}
+# Wat er per beeldje opnieuw getekend moet worden: menu, hoofdknoppen, lichtlijnen en de kanaalkeuze.
+function Teken-Accenten {
+    foreach ($b in $navKnoppen.Values) { $b.Invalidate() }
+    foreach ($k in @($script:KnopActies.Keys)) { if ($k -is [System.Windows.Forms.Button] -and $k.Visible -and $k.BackColor.ToArgb() -eq $script:Thema.A1.ToArgb()) { $k.Invalidate() } }
+    foreach ($c in $script:Gloeden) { if ($c.Visible) { $c.Invalidate() } }
+    foreach ($c in $script:Strepen) { if ($c.Visible) { $c.Invalidate() } }
+    foreach ($c in $script:Keuzes) { if ($c.Visible) { $c.Invalidate() } }
+    $lichtLijn.Invalidate()
+}
+# Lichtlijn bovenaan het venster in de kleur van het kanaal (2 pixels, rustig). Tijdens een wissel glijdt er een lichtje overheen.
+$script:lichtLijn = New-Object System.Windows.Forms.Panel
+# Boven in de rand van het inhoudsvak (niet gedockt: dan schuift er niets op), rekt mee met het venster.
+$lichtLijn.Location = '0,0'; $lichtLijn.Size = New-Object System.Drawing.Size($inhoud.Width, 2); $lichtLijn.Anchor = 'Top,Left,Right'; $lichtLijn.BackColor = $cAchter
+Dubbel $lichtLijn
+$lichtLijn.Add_Paint({
+    param($s, $e)
+    $r = $s.ClientRectangle
+    if ($r.Width -lt 4) { return }
+    $vb = New-Object System.Drawing.Drawing2D.LinearGradientBrush($r, (Meng-Kleur $cAchter $script:Thema.A1 0.55), (Meng-Kleur $cAchter $script:Thema.A2 0.35), 0.0)
+    $e.Graphics.FillRectangle($vb, $r); $vb.Dispose()
+    $o = $script:Overgang
+    if ($o -and $o.Klok.ElapsedMilliseconds -lt 900) {
+        $x = [int](-260 + ($r.Width + 520) * (Uitloop ($o.Klok.ElapsedMilliseconds / 900.0)))
+        $gl = New-Object System.Drawing.Rectangle($x, 0, 260, $r.Height)
+        $lb = New-Object System.Drawing.Drawing2D.LinearGradientBrush($gl, $script:Thema.A1, $script:Thema.A1, 0.0)
+        $mix = New-Object System.Drawing.Drawing2D.ColorBlend(3)
+        $mix.Colors = @([System.Drawing.Color]::FromArgb(0, $script:Thema.A1), [System.Drawing.Color]::FromArgb(255, (Meng-Kleur $script:Thema.A1 ([System.Drawing.Color]::White) 0.6)), [System.Drawing.Color]::FromArgb(0, $script:Thema.A2))
+        $mix.Positions = [single[]]@(0.0, 0.55, 1.0); $lb.InterpolationColors = $mix
+        $e.Graphics.FillRectangle($lb, $gl); $lb.Dispose()
+    }
+})
+$inhoud.Controls.Add($lichtLijn)
+# Kaartje met de naam en de soort van het kanaal: schuift bij een wissel even in beeld en weer weg.
+$script:kaartje = New-Object System.Windows.Forms.Panel
+$kaartje.Size = '340,66'; $kaartje.BackColor = $cAchter; $kaartje.Visible = $false; $kaartje.Anchor = 'Top,Right'
+Dubbel $kaartje
+$script:kaartA = 0.0
+$kaartje.Add_Paint({
+    param($s, $e)
+    $o = $script:Overgang
+    if (-not $o) { return }
+    $g = $e.Graphics; $g.SmoothingMode = 'AntiAlias'
+    $a = $script:kaartA
+    $r = New-Object System.Drawing.Rectangle(0, 0, ($s.Width - 1), ($s.Height - 1))
+    $p = New-Object System.Drawing.Drawing2D.GraphicsPath
+    $dd = 24; $p.AddArc($r.X, $r.Y, $dd, $dd, 180, 90); $p.AddArc($r.Right - $dd, $r.Y, $dd, $dd, 270, 90)
+    $p.AddArc($r.Right - $dd, $r.Bottom - $dd, $dd, $dd, 0, 90); $p.AddArc($r.X, $r.Bottom - $dd, $dd, $dd, 90, 90); $p.CloseFigure()
+    $bg = New-Object System.Drawing.SolidBrush((Meng-Kleur $cAchter $cKaart2 $a)); $g.FillPath($bg, $p); $bg.Dispose()
+    $pen = New-Object System.Drawing.Pen((Meng-Kleur $cAchter $o.Naar1 (0.75 * $a)), 1); $g.DrawPath($pen, $p); $pen.Dispose(); $p.Dispose()
+    # Streepje links in het verloop van het kanaal, en een stip in de kanaalkleur.
+    $st = New-Object System.Drawing.Rectangle(12, 14, 4, ($s.Height - 28))
+    $vb = New-Object System.Drawing.Drawing2D.LinearGradientBrush($st, (Meng-Kleur $cKaart2 $o.Naar1 $a), (Meng-Kleur $cKaart2 $o.Naar2 $a), 90.0)
+    $g.FillRectangle($vb, $st); $vb.Dispose()
+    $g.SmoothingMode = 'Default'
+    [System.Windows.Forms.TextRenderer]::DrawText($g, [string]$o.Naam, $fVet, (New-Object System.Drawing.Rectangle(28, 10, ($s.Width - 40), 24)), (Meng-Kleur $cAchter $cTekst $a), [System.Windows.Forms.TextFormatFlags]'Left, VerticalCenter, EndEllipsis, NoPrefix')
+    [System.Windows.Forms.TextRenderer]::DrawText($g, [string]$o.Soort, $fKlein, (New-Object System.Drawing.Rectangle(28, 34, ($s.Width - 40), 20)), (Meng-Kleur $cAchter $cZacht $a), [System.Windows.Forms.TextFormatFlags]'Left, VerticalCenter, EndEllipsis, NoPrefix')
+})
+$script:Overgang = $null
+$script:overgangTimer = New-Object System.Windows.Forms.Timer
+$overgangTimer.Interval = 16
+$overgangTimer.Add_Tick({
+    $o = $script:Overgang
+    if (-not $o) { $overgangTimer.Stop(); return }
+    $ms = [double]$o.Klok.ElapsedMilliseconds
+    $t = Uitloop ($ms / 520.0)
+    Zet-ThemaKleuren (Meng-Kleur $o.Van1 $o.Naar1 $t) (Meng-Kleur $o.Van2 $o.Naar2 $t)
+    # Kaartje: inschuiven (0,28 s), even blijven staan, en weer wegschuiven.
+    if ($ms -lt 280) { $a = Uitloop ($ms / 280.0); $kaartje.Top = [int](-62 + 68 * $a) }
+    elseif ($ms -lt 1350) { $a = 1.0; $kaartje.Top = 6 }
+    else { $a = [Math]::Max(0.0, 1.0 - ($ms - 1350) / 300.0); $kaartje.Top = [int](6 - 30 * (1.0 - $a)) }
+    $script:kaartA = $a
+    $kaartje.Invalidate()
+    Teken-Accenten
+    if ($ms -ge 1650) {
+        $overgangTimer.Stop()
+        Zet-ThemaKleuren $o.Naar1 $o.Naar2
+        $script:Overgang = $null; $kaartje.Visible = $false
+        $form.Invalidate($true)
+    }
+})
+# Naar de kleur van een kanaal. -Direct: zonder overgang (bij het opstarten).
+function Start-KanaalOvergang([string]$naam, $p, [switch]$Direct) {
+    if (-not $p) { return }
+    $naar1 = Kleur ([string]$p.A1); $naar2 = Kleur ([string]$p.A2)
+    if ($Direct) { Zet-ThemaKleuren $naar1 $naar2; $form.Invalidate($true); return }
+    $script:Overgang = @{ Van1 = $script:Thema.A1; Van2 = $script:Thema.A2; Naar1 = $naar1; Naar2 = $naar2
+        Klok = [Diagnostics.Stopwatch]::StartNew(); Naam = $naam; Soort = ([string]$p.OnderwerpNaam + '  ' + [char]0x00B7 + '  ' + [string]$p.BronNaam) }
+    # Het kaartje komt rechts in de kop van de pagina die open is (daar is plek, en het schuift er van boven in).
+    $kop = @($script:Koppen | Where-Object { $_.Pagina.Visible } | Select-Object -First 1)
+    $ouder = $(if ($kop.Count) { $kop[0].Kop } else { $inhoud })
+    if ($kaartje.Parent -ne $ouder) { $ouder.Controls.Add($kaartje) }
+    $kaartje.Left = [Math]::Max(0, $ouder.ClientSize.Width - $kaartje.Width - 8); $kaartje.Top = -62
+    $script:kaartA = 0.0; $kaartje.Visible = $true; $kaartje.BringToFront()
+    $overgangTimer.Start()
+}
+# Na het wijzigen van de soort (bijvoorbeeld bij de instellingen): kanaalkeuze en kleur bijwerken, met een overgang als de kleur anders is.
+function Ververs-KanaalKleur {
+    if (-not $script:posterGeladen) { return }
+    try {
+        Reload-Cfg; Vul-Kanalen
+        $p = Get-KanaalProfiel
+        if ((Kleur ([string]$p.A1)).ToArgb() -ne $script:Thema.A1.ToArgb()) { Start-KanaalOvergang (Get-KanaalTekst) $p }
+        try { [void](Ververs-AanDeSlag) } catch { }
+    } catch { }
 }
 
 # ===== Overzicht =====
@@ -1061,7 +1223,7 @@ $rPost.Dock = 'Fill'; $rPost.ColumnCount = 2; $rPost.RowCount = 3; $rPost.BackCo
 [void]$rPost.RowStyles.Add((New-Object System.Windows.Forms.RowStyle('Absolute', 160)))
 Dubbel $rPost
 $pPost.Controls.Add($rPost)
-[void](Kopregel $pPost 'YouTube en Instagram automatisch, TikTok met een klik' 'Posten')
+$script:titelPost = Kopregel $pPost 'YouTube en Instagram automatisch, TikTok met een klik' 'Posten'
 $rPost.BringToFront()
 
 # --- knoppenbalk
@@ -1074,7 +1236,7 @@ $script:cmbKanaal = Nieuwe-Keuze
 $cmbKanaal.Width = 240; $cmbKanaal.Font = $fBasis; $cmbKanaal.Margin = '0,8,8,8'
 $script:kanaalSlugs = @(); $script:kanaalVullen = $false
 function Vul-Kanalen {
-    if (-not $script:posterGeladen) { $cmbKanaal.Visible = $false; return }
+    if (-not $script:posterGeladen) { $cmbKanaal.Visible = $false; try { $lnkSoort.Visible = $false } catch { }; return }
     $script:kanaalVullen = $true
     $cmbKanaal.BeginUpdate()
     try {
@@ -1083,8 +1245,37 @@ function Vul-Kanalen {
         $script:kanaalSlugs = @($lijst | ForEach-Object { [string]$_.Slug })
         foreach ($k in $lijst) { [void]$cmbKanaal.Items.Add('Kanaal: ' + [string]$k.Naam) }
         [void]$cmbKanaal.Items.Add('+ Kanaal toevoegen...')
+        # Voor elk kanaal een stip in zijn eigen kleur.
+        try {
+            $st = New-Object 'System.Collections.Generic.List[System.Drawing.Color]'
+            foreach ($k in $lijst) { $st.Add((Kleur ([string]$k.Profiel.A1))) }
+            $st.Add([System.Drawing.Color]::Transparent)
+            $cmbKanaal.Stippen = $st
+        } catch { }
         $cmbKanaal.SelectedIndex = [math]::Max(0, [array]::IndexOf($script:kanaalSlugs, [string]$script:KanaalSlug))
     } catch { } finally { $cmbKanaal.EndUpdate(); $script:kanaalVullen = $false }
+    Ververs-Soort
+}
+# Wat er op dit kanaal gepost wordt, naast de kanaalkeuze. Klik op "wijzigen" om het aan te passen.
+function Ververs-Soort {
+    if (-not $script:posterGeladen) { $lnkSoort.Visible = $false; return }
+    try {
+        $p = Get-KanaalProfiel
+        $t = [string]$p.OnderwerpNaam + '  ' + [char]0x00B7 + '  ' + [string]$p.BronNaam + '     wijzigen'
+        $lnkSoort.Text = $t
+        $lnkSoort.LinkArea = New-Object System.Windows.Forms.LinkArea(($t.Length - 8), 8)
+    } catch { }
+}
+function Kies-Soort {
+    if (-not $script:posterGeladen) { return }
+    $ErrorActionPreference = 'Stop'
+    $k = Show-KanaalSoort $script:Cfg
+    if (-not $k) { return }
+    Reload-Cfg; Set-KanaalSoort $script:Cfg $k; Save-Cfg
+    Write-Log ('Soort kanaal: ' + (Get-KanaalSoortTekst))
+    Vul-Kanalen; Ververs-Posten
+    Start-KanaalOvergang (Get-KanaalTekst) (Get-KanaalProfiel)
+    try { [void](Ververs-AanDeSlag) } catch { }
 }
 function Wissel-Kanaal([string]$slug) {
     $ErrorActionPreference = 'Stop'
@@ -1094,24 +1285,39 @@ function Wissel-Kanaal([string]$slug) {
     $lPStatus.Text = ''
     Ververs-Posten
     try { Ververs-Koppelingen } catch { }
+    # Het nieuwe kanaal in zijn eigen kleur, met een korte overgang.
+    try { Start-KanaalOvergang (Get-KanaalTekst) (Get-KanaalProfiel) } catch { }
 }
 function Kies-Kanaal {
     if ($script:kanaalVullen -or -not $script:posterGeladen) { return }
     $i = $cmbKanaal.SelectedIndex
     if ($i -lt 0) { return }
     if ($i -lt $script:kanaalSlugs.Count) { if ($script:kanaalSlugs[$i] -ne [string]$script:KanaalSlug) { Wissel-Kanaal $script:kanaalSlugs[$i] }; return }
-    # Laatste regel: een kanaal toevoegen.
-    $naam = [string][Microsoft.VisualBasic.Interaction]::InputBox('Naam van het nieuwe kanaal (bijvoorbeeld de naam van het YouTube-kanaal):', 'Kanaal toevoegen', '')
-    if (-not $naam.Trim()) { Vul-Kanalen; return }
+    # Laatste regel: een kanaal toevoegen, met de vraag wat je erop gaat posten.
     $ErrorActionPreference = 'Stop'
-    try { $slug = New-Kanaal $naam } catch { Meld ('Kanaal toevoegen lukte niet: ' + $_.Exception.Message); Vul-Kanalen; return }
+    $k = Show-KanaalSoort $null -MetNaam -titel 'Kanaal toevoegen'
+    if (-not $k) { Vul-Kanalen; return }
+    try { $slug = New-Kanaal $k.Naam $k } catch { Meld ('Kanaal toevoegen lukte niet: ' + $_.Exception.Message); Vul-Kanalen; return }
     Wissel-Kanaal $slug
-    Meld ('Het kanaal "' + $naam.Trim() + '" is gemaakt.' + "`r`n`r`n" +
+    $p = Get-KanaalProfiel
+    $regels = @()
+    if ($p.BronVerplicht) { $regels += 'Zet in elke .txt een regel "Bron: ..." (zonder bron gaat een video niet online).' }
+    if ($p.DatumBelangrijk) { $regels += 'Zet in de .txt een regel "DATUM: 20-12-2026". Na die dag post Kliplab de video niet meer.' }
+    if ($p.Sponsors) { $regels += 'Is een video reclame? Zet er een regel "RECLAME: merknaam" in.' }
+    Meld ('Het kanaal "' + [string]$k.Naam + '" is gemaakt.' + "`r`n`r`n" +
         'Zet de video''s voor dit kanaal (mp4 + .txt met dezelfde naam) in:' + "`r`n" + $VandaagDir + "`r`n`r`n" +
+        $(if ($regels.Count) { ($regels -join "`r`n") + "`r`n`r`n" } else { '' }) +
         'Koppel daarna bij Instellingen > Koppelingen YouTube, Instagram en TikTok voor dit kanaal, en zet Automatisch posten aan.')
 }
 $cmbKanaal.Add_SelectionChangeCommitted({ try { Kies-Kanaal } catch { Meld ('Dat lukte niet: ' + $_.Exception.Message) } })
 $rijPost.Controls.Add($cmbKanaal)
+$script:lnkSoort = New-Object System.Windows.Forms.LinkLabel
+$lnkSoort.AutoSize = $true; $lnkSoort.Font = $fKlein; $lnkSoort.ForeColor = $cZacht; $lnkSoort.LinkColor = $cAccent; $lnkSoort.ActiveLinkColor = $cAccentL
+$lnkSoort.LinkBehavior = 'HoverUnderline'; $lnkSoort.BackColor = $cAchter; $lnkSoort.UseMnemonic = $false
+$lnkSoort.Add_LinkClicked({ try { Kies-Soort } catch { Meld ('Dat lukte niet: ' + $_.Exception.Message) } })
+# Naast de titel "Posten" (zo blijven de knoppen op een rij).
+$titelPost.Parent.Controls.Add($lnkSoort)
+$lnkSoort.Location = New-Object System.Drawing.Point(($titelPost.Left + [System.Windows.Forms.TextRenderer]::MeasureText('Posten', $fTitel).Width + 12), 40)
 $script:knopPostNu = Knop 'Post volgende clip' 'hoofd' { Post-Volgende }
 $script:knopAuto = Knop 'Automatisch posten' 'gewoon' { Toon-AutoMenu }
 $rijPost.Controls.Add($knopPostNu); $rijPost.Controls.Add($knopAuto)
@@ -1312,11 +1518,18 @@ function Refresh-List {
             default { $script:Shown = $script:Queue }
         }
         $lvPost.BeginUpdate(); $lvPost.Items.Clear()
+        # Kanaal zonder games (nieuws, eten, een bedrijf): in plaats van de game de datum (klaargezet, of tot wanneer).
+        $metGames = (Get-KanaalProfiel).Games
+        $lvPost.Columns[1].Text = $(if ($metGames) { 'Game' } else { 'Datum' })
+        $nl = [Globalization.CultureInfo]::GetCultureInfo('nl-NL')
         $nr = 0; $kies = -1
         foreach ($c in $script:Shown) {
             $nr++
             $it = New-Object System.Windows.Forms.ListViewItem([string]$nr)
-            [void]$it.SubItems.Add($(if ($c.Game) { [string]$c.Game } else { 'Overig' }))
+            if ($metGames) { [void]$it.SubItems.Add($(if ($c.Game) { [string]$c.Game } else { 'Overig' })) }
+            elseif ($c.Tot) { [void]$it.SubItems.Add('tot ' + ([datetime]$c.Tot).ToString('d MMM', $nl)) }
+            elseif ([datetime]$c.Toegevoegd -gt [datetime]::MinValue) { [void]$it.SubItems.Add(([datetime]$c.Toegevoegd).ToString('d MMM HH:mm', $nl)) }
+            else { [void]$it.SubItems.Add('') }
             $t = [string]$c.Title
             if ($c.MuziekNodig) { $t = '(muziek nodig) ' + $t } elseif ($c.Probleem -and -not $c.Gepost) { $t = '(' + $c.Probleem + ') ' + $t } elseif ($c.Zwak -and -not $c.Gepost) { $t = '(zwak) ' + $t }
             [void]$it.SubItems.Add($t)
@@ -1391,7 +1604,7 @@ function Post-YouTube($c, [bool]$daarna) {
         try { $token = Get-AccessToken } catch { Set-Status ('Inloggen bij YouTube mislukt: ' + $_.Exception.Message); return }
         $priv = @('public', 'unlisted', 'private')[[math]::Max(0, $cmbPriv.SelectedIndex)]
         $script:Cfg.Privacy = $priv; Save-Cfg
-        $meta = New-UploadMeta $tbPTitel.Text $tbPTekst.Text $priv
+        $meta = New-UploadMeta $tbPTitel.Text $tbPTekst.Text $priv $c
         $c.Title = $tbPTitel.Text.Trim(); $c.Text = $tbPTekst.Text
         if (-not (Enter-UploadLock)) { Set-Status 'Er loopt al een upload (misschien automatisch posten). Probeer het over een paar minuten opnieuw.'; return }
         $miYt.Enabled = $false; $knopAlles.Enabled = $false; $knopPostNu.Enabled = $false; $knopPostNu.Text = 'Bezig met posten...'
@@ -1482,7 +1695,7 @@ $script:miAutoTt = $menuAuto.Items.Add('TikTok: kan niet automatisch (regel van 
 $miAutoTt.Enabled = $false
 [void]$menuAuto.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator))
 $miAutoTijd = $menuAuto.Items.Add('Tijden wijzigen...')
-$miAutoTijd.Add_Click({ Poster-Doe { Invoke-InstellingenKnop } })
+$miAutoTijd.Add_Click({ Poster-Doe { Invoke-InstellingenKnop }; Ververs-KanaalKleur })
 function Toon-AutoMenu {
     if (-not $script:posterGeladen) { Meld ('Posten werkt nu niet: ' + $script:posterFout); return }
     $ErrorActionPreference = 'Stop'
@@ -1508,6 +1721,8 @@ if ($script:posterGeladen) {
     $cmbPriv.SelectedIndex = [math]::Max(0, [array]::IndexOf(@('public', 'unlisted', 'private'), [string]$script:Cfg.Privacy))
 } else { $cmbPriv.SelectedIndex = 0 }
 Vul-Kanalen
+# Kliplab opent in de kleur van het kanaal waar je mee begint (zonder overgang).
+if ($script:posterGeladen) { try { Start-KanaalOvergang (Get-KanaalTekst) (Get-KanaalProfiel) -Direct } catch { } }
 
 # ===== Aan de slag =====
 # Stap voor stap instellen. Verschijnt bij de eerste start en blijft in het menu tot alles klaar is.
@@ -1516,7 +1731,7 @@ $script:lStapKop = Kopregel $pStap 'Welkom bij Kliplab. Loop deze stappen een ke
 # Elke stap is een kaart: bolletje, titel met uitleg (loopt door bij een smal venster) en een knop rechts.
 $stapRol = Scroll-Vlak $pStap 1
 $script:stappen = @()
-function Nieuwe-Stap([string]$titel, [string]$uitleg, [string]$knopTekst, [bool]$optioneel, [scriptblock]$klaar, [scriptblock]$actie) {
+function Nieuwe-Stap([string]$titel, [string]$uitleg, [string]$knopTekst, [bool]$optioneel, [scriptblock]$klaar, [scriptblock]$actie, [scriptblock]$wanneer = $null) {
     $r = Kaart '' -Kolommen 3
     $r.Padding = '18,14,18,14'
     $r.ColumnStyles.Clear()
@@ -1530,27 +1745,112 @@ function Nieuwe-Stap([string]$titel, [string]$uitleg, [string]$knopTekst, [bool]
     $k = Knop $knopTekst 'gewoon' $actie; $k.Anchor = 'Right'; $k.Margin = '0,0,0,0'
     [void](Regel $r @($punt, $tekst, $k))
     [void](Regel $stapRol $r)
-    $script:stappen += [pscustomobject]@{ Punt = $punt; Knop = $k; Klaar = $klaar; Optioneel = $optioneel; Tekst = $knopTekst }
+    # $wanneer: alleen tonen als deze stap bij jouw soort kanaal hoort (bijvoorbeeld OBS alleen als je streamt).
+    $script:stappen += [pscustomobject]@{ Punt = $punt; Knop = $k; Klaar = $klaar; Optioneel = $optioneel; Tekst = $knopTekst; Wanneer = $wanneer; Kaart = $r }
 }
+# Welke bronnen gebruiken de kanalen in Kliplab? (Stream, lange video, telefoon, AI, video's van anderen.)
+$script:bronCache = $null
+function Kanaal-Bronnen {
+    if ($null -ne $script:bronCache) { return $script:bronCache }
+    if (-not $script:posterGeladen) { return @('stream') }
+    try { return @(Get-Kanalen | ForEach-Object { [string]$_.Profiel.Bron }) } catch { return @('stream') }
+}
+function Heeft-Bron([string[]]$soorten) { foreach ($b in @(Kanaal-Bronnen)) { if ($soorten -contains $b) { return $true } }; return $false }
+# Instellingen van het hoofdkanaal (het eerste kanaal, waar Aan de slag over gaat).
+function Hoofd-Cfg { if (-not $script:posterGeladen) { return $null }; return (Load-Json (Join-Path $BasisAppDir 'config.json') $null) }
+# Stap "Wat ga je posten?": de drie vragen voor het hoofdkanaal.
+function Kies-HoofdSoort {
+    if (-not $script:posterGeladen) { Meld ('Posten werkt nu niet: ' + $script:posterFout); return }
+    $ErrorActionPreference = 'Stop'
+    if (-not $script:KanaalSlug) { Kies-Soort; Ververs-AanDeSlag; return }
+    $bc = Hoofd-Cfg
+    if (-not $bc) { return }
+    $k = Show-KanaalSoort $bc
+    if (-not $k) { return }
+    Set-KanaalSoort $bc $k; Save-Json (Join-Path $BasisAppDir 'config.json') $bc
+    Vul-Kanalen; Ververs-AanDeSlag
+}
+# Een lange video of podcast in de opnamemap zetten, met een naam van datum en tijd (zoals OBS), zodat de
+# clip-hulp er clips uit knipt. Kopieert op de achtergrond; eerst onder een tijdelijke naam, zodat de clip-hulp
+# nooit een half gekopieerd bestand pakt. Het origineel blijft waar het was.
+$script:kopieJob = $null
+$script:kopieTimer = New-Object System.Windows.Forms.Timer
+$kopieTimer.Interval = 1000
+$kopieTimer.Add_Tick({
+    if (-not $script:kopieJob) { $kopieTimer.Stop(); return }
+    if ($script:kopieJob.State -in 'Running', 'NotStarted') { return }
+    $kopieTimer.Stop()
+    $uit = [string](Receive-Job $script:kopieJob -ErrorAction SilentlyContinue | Select-Object -Last 1)
+    Remove-Job $script:kopieJob -Force -ErrorAction SilentlyContinue; $script:kopieJob = $null
+    if ($uit -like 'OK|*') { Meld ('De video staat klaar in je opnamemap als ' + ($uit -replace '^OK\|', '') + '.' + "`r`n`r`n" + 'Kliplab knipt er clips uit zodra de clip-hulp draait. Video''s korter dan 10 minuten slaat de clip-hulp over.') }
+    else { Meld ('Kopiëren lukte niet: ' + ($uit -replace '^FOUT\|', '')) }
+    try { [void](Ververs-AanDeSlag) } catch { }
+})
+function Voeg-LangeVideoToe {
+    if ($script:kopieJob) { Meld 'Er wordt al een video gekopieerd. Wacht even tot die klaar is.'; return }
+    $f = New-Object System.Windows.Forms.OpenFileDialog
+    $f.Title = 'Kies een lange video of podcast'
+    $f.Filter = 'Video (*.mp4;*.mkv;*.mov;*.flv;*.ts)|*.mp4;*.mkv;*.mov;*.flv;*.ts'
+    if ($f.ShowDialog($form) -ne 'OK') { return }
+    $doelMap = [string]$Inst.OpnameMap
+    if (-not $doelMap) { Meld 'Kies eerst bij Instellingen de map met hele opnames.'; return }
+    New-Item -ItemType Directory -Force -Path $doelMap | Out-Null
+    $ext = [IO.Path]::GetExtension($f.FileName).ToLowerInvariant()
+    $tijd = (Get-Item -LiteralPath $f.FileName).LastWriteTime
+    do { $naam = $tijd.ToString('yyyy-MM-dd HH-mm-ss', [Globalization.CultureInfo]::InvariantCulture) + $ext; $doel = Join-Path $doelMap $naam; $tijd = $tijd.AddSeconds(1) } while (Test-Path -LiteralPath $doel)
+    $script:kopieJob = Start-Job -ArgumentList $f.FileName, $doel -ScriptBlock {
+        param($van, $naar)
+        try { Copy-Item -LiteralPath $van -Destination ($naar + '.kopie') -ErrorAction Stop; Move-Item -LiteralPath ($naar + '.kopie') -Destination $naar -ErrorAction Stop; 'OK|' + (Split-Path $naar -Leaf) }
+        catch { Remove-Item -LiteralPath ($naar + '.kopie') -ErrorAction SilentlyContinue; 'FOUT|' + $_.Exception.Message }
+    }
+    $kopieTimer.Start()
+    Meld 'Kliplab kopieert de video naar je opnamemap. Je krijgt een seintje als hij klaar is. Je kunt Kliplab gewoon blijven gebruiken.'
+}
+function Heeft-LangeVideo {
+    $m = [string]$Inst.OpnameMap
+    if (-not $m -or -not (Test-Path -LiteralPath $m)) { return $false }
+    return [bool](@(Get-ChildItem -LiteralPath $m -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -match $opnamePatroon }).Count)
+}
+# Staan er al video's klaar (of is er al iets gepost)? Voor de stap "Je video's klaarzetten".
+function Heeft-Videos {
+    if (-not $script:posterGeladen) { return $false }
+    if (@(Get-ChildItem -LiteralPath $VandaagDir -Filter *.mp4 -File -ErrorAction SilentlyContinue).Count) { return $true }
+    try { Reload-State; foreach ($v in $script:Done.Values) { if ([string]$v.youtube) { return $true } } } catch { }
+    return $false
+}
+Nieuwe-Stap 'Wat ga je posten?' 'Drie korte vragen. Kliplab past zich aan: de stappen hieronder, de regels en de kleur van je kanaal.' 'Kiezen' $false `
+    { $c = Hoofd-Cfg; [bool]($c -and [string]$c.Onderwerp) } { Kies-HoofdSoort }
 Nieuwe-Stap 'Jullie kanaal en mappen' 'Kanaalnaam, waar OBS opneemt en waar Kliplab de clips zet.' 'Instellingen' $false `
-    { [bool]$Inst.Kanaal -and (Test-Path -LiteralPath ([string]$Inst.OpnameMap)) } { Toon-Pagina 'Instellingen' }
+    { [bool]$Inst.Kanaal -and (Test-Path -LiteralPath ([string]$Inst.OpnameMap)) } { Toon-Pagina 'Instellingen' } { Heeft-Bron @('stream', 'lang') }
+Nieuwe-Stap 'Je video''s klaarzetten' 'Zet je video''s (mp4, met een .txt met dezelfde naam voor de tekst) in de map Vandaag posten. Kliplab post ze daarna op je posttijden.' 'Map openen' $false `
+    { Heeft-Videos } { if ($script:posterGeladen) { New-Item -ItemType Directory -Force -Path $VandaagDir | Out-Null; Open-Map $VandaagDir }; Ververs-AanDeSlag } { Heeft-Bron @('telefoon', 'ai', 'anderen') }
 Nieuwe-Stap 'OBS koppelen' 'Kliplab zoekt OBS, neemt de opnamemap over en stelt de verbinding voor de Live-check in.' 'Koppelen' $false `
-    { [bool]$Inst.ObsGekoppeld } { Invoke-ObsKoppelen }
+    { [bool]$Inst.ObsGekoppeld } { Invoke-ObsKoppelen } { Heeft-Bron @('stream') }
 Nieuwe-Stap 'Onderdelen installeren' 'ffmpeg (knippen) en de momenten-zoeker. Gaat vanzelf, eenmalig ongeveer 300 MB.' 'Installeren' $false `
-    { [bool](Zoeker-Klaar) } { if (-not $script:zoekerBezig -and -not (Zoeker-Klaar -Opnieuw)) { Start-Zoeker-Installatie }; Toon-Pagina 'Instellingen'; Ververs-Instellingen }
+    { [bool](Zoeker-Klaar) } { if (-not $script:zoekerBezig -and -not (Zoeker-Klaar -Opnieuw)) { Start-Zoeker-Installatie }; Toon-Pagina 'Instellingen'; Ververs-Instellingen } { Heeft-Bron @('stream', 'lang') }
 Nieuwe-Stap 'Clip-hulp met Windows laten starten' 'Dan maakt Kliplab na elke stream vanzelf clips.' 'Aanzetten' $false `
-    { Test-Path -LiteralPath $opstartLnk } { Zet-Opstarten $true; Start-ClipHulp; Ververs-AanDeSlag }
+    { Test-Path -LiteralPath $opstartLnk } { Zet-Opstarten $true; Start-ClipHulp; Ververs-AanDeSlag } { Heeft-Bron @('stream', 'lang') }
+Nieuwe-Stap 'Lange video of podcast toevoegen' 'Kies een video van minstens 10 minuten. Kliplab zet hem in je opnamemap en knipt er korte clips uit.' 'Video kiezen' $true `
+    { Heeft-LangeVideo } { Voeg-LangeVideoToe } { Heeft-Bron @('lang') }
 Nieuwe-Stap 'YouTube koppelen' 'Alleen inloggen bij Google, je browser opent vanzelf.' 'Koppelen' $false `
     { $script:posterGeladen -and (Test-Path -LiteralPath $TokenFile) } { Poster-Doe { Connect-YouTube }; Ververs-AanDeSlag }
-Nieuwe-Stap 'Instagram en TikTok koppelen' 'Clips als Reel op Instagram (ook automatisch) en met een klik naar TikTok.' 'Koppelen' $true `
+Nieuwe-Stap 'Instagram en TikTok koppelen' 'Video''s als Reel op Instagram (ook automatisch) en met een klik naar TikTok.' 'Koppelen' $true `
     { $script:posterGeladen -and (Test-InstaGekoppeld) -and (Test-TikTokGekoppeld) } { Poster-Doe { Invoke-Socials }; Ververs-AanDeSlag }
-Nieuwe-Stap 'Automatisch posten' 'Kliplab zet op vaste tijden de volgende clip online, ook als het venster dicht is.' 'Aanzetten' $false `
+Nieuwe-Stap 'Automatisch posten' 'Kliplab zet op vaste tijden de volgende video online, ook als het venster dicht is.' 'Aanzetten' $false `
     { $script:posterGeladen -and [bool](Get-AutoTask) } { Poster-Doe { Invoke-AutoKnop }; Ververs-AanDeSlag }
 Nieuwe-Stap 'Meldingen op je telefoon' 'Een seintje bij elke post en als er iets misgaat.' 'Instellen' $true `
     { $script:posterGeladen -and [bool]$script:Cfg.TelefoonIngesteld } { Poster-Doe { Show-Telefoon }; Ververs-AanDeSlag }
 function Ververs-AanDeSlag {
-    $klaar = 0; $nodig = 0; $nodigKlaar = 0; $volgende = $null
+    $klaar = 0; $nodig = 0; $nodigKlaar = 0; $volgende = $null; $getoond = 0
+    # De bronnen van alle kanalen een keer ophalen (niet per stap opnieuw).
+    $script:bronCache = $null; $script:bronCache = @(Kanaal-Bronnen)
     foreach ($s in $script:stappen) {
+        # Hoort deze stap bij de soort kanalen? Zo niet, dan verdwijnt hij (en telt hij niet mee).
+        $zicht = $true
+        if ($s.Wanneer) { try { $zicht = [bool](& $s.Wanneer) } catch { $zicht = $true } }
+        $s.Kaart.Visible = $zicht
+        if (-not $zicht) { continue }
+        $getoond++
         $ok = $false
         try { $ok = [bool](& $s.Klaar) } catch { }
         if ($ok) { $klaar++; $s.Punt.Text = [string][char]0x2714; $s.Punt.ForeColor = $cAccent; $s.Knop.Text = 'Opnieuw' }
@@ -1563,8 +1863,10 @@ function Ververs-AanDeSlag {
         if ($s -eq $volgende) { $s.Knop.BackColor = $cAccent; $s.Knop.ForeColor = $cAchter; $s.Knop.FlatAppearance.BorderSize = 0; $s.Punt.ForeColor = $cCyaan }
         else { $s.Knop.BackColor = $cKaart2; $s.Knop.ForeColor = $cTekst; $s.Knop.FlatAppearance.BorderSize = 1 }
     }
-    $lStapKop.Text = $(if ($nodigKlaar -eq $nodig) { 'Klaar om te streamen' } else { 'Aan de slag  (' + $klaar + ' van ' + $script:stappen.Count + ')' })
+    $klaarTekst = $(if (Heeft-Bron @('stream')) { 'Klaar om te streamen' } else { 'Klaar om te posten' })
+    $lStapKop.Text = $(if ($nodigKlaar -eq $nodig) { $klaarTekst } else { 'Aan de slag  (' + $klaar + ' van ' + $getoond + ')' })
     $navKnoppen['Aan de slag'].Visible = ($nodigKlaar -ne $nodig)
+    $script:bronCache = $null
     return ($nodigKlaar -eq $nodig)
 }
 
@@ -1659,7 +1961,7 @@ $script:menuKoppel = Nieuw-Menu
 [void](Menu-Item $menuKoppel 'YouTube koppelen' { Poster-Doe { Connect-YouTube; Refresh-List }; Ververs-Koppelingen })
 [void](Menu-Item $menuKoppel 'Instagram en TikTok koppelen' { Poster-Doe { Invoke-Socials }; Ververs-Koppelingen })
 [void](Menu-Item $menuKoppel 'Meldingen op je telefoon' { Poster-Doe { Show-Telefoon }; Ververs-Koppelingen })
-[void](Menu-Item $menuKoppel 'Posttijden en regels' { Poster-Doe { Invoke-InstellingenKnop } })
+[void](Menu-Item $menuKoppel 'Posttijden en regels' { Poster-Doe { Invoke-InstellingenKnop }; Ververs-KanaalKleur })
 [void](Regel $kInstKoppel (Knoppenrij @((Menu-Knop 'Koppelingen' $menuKoppel))))
 function Ververs-Koppelingen {
     if (-not $script:posterGeladen) { $lKoppel.Text = 'Posten werkt nu niet: ' + $script:posterFout; return }
@@ -2156,6 +2458,7 @@ $form.Add_Shown({
 $script:herstart = $false
 $form.Add_FormClosed({
     $timer.Stop()
+    try { $script:overgangTimer.Stop(); $script:kopieTimer.Stop() } catch { }
     try { Kluis-Opruimen } catch { }
     try { $script:updateTimer.Stop(); if ($script:updateJob) { Remove-Job $script:updateJob -Force -ErrorAction SilentlyContinue } } catch { }
     try { $script:ytTimer.Stop(); if ($script:ytJob) { Stop-Job $script:ytJob -ErrorAction SilentlyContinue; Exit-UploadLock } } catch { }
