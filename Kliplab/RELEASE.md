@@ -4,8 +4,8 @@
 
 **Nieuw in 1.11.0: Kliplab beweegt**
 - *Pagina's komen tot leven:* open je een pagina, dan lichten de kaarten een voor een op (de rand gloeit even in je kanaalkleur en de lichtlijn bovenaan groeit van links naar rechts) en schuift de titel in beeld. Kliplab zelf komt bij het opstarten zacht in beeld.
-- *Altijd een beetje beweging:* over de lichtlijnen van de kaarten glijdt rustig een lichtje, over de hoofdknoppen gaat af en toe een glans en de neon-gloed achter het logo ademt.
-- *Knoppen reageren:* hover loopt vloeiend aan en uit (ook in het menu links), een klik geeft een korte lichtflits en het streepje bij de gekozen pagina groeit aan.
+- *Een lichtgolf:* elke 9 seconden glijdt er een lichtje over de lichtlijnen van de kaarten (van boven naar beneden), gaat er een glans over de hoofdknoppen en licht de neon-gloed achter het logo op. Daartussen staat alles rustig.
+- *Alles reageert op je muis:* de rand van een kaart licht op als je muis erboven is, hover op knoppen loopt vloeiend aan en uit (ook in het menu links), een klik geeft een korte lichtflits en het streepje bij de gekozen pagina groeit aan.
 - *Je ziet dat Kliplab werkt:* draait de clip-hulp, dan pulseert de stip en loopt er onderin de zijbalk een scanlijn heen en weer. Tijdens het uploaden naar YouTube en het installeren van de momenten-zoeker beweegt er een voortgangsbalk.
 - *Licht voor je pc:* de beweging draait alleen als Kliplab het actieve venster is, dus tijdens het gamen of streamen kost het niets. Uit te zetten bij *Instellingen > Deze pc > Beweging en animaties*.
 
