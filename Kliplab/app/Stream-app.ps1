@@ -390,11 +390,12 @@ function Gloed-Rand($c, [int]$r, [switch]$Licht) {
             }
             if ($bw.Aan) {
                 # Een lichtje: bij het oplichten op de kop van de lijn, daarna glijdt het rustig heen en weer over de lijn.
+                # (elke 7 seconden een keer in 1,6 seconde van links naar rechts, elke kaart op een eigen moment).
+                $x = -1000
                 if ($q -lt 1.0) { $x = $r + $breed - 55 }
                 else {
-                    $f = (($bw.T / 7.0) + $st.Fase) % 1.0
-                    $f = 0.5 - 0.5 * [Math]::Cos($f * 2.0 * [Math]::PI)
-                    $x = [int]($r - 55 + ($w - $d) * $f)
+                    $f = ((($bw.T / 7.0) + $st.Fase) % 1.0) * 7.0 / 1.6
+                    if ($f -lt 1.0) { $f = 0.5 - 0.5 * [Math]::Cos($f * [Math]::PI); $x = [int]($r - 110 + ($w - $d + 110) * $f) }
                 }
                 $wit = [System.Drawing.Color]::White
                 $kl = [System.Drawing.Color]::FromArgb([int]($a1.R + ($wit.R - $a1.R) * 0.55), [int]($a1.G + ($wit.G - $a1.G) * 0.55), [int]($a1.B + ($wit.B - $a1.B) * 0.55))
@@ -505,7 +506,8 @@ function Bw-Tik {
     if ($form.WindowState -eq 'Minimized') { $script:bwTimer.Interval = 500; return }
     $bw.Actief = ([System.Windows.Forms.Form]::ActiveForm -eq $form) -or [bool]$env:KLIPLAB_ROOKTEST
     $druk = Bw-Stap $dt
-    $script:bwTimer.Interval = $(if ($druk -or $bw.Actief -or $bw.Wek) { 30 } else { 250 })
+    # 30 ms als er iets beweegt, 60 ms als Kliplab actief is maar alles stil staat, anders 250 ms (dan wordt er niets getekend).
+    $script:bwTimer.Interval = $(if ($druk -or $bw.Wek -or ($bw.Teken -and $bw.Actief)) { 30 } elseif ($bw.Aan -and $bw.Actief) { 60 } else { 250 })
     $bw.Wek = $false
     $bw.TikMs += $klok.Elapsed.TotalMilliseconds; $bw.Tikken++
 }
@@ -514,7 +516,7 @@ function Bw-Stap([double]$dt) {
     $bw = $script:Bw; $t = $bw.T; $aan = $bw.Aan
     $mooi = $aan -and $bw.Actief           # doorlopende beweging alleen als Kliplab het actieve venster is
     $even = (($bw.Tik % 2) -eq 0)          # rustige dingen 15 keer per seconde
-    $druk = $false
+    $druk = $false; $teken = $false
     # Opstarten: het venster komt zacht in beeld.
     if ($null -ne $bw.Opstart) {
         $q = ($t - $bw.Opstart) / 0.45
@@ -553,8 +555,10 @@ function Bw-Stap([double]$dt) {
         if (-not $st.Klaar) {
             if ($t -ge $st.Start + 0.65 -or -not $aan) { $st.Klaar = $true }
             $c.Invalidate(); $druk = $true
-        } elseif ($st.Licht -and $mooi -and $even) {
-            $c.Invalidate((New-Object System.Drawing.Rectangle(0, 0, $c.Width, 3)))
+        } elseif ($st.Licht -and $mooi) {
+            # Alleen tijdens de 1,6 seconde dat het lichtje over de lijn glijdt (en een beeldje erna om het weg te halen).
+            $f = ((($t / 7.0) + $st.Fase) % 1.0) * 7.0 / 1.6
+            if ($f -lt 1.1) { $c.Invalidate((New-Object System.Drawing.Rectangle(0, 0, $c.Width, 3))); $teken = $true }
         }
     }
     # Hoofdknoppen: hover vloeiend, klikflits, glans.
@@ -571,7 +575,7 @@ function Bw-Stap([double]$dt) {
         if (($t - $st.Druk) -lt 0.4) { $k.Invalidate(); $druk = $true; continue }
         if ($mooi -and $k.Enabled -and $k.BackColor.ToArgb() -eq $script:Thema.A1.ToArgb()) {
             $u = ($t - $st.Fase * 0.8) % 5.0
-            if ($u -ge 0.0 -and $u -lt 1.0) { $k.Invalidate() }
+            if ($u -ge 0.0 -and $u -lt 1.0) { $k.Invalidate(); $teken = $true }
         }
     }
     # Menu links: hover vloeiend, en het streepje van de gekozen pagina groeit aan.
@@ -591,15 +595,16 @@ function Bw-Stap([double]$dt) {
         if ($mooi) {
             $m = 0.5 + 0.5 * [Math]::Sin($t * 2.0 * [Math]::PI / 1.6)
             $kl = Bw-Meng (Bw-Meng $cKaart $a1 0.35) $a1 $m
-            $zijPunt.ForeColor = $kl
-            if ($paginas['Overzicht'].Visible) { $lblHulp.ForeColor = Bw-Meng (Bw-Meng $cKaart $a1 0.6) $a1 $m }
-            $zijStatus.Invalidate((New-Object System.Drawing.Rectangle(0, ($zijStatus.Height - 6), $zijStatus.Width, 6)))
+            if ($even) { $zijPunt.ForeColor = $kl }
+            if ($even -and $paginas['Overzicht'].Visible) { $lblHulp.ForeColor = Bw-Meng (Bw-Meng $cKaart $a1 0.6) $a1 $m }
+            if ($even) { $zijStatus.Invalidate((New-Object System.Drawing.Rectangle(0, ($zijStatus.Height - 6), $zijStatus.Width, 6))); $teken = $true }
         } elseif ($zijPunt.ForeColor.ToArgb() -ne $a1.ToArgb()) { $zijPunt.ForeColor = $a1; $lblHulp.ForeColor = $a1 }
     }
     # Logo: ademende gloed.
-    if ($mooi -and $even) { $zijKop.Invalidate((New-Object System.Drawing.Rectangle(0, 0, 58, 56)), $true) }
+    if ($mooi -and ($bw.Tik % 4) -eq 0) { $zijKop.Invalidate((New-Object System.Drawing.Rectangle(0, 0, 58, 56)), $true) }
     # Voortgangsbalken die zichtbaar zijn.
-    if ($mooi) { foreach ($b in $script:BwBalken) { if ($b.Visible) { $b.Invalidate() } } }
+    if ($mooi) { foreach ($b in $script:BwBalken) { if ($b.Visible) { $b.Invalidate(); $teken = $true } } }
+    $bw.Teken = $teken
     return $druk
 }
 # Instellingen > Deze pc: beweging aan of uit (meteen, en bewaard voor de volgende keer).
