@@ -3081,9 +3081,10 @@ function Show-KanaalSoort($cfg = $script:Cfg, [switch]$MetNaam, [string]$titel =
         for ($j = 0; $j -lt $stalen.Count; $j++) { $stalen[$j].Location = New-Object System.Drawing.Point((16 + 38 * $j), ($yy + 18)) }
         $yy += 60
         $tmp = [pscustomobject]@{ Onderwerp = $k.Onderwerp; Bron = $k.Bron; Doel = $k.Doel; Kleur = $k.Kleur; VoorKinderen = $k.VoorKinderen; AiEcht = $k.AiEcht }
-        $w = @()
-        if ($k.Onderwerp) { $w = @(Get-KanaalWaarschuwingen (Get-KanaalProfiel $tmp) | ForEach-Object { $_ -replace ':\s*https?://\S+$', '.' }) }
-        $lblW.Text = $(if ($w.Count) { (@($w | ForEach-Object { [string][char]0x2022 + '  ' + $_ }) -join "`r`n") } else { 'Kies wat je gaat posten. Dan zie je hier wat Kliplab voor je regelt.' })
+        # (Niet $w noemen: in PowerShell is dat dezelfde variabele als $W, de breedte van het venster.)
+        $weet = @()
+        if ($k.Onderwerp) { $weet = @(Get-KanaalWaarschuwingen (Get-KanaalProfiel $tmp) | ForEach-Object { $_ -replace ':\s*https?://\S+$', '.' }) }
+        $lblW.Text = $(if ($weet.Count) { (@($weet | ForEach-Object { [string][char]0x2022 + '  ' + $_ }) -join "`r`n") } else { 'Kies wat je gaat posten. Dan zie je hier wat Kliplab voor je regelt.' })
         $lblWeet.Top = $yy; $lblW.Top = $yy + 18
         $yy = $lblW.Top + $lblW.GetPreferredSize((New-Object System.Drawing.Size(($W - 72), 0))).Height + 6
         $metLink = [bool]($k.Onderwerp -and $k.Doel -ne 'familie')

@@ -460,6 +460,7 @@ Check ($KanaalOnderwerpen.Count -eq 24) "24 onderwerpen ($($KanaalOnderwerpen.Co
 $cats = @('2', '10', '15', '17', '19', '20', '22', '23', '24', '25', '26', '27', '28', '29')
 Check (@($KanaalOnderwerpen | Where-Object { $KanaalGroepen.Contains($_.Groep) -and $cats -contains $_.Categorie }).Count -eq 24) 'elk onderwerp: een groep en een YouTube-categorie die je kunt kiezen'
 Check ($KanaalBronnen.Count -eq 5 -and $KanaalDoelen.Count -eq 4 -and $KanaalKleuren.Count -eq 7) 'vijf bronnen, vier doelen, zeven kleuren'
+Add-Type -AssemblyName System.Drawing
 Check (@($KanaalKleuren.Values | Where-Object { ([System.Drawing.ColorTranslator]::FromHtml($_.A1)).GetBrightness() -ge 0.55 }).Count -eq 7) 'alle kanaalkleuren licht genoeg voor donkere tekst op de knoppen'
 "== Nieuws en uitleg, gemaakt met AI"
 $slug = New-Kanaal 'PowNews Uitgelegd' @{ Onderwerp = 'nieuws'; Bron = 'ai'; Doel = 'geld'; AiEcht = $true }
