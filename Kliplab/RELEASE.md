@@ -11,6 +11,9 @@
 - *Leren per soort:* Kliplab vergelijkt nu ook de lengte van video's die het niet zelf maakte (bijvoorbeeld uit HeyGen) en welke hashtags kijkers het best vasthouden, en bekijkt populaire Shorts over jouw onderwerpen. Is je doel geld, dan zie je bij *Cijfers van YouTube* hoe ver je bent richting het YouTube-partnerprogramma, ook met de hogere drempels vanaf 1 februari 2027.
 - *Eigen kleur per kanaal:* elk kanaal heeft een kleur (te kiezen uit zeven). Wissel je van kanaal, dan loopt de kleur vloeiend over, glijdt er een lichtje over de bovenrand en zie je even een kaartje met de naam en de soort van het kanaal. In de kanaalkeuze staat bij elk kanaal een stip in zijn kleur.
 
+**Ook in 1.9.1: meldingen op je telefoon werken weer**
+- *Telefoonmeldingen:* sinds 1.8.1 kwamen meldingen op je telefoon (na een post of bij een fout) niet meer aan door een fout in Kliplab. Dat is opgelost.
+
 **Ook in 1.9.0: meerdere kanalen**
 - *Meer dan één kanaal:* bij *Posten* kies je bovenaan het kanaal, of je voegt er een toe met *+ Kanaal toevoegen...*. Elk kanaal heeft zijn eigen YouTube-, Instagram- en TikTok-koppeling, een eigen map met clips, een eigen wachtrij en eigen posttijden. Je bestaande instellingen blijven gewoon staan als het hoofdkanaal.
 - *Video's van buiten Kliplab:* zet een video met een .txt met dezelfde naam in *Vandaag posten* van een kanaal (bijvoorbeeld een video uit HeyGen). Ze gaan allemaal mee, ook zonder viraal-score.
