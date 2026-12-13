@@ -511,8 +511,8 @@ function Bw-Tik {
     if ($form.WindowState -eq 'Minimized') { $script:bwTimer.Interval = 500; return }
     $bw.Actief = ([System.Windows.Forms.Form]::ActiveForm -eq $form) -or [bool]$env:KLIPLAB_ROOKTEST
     $druk = Bw-Stap $dt
-    # 30 ms als er iets beweegt, 60 ms als Kliplab actief is maar alles stil staat, anders 250 ms (dan wordt er niets getekend).
-    $script:bwTimer.Interval = $(if ($druk -or $bw.Wek -or ($bw.Teken -and $bw.Actief)) { 30 } elseif ($bw.Aan -and $bw.Actief) { 60 } else { 250 })
+    # 30 ms als er iets beweegt, 90 ms als Kliplab actief is maar alles stil staat, anders 250 ms (dan wordt er niets getekend).
+    $script:bwTimer.Interval = $(if ($druk -or $bw.Wek -or ($bw.Teken -and $bw.Actief)) { 30 } elseif ($bw.Aan -and $bw.Actief) { 90 } else { 250 })
     $bw.Wek = $false
     $bw.TikMs += $klok.Elapsed.TotalMilliseconds; $bw.Tikken++
 }
@@ -606,7 +606,7 @@ function Bw-Stap([double]$dt) {
         } elseif ($zijPunt.ForeColor.ToArgb() -ne $a1.ToArgb()) { $zijPunt.ForeColor = $a1; $lblHulp.ForeColor = $a1 }
     }
     # Logo: ademende gloed.
-    if ($mooi -and ($bw.Tik % 4) -eq 0) { $zijKop.Invalidate((New-Object System.Drawing.Rectangle(0, 0, 58, 56)), $true) }
+    if ($mooi -and $even -and (($t % 9.0) / 2.0) -lt 1.1) { $zijKop.Invalidate((New-Object System.Drawing.Rectangle(0, 0, 58, 56)), $true); $teken = $true }
     # Voortgangsbalken die zichtbaar zijn.
     if ($mooi) { foreach ($b in $script:BwBalken) { if ($b.Visible) { $b.Invalidate(); $teken = $true } } }
     $bw.Teken = $teken
@@ -1021,13 +1021,13 @@ $logoPad = Join-Path $app 'Kliplab-logo.png'
 if (-not (Test-Path -LiteralPath $logoPad)) { $logoPad = Join-Path $app 'Stream-app-logo.png' }
 if (Test-Path -LiteralPath $logoPad) { $logo.Image = [System.Drawing.Image]::FromFile($logoPad) }
 $zijKop.Controls.Add($logo)
-# Ademende neon-gloed achter het logo.
+# Neon-gloed achter het logo: licht op met de golf (elke 9 seconden), daartussen rustig.
 $logo.BackColor = [System.Drawing.Color]::Transparent
 $zijKop.Add_Paint({
     param($s, $e)
     $a1 = $script:Thema.A1
-    $m = 0.6
-    if ($script:Bw.Aan) { $m = 0.55 + 0.45 * [Math]::Sin($script:Bw.T * 2.0 * [Math]::PI / 3.2) }
+    $m = 0.35
+    if ($script:Bw.Aan) { $w = ($script:Bw.T % 9.0) / 2.0; if ($w -lt 1.0) { $m = 0.35 + 0.65 * [Math]::Sin($w * [Math]::PI) } }
     $rr = 30 + 4 * $m
     $p = New-Object System.Drawing.Drawing2D.GraphicsPath
     $p.AddEllipse([single](22 - $rr), [single](20 - $rr), [single](2 * $rr), [single](2 * $rr))
