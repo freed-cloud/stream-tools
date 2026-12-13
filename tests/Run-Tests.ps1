@@ -1081,6 +1081,8 @@ Check ($n -eq 1 -and [IO.File]::ReadAllText((Join-Path $soc 'Kliplab 2026-11-18 
     [IO.File]::ReadAllText((Join-Path $soc 'Kliplab 2026-11-18 22-05-45 moment 02 - tekst.txt')) -notmatch '#arma') 'game voor alleen een clip'
 Check ((Get-GameFromText ([IO.File]::ReadAllText((Join-Path $soc 'Kliplab 2026-12-07 17-38-02 moment 01 - tekst.txt')))) -eq 'GTA 6') 'Clip-poster herkent de game in de aangevulde tekst'
 Remove-Item -Recurse -Force $gr -ErrorAction SilentlyContinue
+# De Clip-poster hierboven zette $KliplabServer op de echte server; de accounttest hieronder moet een onbereikbare server gebruiken.
+$KliplabServer = ''
 
 "Kliplab-account (tweestapsverificatie)"
 $accSrc = Join-Path (Join-Path (Join-Path $repo 'Kliplab') 'app') 'account.ps1'
