@@ -390,12 +390,12 @@ function Gloed-Rand($c, [int]$r, [switch]$Licht) {
             }
             if ($bw.Aan) {
                 # Een lichtje: bij het oplichten op de kop van de lijn, daarna glijdt het rustig heen en weer over de lijn.
-                # (elke 7 seconden een keer in 1,6 seconde van links naar rechts, elke kaart op een eigen moment).
+                # (elke 9 seconden in 1,6 seconde van links naar rechts: alle kaarten kort na elkaar, als een golf).
                 $x = -1000
                 if ($q -lt 1.0) { $x = $r + $breed - 55 }
                 else {
-                    $f = ((($bw.T / 7.0) + $st.Fase) % 1.0) * 7.0 / 1.6
-                    if ($f -lt 1.0) { $f = 0.5 - 0.5 * [Math]::Cos($f * [Math]::PI); $x = [int]($r - 110 + ($w - $d + 110) * $f) }
+                    $f = (($bw.T - $st.Golf) % 9.0) / 1.6
+                    if ($f -ge 0.0 -and $f -lt 1.0) { $f = 0.5 - 0.5 * [Math]::Cos($f * [Math]::PI); $x = [int]($r - 110 + ($w - $d + 110) * $f) }
                 }
                 $wit = [System.Drawing.Color]::White
                 $kl = [System.Drawing.Color]::FromArgb([int]($a1.R + ($wit.R - $a1.R) * 0.55), [int]($a1.G + ($wit.G - $a1.G) * 0.55), [int]($a1.B + ($wit.B - $a1.B) * 0.55))
@@ -447,7 +447,7 @@ function Bw-Staat($c) {
     if (-not $s) {
         # Fase: elk onderdeel een eigen moment, zodat niet alles tegelijk beweegt (vast patroon, geen toeval).
         $script:bwVolgnr++
-        $s = @{ Start = -10.0; Klaar = $true; H = 0.0; Doel = 0.0; Druk = -10.0; Licht = $false; Fase = (($script:bwVolgnr * 0.381966) % 1.0) }
+        $s = @{ Start = -10.0; Klaar = $true; H = 0.0; Doel = 0.0; Druk = -10.0; Licht = $false; Fase = (($script:bwVolgnr * 0.381966) % 1.0); Golf = 0.0 }
         $script:Bw.Staat[$c] = $s
     }
     return $s
@@ -472,13 +472,18 @@ function Start-PaginaIntro($pagina) {
     foreach ($c in $script:BwRanden) {
         if (-not (Bw-Binnen $c $pagina)) { continue }
         $st = Bw-Staat $c
-        if ($script:Bw.Stil -or -not $script:Bw.Aan) { $st.Start = -10.0; $st.Klaar = $true; continue }
         $y = 0; $x = 0
         try { $pt = $c.PointToScreen([System.Drawing.Point]::Empty); $y = $pt.Y; $x = $pt.X } catch { }
         $lijst += [pscustomobject]@{ C = $c; Y = $y; X = $x }
     }
     $i = 0
-    foreach ($o in @($lijst | Sort-Object Y, X)) { $st = Bw-Staat $o.C; $st.Start = $t + 0.07 * $i; $st.Klaar = $false; $o.C.Invalidate(); $i++ }
+    foreach ($o in @($lijst | Sort-Object Y, X)) {
+        $st = Bw-Staat $o.C
+        $st.Golf = 0.15 * $i     # volgorde van de golf: van boven naar beneden
+        if ($script:Bw.Stil -or -not $script:Bw.Aan) { $st.Start = -10.0; $st.Klaar = $true }
+        else { $st.Start = $t + 0.07 * $i; $st.Klaar = $false; $o.C.Invalidate() }
+        $i++
+    }
     Bw-Wek
 }
 # De klok: een timer van ongeveer 30 beeldjes per seconde zolang er iets beweegt of Kliplab het actieve venster is,
@@ -557,8 +562,8 @@ function Bw-Stap([double]$dt) {
             $c.Invalidate(); $druk = $true
         } elseif ($st.Licht -and $mooi) {
             # Alleen tijdens de 1,6 seconde dat het lichtje over de lijn glijdt (en een beeldje erna om het weg te halen).
-            $f = ((($t / 7.0) + $st.Fase) % 1.0) * 7.0 / 1.6
-            if ($f -lt 1.1) { $c.Invalidate((New-Object System.Drawing.Rectangle(0, 0, $c.Width, 3))); $teken = $true }
+            $f = (($t - $st.Golf) % 9.0) / 1.6
+            if ($f -ge 0.0 -and $f -lt 1.1) { $c.Invalidate((New-Object System.Drawing.Rectangle(0, 0, $c.Width, 3))); $teken = $true }
         }
     }
     # Hoofdknoppen: hover vloeiend, klikflits, glans.
@@ -574,7 +579,7 @@ function Bw-Stap([double]$dt) {
         if (-not $aan) { continue }
         if (($t - $st.Druk) -lt 0.4) { $k.Invalidate(); $druk = $true; continue }
         if ($mooi -and $k.Enabled -and $k.BackColor.ToArgb() -eq $script:Thema.A1.ToArgb()) {
-            $u = ($t - $st.Fase * 0.8) % 5.0
+            $u = ($t - 1.2 - $st.Fase * 0.4) % 9.0
             if ($u -ge 0.0 -and $u -lt 1.0) { $k.Invalidate(); $teken = $true }
         }
     }
@@ -668,8 +673,8 @@ function Verloop-Knop($k) {
         }
         $g.FillRectangle($vb, $vak); $vb.Dispose()
         if ($s.Enabled -and $bw.Aan) {
-            # Glans: elke 5 seconden glijdt er een schuine lichtstreep over de knop.
-            $u = (($bw.T - $st.Fase * 0.8) % 5.0) / 0.9
+            # Glans: na de golf over de kaarten glijdt er een schuine lichtstreep over de knop (elke 9 seconden).
+            $u = (($bw.T - 1.2 - $st.Fase * 0.4) % 9.0) / 0.9
             if ($u -ge 0.0 -and $u -lt 1.0) {
                 $bb = 80; $x = [int](-$bb + ($vak.Width + $bb) * $u)
                 $gv = New-Object System.Drawing.Rectangle($x, 0, $bb, $vak.Height)
@@ -2796,14 +2801,14 @@ if ($env:KLIPLAB_ROOKTEST) {
         $bw = $script:Bw
         $form.WindowState = 'Normal'; $form.Size = '1240,800'
         $bw.Stil = $false; $bw.Aan = $true
-        $t0 = 200.0; $bw.TestTijd = $t0; Bw-Tik
+        $t0 = 202.5; $bw.TestTijd = $t0; Bw-Tik   # golf over de kaarten op 4,5 s, glans op de knoppen op 5,7 s
         $jpg = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object { $_.MimeType -eq 'image/jpeg' } | Select-Object -First 1
         $par = New-Object System.Drawing.Imaging.EncoderParameters(1)
         $par.Param[0] = New-Object System.Drawing.Imaging.EncoderParameter([System.Drawing.Imaging.Encoder]::Quality, [long]90)
         Toon-Pagina 'Clips'; [System.Windows.Forms.Application]::DoEvents()
         Toon-Pagina 'Overzicht'; [System.Windows.Forms.Application]::DoEvents()
         $sh = Bw-Staat $knopHulp
-        $tijden = @(0..29 | ForEach-Object { $_ * 0.05 }) + @(1..60 | ForEach-Object { 1.5 + $_ * 0.1 })
+        $tijden = @(0..29 | ForEach-Object { $_ * 0.05 }) + @(1..65 | ForEach-Object { 1.5 + $_ * 0.1 })
         $n = 0; $ms = 0.0
         foreach ($d in $tijden) {
             if ([Math]::Abs($d - 2.0) -lt 0.001) { $sh.Doel = 1.0 }
@@ -2818,12 +2823,12 @@ if ($env:KLIPLAB_ROOKTEST) {
         }
         $uit = @(('BEWEGING {0} beeldjes vastgelegd, gemiddeld {1:N1} ms rekenen en tekenen per beeldje (budget 33 ms)' -f $n, ($ms / $n)))
         # Echt laten lopen: hoeveel procent van een processorkern kost het, met en zonder beweging?
-        # Eerst de eerste seconde na het openen van een pagina (kaarten lichten op), dan 4 seconden rustig.
+        # Eerst de eerste seconde na het openen van een pagina (kaarten lichten op), dan 9 seconden rustig (een hele golf).
         $script:hulpAan = $false
         foreach ($stand in @($true, $false)) {
             $bw.Aan = $stand; $bw.TestTijd = $null
             Toon-Pagina 'Overzicht'
-            foreach ($deel in @(@('opstart', 1.0), @('rustig', 4.0))) {
+            foreach ($deel in @(@('opstart', 1.0), @('rustig', 9.0))) {
                 $bw.TikMs = 0.0; $bw.Tikken = 0
                 $proc = Get-Process -Id $PID; $cpu0 = $proc.TotalProcessorTime
                 $sw = [Diagnostics.Stopwatch]::StartNew()
