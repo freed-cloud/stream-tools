@@ -379,6 +379,7 @@ function Gloed-Rand($c, [int]$r, [switch]$Licht) {
 }
 $script:Gloeden = New-Object System.Collections.Generic.List[object]
 $script:Strepen = New-Object System.Collections.Generic.List[object]
+$script:Koppen = New-Object System.Collections.Generic.List[object]   # kop (titelbalk) van elke pagina
 # Hoofdknop: verloop van limoen naar cyaan met donkere tekst. Wisselt een knop van stijl (BackColor), dan tekent hij weer gewoon.
 function Verloop-Knop($k) {
     $thema = $script:Thema; $grijs = Kleur '#3A4150'
@@ -800,6 +801,7 @@ function Kopregel($pagina, [string]$klein, [string]$groot) {
     $streep = New-Object System.Windows.Forms.Panel; $streep.Location = New-Object System.Drawing.Point($x, 6); $streep.Size = '22,3'
     $streep.Add_Paint({ param($s, $e) $vb = New-Object System.Drawing.Drawing2D.LinearGradientBrush($s.ClientRectangle, $cAccent, $cCyaan, 0.0); $e.Graphics.FillRectangle($vb, $s.ClientRectangle); $vb.Dispose() })
     $k.Controls.Add($streep); $script:Strepen.Add($streep)
+    $script:Koppen.Add([pscustomobject]@{ Pagina = $pagina; Kop = $k })
     $a = Label-Maak $klein $fKlein (Kleur '#8FE3EC'); $a.Location = New-Object System.Drawing.Point(($x + 28), 0); $k.Controls.Add($a)
     $b = Label-Maak $groot $fTitel $cTekst; $b.Location = New-Object System.Drawing.Point(($x - 4), 16); $k.Controls.Add($b)
     $pagina.Controls.Add($k)
@@ -891,7 +893,6 @@ $kaartje.Add_Paint({
     [System.Windows.Forms.TextRenderer]::DrawText($g, [string]$o.Naam, $fVet, (New-Object System.Drawing.Rectangle(28, 10, ($s.Width - 40), 24)), (Meng-Kleur $cAchter $cTekst $a), [System.Windows.Forms.TextFormatFlags]'Left, VerticalCenter, EndEllipsis, NoPrefix')
     [System.Windows.Forms.TextRenderer]::DrawText($g, [string]$o.Soort, $fKlein, (New-Object System.Drawing.Rectangle(28, 34, ($s.Width - 40), 20)), (Meng-Kleur $cAchter $cZacht $a), [System.Windows.Forms.TextFormatFlags]'Left, VerticalCenter, EndEllipsis, NoPrefix')
 })
-$inhoud.Controls.Add($kaartje)
 $script:Overgang = $null
 $script:overgangTimer = New-Object System.Windows.Forms.Timer
 $overgangTimer.Interval = 16
@@ -902,9 +903,9 @@ $overgangTimer.Add_Tick({
     $t = Uitloop ($ms / 520.0)
     Zet-ThemaKleuren (Meng-Kleur $o.Van1 $o.Naar1 $t) (Meng-Kleur $o.Van2 $o.Naar2 $t)
     # Kaartje: inschuiven (0,28 s), even blijven staan, en weer wegschuiven.
-    if ($ms -lt 280) { $a = Uitloop ($ms / 280.0); $kaartje.Top = [int](-60 + 76 * $a) }
-    elseif ($ms -lt 1350) { $a = 1.0; $kaartje.Top = 16 }
-    else { $a = [Math]::Max(0.0, 1.0 - ($ms - 1350) / 300.0); $kaartje.Top = [int](16 - 30 * (1.0 - $a)) }
+    if ($ms -lt 280) { $a = Uitloop ($ms / 280.0); $kaartje.Top = [int](-62 + 68 * $a) }
+    elseif ($ms -lt 1350) { $a = 1.0; $kaartje.Top = 6 }
+    else { $a = [Math]::Max(0.0, 1.0 - ($ms - 1350) / 300.0); $kaartje.Top = [int](6 - 30 * (1.0 - $a)) }
     $script:kaartA = $a
     $kaartje.Invalidate()
     Teken-Accenten
@@ -922,7 +923,11 @@ function Start-KanaalOvergang([string]$naam, $p, [switch]$Direct) {
     if ($Direct) { Zet-ThemaKleuren $naar1 $naar2; $form.Invalidate($true); return }
     $script:Overgang = @{ Van1 = $script:Thema.A1; Van2 = $script:Thema.A2; Naar1 = $naar1; Naar2 = $naar2
         Klok = [Diagnostics.Stopwatch]::StartNew(); Naam = $naam; Soort = ([string]$p.OnderwerpNaam + '  ' + [char]0x00B7 + '  ' + [string]$p.BronNaam + '  ' + [char]0x00B7 + '  ' + [string]$p.DoelNaam) }
-    $kaartje.Left = [Math]::Max(0, $inhoud.ClientSize.Width - $kaartje.Width - 28); $kaartje.Top = -60
+    # Het kaartje komt rechts in de kop van de pagina die open is (daar is plek, en het schuift er van boven in).
+    $kop = @($script:Koppen | Where-Object { $_.Pagina.Visible } | Select-Object -First 1)
+    $ouder = $(if ($kop.Count) { $kop[0].Kop } else { $inhoud })
+    if ($kaartje.Parent -ne $ouder) { $ouder.Controls.Add($kaartje) }
+    $kaartje.Left = [Math]::Max(0, $ouder.ClientSize.Width - $kaartje.Width - 8); $kaartje.Top = -62
     $script:kaartA = 0.0; $kaartje.Visible = $true; $kaartje.BringToFront()
     $overgangTimer.Start()
 }
@@ -1218,7 +1223,7 @@ $rPost.Dock = 'Fill'; $rPost.ColumnCount = 2; $rPost.RowCount = 3; $rPost.BackCo
 [void]$rPost.RowStyles.Add((New-Object System.Windows.Forms.RowStyle('Absolute', 160)))
 Dubbel $rPost
 $pPost.Controls.Add($rPost)
-[void](Kopregel $pPost 'YouTube en Instagram automatisch, TikTok met een klik' 'Posten')
+$script:titelPost = Kopregel $pPost 'YouTube en Instagram automatisch, TikTok met een klik' 'Posten'
 $rPost.BringToFront()
 
 # --- knoppenbalk
@@ -1308,9 +1313,11 @@ $cmbKanaal.Add_SelectionChangeCommitted({ try { Kies-Kanaal } catch { Meld ('Dat
 $rijPost.Controls.Add($cmbKanaal)
 $script:lnkSoort = New-Object System.Windows.Forms.LinkLabel
 $lnkSoort.AutoSize = $true; $lnkSoort.Font = $fKlein; $lnkSoort.ForeColor = $cZacht; $lnkSoort.LinkColor = $cAccent; $lnkSoort.ActiveLinkColor = $cAccentL
-$lnkSoort.LinkBehavior = 'HoverUnderline'; $lnkSoort.Margin = '0,18,16,8'; $lnkSoort.BackColor = $cAchter; $lnkSoort.UseMnemonic = $false
+$lnkSoort.LinkBehavior = 'HoverUnderline'; $lnkSoort.BackColor = $cAchter; $lnkSoort.UseMnemonic = $false
 $lnkSoort.Add_LinkClicked({ try { Kies-Soort } catch { Meld ('Dat lukte niet: ' + $_.Exception.Message) } })
-$rijPost.Controls.Add($lnkSoort)
+# Naast de titel "Posten" (zo blijven de knoppen op een rij).
+$titelPost.Parent.Controls.Add($lnkSoort)
+$lnkSoort.Location = New-Object System.Drawing.Point(($titelPost.Left + [System.Windows.Forms.TextRenderer]::MeasureText('Posten', $fTitel).Width + 12), 40)
 $script:knopPostNu = Knop 'Post volgende clip' 'hoofd' { Post-Volgende }
 $script:knopAuto = Knop 'Automatisch posten' 'gewoon' { Toon-AutoMenu }
 $rijPost.Controls.Add($knopPostNu); $rijPost.Controls.Add($knopAuto)

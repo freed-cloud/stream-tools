@@ -412,7 +412,7 @@ function Get-KanaalProfiel($cfg = $script:Cfg) {
     }
 }
 # "Nieuws en uitleg  ·  AI of animatie  ·  Geld via het platform"
-function Get-KanaalSoortTekst($p = (Get-KanaalProfiel)) { return ('{0}  ·  {1}  ·  {2}' -f $p.OnderwerpNaam, $p.BronNaam, $p.DoelNaam) }
+function Get-KanaalSoortTekst($p = (Get-KanaalProfiel)) { return ('{0} · {1} · {2}' -f $p.OnderwerpNaam, $p.BronNaam, $p.DoelNaam) }
 # Goed om te weten bij deze soort kanaal (regels van Kliplab, de platforms en de Nederlandse wet), in gewone taal.
 function Get-KanaalWaarschuwingen($p = (Get-KanaalProfiel)) {
     $w = New-Object System.Collections.Generic.List[string]
@@ -3028,7 +3028,7 @@ function Show-KanaalSoort($cfg = $script:Cfg, [switch]$MetNaam, [string]$titel =
         $script:ksT = [math]::Min(1.0, $script:ksT + 0.045)
         $u = Get-Uitloop $script:ksT
         $script:ksA1 = Get-Mengkleur $script:ksVan1 $script:ksNaar1 $u; $script:ksA2 = Get-Mengkleur $script:ksVan2 $script:ksNaar2 $u
-        $ok.BackColor = $script:ksA1; $ok.FlatAppearance.MouseOverBackColor = (Get-Lighter $script:ksA1 22)
+        $ok.BackColor = $script:ksA1; $ok.FlatAppearance.MouseOverBackColor = (Get-Lighter $script:ksA1 22); $lnk.LinkColor = $script:ksA1
         $balk.Invalidate(); foreach ($st in $stalen) { $st.Invalidate() }
         if ($script:ksT -ge 1.0) { $anim.Stop() }
     })
@@ -3121,7 +3121,7 @@ function Show-KanaalSoort($cfg = $script:Cfg, [switch]$MetNaam, [string]$titel =
     })
     $ann.Add_Click({ $d.Close() })
     $d.Add_FormClosed({ $anim.Stop() })
-    $ok.BackColor = $script:ksA1; $ok.FlatAppearance.MouseOverBackColor = (Get-Lighter $script:ksA1 22)
+    $ok.BackColor = $script:ksA1; $ok.FlatAppearance.MouseOverBackColor = (Get-Lighter $script:ksA1 22); $lnk.LinkColor = $script:ksA1
     & $herschik
     # Voor de schermafbeeldingen van de test: een voorbeeldkeuze invullen, de overgang laten lopen, vastleggen.
     if ($env:KLIPLAB_SOORT_SCHERM) {
@@ -3175,7 +3175,7 @@ function Show-Settings([bool]$eerste) {
     $stip.Location = New-Object System.Drawing.Point(20, ($script:fy + 24)); $stip.Size = New-Object System.Drawing.Size(14, 14); $stip.BackColor = $Kleur.Card
     $stip.Add_Paint({ param($s, $e) $e.Graphics.SmoothingMode = 'AntiAlias'; $e.Graphics.FillEllipse((Get-Brush ([System.Drawing.ColorTranslator]::FromHtml((Get-KanaalProfiel).A1))), 0, 0, 13, 13) })
     $card.Controls.Add($stip)
-    $lblSoort = New-Lbl $card (Get-KanaalSoortTekst $prof) 40 ($script:fy + 20) $Letter.Head $Kleur.Text
+    $lblSoort = New-Lbl $card (Get-KanaalSoortTekst $prof) 40 ($script:fy + 20) $Letter.Body $Kleur.Text
     $lblSoort.AutoSize = $false; $lblSoort.AutoEllipsis = $true; $lblSoort.Size = New-Object System.Drawing.Size(460, 24)
     $btnSoort = New-Btn $card 'Wijzigen' 508 ($script:fy + 16) 100 30 $Kleur.Input $null
     $btnSoort.Add_Click({
