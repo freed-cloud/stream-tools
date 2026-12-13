@@ -552,7 +552,8 @@ Check ((Get-KanaalWaarschuwingen (Get-KanaalProfiel ([pscustomobject]@{ Onderwer
 Use-Kanaal $slug
 Check ((Get-Lengtegroep 50) -eq '45 tot 60 s' -and (Get-Lengtegroep 20) -eq 'korter dan 30 s' -and (Get-Lengtegroep 100) -eq 'langer dan 90 s') 'lengtegroepen voor uitlegvideo''s'
 Check ((@(Get-Hashtags '#Nieuws #shorts #uitleg #adv #nieuws') -join ',') -eq 'nieuws,uitleg') 'hashtags: klein, zonder algemene, zonder dubbele'
-$hr = 1..12 | ForEach-Object { [pscustomobject]@{ AnViews = 100; Engaged = $(if ($_ % 2) { 70 } else { 30 }); Views = 100; Hashtags = @('nieuws', $(if ($_ % 2) { 'politiek' } else { 'economie' })); Game = ''; Lengte = ''; Hooksoort = ''; Zoom = '' } }
+$hr = 1..12 | ForEach-Object { [pscustomobject]@{ AnViews = 100; Engaged = $(if ($_ % 2) { 70 } else { 30 }); Views = 100; Hashtags = @('nieuws', $(if ($_ % 2) { 'politiek' } else { 'economie' })); Game = ''; Lengte = ''; Hooksoort = ''; Zoom = ''
+    Titel = "Uitleg $_"; Uur = 19; Dag = 'za'; Likes = 0; Id = "u$_"; Procent = 60.0; Delen = 0; Abonnees = 0; IgViews = 0; IgKijk = 0.0; Gekozen = $false; Label = ''; Soort = ''; Start = ''; Ondertitels = ''; Score = -1 } }
 $hs = Get-HashtagStand $hr
 Check (@($hs.beste)[0] -eq 'politiek' -and $hs.groepen['politiek'].bleef -eq 70 -and $hs.gemiddeld -eq 50) 'hashtag die kijkers vasthoudt: #politiek'
 Check (@(Get-TrendGames $hr)[0] -eq '#nieuws') 'populaire Shorts per onderwerp: je meest gebruikte hashtags'
