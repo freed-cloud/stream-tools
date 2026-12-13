@@ -2,7 +2,16 @@
 
 **Installeren:** download `Kliplab-Setup.exe` hieronder en dubbelklik. Geen beheerdersrechten nodig. Een eerdere versie van Kliplab wordt netjes bijgewerkt; je instellingen en koppelingen blijven staan.
 
-**Nieuw in 1.9.1: meldingen op je telefoon werken weer**
+**Nieuw in 1.12.0: clipstijlen zoals grote gaming-clipaccounts**
+- *Drie clipstijlen:* **Reactie** (grote ondertitels, kernwoord geel, de webcam zoomt in op het hoogtepunt), **Chaos** (neon-ondertitels, inzoomen met een schok, 1 seconde slow motion en "x seconden eerder...") en **Filmisch** (rustig, zwarte balken, kleine ondertitels). Alleen de technieken, niets van andermans merk.
+- *Automatisch per game:* GTA krijgt Chaos, Arma Filmisch, andere games met webcam Reactie. Ongeveer 1 van de 4 clips krijgt een andere stijl, zodat Kliplab uit je YouTube- en Instagram-cijfers leert welke stijl kijkers het langst vasthoudt (ook per game). Zelf kiezen kan bij *Instellingen > Clipstijl*.
+- *Geluidseffecten:* elke stijl krijgt een bas-dreun op het hoogtepunt en een "woesj" bij de overgang. Zelf gemaakt door Kliplab, dus geen rechtenproblemen.
+- *Clipbait-hooks:* de hooktekst is nu een open lus waardoor je de clip wilt afkijken, maar belooft alleen wat er echt gebeurt.
+- *Strenger op grappig:* Claude geeft elke clip ook een cijfer voor hoe grappig of spannend hij is. Een 1 of 2 wordt overgeslagen, en het cijfer telt mee in de viraal-score.
+- *Loop-einde:* bij Reactie en Chaos stopt de clip kort na de laatste zin als het hoogtepunt al geweest is, zodat hij vloeiend opnieuw begint.
+- *Opgelost:* ondertitels konden tot een halve seconde te vroeg of te laat staan (de tijd werd afgerond op hele seconden).
+
+**Ook in 1.9.1: meldingen op je telefoon werken weer**
 - *Telefoonmeldingen:* sinds 1.8.1 kwamen meldingen op je telefoon (na een post of bij een fout) niet meer aan door een fout in Kliplab. Dat is opgelost.
 
 **Ook in 1.9.0: meerdere kanalen**

@@ -345,7 +345,9 @@ function Zoom-Bij([string]$naam) {
 # 'klassiek' (de Kliplab-stijl van voor 1.12). 'automatisch' kiest per game en leert welke stijl kijkers het
 # langst vasthoudt. Kleuren in ASS zijn &HBBGGRR (blauw-groen-rood).
 #  reactie  : streamer-clipkanalen. Grote witte ondertitels met dikke zwarte rand, 1-2 woorden, kernwoord geel,
-#             woorden ploppen in beeld. Op het hoogtepunt zoomt de webcam in. Einde vlak na de laatste zin (loop).
+#             woorden ploppen in beeld. Op het hoogtepunt zoomt de webcam in, met een bas-dreun. Einde vlak na de
+#             laatste zin (loop).
+#  Alle drie: een 'woesj' (zelf gemaakt geluid) bij de overgang van teaser naar verhaal, of bij het begin.
 #  chaos    : actie/funny moments (GTA). Neon-ondertitels met gloed, inzoomen 1,3x met korte schokjes,
 #             1 seconde slow motion en een bas-dreun op het hoogtepunt, "x seconden eerder..." na de teaser.
 #  filmisch : tactisch/milsim (Arma). Rustig: zwarte balken, meer contrast, kleine ondertitels zonder kleur,
@@ -353,13 +355,13 @@ function Zoom-Bij([string]$naam) {
 $clipStijlCfg = (Uit-Cfg 'ClipStijl' 'automatisch').Trim().ToLower()
 $ClipStijlen = [ordered]@{
     reactie  = [pscustomobject]@{ Naam = 'reactie'; Grootte = 88; Rand = 9; Schaduw = 2; RandKleur = '&H00000000'; Licht = '00FFFF'; Woorden = 2; Tekens = 14; Pop = $true; Gloed = ''
-        Hook = 'geel'; Zoom = 1.25; CamZoom = $true; Schok = 0; Slowmo = 0.0; Bas = 0.0; Balken = $false; Kleur = ''; Loop = $true; Eerder = $false; MaxSec = 0 }
+        Hook = 'geel'; Zoom = 1.25; CamZoom = $true; Schok = 0; Slowmo = 0.0; Bas = 0.6; Woesj = 0.5; Balken = $false; Kleur = ''; Loop = $true; Eerder = $false; MaxSec = 0 }
     chaos    = [pscustomobject]@{ Naam = 'chaos'; Grootte = 80; Rand = 5; Schaduw = 0; RandKleur = '&H00000000'; Licht = '60F5C8'; Woorden = 3; Tekens = 16; Pop = $true; Gloed = 'F0E138'
-        Hook = 'blok'; Zoom = 1.3; CamZoom = $false; Schok = 3; Slowmo = 1.0; Bas = 0.8; Balken = $false; Kleur = 'eq=contrast=1.06:saturation=1.15'; Loop = $true; Eerder = $true; MaxSec = 0 }
+        Hook = 'blok'; Zoom = 1.3; CamZoom = $false; Schok = 3; Slowmo = 1.0; Bas = 0.8; Woesj = 0.6; Balken = $false; Kleur = 'eq=contrast=1.06:saturation=1.15'; Loop = $true; Eerder = $true; MaxSec = 0 }
     filmisch = [pscustomobject]@{ Naam = 'filmisch'; Grootte = 58; Rand = 2; Schaduw = 3; RandKleur = '&H00000000'; Licht = ''; Woorden = 5; Tekens = 26; Pop = $false; Gloed = ''
-        Hook = 'dun'; Zoom = 0.0; CamZoom = $false; Schok = 0; Slowmo = 0.0; Bas = 0.5; Balken = $true; Kleur = 'eq=contrast=1.1:saturation=0.82:brightness=-0.02,vignette=angle=PI/5'; Loop = $false; Eerder = $false; MaxSec = 45 }
+        Hook = 'dun'; Zoom = 0.0; CamZoom = $false; Schok = 0; Slowmo = 0.0; Bas = 0.5; Woesj = 0.35; Balken = $true; Kleur = 'eq=contrast=1.1:saturation=0.82:brightness=-0.02,vignette=angle=PI/5'; Loop = $false; Eerder = $false; MaxSec = 45 }
     klassiek = [pscustomobject]@{ Naam = 'klassiek'; Grootte = 76; Rand = 7; Schaduw = 3; RandKleur = '&H00000000'; Licht = '60F5C8'; Woorden = 3; Tekens = 16; Pop = $false; Gloed = ''
-        Hook = 'blok'; Zoom = 1.25; CamZoom = $false; Schok = 0; Slowmo = 0.0; Bas = 0.0; Balken = $false; Kleur = ''; Loop = $false; Eerder = $false; MaxSec = 0 }
+        Hook = 'blok'; Zoom = 1.25; CamZoom = $false; Schok = 0; Slowmo = 0.0; Bas = 0.0; Woesj = 0.0; Balken = $false; Kleur = ''; Loop = $false; Eerder = $false; MaxSec = 0 }
 }
 # De stijl die het best past bij een game (zonder cijfers). Zonder bekende game: reactie als er een webcam is.
 function Game-Stijl([string]$game, [bool]$cam) {
@@ -460,15 +462,16 @@ Dit zijn 6 beelden, verspreid over een clip van $([Math]::Round($eind - $start))
 Beoordeel of de clip geschikt is voor TikTok, Instagram Reels en YouTube Shorts. Saai (overslaan) is de clip als:
 - het grootste deel alleen een wachtrij-, laad-, menu-, PlayStation-menu-, telefoonmenu- of kaartscherm laat zien, of
 - er niets gebeurt (vrijwel hetzelfde beeld, geen actie), of er niemand achter de webcam zit en er ook in het spel niets gebeurt, of
+- er niets grappigs, spannends of verrassends gebeurt: geen lach, geen schrik, geen fail, geen ruzie of gekke actie, geen knappe actie, geen grappige opmerking, of
 - hij niet gezinsvriendelijk is (bloed, lijken, seksueel getinte scenes, grof taalgebruik).
-Twijfel je, noem hem dan saai: liever een clip minder dan een saaie clip.
+Twijfel je, noem hem dan saai: liever een clip minder dan een saaie clip. Alleen clips waar een onbekende kijker echt om lacht of van schrikt maken kans op views.
 
-Schrijf ook een hooktekst: die staat groot in beeld in de eerste 3 seconden en moet kijkers laten blijven kijken. 3 tot 6 woorden, Nederlands, gezinsvriendelijk, zonder emoji en zonder hashtags. Verklap de afloop niet. Speel in op wat de spelers tegen of met elkaar doen.
+Schrijf ook een hooktekst: die staat groot in beeld in de eerste 3 seconden en moet kijkers laten blijven kijken. 3 tot 6 woorden, Nederlands, gezinsvriendelijk, zonder emoji en zonder hashtags. Maak hem clipbait-sterk, zoals de grote gaming-clipaccounts: een open lus waardoor je de clip MOET afkijken (bijvoorbeeld "Hij had dit NIET verwacht", "Wacht op het einde...", "Waarom deed ze dit?!"). Een woord in hoofdletters mag. Verklap de afloop niet, maar beloof alleen wat er echt in de clip gebeurt (geen nep). Speel in op wat de spelers tegen of met elkaar doen.
 $(Hook-Opdracht $hookSoort)$(Trend-Deel $(if ($titelInfo) { [string]$titelInfo.Game } else { '' }))
-Geef de clip ook een cijfer van 1 tot 10: hoe groot is de kans dat een onbekende kijker hem helemaal afkijkt en doorstuurt naar iemand?
+Geef de clip ook een cijfer van 1 tot 10: hoe groot is de kans dat een onbekende kijker hem helemaal afkijkt en doorstuurt naar iemand? En apart een cijfer van 1 tot 10 voor hoe grappig of spannend het moment echt is (1 = er gebeurt niets bijzonders, 10 = iedereen ligt dubbel of schrikt zich rot). Wees streng.
 
 Antwoord ALLEEN met JSON, zonder uitleg eromheen:
-{"saai": true of false, "reden": "korte Nederlandse reden in eenvoudige taal (bij saai)", "game": "naam van de game", "tekst": "korte, grappige, gezinsvriendelijke Nederlandse onderschrift die past bij wat er gebeurt, mag 1 of 2 emoji bevatten, en eindigt met een korte vraag aan de kijker of een oproep om de clip door te sturen", "hashtags": "5 tot 8 hashtags met spaties ertussen, waaronder $(if ($kanaalTag) { $kanaalTag + ' en ' })de naam van de game", "hook": "hooktekst", "hooksoort": "vraag, schok, uitspraak of herkenning", "viraal": cijfer van 1 tot 10, "waarom": "een korte zin waarom dat cijfer"}
+{"saai": true of false, "reden": "korte Nederlandse reden in eenvoudige taal (bij saai)", "game": "naam van de game", "tekst": "korte, grappige, gezinsvriendelijke Nederlandse onderschrift die past bij wat er gebeurt, mag 1 of 2 emoji bevatten, en eindigt met een korte vraag aan de kijker of een oproep om de clip door te sturen", "hashtags": "5 tot 8 hashtags met spaties ertussen, waaronder $(if ($kanaalTag) { $kanaalTag + ' en ' })de naam van de game", "hook": "hooktekst", "hooksoort": "vraag, schok, uitspraak of herkenning", "viraal": cijfer van 1 tot 10, "grappig": cijfer van 1 tot 10, "waarom": "een korte zin waarom die cijfers"}
 "@
     $inhoud += @{ type = 'text'; text = $vraag }
     $body = @{ model = $claudeModel; max_tokens = 700; messages = @(@{ role = 'user'; content = $inhoud }) } | ConvertTo-Json -Depth 10 -Compress
@@ -669,6 +672,13 @@ function Bas-Bron([double]$t, [double]$sterkte, [string]$naam) {
     return "aevalsrc=exprs='$($e)|$($e)':s=48000:d=0.9,adelay=delays=$([int][Math]::Round($t * 1000)):all=1[$($naam)]"
 }
 
+# Woesj (zelf gemaakt): ruis die aanzwelt en wegzakt, gefilterd tot een zwiep. Op tijd $t (midden), 0,5 s lang.
+function Woesj-Bron([double]$t, [double]$sterkte, [string]$naam) {
+    $e = "$(T $sterkte)*(random(0)*2-1)*pow(sin(PI*t/0.5),2)"
+    $start = [Math]::Max(0.0, $t - 0.25)
+    return "aevalsrc=exprs='$($e)|$($e)':s=48000:d=0.5,bandpass=f=1600:width_type=o:w=2.5,highpass=f=300,volume=2.2,adelay=delays=$([int][Math]::Round($start * 1000)):all=1[$($naam)]"
+}
+
 # ---------- staande video maken ----------
 # $plan: Start en Eind (seconden in de clip) en eventueel Teaser (begin, eind) die ervoor komt, Zoom (stukken),
 # en uit de clipstijl: Slowmo (begin, eind in de nieuwe clip), Bas (tijden van de dreun) en Duur.
@@ -694,14 +704,14 @@ function Maak-Video([string]$pad, $plan, $cam, [string]$doel, [string]$assNaam =
         $arg += @('-ss', (T $ta), '-t', (T $tl), '-i', $pad)
         if ($start -gt 0) { $arg += @('-ss', (T $start)) }
         $arg += @('-t', (T ($eind - $start)), '-i', $pad)
-        $voor = "[0:a:0]afade=t=out:st=$(T ([Math]::Max(0, $tl - 0.06))):d=0.06[a1];[1:a:0]afade=t=in:d=0.06[a2];[0:v][a1][1:v][a2]concat=n=2:v=1:a=1[vin][ain];"
+        $voor = "[0:a:0]afade=t=out:st=$(T ([Math]::Max(0.0, $tl - 0.06))):d=0.06[a1];[1:a:0]afade=t=in:d=0.06[a2];[0:v][a1][1:v][a2]concat=n=2:v=1:a=1[vin][ain];"
         $vin = '[vin]'; $ain = '[ain]'
     } else {
         if ($start -gt 0) { $arg += @('-ss', (T $start)) }
         $arg += @('-t', (T ($eind - $start)), '-i', $pad)
     }
     # Loop-stijlen: heel kort in- en uitfaden, zodat het opnieuw beginnen geen tik geeft.
-    if ($stijl.Loop) { $af += ",afade=t=in:d=0.04,afade=t=out:st=$(T ([Math]::Max(0, $tl + $eind - $start - 0.08))):d=0.08" }
+    if ($stijl.Loop) { $af += ",afade=t=in:d=0.04,afade=t=out:st=$(T ([Math]::Max(0.0, $tl + $eind - $start - 0.08))):d=0.08" }
     $lay = Bepaal-Layout $cam
     $spelZoom = $plan.Zoom; if ($stijl.CamZoom -and $cam) { $spelZoom = @() }   # reactie: de webcam zoomt, niet het spel
     $spel = Spel-Filter $lay.Gx $lay.Gw $spelZoom $stijl.Zoom $stijl.Schok
@@ -734,11 +744,12 @@ function Maak-Video([string]$pad, $plan, $cam, [string]$doel, [string]$assNaam =
     # Geluid: balans, dan de bas-dreun(en) erbij.
     $fc = $voor + $fc + ";$($ain)$($af)[au0]"
     $bas = @(@($plan.Bas) | Where-Object { $null -ne $_ -and [double]$_ -ge 0 })
-    if ($stijl.Bas -gt 0 -and $bas.Count) {
-        $n = 0; $labels = ''
-        foreach ($t in $bas) { $n++; $fc += ';' + (Bas-Bron ([double]$t) $stijl.Bas ('bas' + $n)); $labels += "[bas$n]" }
-        $fc += ";[au0]$($labels)amix=inputs=$($n + 1):duration=first:dropout_transition=0:normalize=0,alimiter=limit=0.97:level=0[au1]"
-    } else { $fc += ';[au0]anull[au1]' }
+    $woesj = @(@($plan.Woesj) | Where-Object { $null -ne $_ -and [double]$_ -ge 0 })
+    $n = 0; $labels = ''
+    if ($stijl.Bas -gt 0) { foreach ($t in $bas) { $n++; $fc += ';' + (Bas-Bron ([double]$t) $stijl.Bas ('fx' + $n)); $labels += "[fx$n]" } }
+    if ($stijl.Woesj -gt 0) { foreach ($t in $woesj) { $n++; $fc += ';' + (Woesj-Bron ([double]$t) $stijl.Woesj ('fx' + $n)); $labels += "[fx$n]" } }
+    if ($n) { $fc += ";[au0]$($labels)amix=inputs=$($n + 1):duration=first:dropout_transition=0:normalize=0,alimiter=limit=0.97:level=0[au1]" }
+    else { $fc += ';[au0]anull[au1]' }
     # Slow motion: 1 stukje van de clip op halve snelheid (beeld en geluid samen, dus de ondertitels blijven gelijk).
     if ($plan.Slowmo) {
         $sa = T ([double]$plan.Slowmo[0]); $sb2 = T ([double]$plan.Slowmo[1])
@@ -807,6 +818,10 @@ function Vraag-Viraal([string]$pad, [double]$start, [double]$eind, $mi, [string]
 function Bereken-Score($vi, $oordeel) {
     $cl = -1.0
     if ($oordeel -and $null -ne $oordeel.viraal) { try { $cl = [Math]::Max(0.0, [Math]::Min(1.0, ([double]$oordeel.viraal - 1) / 9.0)) } catch { $cl = -1.0 } }
+    # Hoe grappig of spannend het moment is (Claude, strenge maat) telt even zwaar mee als de kans op doorsturen.
+    if ($cl -ge 0 -and $oordeel.PSObject.Properties.Name -contains 'grappig' -and $null -ne $oordeel.grappig) {
+        try { $cl = ($cl + [Math]::Max(0.0, [Math]::Min(1.0, ([double]$oordeel.grappig - 1) / 9.0))) / 2 } catch { }
+    }
     if (-not $vi -or -not $vi.kenmerken) {
         if ($cl -lt 0) { return -1 }
         return [int][Math]::Round(100 * $cl)
@@ -1033,7 +1048,7 @@ foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $M
         foreach ($w in @($vi.woorden)) {
             $ws = [double]$w.s; $we = [double]$w.e
             if ($ws -lt $plan.Start - 0.05 -or $ws -ge $plan.Eind) { continue }
-            [void]$woorden.Add([pscustomobject]@{ w = [string]$w.w; s = $teaserLen + [Math]::Max(0, $ws - $plan.Start); e = $teaserLen + ([Math]::Min($plan.Eind, $we) - $plan.Start) })
+            [void]$woorden.Add([pscustomobject]@{ w = [string]$w.w; s = $teaserLen + [Math]::Max(0.0, $ws - $plan.Start); e = $teaserLen + ([Math]::Min($plan.Eind, $we) - $plan.Start) })
         }
     }
     $gezegd = (@($woorden | ForEach-Object { $_.w }) -join ' ')
@@ -1046,6 +1061,10 @@ foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $M
         if ($oordeel -and $oordeel.saai -eq $true) {
             $reden = [string]$oordeel.reden
             if (-not $reden) { $reden = 'volgens Claude gebeurt er te weinig' }
+        }
+        # Streng op echt grappige of spannende momenten: een 1 of 2 gaat er niet in.
+        elseif ($oordeel -and $oordeel.PSObject.Properties.Name -contains 'grappig' -and [string]$oordeel.grappig -match '^\d+(\.\d+)?$' -and [double]$oordeel.grappig -le 2) {
+            $reden = 'volgens Claude niet grappig of spannend genoeg (' + [string]$oordeel.grappig + ' van 10)'
         }
     }
     if ($reden) {
@@ -1091,10 +1110,15 @@ foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $M
             $woorden = [System.Collections.ArrayList]@(@($woorden) | Where-Object { [double]$_.s -lt $nieuweDuur } | ForEach-Object { if ([double]$_.e -gt $nieuweDuur) { $_.e = $nieuweDuur }; $_ })
         }
     }
-    if ($autoZoom -and (Zoom-Bij $n)) { $plan.Zoom = Bepaal-Zoom $vi $plan $teaserLen $nieuweDuur }
+    # (Filmisch zoomt niet; reactie zoomt op de webcam.)
+    if ($autoZoom -and (Zoom-Bij $n) -and ($stijl.Zoom -gt 1 -or $stijl.CamZoom)) { $plan.Zoom = Bepaal-Zoom $vi $plan $teaserLen $nieuweDuur }
     $pieken = Piek-Tijden $vi $plan $teaserLen; $pieken = @($pieken)
-    $plan | Add-Member -NotePropertyName Bas -NotePropertyValue $(if ($stijl.Bas -gt 0) { $pieken } else { @() }) -Force
+    $plan | Add-Member -NotePropertyName Bas -NotePropertyValue @() -Force
+    if ($stijl.Bas -gt 0 -and $pieken.Count) { $plan.Bas = $pieken }
     $plan | Add-Member -NotePropertyName Slowmo -NotePropertyValue $null -Force
+    # Woesj bij de overgang van teaser naar verhaal, of (zonder teaser) als de hooktekst verschijnt.
+    $plan | Add-Member -NotePropertyName Woesj -NotePropertyValue @() -Force
+    if ($stijl.Woesj -gt 0) { $plan.Woesj = @($(if ($plan.Teaser) { [Math]::Round($teaserLen, 2) } else { 0.25 })) }
     $slowExtra = 0.0
     if ($stijl.Slowmo -gt 0 -and $pieken.Count) {
         $slA = [double]$pieken[$pieken.Count - 1] - 0.3; $slB = $slA + [double]$stijl.Slowmo
@@ -1132,7 +1156,7 @@ foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $M
         # Ging het mis met de tekst, de teaser, de zoom of de clipstijl? Dan nog een keer op de oude manier, zodat er wel een clip komt.
         Zeg ('  Maken met hooktekst/ondertitels/teaser/zoom/stijl ' + $stijlNaam + ' lukte niet (' + (Korte-Fout $r) + '). Ik maak hem zonder.')
         if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -ErrorAction SilentlyContinue }
-        $plan = [pscustomobject]@{ Start = $plan.Start; Eind = $plan.Eind; Teaser = $null; Zoom = @(); Bas = @(); Slowmo = $null }
+        $plan = [pscustomobject]@{ Start = $plan.Start; Eind = $plan.Eind; Teaser = $null; Zoom = @(); Bas = @(); Woesj = @(); Slowmo = $null }
         $assNaam = ''; $teaserLen = 0.0; $nieuweDuur = $plan.Eind - $plan.Start; $slowExtra = 0.0; $stijlNaam = ''; $stijl = $null; $loopEinde = $false; $eerder = $null
         $r = Maak-Video $clip.Pad $plan $cam $tmp ''
         $ok = Test-Gemaakt $r $tmp
@@ -1177,7 +1201,8 @@ foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $M
     if (@($plan.Zoom).Count) { $edits += 'zoom' }
     if ($stijl -and $stijl.Schok -gt 0 -and @($plan.Zoom).Count) { $edits += 'schok' }
     if ($plan.Slowmo) { $edits += 'slow motion' }
-    if (@($plan.Bas).Count) { $edits += 'bas' }
+    if (@($plan.Bas | Where-Object { $null -ne $_ }).Count) { $edits += 'bas' }
+    if (@($plan.Woesj | Where-Object { $null -ne $_ }).Count) { $edits += 'woesj' }
     if ($loopEinde) { $edits += 'loop-einde' }
     if ($stijl -and $stijl.Balken) { $edits += 'balken' }
     if ($eerder -and $assNaam) { $edits += 'eerder' }
@@ -1187,6 +1212,7 @@ foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $M
         hooksoort = $(if ($hook -and $assNaam) { $hookSoort } else { '' }); zoom = @($plan.Zoom).Count; edits = @($edits); game = $game; stijl = $stijlNaam
         teaser = [bool]$plan.Teaser; ondertitels = ([bool]$assNaam -and $woorden.Count -gt 0); duur = [Math]::Round($nieuweDuur, 1)
         claude = $(if ($oordeel -and $null -ne $oordeel.viraal) { [string]$oordeel.viraal } else { '' })
+        grappig = $(if ($oordeel -and $oordeel.PSObject.Properties.Name -contains 'grappig') { [string]$oordeel.grappig } else { '' })
         waarom = $(if ($oordeel) { [string]$oordeel.waarom } else { '' })
         keuze = $(if ($vi) { [string]$vi.keuze } else { '' }); gemaakt = (Get-Date).ToString('yyyy-MM-dd HH:mm', $inv)
     }

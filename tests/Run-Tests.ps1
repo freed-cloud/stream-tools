@@ -705,6 +705,8 @@ $env:KLIPLAB_TESTROOT = $kroot
     Check ((Loop-Eind ([pscustomobject]@{ Start = 10.0; Eind = 30.0; Teaser = $null }) @([pscustomobject]@{ w = 'a'; s = 1.0; e = 1.5 }, [pscustomobject]@{ w = 'b'; s = 4.0; e = 4.5 }) 0.0 11.0) -eq 30.0) 'loop-einde: clip nooit korter dan 10 s'
     $pt = Piek-Tijden ([pscustomobject]@{ piek = 19.0 }) $zplan 2.0
     Check (@($pt).Count -eq 2 -and $pt[0] -eq 1.1 -and $pt[1] -eq 11.2) "hoogtepunt in teaser en verhaal ($($pt -join ', ') s)"
+    $sv = Bereken-Score $laag ([pscustomobject]@{ viraal = 8 }); $sg = Bereken-Score $laag ([pscustomobject]@{ viraal = 8; grappig = 2 }); $sh = Bereken-Score $laag ([pscustomobject]@{ viraal = 8; grappig = 10 })
+    Check ($sg -lt $sv -and $sh -gt $sv) "hoe grappig het moment is telt mee in de score (niet grappig $sg, zonder cijfer $sv, heel grappig $sh)"
     $pt0 = Piek-Tijden $null $zplan 2.0; $pt1 = Piek-Tijden ([pscustomobject]@{ piek = 5.0 }) $zplan 2.0
     Check (@($pt0).Count -eq 0 -and @($pt1).Count -eq 0) 'geen hoogtepunt (of buiten de clip): geen bas en geen slow motion'
     $script:zoomVoorClip01 = Zoom-Bij 'Kliplab 2026-12-01 20-00-00 moment 01'
@@ -759,6 +761,9 @@ if (-not $ffmpegCmd -or -not $ffprobeCmd -or -not $pyNumpy) {
     Check ($info -and $info.hooksoort -eq 'titel' -and $info.game -eq 'GTA 6') 'info.json: hooksoort en game (om later te leren wat werkt)'
     Check ((Get-Content -LiteralPath (Join-Path $kSoc 'verwerkt.txt') -Raw) -match 'moment 01 \(hoogtepunt eerst, ondertitels, viraal-score \d+, stijl [a-z]+\)') 'verwerkt.txt'
     Check (Test-Path -LiteralPath (Join-Path $kSoc 'Kliplab 2026-12-01 20-00-00 moment 01 - tekst.txt')) 'tekst.txt'
+    # Ondertitels op de goede tijd: "Kijk" op 11,0 s in het origineel = 2 s teaser + (11,0 - 9,8) = 3,2 s (niet afgerond op hele seconden).
+    $assNu = [IO.File]::ReadAllText((Join-Path (Join-Path (Join-Path (Join-Path $kVideos 'Hele streams') 'Hulp') 'staand-bezig') 'onder.ass'))
+    Check ($assNu -match 'Dialogue: \d,0:00:03\.20,0:00:03\.55,Onder,[^\r\n]*Kijk') 'ondertitels precies op de tijd van het woord (niet afgerond op hele seconden)'
     # Staat de hooktekst echt in beeld? Na 1 seconde: limoengroene balk op de hoogte van de hooktekst.
     $tmpPng = Join-Path $kroot 'beeld.rgb'
     $null = Invoke-Native $ff @('-v', 'error', '-y', '-ss', '1', '-i', $video, '-frames:v', '1', '-vf', 'scale=108:192', '-f', 'rawvideo', '-pix_fmt', 'rgb24', $tmpPng)
@@ -851,6 +856,7 @@ if (-not $ffmpegCmd -or -not $ffprobeCmd -or -not $pyNumpy) {
             $st = $ClipStijlen[$sn]
             $plan = [pscustomobject]@{ Start = 9.8; Eind = 22.6; Teaser = @(17.9, 19.9); Zoom = @(@(0.8, 2.0), @(10.9, 12.4)); Bas = @(); Slowmo = $null }
             if ($st.Bas -gt 0) { $plan.Bas = @(1.1, 11.2) }
+            $plan | Add-Member -NotePropertyName Woesj -NotePropertyValue $(if ($st.Woesj -gt 0) { @(2.0) } else { @() })
             if ($st.Slowmo -gt 0) { $plan.Slowmo = @(10.9, 11.9) }
             $eerder = $null; if ($st.Eerder) { $eerder = [pscustomobject]@{ Van = 2.0; Tekst = '8 seconden eerder...' } }
             [IO.File]::WriteAllText((Join-Path $werk "stijl-$sn.ass"), (Maak-Ass $sw 'Mama rijdt papa van de weg' 3.5 $lay $font $st $eerder), (New-Object System.Text.UTF8Encoding($false)))
@@ -885,6 +891,19 @@ if (-not $ffmpegCmd -or -not $ffprobeCmd -or -not $pyNumpy) {
             Check ($nZw -ge 300) "filmisch: zwarte balk boven het spelbeeld ($nZw zwarte puntjes)"
             $bC = Bas-Niveau $gemaakt['chaos'] 11.4 0.5; $bK = Bas-Niveau $gemaakt['klassiek'] 11.4 0.5
             Check ($bC -gt $bK + 6) "chaos: bas-dreun op het hoogtepunt (lage tonen $([math]::Round($bC,1)) dB, klassiek $([math]::Round($bK,1)) dB)"
+            $bR = Bas-Niveau $gemaakt['reactie'] 11.2 0.5; $bK2 = Bas-Niveau $gemaakt['klassiek'] 11.2 0.5
+            Check ($bR -gt $bK2 + 6) "reactie: ook een bas-dreun ($([math]::Round($bR,1)) dB, klassiek $([math]::Round($bK2,1)) dB)"
+            # Woesj: ruis tussen 1 en 3 kHz rond de overgang van teaser naar verhaal (op 2 s).
+            function Woesj-Niveau([string]$video) {
+                $r = Invoke-Native $ff @('-v', 'info', '-ss', '1.8', '-t', '0.4', '-i', $video, '-vn', '-af', 'bandpass=f=1600:width_type=o:w=1,astats=measure_perchannel=none', '-f', 'null', '-')
+                $m = [regex]::Match(([string]$r.Out + [string]$r.Err), 'RMS level dB:\s*(-?[\d.]+|-inf)')
+                if (-not $m.Success -or $m.Groups[1].Value -eq '-inf') { return -200.0 }
+                return [double]::Parse($m.Groups[1].Value, [Globalization.CultureInfo]::InvariantCulture)
+            }
+            foreach ($sn in 'reactie', 'chaos', 'filmisch') {
+                $wS = Woesj-Niveau $gemaakt[$sn]; $wK = Woesj-Niveau $gemaakt['klassiek']
+                Check ($wS -gt $wK + 1.5) "$($sn): woesj bij de overgang ($([math]::Round($wS,1)) dB, klassiek $([math]::Round($wK,1)) dB)"
+            }
         }
     }
 }
