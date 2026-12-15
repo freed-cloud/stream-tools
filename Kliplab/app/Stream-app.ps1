@@ -504,10 +504,21 @@ function Meet([string]$naam, $sw, $wie = $null) {
     $script:Meet[$naam + ' (keer)'] = [int]$script:Meet[$naam + ' (keer)'] + 1
     # Spoor voor de rooktest: elke 3000 tekenbeurten een regel met wat er het meest getekend wordt.
     $script:MeetN++
-    if ($wie) { try { $k = $wie.GetType().Name + ':' + ([string]$wie.Text).Replace("`n", ' ').Substring(0, [Math]::Min(30, ([string]$wie.Text).Length)) + '@' + $(if ($wie.Parent) { $wie.Parent.GetType().Name } else { '-' }); $script:MeetWie[$k] = [int]$script:MeetWie[$k] + 1 } catch { } }
+    if ($wie) { try {
+        $tx = [string]$wie.Text
+        if (-not $tx -and $wie.Controls.Count -gt 0) { $tx = '(' + [string]$wie.Controls[0].Text + ')' }
+        $tx = $tx.Replace("`n", ' '); $tx = $tx.Substring(0, [Math]::Min(30, $tx.Length))
+        $k = $wie.GetType().Name + ':' + $tx + '@' + $(if ($wie.Parent) { $wie.Parent.GetType().Name } else { '-' }) + ' ' + $wie.Width + 'x' + $wie.Height
+        $script:MeetWie[$k] = [int]$script:MeetWie[$k] + 1 } catch { } }
     if (($script:MeetN % 3000) -eq 0 -and $env:KLIPLAB_ROOKTEST) {
         $top = (@($script:MeetWie.GetEnumerator() | Sort-Object Value -Descending | Select-Object -First 6) | ForEach-Object { $_.Key + '=' + $_.Value }) -join ' | '
-        try { Add-Content -LiteralPath ($env:KLIPLAB_ROOKTEST + '.voortgang') -Value ('{0:HH:mm:ss.fff} tekenbeurten {1}: {2}' -f (Get-Date), $script:MeetN, $top) } catch { }
+        $st = ''
+        try {
+            $bw = $script:Bw; $open = 0; foreach ($c in $script:BwRanden) { $s2 = $bw.Staat[$c]; if ($s2 -and ($s2.H -ne $s2.Doel -or -not $s2.Klaar)) { $open++ } }
+            $sv = $raster.Parent
+            $st = ('  [venster {0}, schuifbalk {1}, klok {2} interval {3}, kaarten open {4}, kaart-maat {5}, wachtrij-maat {6}, muis {7}]' -f $form.ClientSize, $sv.VerticalScroll.Visible, $bw.T, $script:bwTimer.Interval, $open, $script:Meet['kaart-maat (keer)'], $script:Meet['wachtrij-maat (keer)'], $form.PointToClient([System.Windows.Forms.Cursor]::Position))
+        } catch { $st = '  [' + $_.Exception.Message + ']' }
+        try { Add-Content -LiteralPath ($env:KLIPLAB_ROOKTEST + '.voortgang') -Value ('{0:HH:mm:ss.fff} tekenbeurten {1}: {2}{3}' -f (Get-Date), $script:MeetN, $top, $st) } catch { }
         $script:MeetWie.Clear()
     }
 }
