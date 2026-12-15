@@ -211,6 +211,16 @@ $DefaultCfg = [pscustomobject]@{
     # (knop Cijfers, en een keer per week vanzelf), en zolang die er niet zijn de tijd het dichtst bij 19:00.
     BesteTijd     = ''
     CijfersDatum  = ''
+    # Soort kanaal: waar gaat het over, waar komen de video's vandaan, wat is het doel, en de kleur in Kliplab.
+    # Leeg = zoals Kliplab altijd werkte (gamen en streamen). Zie Get-KanaalProfiel.
+    Onderwerp     = ''
+    Bron          = ''
+    Doel          = ''
+    Kleur         = ''
+    # Familievlog: zijn de video's gemaakt voor kinderen? (Een kinderkanaal staat altijd op ja.)
+    VoorKinderen  = $false
+    # AI of animatie: lijkt het beeld of de stem echt (bijvoorbeeld een nagemaakte stem)? Dan het AI-label aan.
+    AiEcht        = $false
 }
 function Complete-Cfg { foreach ($p in $DefaultCfg.PSObject.Properties) { if (-not ($script:Cfg.PSObject.Properties.Name -contains $p.Name)) { Set-Prop $script:Cfg $p.Name $p.Value } } }
 function Save-Cfg { Save-Json $ConfigFile $script:Cfg }
@@ -304,6 +314,7 @@ function Get-Kanalen {
     $lijst.Add([pscustomobject]@{
         Slug = ''; Naam = $(if ($bc -and [string]$bc.KanaalNaam) { [string]$bc.KanaalNaam } else { 'Hoofdkanaal' })
         KanaalId = $(if ($bc) { [string]$bc.KanaalId } else { '' }); Map = (Get-EffectieveClipsmap $bc '')
+        Profiel = (Get-KanaalProfiel $bc)
     })
     foreach ($d in @(Get-ChildItem -LiteralPath (Get-KanalenMap) -Directory -ErrorAction SilentlyContinue | Sort-Object Name)) {
         $c = Load-Json (Join-Path $d.FullName 'config.json') $null
@@ -311,6 +322,7 @@ function Get-Kanalen {
         $lijst.Add([pscustomobject]@{
             Slug = $d.Name; Naam = $(if ([string]$c.KanaalNaam) { [string]$c.KanaalNaam } else { $d.Name })
             KanaalId = [string]$c.KanaalId; Map = (Get-EffectieveClipsmap $c $d.Name)
+            Profiel = (Get-KanaalProfiel $c)
         })
     }
     return $lijst.ToArray()
@@ -331,8 +343,107 @@ function Get-AnderKanaalMetYouTube([string]$id) {
     foreach ($k in Get-Kanalen) { if ($k.Slug -ne $script:KanaalSlug -and [string]$k.KanaalId -eq $id) { return [string]$k.Naam } }
     return ''
 }
-# Een extra kanaal maken. Geeft de mapnaam (slug) terug.
-function New-Kanaal([string]$naam) {
+# ---------------------------------------------------------------- soort kanaal (wat post je?)
+# Per kanaal drie vragen: waar gaat het over (onderwerp), waar komen je video's vandaan (bron) en wat is je doel.
+# Daaruit volgen de YouTube-categorie, de labels (kinderen, AI, reclame), de regels, de volgorde van de wachtrij
+# en de kleur van het kanaal in Kliplab. Nog niets gekozen = zoals Kliplab altijd werkte (gamen en streamen),
+# zodat een bestaand kanaal niets merkt tot je zelf een soort kiest.
+$KanaalGroepen = [ordered]@{ vermaak = 'Vermaak'; kennis = 'Kennis'; leven = 'Hobby en leven'; familie = 'Familie'; organisatie = 'Organisatie'; anders = 'Iets anders' }
+function New-Onderwerp([string]$code, [string]$naam, [string]$groep, [string]$cat) { return [pscustomobject]@{ Code = $code; Naam = $naam; Groep = $groep; Categorie = $cat } }
+# Categorie = YouTube-categorie (snippet.categoryId): 2 auto's, 10 muziek, 15 dieren, 17 sport, 19 reizen en evenementen,
+# 20 gaming, 22 mensen en blogs, 23 comedy, 24 entertainment, 25 nieuws en politiek, 26 tips en stijl,
+# 27 onderwijs, 28 wetenschap en techniek, 29 goede doelen en activisme.
+$KanaalOnderwerpen = @(
+    (New-Onderwerp 'gamen' 'Gamen en streamen' 'vermaak' '20'), (New-Onderwerp 'humor' 'Humor' 'vermaak' '23'),
+    (New-Onderwerp 'muziek' 'Muziek en dj' 'vermaak' '10'), (New-Onderwerp 'podcast' 'Podcast' 'vermaak' '24'),
+    (New-Onderwerp 'nieuws' 'Nieuws en uitleg' 'kennis' '25'), (New-Onderwerp 'les' 'Les en tutorial' 'kennis' '27'),
+    (New-Onderwerp 'tech' 'Tech en reviews' 'kennis' '28'), (New-Onderwerp 'geld' 'Geld en beleggen' 'kennis' '27'),
+    (New-Onderwerp 'gezondheid' 'Gezondheid en sport' 'kennis' '17'),
+    (New-Onderwerp 'vlog' 'Vlog' 'leven' '22'), (New-Onderwerp 'eten' 'Eten' 'leven' '26'), (New-Onderwerp 'reizen' 'Reizen' 'leven' '19'),
+    (New-Onderwerp 'autos' "Auto's" 'leven' '2'), (New-Onderwerp 'dieren' 'Dieren' 'leven' '15'),
+    (New-Onderwerp 'mode' 'Mode en beauty' 'leven' '26'), (New-Onderwerp 'diy' 'Kunst en DIY' 'leven' '26'),
+    (New-Onderwerp 'familievlog' 'Familievlog' 'familie' '22'), (New-Onderwerp 'kinderen' 'Kinderkanaal' 'familie' '24'),
+    (New-Onderwerp 'bedrijf' 'Bedrijf of webshop' 'organisatie' '22'), (New-Onderwerp 'lokaal' 'Lokale zaak' 'organisatie' '22'),
+    (New-Onderwerp 'vacatures' 'Vacatures' 'organisatie' '22'), (New-Onderwerp 'evenementen' 'Evenementen' 'organisatie' '19'),
+    (New-Onderwerp 'vereniging' 'Vereniging, school of goed doel' 'organisatie' '29'),
+    (New-Onderwerp 'anders' 'Iets anders' 'anders' '22')
+)
+$KanaalBronnen = [ordered]@{ stream = 'Stream of game-opname'; lang = 'Lange video of podcast'; telefoon = 'Telefoon of camera'; ai = 'AI of animatie'; anderen = "Video's van anderen" }
+$KanaalDoelen = [ordered]@{ geld = 'Geld via het platform'; klanten = 'Klanten'; sponsors = 'Sponsors'; familie = 'Alleen familie en vrienden' }
+# Kleuren voor een kanaal: hoofdkleur (A1) en de kleur waar het verloop naartoe loopt (A2). Allemaal licht genoeg
+# voor donkere tekst op de hoofdknoppen.
+$KanaalKleuren = [ordered]@{
+    limoen   = @{ Naam = 'Limoen';   A1 = '#C8F560'; A2 = '#38E1F0' }
+    oranje   = @{ Naam = 'Oranje';   A1 = '#FFA24C'; A2 = '#FF6B6B' }
+    roze     = @{ Naam = 'Roze';     A1 = '#FF6FB5'; A2 = '#B48CFF' }
+    geel     = @{ Naam = 'Geel';     A1 = '#FFE066'; A2 = '#C8F560' }
+    blauw    = @{ Naam = 'Blauw';    A1 = '#5AA9FF'; A2 = '#5CF0E6' }
+    turkoois = @{ Naam = 'Turkoois'; A1 = '#38E1F0'; A2 = '#8B7CFF' }
+    paars    = @{ Naam = 'Paars';    A1 = '#A78BFA'; A2 = '#F472B6' }
+}
+$GroepKleur = @{ vermaak = 'limoen'; kennis = 'oranje'; leven = 'roze'; familie = 'geel'; organisatie = 'blauw'; anders = 'turkoois' }
+$CvdmCheck = 'https://www.cvdm.nl/voor-mediamakers/video-uploaders/video-uploader-registreren/doe-de-registratiecheck/'
+
+# Wat de soort van een kanaal betekent voor posten. $cfg = instellingen van een kanaal (standaard het gekozen kanaal).
+function Get-KanaalProfiel($cfg = $script:Cfg) {
+    $o = ''; $b = ''; $d = ''; $kleur = ''
+    if ($cfg) { $o = [string]$cfg.Onderwerp; $b = [string]$cfg.Bron; $d = [string]$cfg.Doel; $kleur = [string]$cfg.Kleur }
+    $ingesteld = [bool]$o
+    $ow = @($KanaalOnderwerpen | Where-Object { $_.Code -eq $o }) | Select-Object -First 1
+    if (-not $ow) { $ow = @($KanaalOnderwerpen | Where-Object { $_.Code -eq $(if ($ingesteld) { 'anders' } else { 'gamen' }) })[0] }
+    if (-not $KanaalBronnen.Contains($b)) { $b = $(if ($ow.Code -eq 'gamen') { 'stream' } else { 'telefoon' }) }
+    if (-not $KanaalDoelen.Contains($d)) { $d = 'geld' }
+    if (-not $KanaalKleuren.Contains($kleur)) { $kleur = $GroepKleur[$ow.Groep] }
+    $aiEcht = [bool]($cfg -and $cfg.AiEcht); $kids = [bool]($cfg -and $cfg.VoorKinderen)
+    return [pscustomobject]@{
+        Ingesteld = $ingesteld; Onderwerp = $ow.Code; OnderwerpNaam = $ow.Naam; Groep = $ow.Groep; GroepNaam = $KanaalGroepen[$ow.Groep]
+        Bron = $b; BronNaam = $KanaalBronnen[$b]; Doel = $d; DoelNaam = $KanaalDoelen[$d]
+        Categorie = $ow.Categorie
+        # Gemaakt voor kinderen (YouTube): een kinderkanaal altijd, een familievlog als je dat aangeeft.
+        VoorKinderen = (($ow.Code -eq 'kinderen') -or ($ow.Code -eq 'familievlog' -and $kids))
+        # AI-label: alleen bij echt ogende AI-beelden of een nagemaakte stem (een tekenfilm hoeft het niet).
+        AiLabel = ($b -eq 'ai' -and $aiEcht)
+        NieuwsteEerst = ($ow.Code -eq 'nieuws'); BronVerplicht = ($ow.Code -eq 'nieuws')
+        DatumBelangrijk = ($ow.Code -eq 'evenementen' -or $ow.Code -eq 'vacatures')
+        EigenMerk = ($d -eq 'klanten'); Sponsors = ($d -eq 'sponsors'); NietOpenbaar = ($d -eq 'familie')
+        Games = ($ow.Code -eq 'gamen')
+        # Clips die Kliplab zelf uit opnames knipt (met clip-hulp, viraal-score en hooktekst).
+        Clips = ($b -eq 'stream' -or $b -eq 'lang')
+        KorteClips = (($ow.Code -eq 'gamen' -or $ow.Code -eq 'humor' -or $ow.Code -eq 'muziek') -or $b -eq 'stream')
+        Kleur = $kleur; A1 = $KanaalKleuren[$kleur].A1; A2 = $KanaalKleuren[$kleur].A2
+    }
+}
+# "Nieuws en uitleg  ·  AI of animatie  ·  Geld via het platform"
+function Get-KanaalSoortTekst($p = (Get-KanaalProfiel)) { return ('{0} · {1} · {2}' -f $p.OnderwerpNaam, $p.BronNaam, $p.DoelNaam) }
+# Goed om te weten bij deze soort kanaal (regels van Kliplab, de platforms en de Nederlandse wet), in gewone taal.
+function Get-KanaalWaarschuwingen($p = (Get-KanaalProfiel)) {
+    $w = New-Object System.Collections.Generic.List[string]
+    if ($p.BronVerplicht) { $w.Add('Elke video heeft een regel "Bron: ..." in de tekst nodig. Zonder bron gaat hij niet online.') }
+    if ($p.DatumBelangrijk) { $w.Add('Zet een regel "DATUM: 20-12-2026" (of "TOT: ...") in de .txt. Na die dag post Kliplab de video niet meer.') }
+    if ($p.Sponsors) { $w.Add('Reclame? Zet "RECLAME: merknaam" in de .txt. Kliplab zet dan #adv in de tekst en de reclamemelding aan op YouTube. Op TikTok zet jij bekendmaken aan.') }
+    if ($p.EigenMerk) { $w.Add('Je website, adres of openingstijden komen onder elke post (vaste regel).') }
+    if ($p.Onderwerp -eq 'kinderen') { $w.Add('Gemaakt voor kinderen: YouTube zet dan onder meer de reacties uit.') }
+    if ($p.Onderwerp -eq 'familievlog') { $w.Add('Verdien je geld met video''s waarin je kinderen regelmatig te zien zijn? De overheid werkt aan een ontheffingsplicht voor zulke vlogs. Die wet geldt nog niet.') }
+    if ($p.Onderwerp -eq 'geld') { $w.Add('Beleggingsadvies geven mag alleen met een vergunning van de AFM, ook met een disclaimer erbij. Kliplab plaatst je video''s, maar controleert de inhoud niet.') }
+    if ($p.Onderwerp -eq 'muziek' -or $p.Bron -eq 'anderen') { $w.Add('Muziek of beelden van anderen kunnen een claim opleveren. YouTube betaalt meestal niet voor hergebruikte video''s zonder eigen inbreng.') }
+    if ($p.Bron -eq 'ai') { $w.Add('Lijkt een beeld of stem echt (bijvoorbeeld een nagemaakte stem)? Dan zet Kliplab het AI-label aan op YouTube en TikTok.') }
+    if ($p.NietOpenbaar) { $w.Add('Op YouTube staan je video''s standaard verborgen (alleen met de link te zien). Instagram via Kliplab is altijd openbaar, daarom post Kliplab voor dit kanaal niet vanzelf naar Instagram.') }
+    if ($p.Doel -ne 'familie') { $w.Add('Verdien je aan je video''s? Kijk met de registratiecheck van het Commissariaat voor de Media of je je moet registreren: ' + $CvdmCheck) }
+    return $w.ToArray()
+}
+# De gekozen soort in de instellingen van een kanaal zetten. $soort: Onderwerp, Bron, Doel, Kleur, VoorKinderen,
+# AiEcht en (optioneel) Regel, de vaste regel onder elke post.
+function Set-KanaalSoort($cfg, $soort) {
+    foreach ($n in 'Onderwerp', 'Bron', 'Doel', 'Kleur') { Set-Prop $cfg $n ([string]$soort.$n) }
+    Set-Prop $cfg 'VoorKinderen' ([bool]$soort.VoorKinderen)
+    Set-Prop $cfg 'AiEcht' ([bool]$soort.AiEcht)
+    if ($null -ne $soort.Regel) { Set-Prop $cfg 'TwitchRegel' ([string]$soort.Regel).Trim() }
+    # Alleen voor familie en vrienden: op YouTube standaard verborgen (alleen met de link te zien).
+    if ([string]$soort.Doel -eq 'familie' -and [string]$cfg.Privacy -eq 'public') { $cfg.Privacy = 'unlisted' }
+}
+
+# Een extra kanaal maken. Geeft de mapnaam (slug) terug. $soort (optioneel): wat je op dit kanaal post (Set-KanaalSoort).
+function New-Kanaal([string]$naam, $soort = $null) {
     $naam = ([string]$naam).Trim()
     $slug = Get-KanaalSlug $naam
     if (-not $slug) { throw 'Kies een naam met letters of cijfers.' }
@@ -347,6 +458,11 @@ function New-Kanaal([string]$naam) {
     $cfg.MinScore = 0
     # Iets later dan het hoofdkanaal, zodat twee kanalen niet op dezelfde minuut uploaden.
     $cfg.Tijden = @('12:37', '16:34', '19:36', '21:33')
+    if ($soort) {
+        Set-KanaalSoort $cfg $soort
+        # Clips die Kliplab zelf maakt hebben wel een viraal-score: dan de zwakke niet vanzelf posten.
+        if ([string]$soort.Bron -eq 'stream') { $cfg.MinScore = 30 }
+    }
     # Meldingen komen in dezelfde telefoon-app binnen als die van het hoofdkanaal (met de kanaalnaam ervoor).
     $bc = Load-Json (Join-Path $BasisAppDir 'config.json') $null
     if ($bc) { foreach ($n in 'NtfyTopic', 'TelefoonIngesteld') { if (($bc.PSObject.Properties.Name -contains $n) -and $bc.$n) { Set-Prop $cfg $n $bc.$n } } }
@@ -546,11 +662,59 @@ function Get-TitleFromText([string]$text, [string]$game) {
     return $t
 }
 
+# Een datum zoals mensen hem typen: 20-12-2026, 2026-12-20, 20/12/2026, 20 december 2026 of 20 december.
+# Zonder jaartal: dit jaar (of volgend jaar als die dag al ruim voorbij is). $null = geen datum.
+function ConvertFrom-NlDatum([string]$s) {
+    $s = ([string]$s).Trim().TrimEnd('.').Trim()
+    if (-not $s) { return $null }
+    $nl = [Globalization.CultureInfo]::GetCultureInfo('nl-NL')
+    $dt = [datetime]::MinValue
+    $f = [string[]]@('yyyy-MM-dd', 'd-M-yyyy', 'd-M-yy', 'd/M/yyyy', 'd.M.yyyy', 'd MMMM yyyy', 'dddd d MMMM yyyy')
+    if ([datetime]::TryParseExact($s, $f, $nl, [Globalization.DateTimeStyles]::AllowWhiteSpaces, [ref]$dt)) { return $dt.Date }
+    if ([datetime]::TryParseExact($s, [string[]]@('d MMMM', 'd-M', 'd/M', 'dddd d MMMM'), $nl, [Globalization.DateTimeStyles]::AllowWhiteSpaces, [ref]$dt)) {
+        $dt = $dt.Date
+        if ($dt -lt (Get-Date).Date.AddDays(-60)) { $dt = $dt.AddYears(1) }
+        return $dt
+    }
+    return $null
+}
+function Format-NlDatum($d) { if (-not $d) { return '' }; return ([datetime]$d).ToString('d MMMM yyyy', [Globalization.CultureInfo]::GetCultureInfo('nl-NL')) }
+# Regels in de .txt die alleen voor Kliplab zijn. Ze gaan niet mee in de tekst van de post.
+#   DATUM: 20-12-2026  (of TOT: ...)   na die dag wordt de video niet meer gepost (evenement, vacature)
+#   RECLAME: merknaam  (of RECLAME)    de video is reclame: melding op YouTube en TikTok, #adv in de tekst
+#   GEEN RECLAME                       geen reclame, ook al staat er bijvoorbeeld "sponsor" in de tekst
+function Split-Stuurregels([string]$text) {
+    $res = @{ Text = [string]$text; Tot = $null; Reclame = $null; Merk = '' }
+    if (-not $text) { return $res }
+    $blijf = New-Object System.Collections.Generic.List[string]
+    $weg = $false
+    foreach ($l in ($text -split "`r?`n")) {
+        if ($l -match '^\s*(?:DATUM|TOT(?: EN MET)?|SLUITDATUM|EINDDATUM)\s*:\s*(.+?)\s*$') {
+            $dt = ConvertFrom-NlDatum $Matches[1]
+            if ($dt) { if (-not $res.Tot -or $dt -lt $res.Tot) { $res.Tot = $dt }; $weg = $true; continue }
+        }
+        if ($l -match '^\s*GEEN\s+RECLAME\s*\.?\s*$') { $res.Reclame = $false; $weg = $true; continue }
+        if ($l -match '^\s*RECLAME\s*(?::\s*(.*?))?\s*$') { $res.Reclame = $true; $res.Merk = [string]$Matches[1]; $weg = $true; continue }
+        $blijf.Add($l)
+    }
+    # Alleen opnieuw opbouwen als er een regel weg is (anders blijft de tekst precies zoals hij was).
+    $res.Text = $(if ($weg) { (($blijf -join "`r`n").Trim()) } else { ([string]$text).Trim() })
+    return $res
+}
+# Herkenbare reclamemelding in de tekst (Reclamecode: reclame moet herkenbaar zijn, bijvoorbeeld met #adv of #spon).
+$ReclameMelding = '(?i)(#(adv|spon|sponsored|ad|advertentie|reclame)\b|betaalde samenwerking|gesponsord door)'
+# Woorden die op reclame wijzen (alleen gebruikt bij kanalen met sponsors als doel).
+$ReclameSignaal = '(?i)(kortingscode|korting met (de )?code|affiliate|partnerlink|sponsor|gesponsord)'
+# Een bronvermelding: "Bron: NOS" of "Bronnen: ...".
+$BronRegel = '(?i)\bbron(nen)?\s*:\s*\S'
+
 # Een .txt in het vaste formaat (YOUTUBE-TITEL: ... / TEKST (...): ... / --- voetnoot) opsplitsen.
 function Split-ClipTxt([string]$raw) {
-    $res = @{ Title = ''; Text = ''; Origineel = ''; Structured = $false }
+    $res = @{ Title = ''; Text = ''; Origineel = ''; Structured = $false; Tot = $null; Reclame = $null; Merk = '' }
     if ($raw -match '(?im)^\s*Origineel\s*:\s*(.+?)\s*$') { $res.Origineel = $Matches[1] }
-    if ($raw -notmatch '(?im)^\s*YOUTUBE-TITEL\s*:') { $res.Text = $raw.Trim(); return $res }
+    # Regels voor Kliplab (DATUM, RECLAME) mogen overal in het bestand staan.
+    $sr = Split-Stuurregels $raw; $res.Tot = $sr.Tot; $res.Reclame = $sr.Reclame; $res.Merk = $sr.Merk
+    if ($raw -notmatch '(?im)^\s*YOUTUBE-TITEL\s*:') { $res.Text = $sr.Text; return $res }
     $res.Structured = $true
     $title = ''; $body = New-Object System.Collections.Generic.List[string]; $mode = ''
     foreach ($l in ($raw -split "`r?`n")) {
@@ -561,7 +725,7 @@ function Split-ClipTxt([string]$raw) {
         if ($mode -eq 'tekst') { $body.Add($l) }
     }
     $res.Title = $title
-    $res.Text = (($body -join "`r`n").Trim())
+    $res.Text = (Split-Stuurregels (($body -join "`r`n").Trim())).Text
     return $res
 }
 
@@ -608,6 +772,8 @@ function New-Clip {
         Key = ''; Game = ''; Title = ''; Text = ''; Mp4 = ''; Txt = ''; Bron = ''; Nr = 0
         Probleem = ''; MuziekNodig = $false; Gepost = $false; TikTok = $false; YouTubeId = ''; Instagram = $false
         Score = -1; Label = ''; Soort = ''; Hook = ''; Zwak = $false
+        # Uit de .txt (zie Split-Stuurregels): niet meer posten na Tot, reclame ja/nee, en wanneer hij klaarkwam.
+        Tot = $null; Reclame = $false; ReclameRegel = $null; Merk = ''; Toegevoegd = [datetime]::MinValue
     }
 }
 
@@ -680,6 +846,7 @@ function Get-AllClips {
         if ($null -eq $raw) { $c.Probleem = 'geen .txt met tekst'; $raw = '' }
         $parts = Split-ClipTxt $raw
         $c.Text = $parts.Text
+        $c.Tot = $parts.Tot; $c.ReclameRegel = $parts.Reclame; $c.Merk = [string]$parts.Merk; $c.Toegevoegd = $f.LastWriteTime
         $c.Key = Get-MomentKey $parts.Origineel
         if (-not $c.Key) { $c.Key = Get-MomentKey $f.BaseName }
         if (-not $c.Key) {
@@ -705,7 +872,9 @@ function Get-AllClips {
         $c.Txt = Join-Path $f.DirectoryName (($f.BaseName -replace '\s*-\s*staand$', '') + ' - tekst.txt')
         $raw = Read-Text $c.Txt
         if ($null -eq $raw) { $c.Probleem = 'geen tekst.txt'; $raw = '' }
-        $c.Text = (Split-ClipTxt $raw).Text
+        $parts = Split-ClipTxt $raw
+        $c.Text = $parts.Text
+        $c.Tot = $parts.Tot; $c.ReclameRegel = $parts.Reclame; $c.Merk = [string]$parts.Merk; $c.Toegevoegd = $f.LastWriteTime
         $c.Game = Get-GameFromText $c.Text
         if (-not $c.Game -and $ai.ContainsKey($c.Key)) { $c.Game = $ai[$c.Key].Game }
         # De titel komt uit dezelfde tekst als de beschrijving, zodat ze altijd bij elkaar passen.
@@ -722,6 +891,7 @@ function Get-AllClips {
         $list.Add($c); $keys[$c.Key] = $true
     }
 
+    $profiel = Get-KanaalProfiel
     foreach ($c in $list) {
         $s = Get-State $c.Key
         $c.YouTubeId = [string]$s.youtube
@@ -738,8 +908,28 @@ function Get-AllClips {
             $min = [int]$script:Cfg.MinScore
             if ($min -gt 0 -and $c.Score -ge 0 -and $c.Score -lt $min -and -not $c.Gepost) { $c.Zwak = $true }
         }
+        Set-KanaalRegels $c $profiel
     }
     return $list.ToArray()
+}
+
+# De regels van de soort kanaal op een clip toepassen. Harde regels: de clip gaat niet vanzelf online en staat
+# bij Overgeslagen met de reden erbij (met de hand posten kan nog, na een vraag).
+function Set-KanaalRegels($c, $p) {
+    if ($c.Gepost) { return }
+    # Reclame: een RECLAME-regel in de .txt, of een reclamemelding in de tekst (tenzij GEEN RECLAME).
+    $melding = [bool]($c.Text -match $ReclameMelding)
+    $c.Reclame = (($c.ReclameRegel -eq $true) -or ($melding -and $c.ReclameRegel -ne $false))
+    # Reclame moet herkenbaar zijn: staat er nog geen melding in de tekst, dan zet Kliplab #adv vooraan.
+    if ($c.Reclame -and -not $melding -and $c.Text) { $c.Text = '#adv ' + $c.Text }
+    if ($c.Probleem) { return }
+    if ($c.Tot -and (Get-Date).Date -gt ([datetime]$c.Tot).Date) {
+        $c.Probleem = ('datum voorbij: {0} (daarna post Kliplab hem niet meer)' -f (Format-NlDatum $c.Tot)); return
+    }
+    if ($p.BronVerplicht -and $c.Text -notmatch $BronRegel) { $c.Probleem = 'geen bron in de tekst (zet er een regel "Bron: ..." in)'; return }
+    if ($p.Sponsors -and -not $c.Reclame -and $c.ReclameRegel -ne $false -and $c.Text -match $ReclameSignaal) {
+        $c.Probleem = 'lijkt reclame, maar er staat geen #adv bij (zet "RECLAME: merknaam" of "GEEN RECLAME" in de .txt)'; return
+    }
 }
 
 $script:ExtraElke = 6
@@ -763,8 +953,18 @@ function Get-SortKey($c) {
 }
 
 # De wachtrij voor YouTube: oud naar nieuw per game, om en om volgens de rotatie.
+# Nieuws: de nieuwste video eerst (nieuws veroudert snel). Evenementen en vacatures: de eerste datum eerst.
 function Get-Queue($all) {
     $ok = @($all | Where-Object { -not $_.Gepost -and -not $_.Probleem -and -not $_.MuziekNodig -and -not $_.Zwak })
+    $p = Get-KanaalProfiel
+    if ($p.NieuwsteEerst) {
+        return @($ok | Sort-Object @{ Expression = { [datetime]$_.Toegevoegd }; Descending = $true }, @{ Expression = { Get-SortKey $_ } })
+    }
+    if ($p.DatumBelangrijk) {
+        $met = @($ok | Where-Object { $_.Tot } | Sort-Object @{ Expression = { [datetime]$_.Tot } }, @{ Expression = { Get-SortKey $_ } })
+        $zonder = @($ok | Where-Object { -not $_.Tot } | Sort-Object { Get-SortKey $_ })
+        return @($met + $zonder)
+    }
     $perGame = [ordered]@{}
     foreach ($c in ($ok | Sort-Object { Get-SortKey $_ })) {
         if (-not $perGame.Contains($c.Game)) { $perGame[$c.Game] = New-Object System.Collections.Generic.Queue[object] }
@@ -865,6 +1065,19 @@ function Get-Checks($all) {
         if ($n -eq 0) { $msgs.Add(('Er staan geen {0}-clips meer klaar. De andere games gaan gewoon door.' -f $g)) }
         elseif ($dagen -le 3) { $msgs.Add(('Nog maar {0} {1}-clips klaar (ongeveer {2} dagen). Zet op tijd nieuwe clips klaar.' -f $n, $g, [math]::Max(1, $dagen))) }
     }
+    # Per soort kanaal: wat goed is om te weten over de video's die klaarstaan.
+    $p = Get-KanaalProfiel
+    $open = @($all | Where-Object { -not $_.Gepost -and -not $_.Probleem })
+    if ($p.DatumBelangrijk) {
+        $zd = @($open | Where-Object { -not $_.Tot }).Count
+        if ($zd) { $msgs.Add(('{0} video''s zonder datum. Zet "DATUM: 20-12-2026" of "TOT: ..." in de .txt, dan stopt Kliplab na die dag.' -f $zd)) }
+    }
+    if ($p.NieuwsteEerst) {
+        $oud = @($open | Where-Object { [datetime]$_.Toegevoegd -gt [datetime]::MinValue -and [datetime]$_.Toegevoegd -lt (Get-Date).AddDays(-3) }).Count
+        if ($oud) { $msgs.Add(('{0} nieuwsvideo''s staan al langer dan 3 dagen klaar. Nieuws veroudert snel: post ze met de hand of haal ze weg.' -f $oud)) }
+    }
+    $rc = @($open | Where-Object { $_.Reclame }).Count
+    if ($rc) { $msgs.Add(('{0} video''s zijn reclame: Kliplab zet de reclamemelding aan op YouTube en #adv in de tekst. Zet op TikTok zelf "Inhoud bekendmaken" aan.' -f $rc)) }
     $klaar = @($all | Where-Object { $_.Gepost -and $_.TikTok })
     if ($klaar.Count) { $msgs.Add(('{0} clips staan al op YouTube en TikTok. Klik "Opruimen" om ze naar de map Gepost te verplaatsen.' -f $klaar.Count)) }
     if (-not $msgs.Count) { $msgs.Add('Alles in orde: geen dubbele clips, volgorde klopt, alle teksten aanwezig.') }
@@ -1129,10 +1342,12 @@ function Get-Geheim($obj, [string]$naam) {
 function Test-TikTokGekoppeld { $k = Get-Koppeling $TikTokFile; return [bool]($k -and (Get-Geheim $k 'Refresh')) }
 function Test-InstaGekoppeld { $k = Get-Koppeling $InstaFile; return [bool]($k -and $k.IgId -and (Get-Geheim $k 'Token')) }
 # Gaat automatisch posten ook naar Instagram?
-function Test-InstaAuto { $k = Get-Koppeling $InstaFile; return [bool]($k -and $k.Auto -and (Test-InstaGekoppeld)) }
+# Niet bij een kanaal voor alleen familie en vrienden: Instagram via Kliplab is altijd openbaar.
+function Test-InstaAuto { $k = Get-Koppeling $InstaFile; return [bool]($k -and $k.Auto -and (Test-InstaGekoppeld) -and -not (Get-KanaalProfiel).NietOpenbaar) }
 function Set-InstaAuto([bool]$aan) {
     $k = Get-Koppeling $InstaFile
     if (-not $k) { return }
+    if ($aan -and (Get-KanaalProfiel).NietOpenbaar) { throw 'Dit kanaal is alleen voor familie en vrienden. Een Instagram-account dat via Kliplab post is zakelijk of creator, en dus altijd openbaar. Daarom post Kliplab voor dit kanaal niet vanzelf naar Instagram.' }
     Set-Prop $k 'Auto' $aan; Save-Koppeling $InstaFile $k
     Write-Log ('Automatisch posten op Instagram: ' + $(if ($aan) { 'aan' } else { 'uit' }))
 }
@@ -1597,8 +1812,10 @@ $UploadJob = {
     try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 } catch { }
     try {
         $size = (Get-Item -LiteralPath $path).Length
+        # Reclame (betaalde productplaatsing) staat in een eigen deel van de video-gegevens.
+        $delen = 'snippet,status'; if ($metaJson -match '"paidProductPlacementDetails"') { $delen += ',paidProductPlacementDetails' }
         $init = Invoke-WebRequest -UseBasicParsing -TimeoutSec 60 -Method Post `
-            -Uri 'https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status' `
+            -Uri ('https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=' + $delen) `
             -Headers @{ Authorization = "Bearer $token"; 'X-Upload-Content-Type' = 'video/mp4'; 'X-Upload-Content-Length' = "$size" } `
             -ContentType 'application/json; charset=UTF-8' -Body ([Text.Encoding]::UTF8.GetBytes($metaJson))
         $location = [string]$init.Headers['Location']
@@ -1610,20 +1827,32 @@ $UploadJob = {
     }
 }
 
+# De vaste regel onder elke post (bijvoorbeeld je Twitch-link, of je website en openingstijden). Staat hij er al, dan niet nog een keer.
 function Add-TwitchLine([string]$text) {
-    $r = [string]$script:Cfg.TwitchRegel
-    if (-not $r -or $text -match 'twitch\.tv/') { return $text }
+    $r = ([string]$script:Cfg.TwitchRegel).Trim()
+    if (-not $r) { return $text }
+    if ($r -match 'twitch\.tv/' -and $text -match 'twitch\.tv/') { return $text }
+    if ($text.IndexOf($r, [StringComparison]::OrdinalIgnoreCase) -ge 0) { return $text }
     return ($text.TrimEnd() + "`r`n`r`n" + $r)
 }
-function New-UploadMeta([string]$title, [string]$text, [string]$privacy) {
+# Tekst voor TikTok: de tekst van de clip. Bij een kanaal voor klanten ook de vaste regel (website, adres).
+function Get-TikTokTekst($c) { if ((Get-KanaalProfiel).EigenMerk) { return (Add-TwitchLine ([string]$c.Text)) } else { return [string]$c.Text } }
+# Gegevens van de video voor YouTube. De soort kanaal bepaalt de categorie, "gemaakt voor kinderen" en het AI-label;
+# een reclamevideo ($clip.Reclame) krijgt de melding voor betaalde productplaatsing.
+function New-UploadMeta([string]$title, [string]$text, [string]$privacy, $clip = $null) {
     $text = Add-TwitchLine $text
     $tags = @([regex]::Matches($text, '#(\w+)') | ForEach-Object { $_.Groups[1].Value } | Select-Object -First 15)
     $title = ($title -replace '[<>]', '').Trim()
     if ($title.Length -gt 100) { $title = $title.Substring(0, 100) }
-    return (@{
-        snippet = @{ title = $title; description = ($text -replace '[<>]', ''); categoryId = '20'; tags = $tags }
-        status  = @{ privacyStatus = $privacy; selfDeclaredMadeForKids = $false }
-    } | ConvertTo-Json -Depth 5 -Compress)
+    $p = Get-KanaalProfiel
+    $status = [ordered]@{ privacyStatus = $privacy; selfDeclaredMadeForKids = [bool]$p.VoorKinderen }
+    if ($p.AiLabel) { $status.containsSyntheticMedia = $true }
+    $meta = [ordered]@{
+        snippet = [ordered]@{ title = $title; description = ($text -replace '[<>]', ''); categoryId = [string]$p.Categorie; tags = $tags }
+        status  = $status
+    }
+    if ($clip -and $clip.Reclame) { $meta.paidProductPlacementDetails = @{ hasPaidProductPlacement = $true } }
+    return ($meta | ConvertTo-Json -Depth 5 -Compress)
 }
 
 # Verwerk het antwoord van een upload. Geeft een tekst terug voor de status.
@@ -1757,16 +1986,18 @@ function Invoke-AutoPost {
         if (-not (Test-FileReady $c.Mp4)) { Write-Log ('Clip wordt nog gekopieerd of is in gebruik, deze beurt overgeslagen: ' + (Split-Path $c.Mp4 -Leaf)); return }
         try { $token = Get-AccessToken } catch { Write-Log ('Inloggen mislukt: ' + $_.Exception.Message); Send-Phone ($Merk + ': inloggen mislukt') ('Automatisch posten lukt niet: ' + $_.Exception.Message) 'high'; return }
         $priv = [string]$script:Cfg.Privacy
-        $meta = New-UploadMeta $c.Title $c.Text $priv
+        $meta = New-UploadMeta $c.Title $c.Text $priv $c
         Write-Log ('Uploaden: [{0}] {1}' -f $c.Game, $c.Title)
         $out = [string](& $UploadJob $token $c.Mp4 $meta | Select-Object -Last 1)
         [void](Complete-Upload $c.Key $c.Game $out $priv)
         # Onthouden dat deze clip als beste is voorgetrokken: bij het vergelijken van posttijden telt hij niet mee
         # (anders lijkt de beste posttijd vanzelf steeds beter, alleen omdat daar de beste clips gaan).
         if ($gekozen -and $out -like 'OK|*') { Reload-State; Set-Prop (Get-State $c.Key) 'gekozen' $true; Save-Status }
-        # Ook naar Instagram (als dat aan staat en YouTube gelukt is).
+        # Ook naar Instagram (als dat aan staat en YouTube gelukt is). Niet bij een kanaal voor alleen familie en
+        # vrienden: een Instagram-account dat via Kliplab post is zakelijk of creator, en dus altijd openbaar.
         $ki = Get-Koppeling $InstaFile
-        if ($out -like 'OK|*' -and -not $script:Cfg.AutoGepauzeerd -and $ki -and $ki.Auto -and (Test-InstaGekoppeld) -and -not [string](Get-State $c.Key).instagram) {
+        if ($out -like 'OK|*' -and $ki -and $ki.Auto -and (Get-KanaalProfiel).NietOpenbaar) { Write-Log 'Instagram overgeslagen: dit kanaal is alleen voor familie en vrienden, en Instagram via Kliplab is altijd openbaar.' }
+        elseif ($out -like 'OK|*' -and -not $script:Cfg.AutoGepauzeerd -and $ki -and $ki.Auto -and (Test-InstaGekoppeld) -and -not [string](Get-State $c.Key).instagram) {
             Write-Log ('Instagram: uploaden [{0}] {1}' -f $c.Game, $c.Title)
             $iout = [string](& $InstaJob (Get-InstaToken) ([string]$ki.IgId) $c.Mp4 (Get-InstaCaption $c) $true $MetaVersie (Get-InstaBasis $ki) | Select-Object -Last 1)
             # Instagram faalt soms eenmalig bij het verwerken (ProcessingFailedError): dan na een halve minuut nog een keer.
@@ -1802,6 +2033,12 @@ function Update-CijfersWekelijks {
         if ($bleef -ge 0) { $kort += ('{0} clips, {1}% bleef kijken.' -f @($rows).Count, $bleef) }
         if ($bt) { $kort += ('Beste posttijd: ' + $bt + '.') }
         $kort += $geleerd
+        if ((Get-KanaalProfiel).Doel -eq 'geld') {
+            try {
+                $ypp = Get-YppVoortgang (Get-AccessToken)
+                if ($ypp.Abonnees -ge 0 -and $ypp.Uren -ge 0) { $kort += ('Partnerprogramma: {0} van {1} abonnees, {2} van {3} kijkuren, {4} van {5} Shorts-weergaven (schatting).' -f $ypp.Abonnees, $ypp.Drempel.Abonnees, $ypp.Uren, $ypp.Drempel.Uren, (Format-Aantal $ypp.Shorts), (Format-Aantal $ypp.Drempel.Shorts)) }
+            } catch { }
+        }
         if (@($rows).Count) { Send-Phone ($Merk + ': weekrapport') ($kort -join "`n") 'low' }
     } catch { Write-Log ('Cijfers bekijken lukte niet: ' + $_.Exception.Message) }
 }
@@ -2094,7 +2331,7 @@ function Get-YouTubeStats {
     $all = @($ids.Keys)
     for ($i = 0; $i -lt $all.Count; $i += 50) {
         $chunk = $all[$i..([math]::Min($i + 49, $all.Count - 1))] -join ','
-        $r = Invoke-RestMethod -TimeoutSec 60 -Uri ('https://www.googleapis.com/youtube/v3/videos?part=statistics,snippet&id=' + $chunk) -Headers @{ Authorization = "Bearer $token" }
+        $r = Invoke-RestMethod -TimeoutSec 60 -Uri ('https://www.googleapis.com/youtube/v3/videos?part=statistics,snippet,contentDetails&id=' + $chunk) -Headers @{ Authorization = "Bearer $token" }
         foreach ($v in $r.items) {
             $s = $script:Done[$ids[$v.id]]
             $uur = -1; $dag = ''
@@ -2107,7 +2344,10 @@ function Get-YouTubeStats {
                 Ondertitels = $(if ($s.PSObject.Properties.Name -contains 'ondertitels') { if ($s.ondertitels) { 'met ondertitels' } else { 'zonder ondertitels' } } else { '' })
                 Hooksoort = $(if ($HookSoortNamen -contains [string]$s.hooksoort) { [string]$s.hooksoort } else { '' })
                 Zoom = $(if ($s.PSObject.Properties.Name -contains 'zoom') { if ([int]$s.zoom -gt 0) { 'met zoom' } else { 'zonder zoom' } } else { '' })
-                Lengte = $(if ($s.PSObject.Properties.Name -contains 'duur' -and [double]$s.duur -gt 0) { Get-Lengtegroep ([double]$s.duur) } else { '' }) }
+                Lengte = $(if ($s.PSObject.Properties.Name -contains 'duur' -and [double]$s.duur -gt 0) { Get-Lengtegroep ([double]$s.duur) } else { '' })
+                Hashtags = @(Get-Hashtags ([string]$v.snippet.description)) }
+            # Video's die Kliplab niet zelf knipte (bijvoorbeeld uit HeyGen): de lengte komt dan van YouTube.
+            if (-not $row.Lengte -and $v.contentDetails) { $sec = ConvertFrom-IsoDuur ([string]$v.contentDetails.duration); if ($sec -gt 0) { $row.Lengte = Get-Lengtegroep $sec } }
             if ($an.ContainsKey([string]$v.id)) {
                 $x = $an[[string]$v.id]
                 $row.AnViews = $x.Views; $row.Engaged = $x.Engaged; $row.Procent = $x.Procent; $row.Delen = $x.Delen; $row.Abonnees = $x.Abonnees
@@ -2200,8 +2440,34 @@ function Update-BesteTijd($rows) {
 $HookSoortNamen = @('vraag', 'schok', 'uitspraak', 'herkenning')
 # Pas iets leren als elke groep die meetelt minstens zoveel clips met kijkcijfers heeft.
 $LeerMinimum = 5
+# Lengtegroepen per soort kanaal: korte clips (gamen, humor, muziek, stream) of langere video's (uitleg, les, vlog).
 function Get-Lengtegroep([double]$d) {
-    if ($d -lt 15) { return 'korter dan 15 s' } elseif ($d -lt 25) { return '15 tot 25 s' } elseif ($d -le 35) { return '25 tot 35 s' } else { return 'langer dan 35 s' }
+    if ((Get-KanaalProfiel).KorteClips) {
+        if ($d -lt 15) { return 'korter dan 15 s' } elseif ($d -lt 25) { return '15 tot 25 s' } elseif ($d -le 35) { return '25 tot 35 s' } else { return 'langer dan 35 s' }
+    }
+    if ($d -lt 30) { return 'korter dan 30 s' } elseif ($d -lt 45) { return '30 tot 45 s' } elseif ($d -le 60) { return '45 tot 60 s' } elseif ($d -le 90) { return '60 tot 90 s' } else { return 'langer dan 90 s' }
+}
+# Hashtags in een tekst, klein geschreven, zonder de algemene (#shorts, #fyp) en zonder de reclamemelding.
+$AlgemeneHashtags = @('shorts', 'short', 'youtubeshorts', 'fyp', 'foryou', 'foryoupage', 'fy', 'viral', 'trending', 'reels', 'adv', 'ad', 'spon', 'sponsored')
+function Get-Hashtags([string]$text) {
+    return @([regex]::Matches([string]$text, '#(\w+)') | ForEach-Object { $_.Groups[1].Value.ToLowerInvariant() } |
+        Where-Object { $AlgemeneHashtags -notcontains $_ } | Select-Object -Unique)
+}
+# Welke hashtags houden kijkers het best vast? Alleen hashtags met minstens $LeerMinimum video's met kijkcijfers.
+# Beste = hoger dan het gemiddelde van het kanaal (maximaal 3).
+function Get-HashtagStand($rows) {
+    $met = @(@($rows) | Where-Object { [int]$_.AnViews -gt 0 -and @($_.Hashtags | Where-Object { $_ }).Count })
+    $per = @{}
+    foreach ($r in $met) { foreach ($t in @($r.Hashtags | Where-Object { $_ })) { if (-not $per.ContainsKey([string]$t)) { $per[[string]$t] = New-Object System.Collections.Generic.List[object] }; $per[[string]$t].Add($r) } }
+    $groepen = [ordered]@{}
+    foreach ($t in @($per.Keys | Sort-Object)) {
+        $rijen = $per[$t].ToArray()   # (een List met objecten geeft in PowerShell 7 een fout bij @(...))
+        if ($rijen.Count -lt $LeerMinimum) { continue }
+        $groepen[$t] = [ordered]@{ clips = $rijen.Count; bleef = (Get-BleefProcent $rijen); views = [int][math]::Round((($rijen | Measure-Object Views -Average).Average)) }
+    }
+    $gem = Get-BleefProcent $met
+    $beste = @(@($groepen.Keys) | Where-Object { [int]$groepen[$_].bleef -gt $gem } | Sort-Object { - [int]$groepen[$_].bleef } | Select-Object -First 3)
+    return [ordered]@{ beste = $beste; groepen = $groepen; gemiddeld = $gem; nodig = $LeerMinimum }
 }
 # Per groep (bijv. per soort hook): aantal clips met kijkcijfers en hoeveel procent bleef kijken.
 # Beste = de groep met het hoogste "bleef kijken", maar alleen als minstens 2 groepen elk $LeerMinimum clips hebben.
@@ -2223,6 +2489,8 @@ function Update-Geleerd($rows) {
         hooksoort = (Get-Leerstand $rows 'Hooksoort' $HookSoortNamen)
         zoom = (Get-Leerstand $rows 'Zoom')
         lengte = (Get-Leerstand $rows 'Lengte')
+        hashtags = (Get-HashtagStand $rows)
+        soort = (Get-KanaalProfiel).Onderwerp
     }
     try {
         # De populaire Shorts (Update-Trends) staan ook in geleerd.json: die laten staan.
@@ -2236,19 +2504,31 @@ function Update-Geleerd($rows) {
 function Format-Geleerd($g) {
     $regels = New-Object System.Collections.Generic.List[string]
     if (-not $g) { return $regels }
-    $h = $g.hooksoort
-    if ($h.beste) { $regels.Add(('Hooktekst: de soort "{0}" houdt kijkers het best vast ({1}% bleef kijken). Kliplab gebruikt die nu bij ongeveer 3 van de 4 clips.' -f $h.beste, $h.groepen[$h.beste].bleef)) }
-    else {
-        $nu = @($h.groepen.Keys | ForEach-Object { $_ + ' ' + $h.groepen[$_].clips }) -join ', '
-        $regels.Add(('Hooktekst: Kliplab wisselt nog tussen 4 soorten. Nodig: per soort {0} clips met cijfers{1}.' -f $h.nodig, $(if ($nu) { ' (nu: ' + $nu + ')' } else { '' })))
+    # Hooktekst en zoom horen bij clips die Kliplab zelf knipt; bij eigen video's (bijvoorbeeld uitleg) niet.
+    $prof = Get-KanaalProfiel
+    if ($prof.Clips) {
+        $h = $g.hooksoort
+        if ($h.beste) { $regels.Add(('Hooktekst: de soort "{0}" houdt kijkers het best vast ({1}% bleef kijken). Kliplab gebruikt die nu bij ongeveer 3 van de 4 clips.' -f $h.beste, $h.groepen[$h.beste].bleef)) }
+        else {
+            $nu = @($h.groepen.Keys | ForEach-Object { $_ + ' ' + $h.groepen[$_].clips }) -join ', '
+            $regels.Add(('Hooktekst: Kliplab wisselt nog tussen 4 soorten. Nodig: per soort {0} clips met cijfers{1}.' -f $h.nodig, $(if ($nu) { ' (nu: ' + $nu + ')' } else { '' })))
+        }
+        $z = $g.zoom
+        if ($z.beste) {
+            if ($z.beste -eq 'zonder zoom') { $regels.Add(('Zoom: clips zonder zoom houden kijkers beter vast ({0}% tegen {1}%). Kliplab zoomt nu nog maar bij 1 van de 5 clips.' -f $z.groepen['zonder zoom'].bleef, $z.groepen['met zoom'].bleef)) }
+            else { $regels.Add(('Zoom: clips met zoom houden kijkers beter vast ({0}% tegen {1}%). Kliplab blijft zoomen.' -f $z.groepen['met zoom'].bleef, $z.groepen['zonder zoom'].bleef)) }
+        } else { $regels.Add(('Zoom: nog te weinig clips om te vergelijken (nodig: {0} met en {0} zonder zoom).' -f $z.nodig)) }
     }
-    $z = $g.zoom
-    if ($z.beste) {
-        if ($z.beste -eq 'zonder zoom') { $regels.Add(('Zoom: clips zonder zoom houden kijkers beter vast ({0}% tegen {1}%). Kliplab zoomt nu nog maar bij 1 van de 5 clips.' -f $z.groepen['zonder zoom'].bleef, $z.groepen['met zoom'].bleef)) }
-        else { $regels.Add(('Zoom: clips met zoom houden kijkers beter vast ({0}% tegen {1}%). Kliplab blijft zoomen.' -f $z.groepen['met zoom'].bleef, $z.groepen['zonder zoom'].bleef)) }
-    } else { $regels.Add(('Zoom: nog te weinig clips om te vergelijken (nodig: {0} met en {0} zonder zoom).' -f $z.nodig)) }
+    $wat = $(if ($prof.Clips) { 'clips' } else { 'video''s' })
     $l = $g.lengte
-    if ($l.beste) { $regels.Add(('Lengte: clips van {0} houden kijkers het best vast ({1}%). Pas de maximale lengte aan als dat nodig is.' -f $l.beste, $l.groepen[$l.beste].bleef)) }
+    if ($l.beste -and $prof.Clips) { $regels.Add(('Lengte: clips van {0} houden kijkers het best vast ({1}%). Pas de maximale lengte aan als dat nodig is.' -f $l.beste, $l.groepen[$l.beste].bleef)) }
+    elseif ($l.beste) { $regels.Add(('Lengte: video''s van {0} houden kijkers het best vast ({1}%). Maak je volgende video''s ongeveer zo lang.' -f $l.beste, $l.groepen[$l.beste].bleef)) }
+    elseif (-not $prof.Clips) { $regels.Add(('Lengte: nog te weinig {0} om lengtes te vergelijken (nodig: {1} per lengte, bij minstens 2 lengtes).' -f $wat, $l.nodig)) }
+    $ht = $g.hashtags
+    if ($ht -and @($ht.beste).Count) {
+        $delen = @(@($ht.beste) | ForEach-Object { '#' + $_ + ' (' + $ht.groepen[$_].bleef + '%)' })
+        $regels.Add(('Hashtags: {0} houden kijkers beter vast dan gemiddeld ({1}%). Gebruik ze vaker.' -f ($delen -join ', '), $ht.gemiddeld))
+    } elseif ($ht) { $regels.Add(('Hashtags: nog geen hashtag die er duidelijk uitspringt (Kliplab vergelijkt hashtags vanaf {0} {1} per hashtag).' -f $ht.nodig, $wat)) }
     return $regels
 }
 
@@ -2267,10 +2547,14 @@ function ConvertFrom-IsoDuur([string]$d) {
     if ($m.Groups[4].Success) { $s += [int]$m.Groups[4].Value }
     return $s
 }
-# De games waar je het meest clips van post (uit je eigen geposte clips).
+# De games waar je het meest clips van post (uit je eigen geposte clips). Een kanaal zonder games (nieuws, eten,
+# een bedrijf): de hashtags die je het meest gebruikt, zodat Kliplab per onderwerp kan kijken wat populair is.
 function Get-TrendGames($rows) {
-    return @(@($rows) | Where-Object { [string]$_.Game } | Group-Object Game | Sort-Object @{ Expression = 'Count'; Descending = $true }, Name |
+    $games = @(@($rows) | Where-Object { [string]$_.Game } | Group-Object Game | Sort-Object @{ Expression = 'Count'; Descending = $true }, Name |
         Select-Object -First $TrendGames | ForEach-Object { [string]$_.Name })
+    if ($games.Count) { return $games }
+    return @(@($rows) | ForEach-Object { @($_.Hashtags) } | Where-Object { $_ } | Group-Object | Where-Object { $_.Count -ge 2 } |
+        Sort-Object @{ Expression = 'Count'; Descending = $true }, Name | Select-Object -First $TrendGames | ForEach-Object { '#' + [string]$_.Name })
 }
 # De best bekeken Shorts over een game van de afgelopen 2 weken (titel, weergaven, lengte, kanaal).
 function Get-PopulaireShorts([string]$token, [string]$game) {
@@ -2396,11 +2680,21 @@ function Format-Stats($rows) {
         [void]$sb.AppendLine(); [void]$sb.AppendLine('Kijkduur per clip: ' + $script:AnalyticsFout)
     }
     if ($script:InstaFout) { [void]$sb.AppendLine(); [void]$sb.AppendLine('Instagram-cijfers: ' + $script:InstaFout) }
-    [void]$sb.AppendLine(); [void]$sb.AppendLine('Gemiddeld aantal weergaven per game:')
-    foreach ($g in ($rows | Group-Object Game | Sort-Object Name)) {
-        $avg = [math]::Round((($g.Group | Measure-Object Views -Average).Average), 0)
-        $b = Get-BleefProcent $g.Group
-        [void]$sb.AppendLine(('  {0}: {1} ({2} clips){3}' -f $(if ($g.Name) { $g.Name } else { 'onbekend' }), $avg, $g.Count, $(if ($b -ge 0) { ', ' + $b + '% bleef kijken' } else { '' })))
+    $prof = Get-KanaalProfiel
+    if ($prof.Games -or @($rows | Where-Object { [string]$_.Game }).Count) {
+        [void]$sb.AppendLine(); [void]$sb.AppendLine('Gemiddeld aantal weergaven per game:')
+        foreach ($g in ($rows | Group-Object Game | Sort-Object Name)) {
+            $avg = [math]::Round((($g.Group | Measure-Object Views -Average).Average), 0)
+            $b = Get-BleefProcent $g.Group
+            [void]$sb.AppendLine(('  {0}: {1} ({2} clips){3}' -f $(if ($g.Name) { $g.Name } else { 'onbekend' }), $avg, $g.Count, $(if ($b -ge 0) { ', ' + $b + '% bleef kijken' } else { '' })))
+        }
+    }
+    # Per hashtag (vaker gebruikte hashtags): zo zie je welke onderwerpen het best werken.
+    $ht = Get-HashtagStand $rows
+    $htMeest = @(@($ht.groepen.Keys) | Sort-Object { - [int]$ht.groepen[$_].clips } | Select-Object -First 8)
+    if ($htMeest.Count) {
+        [void]$sb.AppendLine(); [void]$sb.AppendLine(('Per hashtag (minstens {0} video''s, gemiddeld bleef {1}% kijken):' -f $ht.nodig, $ht.gemiddeld))
+        foreach ($t in $htMeest) { [void]$sb.AppendLine(('  #{0}: {1}% bleef kijken, {2} weergaven ({3} video''s)' -f $t, $ht.groepen[$t].bleef, $ht.groepen[$t].views, $ht.groepen[$t].clips)) }
     }
     [void]$sb.AppendLine(); [void]$sb.AppendLine('Gemiddeld per posttijd (zonder de clips die als beste zijn voorgetrokken):')
     foreach ($h in ($rows | Where-Object { $_.Uur -ge 0 -and -not $_.Gekozen } | Group-Object Uur | Sort-Object { [int]$_.Name })) {
@@ -2428,10 +2722,58 @@ function Format-Stats($rows) {
     $gb = Lees-GeleerdBestand
     $tr = @(); if ($gb -and $gb.trends) { $tr = @(Format-Trends $gb.trends) }
     if ($tr.Count) {
-        [void]$sb.AppendLine(); [void]$sb.AppendLine('Populaire Shorts van jouw games (Kliplab gebruikt deze titels als voorbeeld voor de hooktekst):')
+        $kop = $(if ($prof.Games) { 'Populaire Shorts van jouw games (Kliplab gebruikt deze titels als voorbeeld voor de hooktekst):' } else { 'Populaire Shorts over jouw onderwerpen (als voorbeeld voor titels en lengte):' })
+        [void]$sb.AppendLine(); [void]$sb.AppendLine($kop)
         foreach ($r in $tr) { [void]$sb.AppendLine('  ' + $r) }
     }
     return $sb.ToString()
+}
+
+# ---------------------------------------------------------------- op weg naar het YouTube-partnerprogramma
+# Voor kanalen met "geld via het platform" als doel. Drempels voor nieuwe kanalen (advertentie-inkomsten):
+# 1.000 abonnees en 4.000 kijkuren in 12 maanden of 10 mln Shorts-weergaven in 90 dagen; vanaf 1 februari 2027
+# 8.000 kijkuren of 20 mln Shorts-weergaven. YouTube telt alleen geldige openbare weergaven: dit is dus een schatting.
+function Get-YppDrempels([datetime]$nu = (Get-Date)) {
+    if ($nu -ge [datetime]::new(2027, 2, 1)) { return @{ Abonnees = 1000; Uren = 8000; Shorts = 20000000; Vanaf = '' } }
+    return @{ Abonnees = 1000; Uren = 4000; Shorts = 10000000; Vanaf = '1 februari 2027' }
+}
+# Weergaven en kijkminuten per soort video (Shorts, gewone video's, livestreams) over de laatste $dagen dagen.
+function Get-KijkPerSoort([string]$token, [int]$dagen) {
+    $inv = [Globalization.CultureInfo]::InvariantCulture
+    $u = ('https://youtubeanalytics.googleapis.com/v2/reports?ids=channel%3D%3DMINE&startDate={0}&endDate={1}&metrics=views,estimatedMinutesWatched&dimensions=creatorContentType' -f (Get-Date).AddDays(-$dagen).ToString('yyyy-MM-dd', $inv), (Get-Date).ToString('yyyy-MM-dd', $inv))
+    $r = Invoke-RestMethod -TimeoutSec 60 -Uri $u -Headers @{ Authorization = "Bearer $token" }
+    $kol = @{}; $i = 0; foreach ($h in @($r.columnHeaders)) { $kol[[string]$h.name] = $i; $i++ }
+    $uit = @{}
+    foreach ($row in @($r.rows)) { if ($null -ne $row) { $uit[[string]$row[$kol['creatorContentType']]] = @{ Views = [int64]$row[$kol['views']]; Minuten = [double]$row[$kol['estimatedMinutesWatched']] } } }
+    return $uit
+}
+function Get-YppVoortgang([string]$token) {
+    $v = [pscustomobject]@{ Abonnees = -1; Uren = -1; Shorts = -1; Drempel = (Get-YppDrempels); Fout = '' }
+    try {
+        $k = @((Invoke-RestMethod -TimeoutSec 30 -Uri 'https://www.googleapis.com/youtube/v3/channels?part=statistics&mine=true' -Headers @{ Authorization = "Bearer $token" }).items)[0]
+        if ($k -and -not $k.statistics.hiddenSubscriberCount) { $v.Abonnees = [int64]$k.statistics.subscriberCount }
+    } catch { $v.Fout = 'abonnees ophalen lukte niet' }
+    try {
+        $jaar = Get-KijkPerSoort $token 365
+        $min = 0.0; foreach ($s in 'VIDEO_ON_DEMAND', 'LIVE_STREAM') { if ($jaar.ContainsKey($s)) { $min += [double]$jaar[$s].Minuten } }
+        $v.Uren = [int64][math]::Floor($min / 60)
+        $kwartaal = Get-KijkPerSoort $token 90
+        $v.Shorts = $(if ($kwartaal.ContainsKey('SHORTS')) { [int64]$kwartaal['SHORTS'].Views } else { 0 })
+    } catch { $v.Fout = 'kijkcijfers: ' + (Get-AnalyticsUitleg $_) }
+    return $v
+}
+function Format-YppVoortgang($v) {
+    $nl = [Globalization.CultureInfo]::GetCultureInfo('nl-NL')
+    $d = $v.Drempel
+    $r = New-Object System.Collections.Generic.List[string]
+    $r.Add('Op weg naar het YouTube-partnerprogramma (geld verdienen met advertenties):')
+    if ($v.Abonnees -ge 0) { $r.Add(('  Abonnees: {0} van {1}' -f $v.Abonnees.ToString('N0', $nl), $d.Abonnees.ToString('N0', $nl))) }
+    if ($v.Uren -ge 0) { $r.Add(('  Kijkuren op gewone video''s en livestreams (12 maanden): {0} van {1}' -f $v.Uren.ToString('N0', $nl), $d.Uren.ToString('N0', $nl))) }
+    if ($v.Shorts -ge 0) { $r.Add(('  of Shorts-weergaven (90 dagen): {0} van {1}' -f (Format-Aantal $v.Shorts), (Format-Aantal $d.Shorts))) }
+    if ($v.Fout) { $r.Add('  (' + $v.Fout + ')') }
+    $r.Add('  Een schatting: YouTube telt alleen geldige openbare weergaven. Je echte stand staat in YouTube Studio bij Verdienen.')
+    if ($d.Vanaf) { $r.Add(('  Let op: vanaf {0} worden de drempels voor nieuwe kanalen hoger: 8.000 kijkuren of 20 mln Shorts-weergaven.' -f $d.Vanaf)) }
+    return $r.ToArray()
 }
 
 # ---------------------------------------------------------------- TikTok inplannen
@@ -2478,10 +2820,10 @@ $Kleur = @{
 }
 # Als onderdeel van Kliplab: dezelfde kleuren als Kliplab (zwart met limoen).
 if ($AlsModule) {
-    $Kleur.Bg = [System.Drawing.ColorTranslator]::FromHtml('#07090D'); $Kleur.Card = [System.Drawing.ColorTranslator]::FromHtml('#10141B')
-    $Kleur.Input = [System.Drawing.ColorTranslator]::FromHtml('#171C25'); $Kleur.Hover = [System.Drawing.ColorTranslator]::FromHtml('#1E2532')
-    $Kleur.Sel = [System.Drawing.ColorTranslator]::FromHtml('#1A2A22'); $Kleur.Line = [System.Drawing.ColorTranslator]::FromHtml('#222A37')
-    $Kleur.Text = [System.Drawing.ColorTranslator]::FromHtml('#F2F5FA'); $Kleur.Muted = [System.Drawing.ColorTranslator]::FromHtml('#9AA6B8')
+    $Kleur.Bg = [System.Drawing.ColorTranslator]::FromHtml('#05060C'); $Kleur.Card = [System.Drawing.ColorTranslator]::FromHtml('#11131E')
+    $Kleur.Input = [System.Drawing.ColorTranslator]::FromHtml('#1A1D2B'); $Kleur.Hover = [System.Drawing.ColorTranslator]::FromHtml('#242838')
+    $Kleur.Sel = [System.Drawing.ColorTranslator]::FromHtml('#1A2A22'); $Kleur.Line = [System.Drawing.ColorTranslator]::FromHtml('#2A2F45')
+    $Kleur.Text = [System.Drawing.ColorTranslator]::FromHtml('#F1F3FA'); $Kleur.Muted = [System.Drawing.ColorTranslator]::FromHtml('#B4BAD4')
     $Kleur.Accent = [System.Drawing.ColorTranslator]::FromHtml('#C8F560'); $Kleur.Accent2 = [System.Drawing.ColorTranslator]::FromHtml('#9BC23A')
 }
 $Letter = @{
@@ -2570,38 +2912,311 @@ function Save-Shot($frm, [string]$path) {
     } else { $frm.DrawToBitmap($bmp, (New-Object System.Drawing.Rectangle(0, 0, $b.Width, $b.Height))) }
     $bmp.Save($path, [System.Drawing.Imaging.ImageFormat]::Png); $bmp.Dispose()
 }
+# ---------------------------------------------------------------- wat post je? (soort kanaal kiezen)
+# Kleur tussen twee kleuren in (t van 0 tot 1), voor vloeiende overgangen.
+function Get-Mengkleur($a, $b, [double]$t) {
+    $t = [math]::Max(0.0, [math]::Min(1.0, $t))
+    return [System.Drawing.Color]::FromArgb([int]($a.R + ($b.R - $a.R) * $t), [int]($a.G + ($b.G - $a.G) * $t), [int]($a.B + ($b.B - $a.B) * $t))
+}
+# Eerst snel, dan rustig uitlopen.
+function Get-Uitloop([double]$t) { $t = [math]::Max(0.0, [math]::Min(1.0, $t)); return (1.0 - [math]::Pow(1.0 - $t, 3)) }
+# Venster met de drie vragen en de kleur. Geeft de keuze terug (voor Set-KanaalSoort en New-Kanaal) of $null bij
+# Annuleren. -MetNaam: ook de naam van het kanaal vragen (kanaal toevoegen).
+function Show-KanaalSoort($cfg = $script:Cfg, [switch]$MetNaam, [string]$titel = 'Wat ga je posten?') {
+    $p = Get-KanaalProfiel $cfg
+    $W = 700
+    $d = New-Object System.Windows.Forms.Form
+    $d.Text = $titel + ' - ' + $Merk
+    $d.StartPosition = 'CenterParent'; $d.FormBorderStyle = 'FixedDialog'; $d.MaximizeBox = $false; $d.MinimizeBox = $false
+    $d.BackColor = $Kleur.Bg; $d.ForeColor = $Kleur.Text; $d.Font = $Letter.Body
+    $d.ClientSize = New-Object System.Drawing.Size($W, 560)
+    $card = New-Card $d 16 16 ($W - 32) 470
+    # Lichtbalk bovenaan in de kleur van het kanaal. Kies je iets anders, dan loopt de kleur vloeiend over.
+    $balk = New-Object System.Windows.Forms.Panel
+    $balk.Location = New-Object System.Drawing.Point(20, 16); $balk.Size = New-Object System.Drawing.Size(($W - 72), 4); $balk.BackColor = $Kleur.Card
+    $card.Controls.Add($balk)
+    $null = New-Lbl $card $titel 18 30 $Letter.App $Kleur.Text
+    $null = New-Lbl $card 'Kliplab past zich aan: categorie, labels, regels en de kleur van het kanaal.' 21 68 $Letter.Small $Kleur.Muted
+    $kolW = [int](($W - 72 - 16) / 2)
+    function Nieuwe-Keuzelijst([string]$kop, [string[]]$items, [int]$x, [int]$y, [int]$w) {
+        $null = New-Lbl $card $kop $x $y $Letter.Badge $Kleur.Muted
+        $c = New-Object System.Windows.Forms.ComboBox
+        $c.DropDownStyle = 'DropDownList'; $c.FlatStyle = 'Flat'; $c.BackColor = $Kleur.Input; $c.ForeColor = $Kleur.Text
+        $c.DrawMode = 'OwnerDrawFixed'; $c.ItemHeight = 24; $c.MaxDropDownItems = 14
+        $c.Location = New-Object System.Drawing.Point($x, ($y + 20)); $c.Size = New-Object System.Drawing.Size($w, 30)
+        foreach ($i in $items) { [void]$c.Items.Add($i) }
+        $card.Controls.Add($c)
+        return $c
+    }
+    $y = 100
+    $tbNaam = $null
+    if ($MetNaam) {
+        $null = New-Lbl $card 'NAAM VAN HET KANAAL' 20 $y $Letter.Badge $Kleur.Muted
+        $tbNaam = New-Object System.Windows.Forms.TextBox
+        $tbNaam.Location = New-Object System.Drawing.Point(20, ($y + 20)); $tbNaam.Size = New-Object System.Drawing.Size($kolW, 30)
+        Set-Input $tbNaam; $card.Controls.Add($tbNaam)
+        $cmbO = Nieuwe-Keuzelijst '1. WAAR GAAT HET OVER?' @($KanaalOnderwerpen | ForEach-Object { $_.Naam }) (36 + $kolW) $y $kolW
+    } else {
+        $cmbO = Nieuwe-Keuzelijst '1. WAAR GAAT HET OVER?' @($KanaalOnderwerpen | ForEach-Object { $_.Naam }) 20 $y ($W - 72)
+    }
+    $y += 62
+    $cmbB = Nieuwe-Keuzelijst '2. WAAR KOMEN JE VIDEO''S VANDAAN?' @($KanaalBronnen.Values) 20 $y $kolW
+    $cmbD = Nieuwe-Keuzelijst '3. WAT IS JE DOEL?' @($KanaalDoelen.Values) (36 + $kolW) $y $kolW
+    $y += 62
+    # Onderwerpen staan per groep; de groep staat rechts in de lijst, met een dun streepje tussen de groepen.
+    $cmbO.Add_DrawItem({
+        param($s, $e)
+        if ($e.Index -lt 0) { return }
+        $o = $KanaalOnderwerpen[$e.Index]
+        $sel = ($e.State -band [System.Windows.Forms.DrawItemState]::Selected) -ne 0
+        $dicht = ($e.State -band [System.Windows.Forms.DrawItemState]::ComboBoxEdit) -ne 0
+        $e.Graphics.FillRectangle((Get-Brush $(if ($sel -and -not $dicht) { $Kleur.Hover } else { $Kleur.Input })), $e.Bounds)
+        $vak = New-Object System.Drawing.Rectangle(($e.Bounds.X + 8), $e.Bounds.Y, ($e.Bounds.Width - 16), $e.Bounds.Height)
+        [System.Windows.Forms.TextRenderer]::DrawText($e.Graphics, $o.Naam, $Letter.Body, $vak, $Kleur.Text, [System.Windows.Forms.TextFormatFlags]'VerticalCenter, Left, NoPrefix')
+        if (-not $dicht) {
+            [System.Windows.Forms.TextRenderer]::DrawText($e.Graphics, $KanaalGroepen[$o.Groep], $Letter.Small, $vak, $Kleur.Muted, [System.Windows.Forms.TextFormatFlags]'VerticalCenter, Right, NoPrefix')
+            if ($e.Index -gt 0 -and $KanaalOnderwerpen[$e.Index - 1].Groep -ne $o.Groep) { $e.Graphics.FillRectangle((Get-Brush $Kleur.Line), $e.Bounds.X, $e.Bounds.Y, $e.Bounds.Width, 1) }
+        }
+    })
+    foreach ($c in @($cmbB, $cmbD)) {
+        $c.Add_DrawItem({
+            param($s, $e)
+            if ($e.Index -lt 0) { return }
+            $sel = ($e.State -band [System.Windows.Forms.DrawItemState]::Selected) -ne 0
+            $dicht = ($e.State -band [System.Windows.Forms.DrawItemState]::ComboBoxEdit) -ne 0
+            $e.Graphics.FillRectangle((Get-Brush $(if ($sel -and -not $dicht) { $Kleur.Hover } else { $Kleur.Input })), $e.Bounds)
+            $vak = New-Object System.Drawing.Rectangle(($e.Bounds.X + 8), $e.Bounds.Y, ($e.Bounds.Width - 16), $e.Bounds.Height)
+            [System.Windows.Forms.TextRenderer]::DrawText($e.Graphics, [string]$s.Items[$e.Index], $Letter.Body, $vak, $Kleur.Text, [System.Windows.Forms.TextFormatFlags]'VerticalCenter, Left, NoPrefix')
+        })
+    }
+    # Extra vragen: alleen zichtbaar als ze bij de keuze horen.
+    $extra = New-Object System.Windows.Forms.FlowLayoutPanel
+    $extra.FlowDirection = 'TopDown'; $extra.WrapContents = $false; $extra.AutoSize = $true; $extra.AutoSizeMode = 'GrowAndShrink'
+    $extra.Location = New-Object System.Drawing.Point(20, $y); $extra.BackColor = $Kleur.Card; $extra.Margin = '0,0,0,0'
+    $card.Controls.Add($extra)
+    $chkKids = New-Object System.Windows.Forms.CheckBox
+    $chkKids.Text = 'Mijn video''s zijn gemaakt voor kinderen'; $chkKids.AutoSize = $true; $chkKids.ForeColor = $Kleur.Text; $chkKids.Margin = '0,0,0,6'
+    $chkAi = New-Object System.Windows.Forms.CheckBox
+    $chkAi.Text = 'Beeld of stem lijkt echt (bijvoorbeeld een nagemaakte stem): AI-label aan'; $chkAi.AutoSize = $true; $chkAi.ForeColor = $Kleur.Text; $chkAi.Margin = '0,0,0,6'
+    $lblRegel = New-Object System.Windows.Forms.Label
+    $lblRegel.Text = 'ONDER ELKE POST  (bijvoorbeeld je website, adres en openingstijden)'; $lblRegel.AutoSize = $true; $lblRegel.Font = $Letter.Badge; $lblRegel.ForeColor = $Kleur.Muted; $lblRegel.Margin = '0,4,0,2'
+    $tbRegel = New-Object System.Windows.Forms.TextBox
+    Set-Input $tbRegel; $tbRegel.Width = ($W - 72); $tbRegel.Margin = '0,0,0,6'
+    $tbRegel.Text = $(if ($cfg) { [string]$cfg.TwitchRegel } else { '' })
+    foreach ($c in @($chkKids, $chkAi, $lblRegel, $tbRegel)) { $extra.Controls.Add($c) }
+    # Kleur van het kanaal: zeven kleuren om uit te kiezen.
+    $lblKleur = New-Lbl $card 'KLEUR VAN HET KANAAL' 20 0 $Letter.Badge $Kleur.Muted
+    $stalen = @()
+    $i = 0
+    foreach ($code in @($KanaalKleuren.Keys)) {
+        $st = New-Object System.Windows.Forms.Panel
+        $st.Size = New-Object System.Drawing.Size(30, 30); $st.Tag = $code; $st.Cursor = [System.Windows.Forms.Cursors]::Hand; $st.BackColor = $Kleur.Card
+        $tipK = New-Object System.Windows.Forms.ToolTip; $tipK.SetToolTip($st, $KanaalKleuren[$code].Naam)
+        $st.Add_Paint({
+            param($s, $e)
+            $g = $e.Graphics; $g.SmoothingMode = 'AntiAlias'
+            $k = $KanaalKleuren[[string]$s.Tag]
+            $r = New-Object System.Drawing.Rectangle(4, 4, ($s.Width - 9), ($s.Height - 9))
+            $vb = New-Object System.Drawing.Drawing2D.LinearGradientBrush($r, ([System.Drawing.ColorTranslator]::FromHtml($k.A1)), ([System.Drawing.ColorTranslator]::FromHtml($k.A2)), 45.0)
+            $g.FillEllipse($vb, $r); $vb.Dispose()
+            if ([string]$s.Tag -eq $script:ksKleur) { $pen = New-Object System.Drawing.Pen($Kleur.Text, 2); $g.DrawEllipse($pen, 1, 1, ($s.Width - 3), ($s.Height - 3)); $pen.Dispose() }
+        })
+        $st.Add_Click({ param($s, $e) $script:ksKleurZelf = $true; & $zetKleur ([string]$s.Tag) })
+        $card.Controls.Add($st); $stalen += $st; $i++
+    }
+    $lblWeet = New-Lbl $card 'GOED OM TE WETEN' 20 0 $Letter.Badge $Kleur.Muted
+    $lblW = New-Lbl $card '' 20 0 $Letter.Small $Kleur.Muted
+    $lblW.MaximumSize = New-Object System.Drawing.Size(($W - 72), 0)
+    $lnk = New-Object System.Windows.Forms.LinkLabel
+    $lnk.Text = 'Doe de registratiecheck van het Commissariaat voor de Media'; $lnk.AutoSize = $true; $lnk.Font = $Letter.Small
+    $lnk.LinkColor = $Kleur.Accent; $lnk.ActiveLinkColor = $Kleur.Accent2; $lnk.BackColor = $Kleur.Card
+    $lnk.Add_LinkClicked({ Start-Process $CvdmCheck })
+    $card.Controls.Add($lnk)
+    $lblFout = New-Lbl $d '' 192 0 $Letter.Small $Kleur.Amber
+    $lblFout.MaximumSize = New-Object System.Drawing.Size(($W - 460), 0)
+    $ok = New-Btn $d 'Opslaan' ($W - 256) 0 240 46 $Kleur.Accent $Letter.Head
+    $ann = New-Btn $d 'Annuleren' 16 0 160 46 $Kleur.Card $null
+
+    # Beginstand: de huidige keuze (een kanaal zonder keuze: wat Kliplab nu doet). Nieuw kanaal: nog niets gekozen.
+    $script:ksKleur = [string]$p.Kleur
+    $script:ksKleurZelf = [bool]($cfg -and [string]$cfg.Kleur)
+    $script:ksA1 = [System.Drawing.ColorTranslator]::FromHtml($p.A1); $script:ksA2 = [System.Drawing.ColorTranslator]::FromHtml($p.A2)
+    $script:ksVan1 = $script:ksA1; $script:ksVan2 = $script:ksA2; $script:ksNaar1 = $script:ksA1; $script:ksNaar2 = $script:ksA2; $script:ksT = 1.0
+    if (-not $MetNaam) {
+        $cmbO.SelectedIndex = [array]::IndexOf(@($KanaalOnderwerpen | ForEach-Object { $_.Code }), [string]$p.Onderwerp)
+        $cmbB.SelectedIndex = [array]::IndexOf(@($KanaalBronnen.Keys), [string]$p.Bron)
+        $cmbD.SelectedIndex = [array]::IndexOf(@($KanaalDoelen.Keys), [string]$p.Doel)
+        $chkKids.Checked = [bool]($cfg -and $cfg.VoorKinderen); $chkAi.Checked = [bool]($cfg -and $cfg.AiEcht)
+    }
+    # Animatie: de kleur loopt in ongeveer een halve seconde over, met een lichtje dat over de balk glijdt.
+    $anim = New-Object System.Windows.Forms.Timer; $anim.Interval = 16
+    $anim.Add_Tick({
+        $script:ksT = [math]::Min(1.0, $script:ksT + 0.045)
+        $u = Get-Uitloop $script:ksT
+        $script:ksA1 = Get-Mengkleur $script:ksVan1 $script:ksNaar1 $u; $script:ksA2 = Get-Mengkleur $script:ksVan2 $script:ksNaar2 $u
+        $ok.BackColor = $script:ksA1; $ok.FlatAppearance.MouseOverBackColor = (Get-Lighter $script:ksA1 22); $lnk.LinkColor = $script:ksA1
+        $balk.Invalidate(); foreach ($st in $stalen) { $st.Invalidate() }
+        if ($script:ksT -ge 1.0) { $anim.Stop() }
+    })
+    $balk.Add_Paint({
+        param($s, $e)
+        $r = $s.ClientRectangle
+        if ($r.Width -lt 2) { return }
+        $vb = New-Object System.Drawing.Drawing2D.LinearGradientBrush($r, $script:ksA1, $script:ksA2, 0.0)
+        $e.Graphics.FillRectangle($vb, $r); $vb.Dispose()
+        if ($script:ksT -lt 1.0) {
+            # Het lichtje: een smalle witte gloed die van links naar rechts over de balk glijdt.
+            $x = [int](-120 + ($r.Width + 240) * (Get-Uitloop $script:ksT))
+            $gl = New-Object System.Drawing.Rectangle($x, 0, 120, $r.Height)
+            $lb = New-Object System.Drawing.Drawing2D.LinearGradientBrush($gl, [System.Drawing.Color]::FromArgb(0, 255, 255, 255), [System.Drawing.Color]::FromArgb(0, 255, 255, 255), 0.0)
+            $mix = New-Object System.Drawing.Drawing2D.ColorBlend(3)
+            $mix.Colors = @([System.Drawing.Color]::FromArgb(0, 255, 255, 255), [System.Drawing.Color]::FromArgb(210, 255, 255, 255), [System.Drawing.Color]::FromArgb(0, 255, 255, 255))
+            $mix.Positions = [single[]]@(0.0, 0.5, 1.0); $lb.InterpolationColors = $mix
+            $e.Graphics.FillRectangle($lb, $gl); $lb.Dispose()
+        }
+    })
+    $zetKleur = {
+        param([string]$code)
+        if (-not $KanaalKleuren.Contains($code)) { return }
+        $script:ksKleur = $code
+        $script:ksVan1 = $script:ksA1; $script:ksVan2 = $script:ksA2
+        $script:ksNaar1 = [System.Drawing.ColorTranslator]::FromHtml($KanaalKleuren[$code].A1); $script:ksNaar2 = [System.Drawing.ColorTranslator]::FromHtml($KanaalKleuren[$code].A2)
+        $script:ksT = 0.0; $anim.Start()
+    }
+    # De keuze zoals hij nu in het venster staat.
+    $keuze = {
+        $o = $(if ($cmbO.SelectedIndex -ge 0) { $KanaalOnderwerpen[$cmbO.SelectedIndex].Code } else { '' })
+        $b = $(if ($cmbB.SelectedIndex -ge 0) { @($KanaalBronnen.Keys)[$cmbB.SelectedIndex] } else { '' })
+        $dl = $(if ($cmbD.SelectedIndex -ge 0) { @($KanaalDoelen.Keys)[$cmbD.SelectedIndex] } else { '' })
+        return @{ Onderwerp = $o; Bron = $b; Doel = $dl; Kleur = $script:ksKleur; VoorKinderen = [bool]$chkKids.Checked; AiEcht = [bool]$chkAi.Checked
+            Regel = $(if ($dl -eq 'klanten') { $tbRegel.Text.Trim() } else { $null }) }
+    }
+    # Alles op de goede plek zetten na een keuze (extra vragen erbij of eraf, uitleg langer of korter).
+    $herschik = {
+        $k = & $keuze
+        # (Zichtbaarheid zelf bijhouden: voordat het venster open is, geeft .Visible altijd $false terug.)
+        $metKids = ($k.Onderwerp -eq 'familievlog'); $metAi = ($k.Bron -eq 'ai'); $metRegel = ($k.Doel -eq 'klanten')
+        $chkKids.Visible = $metKids; $chkAi.Visible = $metAi; $lblRegel.Visible = $metRegel; $tbRegel.Visible = $metRegel
+        $hoog = 0
+        if ($metKids) { $hoog += $chkKids.PreferredSize.Height + 6 }
+        if ($metAi) { $hoog += $chkAi.PreferredSize.Height + 6 }
+        if ($metRegel) { $hoog += $lblRegel.PreferredSize.Height + 6 + $tbRegel.Height + 6 }
+        $extra.Height = [math]::Max(1, $hoog)
+        $yy = $extra.Top + $(if ($hoog) { $hoog + 6 } else { 0 })
+        $lblKleur.Top = $yy
+        for ($j = 0; $j -lt $stalen.Count; $j++) { $stalen[$j].Location = New-Object System.Drawing.Point((16 + 38 * $j), ($yy + 18)) }
+        $yy += 60
+        $tmp = [pscustomobject]@{ Onderwerp = $k.Onderwerp; Bron = $k.Bron; Doel = $k.Doel; Kleur = $k.Kleur; VoorKinderen = $k.VoorKinderen; AiEcht = $k.AiEcht }
+        # (Niet $w noemen: in PowerShell is dat dezelfde variabele als $W, de breedte van het venster.)
+        $weet = @()
+        if ($k.Onderwerp) { $weet = @(Get-KanaalWaarschuwingen (Get-KanaalProfiel $tmp) | ForEach-Object { $_ -replace ':\s*https?://\S+$', '.' }) }
+        $lblW.Text = $(if ($weet.Count) { (@($weet | ForEach-Object { [string][char]0x2022 + '  ' + $_ }) -join "`r`n") } else { 'Kies wat je gaat posten. Dan zie je hier wat Kliplab voor je regelt.' })
+        $lblWeet.Top = $yy; $lblW.Top = $yy + 18
+        $yy = $lblW.Top + $lblW.GetPreferredSize((New-Object System.Drawing.Size(($W - 72), 0))).Height + 6
+        $metLink = [bool]($k.Onderwerp -and $k.Doel -ne 'familie')
+        $lnk.Visible = $metLink; $lnk.Top = $yy
+        if ($metLink) { $yy += 22 }
+        $card.Height = $yy + 14
+        $ok.Top = $card.Bottom + 14; $ann.Top = $ok.Top
+        $lblFout.Top = $ok.Top + 4   # tussen Annuleren en Opslaan
+        $d.ClientSize = New-Object System.Drawing.Size($W, ($ok.Bottom + 16))
+    }
+    foreach ($c in @($cmbO, $cmbB, $cmbD)) {
+        $c.Add_SelectedIndexChanged({
+            # Zolang je zelf geen kleur kiest, volgt de kleur de groep van het onderwerp.
+            if (-not $script:ksKleurZelf -and $cmbO.SelectedIndex -ge 0) { & $zetKleur $GroepKleur[$KanaalOnderwerpen[$cmbO.SelectedIndex].Groep] }
+            if ($cmbB.SelectedIndex -ge 0 -and @($KanaalBronnen.Keys)[$cmbB.SelectedIndex] -eq 'ai' -and -not $script:ksAiGezet) { $chkAi.Checked = $true; $script:ksAiGezet = $true }
+            $lblFout.Text = ''
+            & $herschik
+        })
+    }
+    $script:ksAiGezet = [bool]($cfg -and [string]$cfg.Bron -eq 'ai')
+    foreach ($c in @($chkKids, $chkAi)) { $c.Add_CheckedChanged({ & $herschik }) }
+    $script:ksKeuze = $null
+    $ok.Add_Click({
+        $k = & $keuze
+        if (-not $k.Onderwerp -or -not $k.Bron -or -not $k.Doel) { $lblFout.Text = 'Beantwoord eerst alle drie de vragen.'; return }
+        if ($MetNaam) {
+            $nm = $tbNaam.Text.Trim()
+            if (-not (Get-KanaalSlug $nm)) { $lblFout.Text = 'Kies een naam met letters of cijfers.'; return }
+            if (Test-KanaalBestaat (Get-KanaalSlug $nm)) { $lblFout.Text = 'Er is al een kanaal met deze naam.'; return }
+            $k.Naam = $nm
+        }
+        $script:ksKeuze = $k
+        $d.DialogResult = 'OK'; $d.Close()
+    })
+    $ann.Add_Click({ $d.Close() })
+    $d.Add_FormClosed({ $anim.Stop() })
+    $ok.BackColor = $script:ksA1; $ok.FlatAppearance.MouseOverBackColor = (Get-Lighter $script:ksA1 22); $lnk.LinkColor = $script:ksA1
+    & $herschik
+    # Voor de schermafbeeldingen van de test: een voorbeeldkeuze invullen, de overgang laten lopen, vastleggen.
+    if ($env:KLIPLAB_SOORT_SCHERM) {
+        $sc = New-Object System.Windows.Forms.Timer; $sc.Interval = 1100
+        $sc.Add_Tick({ $sc.Stop(); try { Save-Shot $d $env:KLIPLAB_SOORT_SCHERM } catch { }; $d.Close() })
+        $d.Add_Shown({
+            if ($MetNaam) { $tbNaam.Text = 'PowNews Uitgelegd' }
+            $cmbO.SelectedIndex = [array]::IndexOf(@($KanaalOnderwerpen | ForEach-Object { $_.Code }), 'nieuws')
+            $cmbB.SelectedIndex = [array]::IndexOf(@($KanaalBronnen.Keys), 'ai'); $cmbD.SelectedIndex = 0
+            $sc.Start()
+        })
+    }
+    [void]$d.ShowDialog($form)
+    $anim.Dispose()
+    return $script:ksKeuze
+}
+
 # ---------------------------------------------------------------- instellingen (venster)
 function Show-Settings([bool]$eerste) {
+    $prof = Get-KanaalProfiel
+    # Games en om en om posten horen bij gamen. Bij een ander soort kanaal blijven die velden weg (wat er stond blijft bewaard).
+    $toonGames = [bool]($prof.Games -or @(@($script:Cfg.Games) | Where-Object { $_ -and $_.Naam }).Count)
     $d = New-Object System.Windows.Forms.Form
     $d.Text = ('Instellingen - ' + $Merk + '')
     if ($script:KanaalSlug) { $d.Text = ('Instellingen voor ' + (Get-KanaalTekst) + ' - ' + $Merk) }
-    $extraH = if ($eerste) { 40 } else { 0 }
-    $d.ClientSize = New-Object System.Drawing.Size(660, (700 + $extraH))
+    $d.ClientSize = New-Object System.Drawing.Size(660, 700)
     $d.StartPosition = 'CenterParent'; $d.FormBorderStyle = 'FixedDialog'; $d.MaximizeBox = $false; $d.MinimizeBox = $false
     $d.BackColor = $Kleur.Bg; $d.ForeColor = $Kleur.Text; $d.Font = $Letter.Body
-    $card = New-Card $d 16 16 628 (608 + $extraH)
+    $card = New-Card $d 16 16 628 608
     $y = 16
     if ($eerste) {
         $w = New-Lbl $card ('Welkom! Stel ' + $MerkDe + ' in voor jouw kanaal. Je kunt dit later altijd aanpassen.') 20 $y $Letter.Head $Kleur.Text
         $y += 34
     }
-    function Add-Field([string]$label, [string]$hint, [string]$value, [int]$h) {
-        $null = New-Lbl $card $label 20 $script:fy $Letter.Badge $Kleur.Muted
+    function Add-Field([string]$label, [string]$hint, [string]$value, [int]$h, $ouder = $card) {
+        $null = New-Lbl $ouder $label 20 $script:fy $Letter.Badge $Kleur.Muted
         $tb = New-Object System.Windows.Forms.TextBox
         $tb.Location = New-Object System.Drawing.Point(20, ($script:fy + 20)); $tb.Size = New-Object System.Drawing.Size(588, $(if ($h) { $h } else { 28 }))
         if ($h) { $tb.Multiline = $true; $tb.ScrollBars = 'Vertical' }
         Set-Input $tb; $tb.Text = $value
-        $card.Controls.Add($tb)
+        $ouder.Controls.Add($tb)
         $script:fy += 20 + $tb.Height + 2
-        if ($hint) { $null = New-Lbl $card $hint 20 $script:fy $Letter.Small $Kleur.Muted; $script:fy += 20 }
+        if ($hint) { $null = New-Lbl $ouder $hint 20 $script:fy $Letter.Small $Kleur.Muted; $script:fy += 20 }
         $script:fy += 8
         return $tb
     }
     $script:fy = $y
+    # Soort kanaal: wat je post. Wijzigen opent het venster met de drie vragen en wordt meteen bewaard.
+    $null = New-Lbl $card 'SOORT KANAAL' 20 $script:fy $Letter.Badge $Kleur.Muted
+    $stip = New-Object System.Windows.Forms.Panel
+    $stip.Location = New-Object System.Drawing.Point(20, ($script:fy + 24)); $stip.Size = New-Object System.Drawing.Size(14, 14); $stip.BackColor = $Kleur.Card
+    $stip.Add_Paint({ param($s, $e) $e.Graphics.SmoothingMode = 'AntiAlias'; $e.Graphics.FillEllipse((Get-Brush ([System.Drawing.ColorTranslator]::FromHtml((Get-KanaalProfiel).A1))), 0, 0, 13, 13) })
+    $card.Controls.Add($stip)
+    $lblSoort = New-Lbl $card (Get-KanaalSoortTekst $prof) 40 ($script:fy + 20) $Letter.Body $Kleur.Text
+    $lblSoort.AutoSize = $false; $lblSoort.AutoEllipsis = $true; $lblSoort.Size = New-Object System.Drawing.Size(460, 24)
+    $btnSoort = New-Btn $card 'Wijzigen' 508 ($script:fy + 16) 100 30 $Kleur.Input $null
+    $btnSoort.Add_Click({
+        $k = Show-KanaalSoort $script:Cfg
+        if (-not $k) { return }
+        Reload-Cfg; Set-KanaalSoort $script:Cfg $k; Save-Cfg
+        $lblSoort.Text = Get-KanaalSoortTekst; $stip.Invalidate()
+        if ($null -ne $k.Regel) { $tbRegel.Text = [string]$k.Regel }
+        Write-Log ('Soort kanaal: ' + (Get-KanaalSoortTekst))
+    })
+    $script:fy += 54
     $tbKanaal = Add-Field 'NAAM VAN JE KANAAL' 'Alleen voor meldingen. Het kanaal zelf kies je bij "YouTube koppelen".' ([string]$script:Cfg.KanaalNaam) 0
-    $tbRegel = Add-Field 'REGEL ONDER ELKE BESCHRIJVING' 'Bijvoorbeeld: Live op Twitch: https://twitch.tv/jouwnaam  (leeg = geen regel)' ([string]$script:Cfg.TwitchRegel) 0
+    $tbRegel = Add-Field 'REGEL ONDER ELKE POST' 'Bijvoorbeeld je Twitch-link, of je website en openingstijden  (leeg = geen regel)' ([string]$script:Cfg.TwitchRegel) 0
     $mapNu = if ($script:Cfg.ClipsMap) { [string]$script:Cfg.ClipsMap } else { $SocialsDir }
-    $tbMap = Add-Field 'MAP MET CLIPS' 'Hierin komen de mappen "Vandaag posten", "Gepost" en "Muziek".' $mapNu 0
+    $tbMap = Add-Field $(if ($prof.Clips) { 'MAP MET CLIPS' } else { 'MAP MET VIDEO''S' }) 'Hierin komen de mappen "Vandaag posten", "Gepost" en "Muziek".' $mapNu 0
     $tbMap.Width = 480
     $btnBrowse = New-Btn $card 'Bladeren' 508 ($tbMap.Top - 1) 100 30 $Kleur.Input $null
     $btnBrowse.Add_Click({
@@ -2609,20 +3224,30 @@ function Show-Settings([bool]$eerste) {
         $fb.SelectedPath = $tbMap.Text
         if ($fb.ShowDialog() -eq 'OK') { $tbMap.Text = $fb.SelectedPath }
     })
-    $gamesTxt = (@($script:Cfg.Games) | Where-Object { $_ -and $_.Naam } | ForEach-Object { '{0}: {1}' -f $_.Naam, ((@($_.Tags) | ForEach-Object { ([string]$_).TrimStart('#') }) -join ', ') }) -join "`r`n"
-    $tbGames = Add-Field 'GAMES  (een per regel:  Naam: hashtag, hashtag)' 'Voorbeeld:  Minecraft: minecraft, mc   -   de game wordt herkend aan de hashtags in je tekst.' $gamesTxt 84
-    $tbRot = Add-Field 'OM EN OM POSTEN  (games, gescheiden door komma''s)' 'Leeg = alle games hierboven om en om. Andere games komen er af en toe tussen.' ((@($script:Cfg.Rotatie) | Where-Object { $_ }) -join ', ') 0
     $tbTijden = Add-Field 'POSTTIJDEN VOOR AUTOMATISCH POSTEN' 'Bijvoorbeeld: 12:07, 16:04, 19:06, 21:03  (net niet op het hele uur is rustiger bij YouTube)' (@($script:Cfg.Tijden) -join ', ') 0
+    # Alles voor gamen in een eigen vak, dat bij andere soorten kanalen verborgen blijft.
+    $pnlG = New-Object System.Windows.Forms.Panel
+    $pnlG.Location = New-Object System.Drawing.Point(0, $script:fy); $pnlG.Size = New-Object System.Drawing.Size(628, 10); $pnlG.BackColor = $Kleur.Card
+    $card.Controls.Add($pnlG)
+    $fyVoor = $script:fy; $script:fy = 0
+    $gamesTxt = (@($script:Cfg.Games) | Where-Object { $_ -and $_.Naam } | ForEach-Object { '{0}: {1}' -f $_.Naam, ((@($_.Tags) | ForEach-Object { ([string]$_).TrimStart('#') }) -join ', ') }) -join "`r`n"
+    $tbGames = Add-Field 'GAMES  (een per regel:  Naam: hashtag, hashtag)' 'Voorbeeld:  Minecraft: minecraft, mc   -   de game wordt herkend aan de hashtags in je tekst.' $gamesTxt 64 $pnlG
+    $tbRot = Add-Field 'OM EN OM POSTEN  (games, gescheiden door komma''s)' 'Leeg = alle games hierboven om en om. Andere games komen er af en toe tussen.' ((@($script:Cfg.Rotatie) | Where-Object { $_ }) -join ', ') 0 $pnlG
     $chkGame = New-Object System.Windows.Forms.CheckBox
     $chkGame.Text = 'Clips zonder herkende game overslaan'; $chkGame.Checked = [bool]$script:Cfg.GameVerplicht
     $chkGame.Location = New-Object System.Drawing.Point(20, $script:fy); $chkGame.AutoSize = $true; $chkGame.ForeColor = $Kleur.Text
-    $card.Controls.Add($chkGame); $script:fy += 28
+    $pnlG.Controls.Add($chkGame); $script:fy += 28
     $chkOrig = New-Object System.Windows.Forms.CheckBox
     $chkOrig.Text = 'Regel "Origineel: Kliplab ..." verplicht (tegen dubbel posten van OBS-replays)'; $chkOrig.Checked = [bool]$script:Cfg.OrigineelVerplicht
     $chkOrig.Location = New-Object System.Drawing.Point(20, $script:fy); $chkOrig.AutoSize = $true; $chkOrig.ForeColor = $Kleur.Text
-    $card.Controls.Add($chkOrig)
-    $ok = New-Btn $d 'Opslaan' 404 (636 + $extraH) 240 46 $Kleur.Accent $Letter.Head
-    $cancel = New-Btn $d 'Annuleren' 16 (636 + $extraH) 160 46 $Kleur.Card $null
+    $pnlG.Controls.Add($chkOrig); $script:fy += 28
+    $pnlG.Height = $script:fy
+    $pnlG.Visible = $toonGames
+    $script:fy = $fyVoor + $(if ($toonGames) { $pnlG.Height } else { 0 })
+    $card.Height = $script:fy + 10
+    $ok = New-Btn $d 'Opslaan' 404 ($card.Bottom + 12) 240 46 $Kleur.Accent $Letter.Head
+    $cancel = New-Btn $d 'Annuleren' 16 ($card.Bottom + 12) 160 46 $Kleur.Card $null
+    $d.ClientSize = New-Object System.Drawing.Size(660, ($ok.Bottom + 16))
     $ok.Add_Click({
         $tijden = @(($tbTijden.Text -split '[,;\s]+') | Where-Object { $_ })
         foreach ($t in $tijden) {
@@ -2733,7 +3358,8 @@ function Send-TikTokInbox($c) {
     $msg = "Kliplab stuurt de video naar je TikTok-inbox.`n`nDaarna: open TikTok op je telefoon, tik op de melding, plak de tekst (die staat op je klembord), kies wie het mag zien en post.`n`nDoorgaan?"
     if ([System.Windows.Forms.MessageBox]::Show($msg, 'TikTok', 'OKCancel') -ne 'OK') { return $false }
     try { $token = Get-TikTokToken } catch { [System.Windows.Forms.MessageBox]::Show($_.Exception.Message, 'TikTok') | Out-Null; return $false }
-    if ($c.Text) { Set-Clipboard -Value $c.Text }
+    $tt = Get-TikTokTekst $c
+    if ($tt) { Set-Clipboard -Value $tt }
     Write-Log ('TikTok: naar inbox ' + (Split-Path $c.Mp4 -Leaf))
     $job = Start-Job -ScriptBlock $TikTokJob -ArgumentList $token, $c.Mp4, '{}', 'inbox'
     try {
@@ -2781,16 +3407,28 @@ function Show-TikTokPost($c) {
     try { if ($info.creator_avatar_url) { $av.LoadAsync([string]$info.creator_avatar_url) } } catch { }
     $null = New-Lbl $card ('Account:  {0}  (@{1})' -f (Repair-Utf8 ([string]$info.creator_nickname)), [string]$info.creator_username) ($x + 36) 62 $Letter.Head $Kleur.Text
     $y = 96
-    if (-not $goedgekeurd) {
-        $n = New-Lbl $card 'Je TikTok-app is nog niet goedgekeurd door TikTok. Tot dan kun je alleen posten met "Alleen ik" en moet je account op privé staan.' $x $y $Letter.Small $Kleur.Amber
-        $n.AutoSize = $false; $n.Size = New-Object System.Drawing.Size($w, 34); $y += 38
+    # Opmerkingen bovenaan: app nog niet goedgekeurd, en wat de soort kanaal vraagt. TikTok wil dat bekendmaken
+    # standaard uit staat en dat je zelf kiest wie de video ziet: Kliplab zegt het dus alleen.
+    $prof = Get-KanaalProfiel
+    $notities = @()
+    if (-not $goedgekeurd) { $notities += 'Je TikTok-app is nog niet goedgekeurd door TikTok. Tot dan kun je alleen posten met "Alleen ik" en moet je account op privé staan.' }
+    if ($c.Reclame) { $notities += ('Deze video is reclame' + $(if ($c.Merk) { ' voor ' + $c.Merk } else { '' }) + ': zet "Inhoud bekendmaken" aan en kies Merkcontent of je eigen merk.') }
+    elseif ($prof.EigenMerk) { $notities += 'Promoot je hier je eigen bedrijf? Zet dan "Inhoud bekendmaken" aan en kies "Je eigen merk".' }
+    if ($prof.NietOpenbaar) { $notities += 'Dit kanaal is voor familie en vrienden: kies bij zichtbaarheid "Vrienden" of "Alleen ik".' }
+    $tekstHoog = 96
+    if ($notities.Count) {
+        # Het tekstvak wordt lager zodat het venster even hoog blijft (ook op een klein scherm).
+        $nh = @(34, 52, 70)[[math]::Min(3, $notities.Count) - 1]
+        $n = New-Lbl $card ($notities -join ' ') $x $y $Letter.Small $Kleur.Amber
+        $n.AutoSize = $false; $n.Size = New-Object System.Drawing.Size($w, $nh); $y += $nh + 4
+        $tekstHoog = 96 - ($nh - 34)
     }
     $null = New-Lbl $card 'TITEL EN HASHTAGS  (je kunt alles aanpassen)' $x $y $Letter.Badge $Kleur.Muted
     $tbT = New-Object System.Windows.Forms.TextBox
     $tbT.Multiline = $true; $tbT.ScrollBars = 'Vertical'; $tbT.MaxLength = 2200
-    $tbT.Location = New-Object System.Drawing.Point($x, ($y + 20)); $tbT.Size = New-Object System.Drawing.Size($w, 96)
-    Set-Input $tbT; $tbT.Text = [string]$c.Text; $card.Controls.Add($tbT)
-    $y += 126
+    $tbT.Location = New-Object System.Drawing.Point($x, ($y + 20)); $tbT.Size = New-Object System.Drawing.Size($w, $tekstHoog)
+    Set-Input $tbT; $tbT.Text = (Get-TikTokTekst $c); $card.Controls.Add($tbT)
+    $y += $tekstHoog + 30
     $null = New-Lbl $card 'WIE MAG DEZE VIDEO ZIEN?' $x $y $Letter.Badge $Kleur.Muted
     $cmb = New-Object System.Windows.Forms.ComboBox
     $cmb.DropDownStyle = 'DropDownList'; $cmb.FlatStyle = 'Flat'; $cmb.BackColor = $Kleur.Input; $cmb.ForeColor = $Kleur.Text
@@ -2806,6 +3444,11 @@ function Show-TikTokPost($c) {
     foreach ($p in @(@($chkR, [bool]$info.comment_disabled, 'Reacties'), @($chkD, [bool]$info.duet_disabled, 'Duet'), @($chkS, [bool]$info.stitch_disabled, 'Stitch'))) {
         if ($p[1]) { $p[0].Enabled = $false; $p[0].ForeColor = $Kleur.Muted; $tipD.SetToolTip($p[0], ('{0} staat uit in je TikTok-instellingen.' -f $p[2])) }
     }
+    # AI-label (is_aigc): staat aan bij een kanaal met echt ogende AI-beelden of een nagemaakte stem.
+    $null = New-Lbl $card 'LABEL' ($x + 330) $y $Letter.Badge $Kleur.Muted
+    $chkAi = New-Vink $card 'AI-gemaakt' ($x + 330) ($y + 20)
+    $chkAi.Checked = [bool]$prof.AiLabel
+    $tipD.SetToolTip($chkAi, 'TikTok zet er dan een label bij dat de video met AI gemaakt is.')
     $y += 56
     $chkB = New-Vink $card 'Inhoud bekendmaken: deze video promoot een merk, product of dienst' $x $y
     $pnlB = New-Object System.Windows.Forms.Panel
@@ -2866,6 +3509,7 @@ function Show-TikTokPost($c) {
         if ($maxSec -gt 0 -and $lengte -gt $maxSec) { $reden = ('Deze video duurt {0} seconden; jouw account mag maximaal {1} seconden posten.' -f [int][math]::Ceiling($lengte), $maxSec) }
         elseif (-not $code) { $reden = 'Kies eerst wie de video mag zien.' }
         elseif ($chkB.Checked -and -not ($chkEigen.Checked -or $chkMerk.Checked)) { $reden = 'Kies "Je eigen merk", "Merkcontent" of allebei (of zet bekendmaken uit).' }
+        elseif ($c.Reclame -and -not ($chkB.Checked -and ($chkEigen.Checked -or $chkMerk.Checked))) { $reden = 'Deze video is reclame: zet "Inhoud bekendmaken" aan en kies Merkcontent of je eigen merk.' }
         elseif (-not $goedgekeurd -and $code -ne 'SELF_ONLY') { $reden = 'Zolang je TikTok-app niet is goedgekeurd, kan alleen "Alleen ik".' }
         $lblReden.Text = $reden
         $btnPost.Enabled = (-not $reden) -and (-not $script:ttJob) -and (-not $script:ttGepost)
@@ -2941,10 +3585,10 @@ function Show-TikTokPost($c) {
             title = $tbT.Text.Trim(); privacy_level = [string]$cmb.SelectedItem
             disable_comment = (-not $chkR.Checked); disable_duet = (-not $chkD.Checked); disable_stitch = (-not $chkS.Checked)
             brand_content_toggle = [bool]$chkMerk.Checked; brand_organic_toggle = [bool]$chkEigen.Checked
-            video_cover_timestamp_ms = 1000; is_aigc = $false
+            video_cover_timestamp_ms = 1000; is_aigc = [bool]$chkAi.Checked
         }
-        $script:ttVinken = @(@($chkR, $chkD, $chkS) | Where-Object { $_.Enabled })
-        foreach ($ctl in @($tbT, $cmb, $chkB, $pnlB, $chkR, $chkD, $chkS)) { $ctl.Enabled = $false }
+        $script:ttVinken = @(@($chkR, $chkD, $chkS, $chkAi) | Where-Object { $_.Enabled })
+        foreach ($ctl in @($tbT, $cmb, $chkB, $pnlB, $chkR, $chkD, $chkS, $chkAi)) { $ctl.Enabled = $false }
         $btnPost.Enabled = $false; $lblVoort.ForeColor = $Kleur.Text
         $script:ttStart = Get-Date
         Write-Log ('TikTok: uploaden ' + (Split-Path $c.Mp4 -Leaf) + ' (' + $post.privacy_level + ')')
@@ -2990,6 +3634,10 @@ function Show-InstaPost($c) {
     $null = New-Lbl $card 'Instagram verwerkt de video na het uploaden. Dat duurt meestal 1 tot 3 minuten.' $x 318 $Letter.Small $Kleur.Muted
     $lblVoort = New-Lbl $card '' $x 350 $Letter.Head $Kleur.Text
     $lblVoort.AutoSize = $false; $lblVoort.Size = New-Object System.Drawing.Size($w, 60)
+    if ((Get-KanaalProfiel).NietOpenbaar) {
+        $nf = New-Lbl $card 'Let op: dit kanaal is voor familie en vrienden, maar een Instagram-account dat via Kliplab post is zakelijk of creator, en dus altijd openbaar.' $x 414 $Letter.Small $Kleur.Amber
+        $nf.AutoSize = $false; $nf.Size = New-Object System.Drawing.Size($w, 40)
+    }
     $btnPost = New-Btn $d 'Posten naar Instagram' 574 496 240 48 $Kleur.Accent $Letter.Head
     $btnAnn = New-Btn $d 'Annuleren' 400 496 160 48 $Kleur.Card $null
     $igTimer = New-Object System.Windows.Forms.Timer; $igTimer.Interval = 1000
@@ -3178,7 +3826,8 @@ function Show-Socials {
 
 # ---------------------------------------------------------------- knoppen (ook gebruikt door Kliplab)
 function Prepare-TikTok($c) {
-    if ($c.Text) { Set-Clipboard -Value $c.Text }
+    $tt = Get-TikTokTekst $c
+    if ($tt) { Set-Clipboard -Value $tt }
     Start-Process explorer.exe -ArgumentList ('/select,"{0}"' -f $c.Mp4)
     Start-Process 'https://www.tiktok.com/tiktokstudio/upload'
 }
@@ -3278,7 +3927,13 @@ function Show-Cijfers {
         if ($gb -and $gb.trends) { $td = @($gb.trends.PSObject.Properties | ForEach-Object { [string]$_.Value.datum } | Sort-Object)[0] }
         if (-not $td -or $td -lt (Get-Date).AddDays(-7).ToString('yyyy-MM-dd')) { Set-Status 'Populaire Shorts van jouw games bekijken...'; try { [void](Update-Trends $rows) } catch { } }
         Reload-Cfg; Set-Prop $script:Cfg 'CijfersDatum' (Get-Date -Format 'yyyy-MM-dd'); Save-Cfg
-        $txtS = Format-Stats $rows; Set-Status ''; [System.Windows.Forms.MessageBox]::Show($txtS, 'Cijfers') | Out-Null
+        $txtS = Format-Stats $rows
+        # Doel geld: hoe ver is het kanaal richting het partnerprogramma?
+        if ((Get-KanaalProfiel).Doel -eq 'geld') {
+            Set-Status 'Stand richting het partnerprogramma bekijken...'
+            try { $txtS += "`r`n" + ((Format-YppVoortgang (Get-YppVoortgang (Get-AccessToken))) -join "`r`n") } catch { }
+        }
+        Set-Status ''; [System.Windows.Forms.MessageBox]::Show($txtS, 'Cijfers') | Out-Null
     }
     catch { Set-Status ('Cijfers ophalen mislukt: ' + $_.Exception.Message + ' (log eventueel opnieuw in via Instellingen > Koppelingen > YouTube koppelen.)') }
 }
@@ -3675,7 +4330,7 @@ function Start-YouTube($c, [bool]$thenTikTok) {
     try { $token = Get-AccessToken } catch { Set-Status ('Inloggen mislukt: ' + $_.Exception.Message); return }
     $privacy = $privacyMap[[string]$cmbPrivacy.SelectedItem]
     $script:Cfg.Privacy = $privacy; Save-Cfg
-    $meta = New-UploadMeta $txtTitle.Text $txt.Text $privacy
+    $meta = New-UploadMeta $txtTitle.Text $txt.Text $privacy $c
     $c.Title = $txtTitle.Text.Trim(); $c.Text = $txt.Text
     if (-not (Enter-UploadLock)) { Set-Status 'Er loopt al een upload (misschien de automatische taak). Probeer het over een paar minuten opnieuw.'; return }
     $btnYt.Enabled = $false; $btnNext.Enabled = $false

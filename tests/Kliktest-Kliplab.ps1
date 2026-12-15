@@ -210,24 +210,125 @@ foreach ($aan in $false, $true) {
 }
 Bewaar-Scherm 'kliplab-instellingen-alle-mappen'
 $chkMappen.Checked = $false
-# Meerdere kanalen: een extra kanaal maken (zonder het invulvenster), ernaar wisselen en weer terug.
+# Wat ga je posten? Het venster met de drie vragen, met een voorbeeldkeuze vastgelegd (het venster sluit zichzelf).
+$script:klikSluiter.Stop()
+try {
+    $env:KLIPLAB_SOORT_SCHERM = Join-Path $schermMap 'kliplab-wat-ga-je-posten.png'
+    $kz = Show-KanaalSoort $null -MetNaam -titel 'Kanaal toevoegen'
+    if ($kz) { $script:klikFouten.Add('Wat ga je posten: het venster gaf een keuze terug zonder Opslaan') }
+    if (-not (Test-Path -LiteralPath $env:KLIPLAB_SOORT_SCHERM)) { $script:klikFouten.Add('Wat ga je posten: geen schermafbeelding van het venster') }
+    else { $script:klikRegels.Add('SOORT      venster "Wat ga je posten?" geopend, ingevuld en vastgelegd') }
+} catch { $script:klikFouten.Add('Wat ga je posten: ' + $_.Exception.Message) }
+finally { $env:KLIPLAB_SOORT_SCHERM = ''; $script:klikSluiter.Start() }
+# Wacht tot een kanaalwissel (kleurovergang en kaartje) klaar is.
+function Wacht-Overgang {
+    for ($i = 0; $i -lt 60 -and $script:Overgang; $i++) { [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 50 }
+    [System.Windows.Forms.Application]::DoEvents()
+}
+# Meerdere kanalen: een extra kanaal (nieuws, met AI) maken, ernaar wisselen en weer terug. De kleur loopt mee over.
 Toon-Pagina 'Posten'; [System.Windows.Forms.Application]::DoEvents()
 try {
     $voorAantal = $lvPost.Items.Count
+    $voorKleur = $script:Thema.A1.ToArgb()
     $laatste = [string]$cmbKanaal.Items[$cmbKanaal.Items.Count - 1]
     if ($cmbKanaal.Items.Count -lt 2 -or $laatste -notlike '+ Kanaal toevoegen*') { $script:klikFouten.Add('Posten: de kanaalkeuze mist "+ Kanaal toevoegen..."') }
-    $ks = New-Kanaal 'Kliktest kanaal'
-    Wissel-Kanaal $ks; [System.Windows.Forms.Application]::DoEvents()
-    $script:klikRegels.Add(('KANAAL     gewisseld naar "{0}": {1} clips in de lijst, keuze toont "{2}"' -f $ks, $lvPost.Items.Count, $cmbKanaal.Text))
+    $ks = New-Kanaal 'Kliktest kanaal' @{ Onderwerp = 'nieuws'; Bron = 'ai'; Doel = 'geld' }
+    Wissel-Kanaal $ks
+    # Halverwege de overgang vastleggen (kaartje in beeld), daarna wachten tot hij klaar is.
+    for ($i = 0; $i -lt 8; $i++) { [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 40 }
+    Bewaar-Scherm 'kliplab-kanaal-wissel'
+    Wacht-Overgang
+    $script:klikRegels.Add(('KANAAL     gewisseld naar "{0}": {1} clips in de lijst, keuze toont "{2}", soort "{3}"' -f $ks, $lvPost.Items.Count, $cmbKanaal.Text, $lnkSoort.Text))
     if ($KanaalSlug -ne $ks) { $script:klikFouten.Add('Posten: wisselen naar het extra kanaal lukte niet') }
     if ($lvPost.Items.Count -ne 0) { $script:klikFouten.Add('Posten: het extra kanaal toont clips van het hoofdkanaal') }
+    if ($script:Overgang) { $script:klikFouten.Add('Posten: de kleurovergang stopt niet') }
+    if ($script:Thema.A1.ToArgb() -ne (Kleur '#FFA24C').ToArgb()) { $script:klikFouten.Add('Posten: het nieuwskanaal heeft niet zijn eigen kleur (oranje)') }
+    elseif ($knopPostNu.BackColor.ToArgb() -ne (Kleur '#FFA24C').ToArgb()) { $script:klikFouten.Add('Posten: de hoofdknop kreeg de kleur van het kanaal niet') }
+    else { $script:klikRegels.Add('KLEUR      nieuwskanaal: oranje, ook de hoofdknop') }
+    if ($lnkSoort.Text -notlike 'Nieuws en uitleg*') { $script:klikFouten.Add('Posten: de soort van het kanaal staat er niet bij') }
+    if ($lvPost.Columns[1].Text -ne 'Datum') { $script:klikFouten.Add('Posten: bij een kanaal zonder games hoort de kolom Datum') }
     Toon-Pagina 'Instellingen'; [System.Windows.Forms.Application]::DoEvents()
     if ($lKoppel.Text -notlike '*Kliktest kanaal*') { $script:klikFouten.Add('Instellingen: koppelingen tonen niet voor welk kanaal ze zijn') }
+    Toon-Pagina 'Aan de slag'; [System.Windows.Forms.Application]::DoEvents()
+    Bewaar-Scherm 'kliplab-aan-de-slag-met-nieuwskanaal'
     Toon-Pagina 'Posten'; [System.Windows.Forms.Application]::DoEvents()
     Bewaar-Scherm 'kliplab-posten-extra-kanaal'
-    Wissel-Kanaal ''; [System.Windows.Forms.Application]::DoEvents()
+    Wissel-Kanaal ''; Wacht-Overgang
     if ($KanaalSlug -or $lvPost.Items.Count -ne $voorAantal) { $script:klikFouten.Add(('Posten: terug naar het hoofdkanaal lukte niet ({0} in plaats van {1} clips)' -f $lvPost.Items.Count, $voorAantal)) }
     else { $script:klikRegels.Add(('KANAAL     terug naar het hoofdkanaal: {0} clips in de lijst' -f $lvPost.Items.Count)) }
+    if ($script:Thema.A1.ToArgb() -ne $voorKleur) { $script:klikFouten.Add('Posten: terug naar het hoofdkanaal, maar de kleur kwam niet terug') }
+    if ($lvPost.Columns[1].Text -ne 'Game') { $script:klikFouten.Add('Posten: bij het gamekanaal hoort de kolom Game') }
 } catch { $script:klikFouten.Add('Posten: kanalen: ' + $_.Exception.Message) }
+# Overzicht: de volgende clips in de wachtrij. Met een echte testclip (ffmpeg) wordt een voorbeeld gemaakt; onder de muis
+# moet de tegel groeien en het voorbeeld afspelen (andere beeldjes), en daarna weer klein en stil worden.
+Toon-Pagina 'Overzicht'; [System.Windows.Forms.Application]::DoEvents()
+try {
+    $zicht = @($script:Wacht.Tegels | Where-Object { $_.Visible })
+    $script:klikRegels.Add(('WACHTRIJ   {0} clips op Overzicht: {1}' -f $zicht.Count, ((@($zicht | ForEach-Object { [string]$_.Tag.Clip.Title + ' (' + $_.Tag.Melding + ')' })) -join ' | ')))
+    if ($script:Queue.Count -and -not $zicht.Count) { $script:klikFouten.Add('Overzicht: de wachtrij heeft clips, maar er staan geen tegels') }
+    if ($lblWachtAantal.Text -ne [string]$script:Queue.Count) { $script:klikFouten.Add(('Overzicht: tegel Wachtrij toont {0}, de wachtrij heeft {1} clips' -f $lblWachtAantal.Text, $script:Queue.Count)) }
+    $ff = Zoek-Ffmpeg
+    if (-not $ff) { $script:klikRegels.Add('WACHTRIJ   ffmpeg niet gevonden: voorbeeld afspelen niet getest') }
+    elseif ($zicht.Count) {
+        # Testclip: 8 seconden, staand, met bewegend beeld (elk beeldje anders).
+        $mp4 = Join-Path ([IO.Path]::GetTempPath()) 'kliplab-wachtrij-test.mp4'
+        $p = Start-Process -FilePath $ff -ArgumentList ('-hide_banner -loglevel error -y -f lavfi -i testsrc2=size=360x640:rate=30 -t 8 -pix_fmt yuv420p "' + $mp4 + '"') -WindowStyle Hidden -PassThru -Wait
+        $echt = @($zicht | ForEach-Object { $_.Tag.Clip })
+        $nep = $echt[0].PSObject.Copy(); $nep.Mp4 = $mp4; $nep.Key = 'wachtrij-test'; $nep.Title = 'Testclip voor het voorbeeld'; $nep.Score = 88
+        Vul-WachtTegels (@($nep) + @($echt | Select-Object -Skip 1))
+        $t0 = $script:Wacht.Tegels[0]
+        $sw = [Diagnostics.Stopwatch]::StartNew()
+        while (($script:Wacht.Bezig -or $script:Wacht.Banen.Count) -and $sw.Elapsed.TotalSeconds -lt 60) { [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 100 }
+        for ($i = 0; $i -lt 10 -and $script:wachtTimer.Enabled; $i++) { [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 100 }
+        $st = $t0.Tag
+        if (-not $st.Gif) { $script:klikFouten.Add(('Overzicht: geen voorbeeld gemaakt van de testclip ({0}, ffmpeg exitcode {1})' -f $st.Melding, $p.ExitCode)) }
+        else {
+            $gifPad = Wacht-GifPad $nep
+            $script:klikRegels.Add(('WACHTRIJ   voorbeeld gemaakt in {0:N1} s: {1} beeldjes, {2}x{3}, {4:N0} kB' -f $sw.Elapsed.TotalSeconds, $st.Beeldjes, $st.Gif.Width, $st.Gif.Height, ((Get-Item -LiteralPath $gifPad).Length / 1KB)))
+            if ($st.Beeldjes -lt 40) { $script:klikFouten.Add('Overzicht: het voorbeeld heeft te weinig beeldjes: ' + $st.Beeldjes) }
+            $bw = $script:Bw; $aanVoor = $bw.Aan; $bw.Aan = $true; $bw.Stil = $false
+            $klein = $t0.Size
+            Bewaar-Scherm 'kliplab-wachtrij-rust'
+            # Muis erop: 0,5 seconde later is hij groot, 1,5 seconde later speelt hij al een tijdje.
+            $tt = 302.0; $bw.TestTijd = $tt; Bw-Tik
+            Wacht-Muis $t0 $true
+            $pix = @()
+            foreach ($d in @(0.1, 0.2, 0.3, 0.5, 1.0, 1.5)) {
+                $bw.TestTijd = $tt + $d; Bw-Tik; [System.Windows.Forms.Application]::DoEvents()
+                if ($d -eq 0.5 -or $d -eq 1.5) { $pix += $st.Beeld.GetPixel([int]($st.Beeld.Width / 2), [int]($st.Beeld.Height / 3)).ToArgb() }
+                if ($d -eq 1.5) { Bewaar-Scherm 'kliplab-wachtrij-muis' }
+            }
+            $groot = $t0.Size
+            $beeldje = $st.Beeldje
+            $script:klikRegels.Add(('WACHTRIJ   muis erop: tegel van {0}x{1} naar {2}x{3}, beeldje {4} na 1,5 s' -f $klein.Width, $klein.Height, $groot.Width, $groot.Height, $beeldje))
+            if ($groot.Width -le $klein.Width) { $script:klikFouten.Add('Overzicht: de tegel wordt niet groter onder de muis') }
+            if ($beeldje -lt 10) { $script:klikFouten.Add('Overzicht: het voorbeeld speelt niet af onder de muis (beeldje ' + $beeldje + ')') }
+            if ($pix.Count -eq 2 -and $pix[0] -eq $pix[1]) { $script:klikRegels.Add('WACHTRIJ   let op: hetzelfde beeldpunt na 0,5 en 1,5 s') }
+            # Muis eraf: weer klein en terug naar het eerste beeldje.
+            Wacht-Muis $t0 $false
+            foreach ($d in @(1.6, 1.7, 1.8, 2.0, 2.3)) { $bw.TestTijd = $tt + $d; Bw-Tik; [System.Windows.Forms.Application]::DoEvents() }
+            if ($t0.Width -ne $klein.Width -or $st.Beeldje -ne 0) { $script:klikFouten.Add(('Overzicht: na de muis is de tegel {0} breed (was {1}), beeldje {2}' -f $t0.Width, $klein.Width, $st.Beeldje)) }
+            else { $script:klikRegels.Add('WACHTRIJ   muis eraf: weer klein en stil') }
+            $bw.Aan = $aanVoor; $bw.Stil = $true; $bw.TestTijd = 102.5; Bw-Tik
+            Remove-Item -LiteralPath $gifPad -Force -ErrorAction SilentlyContinue
+        }
+        Remove-Item -LiteralPath $mp4 -Force -ErrorAction SilentlyContinue
+        # Klikken op een tegel opent Posten met die clip gekozen.
+        Ververs-Wachtrij -Nu; [System.Windows.Forms.Application]::DoEvents()
+        $t1 = @($script:Wacht.Tegels | Where-Object { $_.Visible }) | Select-Object -Skip 1 -First 1
+        if ($t1) {
+            Open-WachtClip $t1; [System.Windows.Forms.Application]::DoEvents()
+            $gekozen = $(if ($lvPost.SelectedIndices.Count) { [string]@($script:Shown)[$lvPost.SelectedIndices[0]].Key } else { '' })
+            if (-not $paginas['Posten'].Visible -or $gekozen -ne [string]$t1.Tag.Clip.Key) { $script:klikFouten.Add('Overzicht: klikken op een clip in de wachtrij opent Posten niet met die clip') }
+            else { $script:klikRegels.Add('WACHTRIJ   klik op de tweede clip: Posten opent met die clip gekozen') }
+        }
+    }
+} catch { $script:klikFouten.Add('Overzicht: wachtrij: ' + $_.Exception.Message + ' (regel ' + $_.InvocationInfo.ScriptLineNumber + ')') }
+# De tegel Opslag op Overzicht is zelf een knop (opent Opslag).
+try {
+    Toon-Pagina 'Overzicht'; [System.Windows.Forms.Application]::DoEvents()
+    $kOpslag.GetType().GetMethod('OnClick', [Reflection.BindingFlags]'NonPublic,Instance').Invoke($kOpslag, @([EventArgs]::Empty)); [System.Windows.Forms.Application]::DoEvents()
+    if ($paginas['Opslag'].Visible) { $script:klikRegels.Add('KLIK ok    Overzicht > tegel Opslag vrij: opent pagina Opslag') } else { $script:klikFouten.Add('Overzicht: de tegel Opslag opent Opslag niet') }
+} catch { $script:klikFouten.Add('Overzicht: tegel Opslag: ' + $_.Exception.Message) }
 Toon-Pagina 'Overzicht'
 $script:klikSluiter.Stop()

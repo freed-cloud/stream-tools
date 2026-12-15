@@ -46,7 +46,7 @@ $voorOpslaan = (Get-Item $instPad).LastWriteTimeUtc
 $ok2 = Draai 'met-clips' $ad2 $testroot -Klik
 # De kliktest klikt als laatste op Opslaan: dan moeten de instellingen opnieuw geschreven zijn, met dezelfde waarden.
 $na = Get-Content $instPad -Raw | ConvertFrom-Json
-if ((Get-Item $instPad).LastWriteTimeUtc -le $voorOpslaan -or $na.Kanaal -ne 'playingparentsnl' -or $na.AiMap -notlike '*AI-clips') { Write-Host 'FOUT: Opslaan op Instellingen heeft de instellingen niet goed bewaard.'; $ok2 = $false }
+if ((Get-Item $instPad).LastWriteTimeUtc -le $voorOpslaan -or $na.Kanaal -ne 'playingparentsnl' -or $na.AiMap -notlike '*AI-clips' -or $na.Animaties -ne $true) { Write-Host 'FOUT: Opslaan op Instellingen heeft de instellingen niet goed bewaard.'; $ok2 = $false }
 else { Write-Host 'Opslaan op Instellingen: instellingen bewaard.' }
 $verslag = Get-Content (Join-Path $basis 'met-clips.txt') -ErrorAction SilentlyContinue
 if (-not @($verslag | Where-Object { $_ -like 'KLIK *' }).Count) { Write-Host 'FOUT: de kliktest heeft niets aangeklikt.'; $ok2 = $false }
