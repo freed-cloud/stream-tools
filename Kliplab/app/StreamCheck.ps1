@@ -238,8 +238,8 @@ $form.MinimumSize = New-Object System.Drawing.Size(620, 560)
 $form.StartPosition = 'CenterScreen'
 Kliplab-TaakbalkVenster $form
 # Zelfde stijl als Kliplab (Nachtstudio Neon): bijna zwart, limoen als accent.
-$form.BackColor = [System.Drawing.ColorTranslator]::FromHtml('#07090D')
-$form.ForeColor = [System.Drawing.ColorTranslator]::FromHtml('#F2F5FA')
+$form.BackColor = [System.Drawing.ColorTranslator]::FromHtml('#05060C')
+$form.ForeColor = [System.Drawing.ColorTranslator]::FromHtml('#F1F3FA')
 $form.Font = New-Object System.Drawing.Font('Segoe UI', 11)
 try {
     Add-Type -Namespace KliplabCheck -Name Dwm -MemberDefinition '[DllImport("dwmapi.dll")] public static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);' -ErrorAction Stop
@@ -258,7 +258,7 @@ $btnCheck.Text = 'Check alles'
 $btnCheck.Font = New-Object System.Drawing.Font('Segoe UI Semibold', 16)
 $btnCheck.Size = New-Object System.Drawing.Size(560, 70)
 $btnCheck.Location = New-Object System.Drawing.Point(20, 65)
-$btnCheck.BackColor = [System.Drawing.ColorTranslator]::FromHtml('#C8F560'); $btnCheck.ForeColor = [System.Drawing.ColorTranslator]::FromHtml('#07090D')
+$btnCheck.BackColor = [System.Drawing.ColorTranslator]::FromHtml('#C8F560'); $btnCheck.ForeColor = [System.Drawing.ColorTranslator]::FromHtml('#05060C')
 $btnCheck.FlatStyle = 'Flat'; $btnCheck.FlatAppearance.BorderSize = 0; $btnCheck.Cursor = 'Hand'
 $btnCheck.FlatAppearance.MouseOverBackColor = [System.Drawing.ColorTranslator]::FromHtml('#D7FA86')
 $btnCheck.Anchor = 'Top,Left,Right'
@@ -284,7 +284,7 @@ $btnObs = New-Object System.Windows.Forms.Button
 $btnObs.Text = 'Open OBS'
 $btnObs.Size = New-Object System.Drawing.Size(270, 50)
 $btnObs.Location = New-Object System.Drawing.Point(20, 635)
-$btnObs.FlatStyle = 'Flat'; $btnObs.BackColor = [System.Drawing.ColorTranslator]::FromHtml('#171C25'); $btnObs.FlatAppearance.BorderColor = [System.Drawing.ColorTranslator]::FromHtml('#2C3545'); $btnObs.Cursor = 'Hand'
+$btnObs.FlatStyle = 'Flat'; $btnObs.BackColor = [System.Drawing.ColorTranslator]::FromHtml('#1A1D2B'); $btnObs.FlatAppearance.BorderColor = [System.Drawing.ColorTranslator]::FromHtml('#343A55'); $btnObs.Cursor = 'Hand'
 $btnObs.Anchor = 'Bottom,Left'
 $form.Controls.Add($btnObs)
 
@@ -292,7 +292,7 @@ $btnSettings = New-Object System.Windows.Forms.Button
 $btnSettings.Text = 'Instellingen'
 $btnSettings.Size = New-Object System.Drawing.Size(270, 50)
 $btnSettings.Location = New-Object System.Drawing.Point(310, 635)
-$btnSettings.FlatStyle = 'Flat'; $btnSettings.BackColor = [System.Drawing.ColorTranslator]::FromHtml('#171C25'); $btnSettings.FlatAppearance.BorderColor = [System.Drawing.ColorTranslator]::FromHtml('#2C3545'); $btnSettings.Cursor = 'Hand'
+$btnSettings.FlatStyle = 'Flat'; $btnSettings.BackColor = [System.Drawing.ColorTranslator]::FromHtml('#1A1D2B'); $btnSettings.FlatAppearance.BorderColor = [System.Drawing.ColorTranslator]::FromHtml('#343A55'); $btnSettings.Cursor = 'Hand'
 $btnSettings.Anchor = 'Bottom,Right'
 $form.Controls.Add($btnSettings)
 
@@ -324,7 +324,7 @@ function Add-Result([string]$level, [string]$name, [string]$detail) {
     $det = New-Object System.Windows.Forms.Label
     $det.Text = $detail
     $det.Font = New-Object System.Drawing.Font('Segoe UI', 9)
-    $det.ForeColor = [System.Drawing.ColorTranslator]::FromHtml('#9AA6B8')
+    $det.ForeColor = [System.Drawing.ColorTranslator]::FromHtml('#B4BAD4')
     $det.Location = New-Object System.Drawing.Point(50, 24)
     $det.Size = New-Object System.Drawing.Size(480, 36)
     $row.Controls.AddRange(@($dot, $txt, $det))

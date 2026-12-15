@@ -112,9 +112,9 @@ function Maak-QrBeeld([string[]]$rijen, [int]$pixel) {
 # ---------------------------------------------------------------- venster
 function Toon-AccountVenster([string]$bekendEmail) {
     $K = @{
-        Achter = [System.Drawing.ColorTranslator]::FromHtml('#07090D'); Kaart = [System.Drawing.ColorTranslator]::FromHtml('#10141B')
-        Rand = [System.Drawing.ColorTranslator]::FromHtml('#222A37'); Tekst = [System.Drawing.ColorTranslator]::FromHtml('#F2F5FA')
-        Zacht = [System.Drawing.ColorTranslator]::FromHtml('#9AA6B8'); Accent = [System.Drawing.ColorTranslator]::FromHtml('#C8F560')
+        Achter = [System.Drawing.ColorTranslator]::FromHtml('#05060C'); Kaart = [System.Drawing.ColorTranslator]::FromHtml('#11131E')
+        Rand = [System.Drawing.ColorTranslator]::FromHtml('#2A2F45'); Tekst = [System.Drawing.ColorTranslator]::FromHtml('#F1F3FA')
+        Zacht = [System.Drawing.ColorTranslator]::FromHtml('#B4BAD4'); Accent = [System.Drawing.ColorTranslator]::FromHtml('#C8F560')
         Rood = [System.Drawing.ColorTranslator]::FromHtml('#FF8A7A')
     }
     $fBasis = New-Object System.Drawing.Font('Segoe UI', 10)
