@@ -546,7 +546,7 @@ function Glad-Vlak($c, [int]$r) {
     $script:GladR[$c] = $r
     $script:GladVlakken.Add($c)
     $c.Add_Paint({ param($s, $e) $msw = [Diagnostics.Stopwatch]::StartNew(); try { Teken-GladVlak $s $e.Graphics } catch { }; Meet 'hoeken' $msw })
-    $c.Add_Resize({ param($s, $e) $s.Invalidate() })
+    $c.Add_Resize({ param($s, $e) $s.Invalidate(); if ($null -ne $script:Meet) { $script:Meet['kaart-maat (keer)'] = [int]$script:Meet['kaart-maat (keer)'] + 1 } })
 }
 function Hoek-Regio($w, $h, $r) {
     $reg = New-Object System.Drawing.Region((New-Object System.Drawing.Rectangle(0, 0, ($r + 1), ($r + 1))))
@@ -1765,6 +1765,7 @@ foreach ($i in 0..5) {
 }
 # Plaats en maat van de tegels: zes vakken over de hele breedte (9:16), met ruimte om onder de muis te groeien.
 $script:zetWacht = {
+    if ($null -ne $script:Meet) { $script:Meet['wachtrij-maat (keer)'] = [int]$script:Meet['wachtrij-maat (keer)'] + 1 }
     # (Let op: in PowerShell zijn $breed en $Breed dezelfde variabele; daarom geen $W naast $w.)
     $breed = $rijWacht.ClientSize.Width
     if ($breed -lt 60) { return }
@@ -1775,6 +1776,17 @@ $script:zetWacht = {
     $hMax = [Math]::Max(178, [int](($vrij - 4) / 1.14))
     $w = [int][Math]::Min([Math]::Min(150, [Math]::Floor(($breed - 5 * $gat) / 6)), [Math]::Floor($hMax * 9 / 16))
     $w = [Math]::Max(60, $w)
+    # Tegen heen-en-weer: een grotere rij kan een schuifbalk geven, die maakt alles smaller, waardoor de rij weer kleiner
+    # wordt, enzovoort (dat kostte veel processortijd). Springt de maat terug naar die van twee keer geleden, dan blijft
+    # de kleinste van de twee staan tot het venster een andere maat krijgt.
+    $fs = [string]$form.ClientSize
+    $wm = $script:WachtMaat
+    if ($wm.F -ne $fs) { $wm.F = $fs; $wm.Slot = 0; $wm.Hist.Clear() }
+    if ($wm.Slot -gt 0) { $w = [Math]::Min($w, $wm.Slot) }
+    elseif ($wm.Hist.Count -ge 2 -and $w -eq $wm.Hist[$wm.Hist.Count - 2] -and $w -ne $wm.Hist[$wm.Hist.Count - 1]) {
+        $wm.Slot = [Math]::Min($w, $wm.Hist[$wm.Hist.Count - 1]); $w = $wm.Slot
+    }
+    if ($wm.Hist.Count -eq 0 -or $wm.Hist[$wm.Hist.Count - 1] -ne $w) { $wm.Hist.Add($w); if ($wm.Hist.Count -gt 6) { $wm.Hist.RemoveAt(0) } }
     $h = [int]($w * 16 / 9)
     $rh = [int][Math]::Ceiling($h * 1.14) + 4
     if ($rijWacht.Height -ne $rh) { $rijWacht.Height = $rh }
@@ -1784,8 +1796,10 @@ $script:zetWacht = {
         $st.Basis = New-Object System.Drawing.Rectangle([int]($st.Nr * $stap), [int](($rh - $h) / 2), $w, $h)
         Zet-WachtMaat $t
     }
-    $lWachtLeeg.MaximumSize = New-Object System.Drawing.Size([Math]::Max(100, $breed), 0)
+    $mx = [Math]::Max(100, $breed)
+    if ($lWachtLeeg.MaximumSize.Width -ne $mx) { $lWachtLeeg.MaximumSize = New-Object System.Drawing.Size($mx, 0) }
 }
+$script:WachtMaat = @{ F = ''; Slot = 0; Hist = (New-Object System.Collections.Generic.List[int]) }
 $rijWacht.Add_Resize($zetWacht)
 $kWacht.Add_LocationChanged($zetWacht)
 $raster.Parent.Add_Resize($zetWacht)
