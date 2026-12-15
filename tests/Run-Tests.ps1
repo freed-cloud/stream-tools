@@ -1132,7 +1132,8 @@ if (-not $ffmpegCmd -or -not $ffprobeCmd -or -not $pyNumpy) {
         $pd = 0.0; [void][double]::TryParse(((Invoke-Native $fp @('-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', $pMp4)).Out).Trim(), [Globalization.NumberStyles]::Float, [Globalization.CultureInfo]::InvariantCulture, [ref]$pd)
         Check ([math]::Abs($pd - [double]$pInfo.duur) -lt 0.35 -and $pd -lt 14.6) "de clip is echt korter: $pd s (info: $($pInfo.duur) s, zonder knippen 16,6 s)"
         $pAss = [IO.File]::ReadAllText((Join-Path (Join-Path $pHulp 'staand-bezig') 'onder.ass'))
-        Check ($pAss -match 'Dialogue: \d,0:00:03\.00,[^\r\n]*Kijk' -and $pAss -match 'Dialogue: \d,0:00:06\.30,[^\r\n]*Wat') 'ondertitels schuiven mee: "Kijk" op 3,0 s en "Wat" op 6,3 s (zonder knippen 9,0 s)'
+        $tWat = (9.0 - [double]$pInfo.geknipt).ToString('0.00', [Globalization.CultureInfo]::InvariantCulture)
+        Check ($pAss -match 'Dialogue: \d,0:00:03\.00,[^\r\n]*Kijk' -and $pAss -match ('Dialogue: \d,0:00:0' + [regex]::Escape($tWat) + ',[^\r\n]*Wat')) "ondertitels schuiven mee: `"Kijk`" blijft op 3,0 s en `"Wat`" staat op $tWat s (zonder knippen 9,0 s)"
         Check ($pAss -match '\{\\c&H4040FF&\\fscx140\\fscy140[^}]*\}Help!') 'het kernwoord "Help!" staat groot en rood in de ondertitels'
         # Het geluid: op de plek van de knip (5,4 s) wordt meteen weer gepraat, er zit geen gat van seconden meer.
         $stilR = Invoke-Native $ff @('-v', 'info', '-i', $pMp4, '-vn', '-af', 'silencedetect=noise=-35dB:d=1.5', '-f', 'null', '-')
