@@ -1157,6 +1157,72 @@ foreach ($ps in (Get-ChildItem -LiteralPath (Join-Path (Join-Path $repo 'Kliplab
 }
 Check ($dubbel.Count -eq 0) ("geen parameter twee keer in een opdracht " + ($dubbel -join ' '))
 
+"=================== Clipvoorraad: game herkennen en bijna-op-melding ==================="
+# Clips zonder game-hashtag ("game onbekend") werden nooit gepost: in december stonden er 110 klaar terwijl de
+# wachtrij leeg raakte. De clip-hulp herkent nu de game aan het beeld en zet de hashtag in de tekst.
+$env:CLIPPOSTER_TESTROOT = New-TestRoot 'clipposter-test-voorraad'
+. $src -GeenVenster
+$script:Cfg.NtfyTopic = 'test'; $script:Cfg.Tijden = @('12:07', '16:04', '19:06', '21:03'); $script:Cfg.LaagGemeld = ''
+$nep = @([pscustomobject]@{ Gepost = $false; Probleem = 'game onbekend (geen #gta6 in de tekst)' }, [pscustomobject]@{ Gepost = $false; Probleem = '' })
+$script:PhoneLog = @(); Send-VoorraadLaag $nep @(1..20)
+Check (@($script:PhoneLog).Count -eq 0) 'genoeg clips (5 dagen): geen melding'
+Send-VoorraadLaag $nep @(1..6)
+Check (@($script:PhoneLog).Count -eq 1 -and @($script:PhoneLog)[-1] -match 'bijna geen clips' -and @($script:PhoneLog)[-1] -match '1 clips wachten op een game') "bijna op: melding met clips zonder game: $(@($script:PhoneLog)[-1])"
+Send-VoorraadLaag $nep @(1..3)
+Check (@($script:PhoneLog).Count -eq 1) 'maar een melding per dag'
+
+$ghSrc = Join-Path (Join-Path (Join-Path $repo 'Kliplab') 'app') 'game-herkenning.ps1'
+$t=$null;$e=$null; [void][System.Management.Automation.Language.Parser]::ParseFile($ghSrc,[ref]$t,[ref]$e)
+Check ($e.Count -eq 0) "game-herkenning.ps1 syntax ($($e.Count) fouten)"
+. $ghSrc
+$tg = GameHerkenning-TekstMetTag ("Weer een moment uit de stream! x`r`n`r`n#playingparentsnl gamendeouders`r`n") '#gta6'
+Check ($tg -eq "Weer een moment uit de stream! x`r`n`r`n#playingparentsnl #gamendeouders #gta6`r`n") 'game-hashtag erbij en vaste hashtag krijgt een #'
+Check ((GameHerkenning-TekstMetTag 'Alleen tekst' '#arma') -eq "Alleen tekst`r`n`r`n#arma`r`n") 'tekst zonder hashtags: nieuwe regel'
+Check ((GameHerkenning-Stream 'Kliplab 2026-12-07 17-38-02 moment 04 - staand') -eq '2026-12-07 17-38-02') 'stream uit de clipnaam'
+
+$gr = Join-Path ([IO.Path]::GetTempPath()) 'kliplab-game-test'
+Remove-Item -Recurse -Force $gr -ErrorAction SilentlyContinue
+$soc = Join-Path $gr 'Socials'; $hulpT = Join-Path $gr 'Hulp'
+New-Item -ItemType Directory -Force $soc, $hulpT | Out-Null
+$cfgT = Join-Path $gr 'config.json'; $stT = Join-Path $gr 'gepost-v4.json'
+$gamesT = @([ordered]@{ Naam = 'GTA 6'; Tags = @('gta6', 'gtavi') }, [ordered]@{ Naam = 'Arma Reforger'; Tags = @('armareforger', 'arma') })
+[ordered]@{ Games = $gamesT; NtfyTopic = '' } | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $cfgT -Encoding UTF8
+'{"2026-12-01 01-44-00 m05":{"youtube":"abc"}}' | Set-Content -LiteralPath $stT -Encoding UTF8
+function Maak-Clip([string]$stream, [int]$nr, [string]$tags) {
+    $base = 'Kliplab {0} moment {1:D2}' -f $stream, $nr
+    [IO.File]::WriteAllText((Join-Path $soc ($base + ' - staand.mp4')), 'x')
+    [IO.File]::WriteAllText((Join-Path $soc ($base + ' - tekst.txt')), ("Weer een moment uit de stream!`r`n`r`n#playingparentsnl gamendeouders" + $tags + "`r`n"))
+    [IO.File]::WriteAllText((Join-Path $soc ($base + ' - info.json')), '{"versie":2,"score":60,"game":""}')
+}
+# Stream A: 3 clips met #gta6 (bijv. via Claude) en 3 zonder game -> die 3 worden GTA 6. Een geposte clip blijft zoals hij is.
+1..3 | ForEach-Object { Maak-Clip '2026-12-01 01-44-00' $_ ' #gta6' }; 4..6 | ForEach-Object { Maak-Clip '2026-12-01 01-44-00' $_ '' }
+# Stream B: geen enkele clip met game -> Kliplab moet het vragen.
+1..4 | ForEach-Object { Maak-Clip '2026-12-07 17-38-02' $_ '' }
+$r = Kliplab-HerkenGames -Socials $soc -Hulp $hulpT -ConfigPad $cfgT -StatusPad $stT
+Check ($r -and $r.Gezet -eq 2 -and $r.PerGame['GTA 6'] -eq 2) "stream met bekende game: 2 clips aangevuld (gezet $($r.Gezet))"
+Check (@($r.Vragen).Count -eq 1 -and $r.Vragen[0].Stream -eq '2026-12-07 17-38-02' -and $r.Vragen[0].Aantal -eq 4) 'stream zonder game: wordt gevraagd'
+$tA = [IO.File]::ReadAllText((Join-Path $soc 'Kliplab 2026-12-01 01-44-00 moment 04 - tekst.txt'))
+Check ($tA -match '#gta6' -and $tA -match '#gamendeouders') "tekst aangevuld: $($tA.Trim() -replace "`r?`n", ' / ')"
+Check ([IO.File]::ReadAllText((Join-Path $soc 'Kliplab 2026-12-01 01-44-00 moment 05 - tekst.txt')) -notmatch '#gta6') 'geposte clip niet aangepast'
+$iA = Get-Content -Raw -LiteralPath (Join-Path $soc 'Kliplab 2026-12-01 01-44-00 moment 04 - info.json') | ConvertFrom-Json
+Check ($iA.game -eq 'GTA 6' -and $iA.gamebron -eq 'stream') 'info.json: game en bron'
+Check ((Kliplab-StreamGame $hulpT 'Kliplab 2026-12-01 01-44-00 moment 09') -eq 'GTA 6') 'nieuwe clip van dezelfde stream krijgt de game (maak-staand)'
+Check ((Kliplab-StreamGame $hulpT 'Kliplab 2026-12-07 17-38-02 moment 09') -eq '') 'stream zonder keuze: nog geen game'
+# Jij kiest: hele stream B is GTA 6.
+$n = Kliplab-ZetGame -Socials $soc -Hulp $hulpT -Games $gamesT -Game 'GTA 6' -Stream '2026-12-07 17-38-02' -StatusPad $stT
+Check ($n -eq 4) "game gekozen voor de stream: $n clips"
+Check ((Kliplab-StreamGame $hulpT 'Kliplab 2026-12-07 17-38-02 moment 11') -eq 'GTA 6') 'keuze onthouden voor latere clips'
+Check ($null -eq (Kliplab-HerkenGames -Socials $soc -Hulp $hulpT -ConfigPad $cfgT -StatusPad $stT)) 'daarna niets meer te doen'
+# Alleen een clip: een andere stream, een clip.
+Maak-Clip '2026-11-18 22-05-45' 1 ''; Maak-Clip '2026-11-18 22-05-45' 2 ''
+$n = Kliplab-ZetGame -Socials $soc -Hulp $hulpT -Games $gamesT -Game 'Arma Reforger' -Clip 'Kliplab 2026-11-18 22-05-45 moment 01' -StatusPad $stT
+Check ($n -eq 1 -and [IO.File]::ReadAllText((Join-Path $soc 'Kliplab 2026-11-18 22-05-45 moment 01 - tekst.txt')) -match '#armareforger' -and
+    [IO.File]::ReadAllText((Join-Path $soc 'Kliplab 2026-11-18 22-05-45 moment 02 - tekst.txt')) -notmatch '#arma') 'game voor alleen een clip'
+Check ((Get-GameFromText ([IO.File]::ReadAllText((Join-Path $soc 'Kliplab 2026-12-07 17-38-02 moment 01 - tekst.txt')))) -eq 'GTA 6') 'Clip-poster herkent de game in de aangevulde tekst'
+Remove-Item -Recurse -Force $gr -ErrorAction SilentlyContinue
+# De Clip-poster hierboven zette $KliplabServer op de echte server; de accounttest hieronder moet een onbereikbare server gebruiken.
+$KliplabServer = ''
+
 "Kliplab-account (tweestapsverificatie)"
 $accSrc = Join-Path (Join-Path (Join-Path $repo 'Kliplab') 'app') 'account.ps1'
 $t=$null;$e=$null; [void][System.Management.Automation.Language.Parser]::ParseFile($accSrc,[ref]$t,[ref]$e)

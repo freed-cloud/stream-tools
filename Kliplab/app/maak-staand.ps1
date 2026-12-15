@@ -41,6 +41,7 @@ try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::
 # ---------- mappen uit de Kliplab-instellingen ----------
 . (Join-Path $PSScriptRoot 'onderdelen.ps1')
 . (Join-Path $PSScriptRoot 'kliplab-namen.ps1')     # clips heten "Kliplab ..." (oudere: "Replay ...")
+. (Join-Path $PSScriptRoot 'game-herkenning.ps1')   # game per stream (Kliplab-StreamGame)
 # (KLIPLAB_TESTROOT is alleen voor testen: dan staan alle mappen daaronder.)
 if ($env:KLIPLAB_TESTROOT) {
     $v = Join-Path $env:KLIPLAB_TESTROOT 'Videos'
@@ -86,6 +87,8 @@ $kanaalTag = ''; if ($kanaal) { $kanaalTag = '#' + (($kanaal -replace '[^A-Za-z0
 if ($kanaalTag -eq '#') { $kanaalTag = '' }
 $omschrijving = (Uit-Cfg 'Omschrijving' 'een gamestream').Trim()
 $vasteTags = (Uit-Cfg 'Hashtags' '#gaming').Trim()
+# Elk woord wordt een hashtag ("gamendeouders" in de instellingen wordt "#gamendeouders").
+$vasteTags = (@($vasteTags -split '[\s,]+' | Where-Object { $_ } | ForEach-Object { if ($_ -match '^[A-Za-z0-9_]+$') { '#' + $_ } else { $_ } }) -join ' ')
 $watermerk = [bool]$kanaal
 if ($cfg -and ($cfg.PSObject.Properties.Name -contains 'Watermerk') -and -not [bool]$cfg.Watermerk) { $watermerk = $false }
 $hulp      = Join-Path $dataMap 'Hulp'
@@ -992,6 +995,8 @@ foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $M
     # Game hier al bepalen: hij gaat ook in info.json (om later per game te leren wat werkt).
     $game = ''
     if ($oordeel -and [string]$oordeel.game) { $game = [string]$oordeel.game } elseif ($titelInfo) { $game = $titelInfo.Game }
+    # Anders de game van de stream (die je bij een eerdere clip van deze stream koos, of die Kliplab afleidde).
+    if (-not $game) { try { $game = Kliplab-StreamGame $hulp $n } catch { } }
     # Wat er met deze clip gedaan is. De Clip-poster bewaart dit bij de post, zodat de cijfers later laten zien wat werkt.
     $edits = @()
     if ($vi -and [string]$vi.keuze -and [string]$vi.keuze -ne 'heel') { $edits += 'sterke start' }
