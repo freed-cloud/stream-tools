@@ -25,7 +25,46 @@ function Draai([string]$naam, [string]$appdata, [string]$testRoot, [switch]$Klik
     $env:CLIPPOSTER_TESTROOT = $testRoot
     $p = Start-Process powershell.exe -ArgumentList @('-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', $stream) -PassThru -NoNewWindow -RedirectStandardError (Join-Path $basis "$naam-stderr.txt")
     $null = $p.Handle
-    if (-not $p.WaitForExit(600000)) { $p.Kill(); Write-Host "[$naam] Kliplab bleef hangen (misschien een melding die op een klik wacht)."; return $false }
+    if (-not $p.WaitForExit(600000)) {
+        Write-Host "[$naam] Kliplab bleef hangen (misschien een melding die op een klik wacht)."
+        # Wat stond er open? Titels en tekst van de vensters van Kliplab, en een foto van het scherm.
+        try {
+            Add-Type -Namespace RookTest -Name Hang -ErrorAction Stop -MemberDefinition @'
+public delegate bool Cb(IntPtr h, IntPtr l);
+[DllImport("user32.dll")] public static extern bool EnumWindows(Cb f, IntPtr l);
+[DllImport("user32.dll")] public static extern bool EnumChildWindows(IntPtr p, Cb f, IntPtr l);
+[DllImport("user32.dll")] public static extern int GetWindowThreadProcessId(IntPtr h, out int pid);
+[DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowText(IntPtr h, System.Text.StringBuilder s, int n);
+'@
+            $pidK = $p.Id
+            [RookTest.Hang]::EnumWindows({ param($h, $l)
+                $id = 0; [void][RookTest.Hang]::GetWindowThreadProcessId($h, [ref]$id)
+                if ($id -eq $pidK -and [RookTest.Hang]::IsWindowVisible($h)) {
+                    $sb = New-Object System.Text.StringBuilder 512; [void][RookTest.Hang]::GetWindowText($h, $sb, 512)
+                    $kids = New-Object System.Collections.Generic.List[string]
+                    [void][RookTest.Hang]::EnumChildWindows($h, { param($c, $l2) $s2 = New-Object System.Text.StringBuilder 512; [void][RookTest.Hang]::GetWindowText($c, $s2, 512); if ($s2.Length) { $kids.Add($s2.ToString()) }; $true }, [IntPtr]::Zero)
+                    Write-Host ("[$naam] open venster: '" + $sb.ToString() + "' met tekst: " + ($kids -join ' | '))
+                }
+                $true }, [IntPtr]::Zero) | Out-Null
+        } catch { Write-Host "[$naam] vensters opsommen lukte niet: $_" }
+        try {
+            Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+            $sb = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $bmp = New-Object System.Drawing.Bitmap($sb.Width, $sb.Height); $gr = [System.Drawing.Graphics]::FromImage($bmp)
+            $gr.CopyFromScreen($sb.Location, [System.Drawing.Point]::Empty, $sb.Size); $gr.Dispose()
+            New-Item -ItemType Directory -Force (Join-Path $repo 'schermafbeeldingen') | Out-Null
+            $bmp.Save((Join-Path $repo "schermafbeeldingen\hang-$naam.png")); $bmp.Dispose()
+        } catch { }
+        $p.Kill()
+        $err = Get-Content (Join-Path $basis "$naam-stderr.txt") -Raw -ErrorAction SilentlyContinue
+        if ($err) { Write-Host "[$naam] stderr: $err" }
+        $vg = $uit + '.voortgang'
+        if (Test-Path $vg) { Write-Host "[$naam] voortgang (laatste regels):"; Get-Content $vg -Tail 12 | ForEach-Object { Write-Host "  $_" } }
+        $fl = Join-Path $appdata 'Kliplab\kliplab-fout.txt'
+        if (Test-Path $fl) { Write-Host "[$naam] kliplab-fout.txt:"; Get-Content $fl -Tail 30 | ForEach-Object { Write-Host "  $_" } }
+        return $false
+    }
     $tekst = Get-Content $uit -Raw -ErrorAction SilentlyContinue
     $err = Get-Content (Join-Path $basis "$naam-stderr.txt") -Raw -ErrorAction SilentlyContinue
     Write-Host "[$naam] exitcode $($p.ExitCode)"; Write-Host $tekst

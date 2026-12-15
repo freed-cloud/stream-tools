@@ -25,7 +25,7 @@ try {
 } catch { }
 
 # ---------- paden ----------
-$KliplabVersie = '1.14.0'
+$KliplabVersie = '1.15.0'
 $app     = $PSScriptRoot                                           # programmabestanden
 . (Join-Path $app 'onderdelen.ps1')                                # standaardmappen, ffmpeg en Python zoeken
 . (Join-Path $app 'kliplab-namen.ps1')                             # alles heet Kliplab (clips, gegevens, taak)
@@ -387,9 +387,11 @@ function Gloed-Rand($c, [int]$r, [switch]$Licht) {
         if ($bw.Aan -and $bw.T -lt $st.Start + 0.7) { $q = ($bw.T - $st.Start) / 0.6; if ($q -gt 1.0) { $q = 1.0 } }
         $g = $e.Graphics; $g.SmoothingMode = 'AntiAlias'
         $d = $r * 2; $w = $s.Width - 1; $h = $s.Height - 1
+        # Op halve pixels: dan is de lijn van 1 pixel scherp (niet uitgesmeerd over 2 pixels).
         $p = New-Object System.Drawing.Drawing2D.GraphicsPath
-        $p.AddArc(0, 0, $d, $d, 180, 90); $p.AddArc($w - $d, 0, $d, $d, 270, 90)
-        $p.AddArc($w - $d, $h - $d, $d, $d, 0, 90); $p.AddArc(0, $h - $d, $d, $d, 90, 90); $p.CloseFigure()
+        $hd = [single]($d - 1)
+        $p.AddArc([single]0.5, [single]0.5, $hd, $hd, 180, 90); $p.AddArc([single]($w - $d + 0.5), [single]0.5, $hd, $hd, 270, 90)
+        $p.AddArc([single]($w - $d + 0.5), [single]($h - $d + 0.5), $hd, $hd, 0, 90); $p.AddArc([single]0.5, [single]($h - $d + 0.5), $hd, $hd, 90, 90); $p.CloseFigure()
         # Tijdens het oplichten gloeit de rand even in de accentkleur en dooft dan uit naar de gewone rand.
         # Muis boven de kaart (h): de rand licht vloeiend op.
         $m = 0.5 * $st.H
@@ -483,24 +485,124 @@ function Aurora-Beeld {
 }
 # Tekent de aurora op vlak $c, zoals hij achter dat vlak in het venster ligt.
 # -Inhoud: de inhoud van een scrollvlak; de aurora schuift dan mee met de inhoud (geen vegen bij scrollen).
+# Waar ligt onderdeel $c in de aurora? Binnen de inhoud van een scrollvlak schuift de aurora mee met de inhoud
+# (geen vegen bij scrollen); daarbuiten ligt hij vast in het venster. Geeft x, y en de hoogte van de aurora.
+function Aurora-Oorsprong($c) {
+    $leeg = [System.Drawing.Point]::Empty
+    $a = $c
+    while ($a -and -not $script:Aurora.Inh.Contains($a)) { $a = $a.Parent }
+    if ($a -and $a.Parent) {
+        $pt = $form.PointToClient($a.Parent.PointToScreen($leeg))
+        $x = $pt.X + $a.Left; $y = $pt.Y
+        if ($a -ne $c) { $rel = $a.PointToClient($c.PointToScreen($leeg)); $x += $rel.X; $y += $rel.Y }
+        return @($x, $y, [Math]::Max($form.ClientSize.Height, $a.Height))
+    }
+    $pt = $form.PointToClient($c.PointToScreen($leeg))
+    return @($pt.X, $pt.Y, $form.ClientSize.Height)
+}
+# Alleen in de rooktest: hoeveel tijd gaat er per soort tekenwerk in zitten (ms opgeteld).
+$script:Meet = $(if ($env:KLIPLAB_ROOKTEST) { @{} } else { $null })
+function Meet([string]$naam, $sw, $wie = $null) {
+    if ($null -eq $script:Meet) { return }
+    $script:Meet[$naam] = [double]$script:Meet[$naam] + $sw.Elapsed.TotalMilliseconds
+    $script:Meet[$naam + ' (keer)'] = [int]$script:Meet[$naam + ' (keer)'] + 1
+    # Spoor voor de rooktest: elke 3000 tekenbeurten een regel met wat er het meest getekend wordt.
+    $script:MeetN++
+    if ($wie) { try {
+        $tx = [string]$wie.Text
+        if (-not $tx -and $wie.Controls.Count -gt 0) { $tx = '(' + [string]$wie.Controls[0].Text + ')' }
+        $tx = $tx.Replace("`n", ' '); $tx = $tx.Substring(0, [Math]::Min(30, $tx.Length))
+        $k = $wie.GetType().Name + ':' + $tx + '@' + $(if ($wie.Parent) { $wie.Parent.GetType().Name } else { '-' }) + ' ' + $wie.Width + 'x' + $wie.Height
+        $script:MeetWie[$k] = [int]$script:MeetWie[$k] + 1 } catch { } }
+    if (($script:MeetN % 3000) -eq 0 -and $env:KLIPLAB_ROOKTEST) {
+        $top = (@($script:MeetWie.GetEnumerator() | Sort-Object Value -Descending | Select-Object -First 6) | ForEach-Object { $_.Key + '=' + $_.Value }) -join ' | '
+        $st = ''
+        try {
+            $bw = $script:Bw; $open = 0; foreach ($c in $script:BwRanden) { $s2 = $bw.Staat[$c]; if ($s2 -and ($s2.H -ne $s2.Doel -or -not $s2.Klaar)) { $open++ } }
+            $sv = $raster.Parent
+            $st = ('  [venster {0}, schuifbalk {1}, klok {2} interval {3}, kaarten open {4}, kaart-maat {5}, wachtrij-maat {6}, muis {7}]' -f $form.ClientSize, $sv.VerticalScroll.Visible, $bw.T, $script:bwTimer.Interval, $open, $script:Meet['kaart-maat (keer)'], $script:Meet['wachtrij-maat (keer)'], $form.PointToClient([System.Windows.Forms.Cursor]::Position))
+        } catch { $st = '  [' + $_.Exception.Message + ']' }
+        try { Add-Content -LiteralPath ($env:KLIPLAB_ROOKTEST + '.voortgang') -Value ('{0:HH:mm:ss.fff} tekenbeurten {1}: {2}{3}' -f (Get-Date), $script:MeetN, $top, $st) } catch { }
+        $script:MeetWie.Clear()
+    }
+}
+$script:MeetN = 0; $script:MeetWie = @{}
 function Teken-Aurora($c, $g, [switch]$Inhoud) {
     if (-not $form -or $form.ClientSize.Width -lt 10) { return }
+    $msw = [Diagnostics.Stopwatch]::StartNew()
     try {
-        $ref = $(if ($Inhoud -and $c.Parent) { $c.Parent } else { $c })
-        $pt = $form.PointToClient($ref.PointToScreen([System.Drawing.Point]::Empty))
-        if ($Inhoud) { $pt = New-Object System.Drawing.Point(($pt.X + $c.Left), $pt.Y) }
+        $o = Aurora-Oorsprong $c
         $bmp = Aurora-Beeld
+        # Alleen het stuk tekenen dat echt opnieuw moet (het vak dat Windows vraagt, binnen dit onderdeel):
+        # het hele venster opblazen voor elk onderdeel kostte seconden per beeldje.
+        $vak = [System.Drawing.Rectangle]::Intersect([System.Drawing.Rectangle]::Ceiling($g.VisibleClipBounds), (New-Object System.Drawing.Rectangle(0, 0, $c.Width, $c.Height)))
+        if ($vak.Width -lt 1 -or $vak.Height -lt 1) { return }
+        $sx = $bmp.Width / [double]$form.ClientSize.Width; $sy = $bmp.Height / [double]$o[2]
+        $oudI = $g.InterpolationMode; $oudP = $g.PixelOffsetMode
         $g.InterpolationMode = 'Bilinear'; $g.PixelOffsetMode = 'Half'
-        $doel = New-Object System.Drawing.Rectangle((-$pt.X), (-$pt.Y), $form.ClientSize.Width, [Math]::Max($form.ClientSize.Height, $c.Height))
-        $g.DrawImage($bmp, $doel, 0, 0, $bmp.Width, $bmp.Height, [System.Drawing.GraphicsUnit]::Pixel, $script:Aurora.Attr)
+        $g.DrawImage($bmp, $vak, [single](($vak.X + $o[0]) * $sx), [single](($vak.Y + $o[1]) * $sy), [single]($vak.Width * $sx), [single]($vak.Height * $sy), [System.Drawing.GraphicsUnit]::Pixel, $script:Aurora.Attr)
+        $g.InterpolationMode = $oudI; $g.PixelOffsetMode = $oudP
     } catch { }
+    Meet 'aurora' $msw $c
+}
+# Tekent wat er achter onderdeel $c ligt (aurora of de kleur van de ouder). $true = het was de aurora.
+function Teken-Achter($c, $g) {
+    $p = $c.Parent
+    while ($p -and $p.BackColor.A -lt 255) { $p = $p.Parent }
+    if (-not $p) { return $false }
+    if ($script:Aurora.Vlakken.Contains($p)) { Teken-Aurora $c $g; return $true }
+    $b = New-Object System.Drawing.SolidBrush($p.BackColor); $g.FillRectangle($b, 0, 0, $c.Width, $c.Height); $b.Dispose()
+    if ($script:AchterExtra.ContainsKey($p)) {
+        $pt = $p.PointToClient($c.PointToScreen([System.Drawing.Point]::Empty))
+        $bew = $g.Save(); $g.TranslateTransform(-$pt.X, -$pt.Y)
+        try { & $script:AchterExtra[$p] $p $g } catch { }
+        $g.Restore($bew)
+    }
+    return $false
+}
+$script:AchterExtra = @{}   # vlak -> tekening die het zelf over zijn achtergrond zet (zie Teken-HulpVlek)
+# Afgerond vlak met gladde hoeken (geen Region: die geeft kartelranden). De hoeken krijgen wat erachter ligt,
+# daarna wordt de vorm met anti-aliasing in de eigen kleur gevuld. Gloed-Rand tekent er daarna de rand op.
+$script:GladR = @{}
+$script:GladVlakken = New-Object System.Collections.Generic.List[object]
+$script:AuroraGlad = New-Object System.Collections.Generic.HashSet[object]   # vlakken met de aurora in hun hoeken
+function Glad-Vlak($c, [int]$r) {
+    $script:GladR[$c] = $r
+    $script:GladVlakken.Add($c)
+    $c.Add_Paint({ param($s, $e) $msw = [Diagnostics.Stopwatch]::StartNew(); try { Teken-GladVlak $s $e.Graphics } catch { }; Meet 'hoeken' $msw $s })
+    $c.Add_Resize({ param($s, $e) $s.Invalidate(); if ($null -ne $script:Meet) { $script:Meet['kaart-maat (keer)'] = [int]$script:Meet['kaart-maat (keer)'] + 1 } })
+}
+function Hoek-Regio($w, $h, $r) {
+    $reg = New-Object System.Drawing.Region((New-Object System.Drawing.Rectangle(0, 0, ($r + 1), ($r + 1))))
+    $reg.Union((New-Object System.Drawing.Rectangle(($w - $r - 1), 0, ($r + 1), ($r + 1))))
+    $reg.Union((New-Object System.Drawing.Rectangle(0, ($h - $r - 1), ($r + 1), ($r + 1))))
+    $reg.Union((New-Object System.Drawing.Rectangle(($w - $r - 1), ($h - $r - 1), ($r + 1), ($r + 1))))
+    return $reg
+}
+function Teken-GladVlak($s, $g) {
+    $w = $s.Width; $h = $s.Height; $r = [int]$script:GladR[$s]
+    if ($w -lt 2 * $r + 2 -or $h -lt 2 * $r + 2) { return }
+    # Per hoek apart (vier kleine vakjes): de aurora over de hele kaart tekenen voor alleen de hoeken was te traag.
+    $q = $r + 1; $oud = $g.Clip
+    foreach ($hk in @((New-Object System.Drawing.Rectangle(0, 0, $q, $q)), (New-Object System.Drawing.Rectangle(($w - $q), 0, $q, $q)),
+                      (New-Object System.Drawing.Rectangle(0, ($h - $q), $q, $q)), (New-Object System.Drawing.Rectangle(($w - $q), ($h - $q), $q, $q)))) {
+        $g.Clip = $oud; $g.SetClip($hk, [System.Drawing.Drawing2D.CombineMode]::Intersect)
+        if ($g.IsVisibleClipEmpty) { continue }
+        if (Teken-Achter $s $g) { [void]$script:AuroraGlad.Add($s) }
+    }
+    $reg = Hoek-Regio $w $h $r
+    $g.Clip = $oud; $g.SetClip($reg, [System.Drawing.Drawing2D.CombineMode]::Intersect)
+    $g.SmoothingMode = 'AntiAlias'
+    $pad = Rond-Pad 0 0 $w $h $r
+    $b = New-Object System.Drawing.SolidBrush($s.BackColor); $g.FillPath($b, $pad); $b.Dispose(); $pad.Dispose()
+    $g.Clip = $oud; $reg.Dispose()
 }
 # (Geen GetNewClosure: dan zijn de eigen functies van Kliplab niet te zien. Welke vlakken inhoud zijn, staat in Aurora.Inh.)
 # -Kinderen: het vlak heeft doorzichtige teksten; die moeten mee opnieuw getekend worden als de aurora beweegt.
 function Aurora-Vlak($c, [switch]$Inhoud, [switch]$Kinderen) {
     if ($Inhoud) { [void]$script:Aurora.Inh.Add($c) }
     if ($Kinderen) { [void]$script:Aurora.Kids.Add($c) }
-    $c.Add_Paint({ param($s, $e) Teken-Aurora $s $e.Graphics -Inhoud:($script:Aurora.Inh.Contains($s)) })
+    $c.Add_Paint({ param($s, $e) Teken-Aurora $s $e.Graphics })
     $script:Aurora.Vlakken.Add($c)
 }
 $script:Gloeden = New-Object System.Collections.Generic.List[object]
@@ -604,18 +706,22 @@ function Bw-Tik {
 # Een beeldje: wat er nu beweegt opnieuw laten tekenen. Geeft $true zolang er een eenmalige animatie loopt.
 function Bw-Stap([double]$dt) {
     $bw = $script:Bw; $t = $bw.T; $aan = $bw.Aan
-    $mooi = $aan -and $bw.Actief           # doorlopende beweging alleen als Kliplab het actieve venster is
+    # Doorlopende beweging alleen als Kliplab het actieve venster is en de tijd loopt. Bij een stilstaande klok
+    # (vaste testtijd) verandert er niets: anders tekent hij een glans of lichtje dat net 'aan' staat eeuwig opnieuw.
+    $mooi = $aan -and $bw.Actief -and $dt -gt 0.0
+    $vast = $dt -le 0.0                    # klok staat stil: niets dat op tijd loopt opnieuw laten tekenen
     $even = (($bw.Tik % 2) -eq 0)          # rustige dingen 15 keer per seconde
     $druk = $false; $teken = $false
     # Opstarten: het venster komt zacht in beeld.
     if ($null -ne $bw.Opstart) {
         $q = ($t - $bw.Opstart) / 0.45
         if ($q -ge 1.0 -or -not $aan) { $form.Opacity = 1.0; $bw.Opstart = $null }
-        else { $form.Opacity = [Math]::Max(0.02, (Bw-Uit $q)); $druk = $true }
+        elseif (-not $vast) { $form.Opacity = [Math]::Max(0.02, (Bw-Uit $q)); $druk = $true }
     }
     # Titel van de pagina: schuift in en licht op.
     foreach ($k in $script:Koppen) {
         if ($k.Klaar -or $null -eq $k.Start) { continue }
+        if ($vast -and $aan -and $k.Pagina.Visible) { continue }
         $q = ($t - $k.Start) / 0.45
         if ($q -ge 1.0 -or -not $aan -or -not $k.Pagina.Visible) {
             $k.Titel.Left = $k.X; $k.Titel.ForeColor = $cTekst; $k.Klein.ForeColor = (Kleur '#8FE3EC'); $k.Streep.Width = 22; $k.Klaar = $true; continue
@@ -637,13 +743,14 @@ function Bw-Stap([double]$dt) {
         if ($null -ne $muis) { $st.Doel = $(if ($c.RectangleToScreen($c.ClientRectangle).Contains($muis)) { 1.0 } else { 0.0 }) }
         elseif ($null -eq $bw.TestTijd) { $st.Doel = 0.0 }
         if ($st.H -ne $st.Doel) {
-            if (-not $aan) { $st.H = $st.Doel }
+            if (-not $aan -or $stap -le 0) { $st.H = $st.Doel }   # geen tijd verstreken (vaste testtijd): meteen klaar, anders blijft hij eeuwig tekenen
             elseif ($st.H -lt $st.Doel) { $st.H = [Math]::Min($st.Doel, $st.H + $stap) }
             else { $st.H = [Math]::Max($st.Doel, $st.H - $stap) }
             $c.Invalidate(); $druk = $true; continue
         }
         if (-not $st.Klaar) {
             if ($t -ge $st.Start + 0.65 -or -not $aan) { $st.Klaar = $true }
+            elseif ($vast) { continue }
             $c.Invalidate(); $druk = $true
         } elseif ($st.Licht -and $mooi) {
             # Alleen tijdens de 1,6 seconde dat het lichtje over de lijn glijdt (en een beeldje erna om het weg te halen).
@@ -656,13 +763,13 @@ function Bw-Stap([double]$dt) {
         if (-not $k.Visible) { continue }
         $st = $bw.Staat[$k]
         if ($st.H -ne $st.Doel) {
-            if (-not $aan) { $st.H = $st.Doel }
+            if (-not $aan -or $stap -le 0) { $st.H = $st.Doel }
             elseif ($st.H -lt $st.Doel) { $st.H = [Math]::Min($st.Doel, $st.H + $stap) }
             else { $st.H = [Math]::Max($st.Doel, $st.H - $stap) }
             $k.Invalidate(); $druk = $true; continue
         }
         if (-not $aan) { continue }
-        if (($t - $st.Druk) -lt 0.4) { $k.Invalidate(); $druk = $true; continue }
+        if (-not $vast -and ($t - $st.Druk) -lt 0.4) { $k.Invalidate(); $druk = $true; continue }
         if ($mooi -and $k.Enabled -and $k.BackColor.ToArgb() -eq $script:Thema.A1.ToArgb()) {
             $u = ($t - 1.2 - $st.Fase * 0.4) % 9.0
             if ($u -ge 0.0 -and $u -lt 1.0) { $k.Invalidate(); $teken = $true }
@@ -673,11 +780,11 @@ function Bw-Stap([double]$dt) {
         if (-not $b.Visible) { continue }
         $st = Bw-Staat $b
         if ($st.H -ne $st.Doel) {
-            if (-not $aan) { $st.H = $st.Doel }
+            if (-not $aan -or $stap -le 0) { $st.H = $st.Doel }
             elseif ($st.H -lt $st.Doel) { $st.H = [Math]::Min($st.Doel, $st.H + $stap) }
             else { $st.H = [Math]::Max($st.Doel, $st.H - $stap) }
             $b.Invalidate(); $druk = $true
-        } elseif ($aan -and ($t - $bw.NavStart) -lt 0.35 -and [string]$b.Tag -eq $script:huidigePagina) { $b.Invalidate(); $druk = $true }
+        } elseif ($aan -and -not $vast -and ($t - $bw.NavStart) -lt 0.35 -and [string]$b.Tag -eq $script:huidigePagina) { $b.Invalidate(); $druk = $true }
     }
     # Clip-hulp draait: stip (en "Draait") pulseren, scanlijn onderin de zijbalk.
     if ($script:hulpAan) {
@@ -696,6 +803,12 @@ function Bw-Stap([double]$dt) {
     if ($mooi -and ($t - $script:Aurora.Laatst) -ge 0.25) {
         $script:Aurora.Laatst = $t
         foreach ($v in $script:Aurora.Vlakken) { if ($v.Visible) { $v.Invalidate([bool]$script:Aurora.Kids.Contains($v)) } }
+        # Hoeken van ronde kaarten en knoppen laten de aurora zien: die bewegen mee.
+        foreach ($v in $script:AuroraGlad) {
+            if (-not $v.Visible -or $v.Width -lt 10) { continue }
+            $rg = Hoek-Regio $v.Width $v.Height ([int]$script:GladR[$v]); $v.Invalidate($rg); $rg.Dispose()
+        }
+        foreach ($k in $script:AuroraKnoppen) { if ($k.Visible) { $k.Invalidate() } }
     }
     # Wachtrij op Overzicht: tegel onder de muis groeit en speelt zijn voorbeeld af.
     try { if (Wacht-Stap $dt) { $druk = $true } } catch { }
@@ -746,51 +859,84 @@ function Bezig-Balk {
 }
 # Hoofdknop: verloop van limoen naar cyaan met donkere tekst. Wisselt een knop van stijl (BackColor), dan tekent hij weer gewoon.
 function Verloop-Knop($k) {
-    $thema = $script:Thema; $grijs = Kleur '#3A4150'; $bw = $script:Bw
+    $bw = $script:Bw
     $st = Bw-Staat $k
-    $k.Add_Paint({
-        param($s, $e)
-        $a1 = $thema.A1; $a2 = $thema.A2; $l1 = $thema.L1; $l2 = $thema.L2
-        if ($s.BackColor.ToArgb() -ne $a1.ToArgb()) { return }
-        $vak = $s.ClientRectangle
-        if ($vak.Width -lt 2 -or $vak.Height -lt 2) { return }
-        $g = $e.Graphics
-        if (-not $s.Enabled) { $vb = New-Object System.Drawing.SolidBrush($grijs) }
-        else {
-            # Hover loopt vloeiend over (h van 0 naar 1) in plaats van in een keer.
-            $h = $st.H
-            $c1 = [System.Drawing.Color]::FromArgb([int]($a1.R + ($l1.R - $a1.R) * $h), [int]($a1.G + ($l1.G - $a1.G) * $h), [int]($a1.B + ($l1.B - $a1.B) * $h))
-            $c2 = [System.Drawing.Color]::FromArgb([int]($a2.R + ($l2.R - $a2.R) * $h), [int]($a2.G + ($l2.G - $a2.G) * $h), [int]($a2.B + ($l2.B - $a2.B) * $h))
-            $vb = New-Object System.Drawing.Drawing2D.LinearGradientBrush($vak, $c1, $c2, 0.0)
-        }
-        $g.FillRectangle($vb, $vak); $vb.Dispose()
-        if ($s.Enabled -and $bw.Aan) {
-            # Glans: na de golf over de kaarten glijdt er een schuine lichtstreep over de knop (elke 9 seconden).
-            $u = (($bw.T - 1.2 - $st.Fase * 0.4) % 9.0) / 0.9
-            if ($u -ge 0.0 -and $u -lt 1.0) {
-                $bb = 80; $x = [int](-$bb + ($vak.Width + $bb) * $u)
-                $gv = New-Object System.Drawing.Rectangle($x, 0, $bb, $vak.Height)
-                $wit = [System.Drawing.Color]::White
-                $gb = New-Object System.Drawing.Drawing2D.LinearGradientBrush($gv, $wit, $wit, 20.0)
-                $gm = New-Object System.Drawing.Drawing2D.ColorBlend(3)
-                $gm.Colors = @([System.Drawing.Color]::FromArgb(0, $wit), [System.Drawing.Color]::FromArgb(160, $wit), [System.Drawing.Color]::FromArgb(0, $wit))
-                $gm.Positions = [single[]]@(0.0, 0.5, 1.0); $gb.InterpolationColors = $gm
-                $g.FillRectangle($gb, $gv); $gb.Dispose()
-            }
-            # Klik: korte lichtflits.
-            $f = ($bw.T - $st.Druk) / 0.35
-            if ($f -ge 0.0 -and $f -lt 1.0) {
-                $fb = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb([int](120 * (1.0 - $f)), [System.Drawing.Color]::White))
-                $g.FillRectangle($fb, $vak); $fb.Dispose()
-            }
-        }
-        [System.Windows.Forms.TextRenderer]::DrawText($g, $s.Text, $s.Font, $vak, $s.ForeColor,
-            [System.Windows.Forms.TextFormatFlags]'VerticalCenter, HorizontalCenter, NoPrefix, WordBreak')
-    }.GetNewClosure())
+    $k.Add_Paint({ param($s, $e) $msw = [Diagnostics.Stopwatch]::StartNew(); try { Teken-Knop $s $e.Graphics } catch { }; Meet 'knoppen' $msw $s })
     $k.Add_MouseEnter({ param($s, $e) $st.Doel = 1.0; if (-not $bw.Aan) { $st.H = 1.0 }; $bw.Wek = $true; $s.Invalidate() }.GetNewClosure())
     $k.Add_MouseLeave({ param($s, $e) $st.Doel = 0.0; if (-not $bw.Aan) { $st.H = 0.0 }; $bw.Wek = $true; $s.Invalidate() }.GetNewClosure())
     $k.Add_MouseDown({ param($s, $e) $st.Druk = $bw.T; $bw.Wek = $true; $s.Invalidate() }.GetNewClosure())
     $script:BwKnoppen.Add($k)
+}
+# Knop helemaal zelf tekenen: een pil met gladde randen (anti-aliasing), hoofdknop met verloop in de kanaalkleur,
+# andere knoppen rustig met een dunne rand die onder de muis oplicht. Glans en klikflits blijven binnen de pil.
+$script:AuroraKnoppen = New-Object System.Collections.Generic.HashSet[object]
+function Teken-Knop($s, $g) {
+    $w = $s.Width; $h = $s.Height
+    if ($w -lt 6 -or $h -lt 6) { return }
+    $st = Bw-Staat $s; $bw = $script:Bw; $th = $script:Thema
+    if (Teken-Achter $s $g) { [void]$script:AuroraKnoppen.Add($s) }
+    $g.SmoothingMode = 'AntiAlias'
+    $r = [single][Math]::Min(($h - 1) / 2.0, 22.0)
+    $pad = Rond-Pad 0.5 0.5 ($w - 1) ($h - 1) $r
+    $hoofd = $s.BackColor.ToArgb() -eq $th.A1.ToArgb()
+    $vak = New-Object System.Drawing.Rectangle(0, 0, $w, $h)
+    $tekst = $s.ForeColor
+    try {
+        if (-not $s.Enabled) {
+            $b = New-Object System.Drawing.SolidBrush($cKaart2); $g.FillPath($b, $pad); $b.Dispose()
+            $pen = New-Object System.Drawing.Pen($cRand, 1); $g.DrawPath($pen, $pad); $pen.Dispose()
+            $tekst = Kleur '#6B7190'
+        } elseif ($hoofd) {
+            $c1 = Bw-Meng $th.A1 $th.L1 $st.H; $c2 = Bw-Meng $th.A2 $th.L2 $st.H
+            $vb = New-Object System.Drawing.Drawing2D.LinearGradientBrush($vak, $c1, $c2, 0.0); $g.FillPath($vb, $pad); $vb.Dispose()
+        } else {
+            $b = New-Object System.Drawing.SolidBrush((Bw-Meng $s.BackColor $cZweef $st.H)); $g.FillPath($b, $pad); $b.Dispose()
+            $rk = $s.FlatAppearance.BorderColor
+            if ($rk.A -eq 0 -or $s.FlatAppearance.BorderSize -eq 0) { $rk = $cRand }
+            $pen = New-Object System.Drawing.Pen((Bw-Meng $rk $th.A1 (0.55 * $st.H)), 1); $g.DrawPath($pen, $pad); $pen.Dispose()
+        }
+        if ($s.Enabled -and $bw.Aan) {
+            $g.SetClip($pad)
+            if ($hoofd) {
+                # Glans: elke 9 seconden glijdt er een schuine lichtstreep over de hoofdknop.
+                $u = (($bw.T - 1.2 - $st.Fase * 0.4) % 9.0) / 0.9
+                if ($u -ge 0.0 -and $u -lt 1.0) {
+                    $bb = 80; $x = [int](-$bb + ($w + $bb) * $u)
+                    $gv = New-Object System.Drawing.Rectangle($x, 0, $bb, $h)
+                    $wit = [System.Drawing.Color]::White
+                    $gb = New-Object System.Drawing.Drawing2D.LinearGradientBrush($gv, $wit, $wit, 20.0)
+                    $gm = New-Object System.Drawing.Drawing2D.ColorBlend(3)
+                    $gm.Colors = @([System.Drawing.Color]::FromArgb(0, $wit), [System.Drawing.Color]::FromArgb(150, $wit), [System.Drawing.Color]::FromArgb(0, $wit))
+                    $gm.Positions = [single[]]@(0.0, 0.5, 1.0); $gb.InterpolationColors = $gm
+                    $g.FillRectangle($gb, $gv); $gb.Dispose()
+                }
+            }
+            # Klik: korte lichtflits.
+            $f = ($bw.T - $st.Druk) / 0.35
+            if ($f -ge 0.0 -and $f -lt 1.0) {
+                $fb = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb([int](110 * (1.0 - $f)), [System.Drawing.Color]::White)); $g.FillRectangle($fb, $vak); $fb.Dispose()
+            }
+            $g.ResetClip()
+        }
+    } finally { $pad.Dispose() }
+    $tv = New-Object System.Drawing.Rectangle(6, 0, ($w - 12), $h)
+    [System.Windows.Forms.TextRenderer]::DrawText($g, $s.Text, $s.Font, $tv, $tekst, [System.Windows.Forms.TextFormatFlags]'VerticalCenter, HorizontalCenter, NoPrefix, SingleLine, EndEllipsis')
+}
+# Menu onderin: gekozen pagina is een witte pil, de rest licht onder de muis zacht op.
+function Teken-NavKnop($s, $g) {
+    $w = $s.Width; $h = $s.Height
+    if ($w -lt 6 -or $h -lt 6) { return }
+    $b = New-Object System.Drawing.SolidBrush($cDok); $g.FillRectangle($b, 0, 0, $w, $h); $b.Dispose()
+    $actief = ([string]$s.Tag -eq $script:huidigePagina)
+    $hv = (Bw-Staat $s).H
+    $g.SmoothingMode = 'AntiAlias'
+    $kl = $null; $tk = Bw-Meng $cZacht $cTekst $hv
+    if ($actief) { $kl = $cTekst; $tk = $cAchter } elseif ($hv -gt 0.01) { $kl = Bw-Meng $cDok (Kleur '#2A2E42') $hv }
+    if ($kl) {
+        $pad = Rond-Pad 0.5 0.5 ($w - 1) ($h - 1) ([single](($h - 1) / 2.0))
+        $b = New-Object System.Drawing.SolidBrush($kl); $g.FillPath($b, $pad); $b.Dispose(); $pad.Dispose()
+    }
+    [System.Windows.Forms.TextRenderer]::DrawText($g, $s.Text, $s.Font, (New-Object System.Drawing.Rectangle(0, 0, $w, $h)), $tk, [System.Windows.Forms.TextFormatFlags]'VerticalCenter, HorizontalCenter, NoPrefix, SingleLine')
 }
 function Knop([string]$tekst, [string]$soort, [scriptblock]$actie) {
     $k = New-Object System.Windows.Forms.Button
@@ -803,7 +949,6 @@ function Knop([string]$tekst, [string]$soort, [scriptblock]$actie) {
         default  { $k.BackColor = $cKaart2; $k.ForeColor = $cTekst; $k.FlatAppearance.BorderColor = (Kleur '#343A55'); $k.FlatAppearance.MouseOverBackColor = $cZweef }
     }
     Verloop-Knop $k
-    Rond $k 20
     $script:KnopActies[$k] = $actie
     $k.Add_Click({ param($s, $e) Doe-Knop $s $e })
     return $k
@@ -829,6 +974,36 @@ function Label-Maak([string]$tekst, $font, $kleur) {
     $l.UseMnemonic = $false; $l.Text = $tekst; $l.Font = $font; $l.ForeColor = $kleur; $l.AutoSize = $true; $l.Margin = '0,0,0,6'
     return $l
 }
+# Invoerveld zonder de harde vierkante rand van Windows: de ouder tekent er een afgerond vak omheen
+# (gladde rand, in de kanaalkleur zolang je erin typt). Het veld heeft daarvoor 12 pixels marge rondom.
+$script:Invoeren = New-Object System.Collections.Generic.HashSet[object]
+$script:InvoerOuders = New-Object System.Collections.Generic.HashSet[object]
+function Mooi-Invoer($t) {
+    $t.BorderStyle = 'None'; $t.BackColor = $cKaart2
+    [void]$script:Invoeren.Add($t)
+    $t.Add_ParentChanged({ param($s, $e) Koppel-InvoerOuder $s })
+    $t.Add_GotFocus({ param($s, $e) if ($s.Parent) { $s.Parent.Invalidate() } })
+    $t.Add_LostFocus({ param($s, $e) if ($s.Parent) { $s.Parent.Invalidate() } })
+    $t.Add_LocationChanged({ param($s, $e) if ($s.Parent) { $s.Parent.Invalidate() } })
+    $t.Add_SizeChanged({ param($s, $e) if ($s.Parent) { $s.Parent.Invalidate() } })
+    $t.Add_VisibleChanged({ param($s, $e) if ($s.Parent) { $s.Parent.Invalidate() } })
+}
+function Koppel-InvoerOuder($t) {
+    $p = $t.Parent
+    if ($p -and $script:InvoerOuders.Add($p)) { $p.Add_Paint({ param($s, $e) $msw = [Diagnostics.Stopwatch]::StartNew(); try { Teken-Invoeren $s $e.Graphics } catch { }; Meet 'invoer' $msw }) }
+}
+function Teken-Invoeren($p, $g) {
+    $oud = $g.SmoothingMode; $g.SmoothingMode = 'AntiAlias'
+    foreach ($t in $p.Controls) {
+        if (-not $script:Invoeren.Contains($t) -or -not $t.Visible) { continue }
+        $x = $t.Left - 10; $y = $t.Top - 8; $w = $t.Width + 20; $h = $t.Height + 16
+        $pad = Rond-Pad ($x + 0.5) ($y + 0.5) ($w - 1) ($h - 1) 10
+        $b = New-Object System.Drawing.SolidBrush($t.BackColor); $g.FillPath($b, $pad); $b.Dispose()
+        $rk = $(if ($t.Focused) { $script:Thema.A1 } else { Kleur '#343A55' })
+        $pen = New-Object System.Drawing.Pen($rk, 1); $g.DrawPath($pen, $pad); $pen.Dispose(); $pad.Dispose()
+    }
+    $g.SmoothingMode = $oud
+}
 # Minder flikkeren en geen restjes bij scrollen.
 function Dubbel($c) {
     try { $c.GetType().GetProperty('DoubleBuffered', [Reflection.BindingFlags]'NonPublic,Instance').SetValue($c, $true, $null) } catch { }
@@ -837,8 +1012,21 @@ function Dubbel($c) {
 try { Add-Type -Namespace Kliplab -Name Stijl -ErrorAction Stop -MemberDefinition '[DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr h, int i);' } catch { }
 try { Add-Type -Namespace Kliplab -Name Bericht -ErrorAction Stop -MemberDefinition '[DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr h, int m, IntPtr w, IntPtr l);' } catch { }
 try { Add-Type -Namespace Kliplab -Name Thema -ErrorAction Stop -MemberDefinition '[DllImport("uxtheme.dll", CharSet = CharSet.Unicode)] public static extern int SetWindowTheme(IntPtr h, string app, string id);' } catch { }
+# Windows laat schuifbalken pas donker tekenen als de app (en het venster) donker toestaat. Dat gaat via twee functies
+# zonder naam in uxtheme.dll (nummer 135 en 133, sinds Windows 10 1809, build 17763). Ouder of mislukt: dan gewoon licht.
+$script:DonkerToegestaan = $false
+try {
+    if ([Environment]::OSVersion.Version.Build -ge 17763) {
+        Add-Type -Namespace Kliplab -Name DonkerApp -ErrorAction Stop -MemberDefinition @'
+[DllImport("uxtheme.dll", EntryPoint = "#135")] public static extern int SetPreferredAppMode(int mode);
+[DllImport("uxtheme.dll", EntryPoint = "#133")] public static extern bool AllowDarkModeForWindow(IntPtr h, bool allow);
+'@
+        [void][Kliplab.DonkerApp]::SetPreferredAppMode(1)
+        $script:DonkerToegestaan = $true
+    }
+} catch { }
 function Donker($c) {
-    $zet = { param($s, $e) try { [void][Kliplab.Thema]::SetWindowTheme($s.Handle, 'DarkMode_Explorer', $null) } catch { } }
+    $zet = { param($s, $e) try { if ($script:DonkerToegestaan) { [void][Kliplab.DonkerApp]::AllowDarkModeForWindow($s.Handle, $true) }; [void][Kliplab.Thema]::SetWindowTheme($s.Handle, 'DarkMode_Explorer', $null) } catch { } }
     $c.Add_HandleCreated($zet)
     if ($c.IsHandleCreated) { & $zet $c $null }
 }
@@ -858,7 +1046,8 @@ function Nieuwe-Keuze {
     $c = $null
     try { $c = New-Object Kliplab.Keuze } catch { $c = New-Object System.Windows.Forms.ComboBox; $c.DropDownStyle = 'DropDownList'; Donkere-Keuze $c }
     $c.BackColor = $cKaart2; $c.ForeColor = $cTekst; $c.Cursor = 'Hand'
-    try { $c.Accent = $script:Thema.A1; $c.Kies = $cSelectie } catch { }
+    try { $c.Accent = $script:Thema.A1; $c.Kies = $cSelectie; $c.ItemHeight = 28 } catch { }
+    try { $c.TekenAchter = [System.Action[System.Windows.Forms.Control, System.Drawing.Graphics]]{ param($s, $g) if (Teken-Achter $s $g) { [void]$script:AuroraKnoppen.Add($s) } } } catch { }
     $script:Keuzes.Add($c)
     return $c
 }
@@ -927,9 +1116,11 @@ namespace Kliplab {
     }
     // Keuzelijst die zichzelf helemaal tekent: Windows tekent een gesloten keuzelijst anders altijd wit.
     public class Keuze : ComboBox {
-        public Color Rand = Color.FromArgb(0x2C, 0x35, 0x45), Accent = Color.FromArgb(0xC8, 0xF5, 0x60), Pijl = Color.FromArgb(0x9A, 0xA6, 0xB8), Kies = Color.FromArgb(0x1A, 0x2A, 0x22);
+        public Color Rand = Color.FromArgb(0x34, 0x3A, 0x55), Accent = Color.FromArgb(0xC8, 0xF5, 0x60), Pijl = Color.FromArgb(0x9A, 0xA6, 0xB8), Kies = Color.FromArgb(0x1A, 0x2A, 0x22);
         // Gekleurde stip voor een regel (bijvoorbeeld de kleur van elk kanaal). Leeg (Transparent) = geen stip.
         public System.Collections.Generic.List<Color> Stippen = null;
+        // Tekent wat er achter de keuzelijst ligt (de aurora of de kleur van de kaart), voor de ronde hoeken.
+        public Action<Control, Graphics> TekenAchter = null;
         Color Stip(int i) { return (Stippen != null && i >= 0 && i < Stippen.Count) ? Stippen[i] : Color.Transparent; }
         void TekenStip(Graphics g, Color c, int x, int midden) {
             if (c.A == 0) return;
@@ -938,6 +1129,12 @@ namespace Kliplab {
             g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.Default;
         }
         bool boven;
+        static System.Drawing.Drawing2D.GraphicsPath RondPad(float x, float y, float w, float h, float r) {
+            System.Drawing.Drawing2D.GraphicsPath p = new System.Drawing.Drawing2D.GraphicsPath(); float d = 2 * r;
+            p.AddArc(x, y, d, d, 180, 90); p.AddArc(x + w - d, y, d, d, 270, 90);
+            p.AddArc(x + w - d, y + h - d, d, d, 0, 90); p.AddArc(x, y + h - d, d, d, 90, 90); p.CloseFigure();
+            return p;
+        }
         public Keuze() {
             DropDownStyle = ComboBoxStyle.DropDownList; DrawMode = DrawMode.OwnerDrawFixed; ItemHeight = 24; FlatStyle = FlatStyle.Flat;
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
@@ -949,8 +1146,19 @@ namespace Kliplab {
         protected override void OnSelectedIndexChanged(EventArgs e) { Invalidate(); base.OnSelectedIndexChanged(e); }
         protected override void OnPaint(PaintEventArgs e) {
             Graphics g = e.Graphics;
-            using (SolidBrush b = new SolidBrush(BackColor)) g.FillRectangle(b, ClientRectangle);
-            using (Pen p = new Pen((boven || Focused) ? Accent : Rand)) g.DrawRectangle(p, 0, 0, Width - 1, Height - 1);
+            // Hoeken: de kleur van wat erachter ligt; daarna een afgerond vak met gladde rand.
+            bool klaar = false;
+            if (TekenAchter != null) { try { TekenAchter(this, g); klaar = true; } catch { } }
+            if (!klaar) {
+                Control o = Parent; while (o != null && o.BackColor.A < 255) o = o.Parent;
+                using (SolidBrush b = new SolidBrush(o != null ? o.BackColor : BackColor)) g.FillRectangle(b, ClientRectangle);
+            }
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            using (System.Drawing.Drawing2D.GraphicsPath pad = RondPad(0.5f, 0.5f, Width - 1f, Height - 1f, 9f)) {
+                using (SolidBrush b = new SolidBrush(BackColor)) g.FillPath(b, pad);
+                using (Pen p = new Pen((boven || Focused) ? Accent : Rand)) g.DrawPath(p, pad);
+            }
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.Default;
             string t = SelectedIndex >= 0 ? GetItemText(SelectedItem) : Text;
             Color st = Stip(SelectedIndex);
             int tx = st.A == 0 ? 10 : 28;
@@ -996,7 +1204,7 @@ function Kaart([string]$titel, [switch]$Vast, [int]$Kolommen = 1) {
     $p.BackColor = $cKaart; $p.Dock = 'Fill'; $p.Margin = '8,8,8,8'; $p.Padding = '22,18,22,18'
     if ($Vast) { $p.AutoSize = $false }
     if ($titel) { $t = Label-Maak $titel $fKop $cTekst; $t.Margin = '0,0,0,8'; [void](Regel $p $t) }
-    Rond $p 22
+    Glad-Vlak $p 22
     Gloed-Rand $p 22 -Licht:([bool]$titel)
     return $p
 }
@@ -1020,7 +1228,7 @@ function Rek-Kolom($lv) {
     # Reken vanaf de buitenmaat (zonder rand gelijk aan de lijst met schuifbalk) en houd ruimte voor de
     # schuifbalk zodra er meer regels zijn dan passen. Zo komt er nooit een horizontale schuifbalk bij,
     # ook niet als Windows de verticale balk pas na het vullen toont.
-    $ruimte = $lv.Width - 4
+    $ruimte = $lv.Width   # precies vol: anders tekent Windows rechts in de kop een licht streepje
     if ($lv.Items.Count -gt 0) {
         $boven = 32; $hoog = 30
         try { if ($lv.IsHandleCreated) { $r0 = $lv.GetItemRect(0); if ($r0.Height -gt 0) { $boven = $r0.Top; $hoog = $r0.Height } } } catch { }
@@ -1097,11 +1305,7 @@ $icoon = Join-Path $app 'Kliplab.ico'
 if (-not (Test-Path -LiteralPath $icoon)) { $icoon = Join-Path $app 'Stream-app.ico' }
 if (Test-Path -LiteralPath $icoon) { try { $form.Icon = New-Object System.Drawing.Icon($icoon) } catch { } }
 Kliplab-TaakbalkVenster $form
-# Donkere titelbalk (Windows 11)
-try {
-    Add-Type -Namespace Kliplab -Name Dwm -MemberDefinition '[DllImport("dwmapi.dll")] public static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);' -ErrorAction Stop
-    $form.Add_HandleCreated({ $een = 1; [void][Kliplab.Dwm]::DwmSetWindowAttribute($form.Handle, 20, [ref]$een, 4) })
-} catch { }
+# (Donkere titelbalk: dat doet Kliplab-TaakbalkVenster hierboven.)
 
 # ----- balk bovenaan en menu onderin (stijl Aurora Bento) -----
 # Bovenaan: logo en naam links, kanaal en versie en de status van de clip-hulp rechts.
@@ -1147,7 +1351,7 @@ $zij.Controls.Add($werk)
 $script:zijStatus = New-Object System.Windows.Forms.Panel
 $zijStatus.BackColor = $cKaart; $zijStatus.Size = '300,46'
 Dubbel $zijStatus
-Rond $zijStatus 23
+Glad-Vlak $zijStatus 23
 Gloed-Rand $zijStatus 23
 # Draait de clip-hulp, dan loopt er onderin een scanlijn heen en weer (Kliplab is aan het werk).
 $script:hulpAan = $false
@@ -1237,20 +1441,9 @@ foreach ($naam in 'Aan de slag', 'Overzicht', 'Clips', 'Posten', 'Instellingen')
     $b.Tag = $naam
     $b.Add_Click({ param($s, $e) Toon-Pagina ([string]$s.Tag) })
     # Onder de muis licht de knop zacht op (vloeiend); de gekozen pagina is een witte pil.
-    $b.Add_Paint({
-        param($s, $e)
-        $actief = ([string]$s.Tag -eq $script:huidigePagina)
-        if ($actief) { return }
-        $hv = (Bw-Staat $s).H
-        if ($hv -le 0.01) { return }
-        $g = $e.Graphics
-        $b2 = New-Object System.Drawing.SolidBrush((Bw-Meng $cDok (Kleur '#2A2E42') $hv)); $g.FillRectangle($b2, $s.ClientRectangle); $b2.Dispose()
-        [System.Windows.Forms.TextRenderer]::DrawText($g, $s.Text, $s.Font, $s.ClientRectangle, (Bw-Meng $cZacht $cTekst $hv),
-            [System.Windows.Forms.TextFormatFlags]'VerticalCenter, HorizontalCenter, NoPrefix')
-    })
+    $b.Add_Paint({ param($s, $e) $msw = [Diagnostics.Stopwatch]::StartNew(); try { Teken-NavKnop $s $e.Graphics } catch { }; Meet 'menu' $msw $s })
     $b.Add_MouseEnter({ param($s, $e) $st = Bw-Staat $s; $st.Doel = 1.0; if (-not $script:Bw.Aan) { $st.H = 1.0 }; Bw-Wek; $s.Invalidate() })
     $b.Add_MouseLeave({ param($s, $e) $st = Bw-Staat $s; $st.Doel = 0.0; if (-not $script:Bw.Aan) { $st.H = 0.0 }; Bw-Wek; $s.Invalidate() })
-    Rond $b 23
     $zijNav.Controls.Add($b); $navKnoppen[$naam] = $b
 }
 
@@ -1463,12 +1656,19 @@ $script:knopHulp = Knop 'Clip-hulp starten' 'gewoon' {
 $rijHeld = Regel $kHulp (Knoppenrij @($knopClips, $knopHulp))
 $rijHeld.BackColor = [System.Drawing.Color]::Transparent
 # Grote letters als er ruimte is; in een smal venster iets kleiner (dan past de zin op twee regels).
-$kHulp.Add_Resize({ param($s, $e) $f = $(if ($s.Width -ge 620) { $fReus } else { $fHeld }); if ($lblHeld.Font -ne $f) { $lblHeld.Font = $f } })
+# Met speling (groot vanaf 640, klein onder 600): anders kan het blijven wisselen als de schuifbalk door de andere
+# letter verschijnt en weer verdwijnt (17 pixels breedte), en blijft Kliplab bezig met opnieuw indelen.
+$kHulp.Add_Resize({ param($s, $e)
+    $f = $lblHeld.Font
+    if ($s.Width -ge 640) { $f = $fReus } elseif ($s.Width -lt 600) { $f = $fHeld }
+    if ($lblHeld.Font -ne $f) { $lblHeld.Font = $f } })
 # Zachte kleurvlek in de grote tegel (kanaalkleur linksboven, blauw rechtsonder), zoals de aurora erachter.
-$kHulp.Add_Paint({
-    param($s, $e)
+$kHulp.Add_Paint({ param($s, $e) try { Teken-HulpVlek $s $e.Graphics } catch { } })
+# Knoppen in deze tegel tekenen dezelfde vlekken achter hun ronde hoeken (anders zie je een donker blok om de knop).
+$script:AchterExtra[$kHulp] = { param($s, $g) Teken-HulpVlek $s $g }
+function Teken-HulpVlek($s, $g) {
     if ($s.Width -lt 40 -or $s.Height -lt 40) { return }
-    $g = $e.Graphics; $g.SmoothingMode = 'AntiAlias'
+    $g.SmoothingMode = 'AntiAlias'
     foreach ($v in @(@($script:Thema.A1, 0.18, 0.10, 0.75, 60), @($cAurora[0], 0.95, 1.0, 0.7, 45))) {
         $rx = $s.Width * $v[3]; $ry = $s.Height * $v[3] * 1.1
         $p = New-Object System.Drawing.Drawing2D.GraphicsPath
@@ -1477,7 +1677,7 @@ $kHulp.Add_Paint({
         $pb.CenterColor = [System.Drawing.Color]::FromArgb([int]$v[4], $v[0]); $pb.SurroundColors = @([System.Drawing.Color]::FromArgb(0, $v[0]))
         $g.FillPath($pb, $p); $pb.Dispose(); $p.Dispose()
     }
-})
+}
 # Starten of stoppen; de knop zelf blijft rustig (de hoofdknop is "Bekijk de clips").
 function Zet-HulpKnop([bool]$draait) {
     $knopHulp.Text = $(if ($draait) { 'Clip-hulp stoppen' } else { 'Clip-hulp starten' })
@@ -1590,7 +1790,7 @@ $raster.Controls.Add($kMappen, 2, 3); $raster.SetColumnSpan($kMappen, 2)
 $script:Wacht = @{
     Tegels = (New-Object System.Collections.Generic.List[object]); Laatst = [datetime]::MinValue; Sleutel = ''
     Banen = (New-Object System.Collections.Generic.List[object]); Bezig = $null; Map = (Join-Path $hulp 'voorbeelden'); Mislukt = @{}
-    Ffmpeg = $null; Fps = 10.0; Breed = 160
+    Ffmpeg = $null; Fps = 10.0; Breed = 200; Stil = 0
 }
 $script:wachtTimer = New-Object System.Windows.Forms.Timer
 $script:wachtTimer.Interval = 700
@@ -1599,8 +1799,8 @@ foreach ($i in 0..5) {
     $p = New-Object System.Windows.Forms.Panel
     $p.BackColor = $cKaart; $p.Cursor = 'Hand'; $p.Visible = $false
     Dubbel $p
-    $p.Tag = @{ Clip = $null; Gif = $null; Beeld = $null; Beeldjes = 0; Beeldje = -1; H = 0.0; Doel = 0.0; Start = 0.0; Basis = [System.Drawing.Rectangle]::Empty; Melding = ''; Nr = $i }
-    $p.Add_Paint({ param($s, $e) try { Teken-WachtTegel $s $e.Graphics } catch { } })
+    $p.Tag = @{ Clip = $null; Gif = $null; Beeld = $null; Beeldjes = 0; Beeldje = -1; H = 0.0; Doel = 0.0; Start = 0.0; Basis = [System.Drawing.Rectangle]::Empty; Melding = ''; Nr = $i; Label = '' }
+    $p.Add_Paint({ param($s, $e) $msw = [Diagnostics.Stopwatch]::StartNew(); try { Teken-WachtTegel $s $e.Graphics } catch { }; Meet 'wachttegels' $msw })
     $p.Add_MouseEnter({ param($s, $e) Wacht-Muis $s $true })
     $p.Add_MouseLeave({ param($s, $e) Wacht-Muis $s $false })
     $p.Add_Click({ param($s, $e) Open-WachtClip $s })
@@ -1608,6 +1808,7 @@ foreach ($i in 0..5) {
 }
 # Plaats en maat van de tegels: zes vakken over de hele breedte (9:16), met ruimte om onder de muis te groeien.
 $script:zetWacht = {
+    if ($null -ne $script:Meet) { $script:Meet['wachtrij-maat (keer)'] = [int]$script:Meet['wachtrij-maat (keer)'] + 1 }
     # (Let op: in PowerShell zijn $breed en $Breed dezelfde variabele; daarom geen $W naast $w.)
     $breed = $rijWacht.ClientSize.Width
     if ($breed -lt 60) { return }
@@ -1618,6 +1819,17 @@ $script:zetWacht = {
     $hMax = [Math]::Max(178, [int](($vrij - 4) / 1.14))
     $w = [int][Math]::Min([Math]::Min(150, [Math]::Floor(($breed - 5 * $gat) / 6)), [Math]::Floor($hMax * 9 / 16))
     $w = [Math]::Max(60, $w)
+    # Tegen heen-en-weer: een grotere rij kan een schuifbalk geven, die maakt alles smaller, waardoor de rij weer kleiner
+    # wordt, enzovoort (dat kostte veel processortijd). Springt de maat terug naar die van twee keer geleden, dan blijft
+    # de kleinste van de twee staan tot het venster een andere maat krijgt.
+    $fs = [string]$form.ClientSize
+    $wm = $script:WachtMaat
+    if ($wm.F -ne $fs) { $wm.F = $fs; $wm.Slot = 0; $wm.Hist.Clear() }
+    if ($wm.Slot -gt 0) { $w = [Math]::Min($w, $wm.Slot) }
+    elseif ($wm.Hist.Count -ge 2 -and $w -eq $wm.Hist[$wm.Hist.Count - 2] -and $w -ne $wm.Hist[$wm.Hist.Count - 1]) {
+        $wm.Slot = [Math]::Min($w, $wm.Hist[$wm.Hist.Count - 1]); $w = $wm.Slot
+    }
+    if ($wm.Hist.Count -eq 0 -or $wm.Hist[$wm.Hist.Count - 1] -ne $w) { $wm.Hist.Add($w); if ($wm.Hist.Count -gt 6) { $wm.Hist.RemoveAt(0) } }
     $h = [int]($w * 16 / 9)
     $rh = [int][Math]::Ceiling($h * 1.14) + 4
     if ($rijWacht.Height -ne $rh) { $rijWacht.Height = $rh }
@@ -1627,8 +1839,10 @@ $script:zetWacht = {
         $st.Basis = New-Object System.Drawing.Rectangle([int]($st.Nr * $stap), [int](($rh - $h) / 2), $w, $h)
         Zet-WachtMaat $t
     }
-    $lWachtLeeg.MaximumSize = New-Object System.Drawing.Size([Math]::Max(100, $breed), 0)
+    $mx = [Math]::Max(100, $breed)
+    if ($lWachtLeeg.MaximumSize.Width -ne $mx) { $lWachtLeeg.MaximumSize = New-Object System.Drawing.Size($mx, 0) }
 }
+$script:WachtMaat = @{ F = ''; Slot = 0; Hist = (New-Object System.Collections.Generic.List[int]) }
 $rijWacht.Add_Resize($zetWacht)
 $kWacht.Add_LocationChanged($zetWacht)
 $raster.Parent.Add_Resize($zetWacht)
@@ -1649,13 +1863,42 @@ function Rond-Pad([single]$x, [single]$y, [single]$w, [single]$h, [single]$r) {
     $p.AddArc($x + $w - $d, $y + $h - $d, $d, $d, 0, 90); $p.AddArc($x, $y + $h - $d, $d, $d, 90, 90); $p.CloseFigure()
     return $p
 }
+# Tekst inkorten tot hij in $regels regels van $breed pixels past (woord voor woord, met ... erachter).
+$script:KortCache = @{}
+function Kort-Tekst([string]$t, $font, [int]$breed, [int]$regels) {
+    $sl = $t + '|' + $breed + '|' + $regels + '|' + $font.Size
+    if ($script:KortCache.ContainsKey($sl)) { return $script:KortCache[$sl] }
+    $tf = [System.Windows.Forms.TextFormatFlags]'Left, WordBreak, NoPrefix, NoPadding'
+    $max = $font.Height * $regels + 2
+    $maat = New-Object System.Drawing.Size($breed, 1000)
+    # Een woord dat breder is dan de tegel (bijvoorbeeld een bestandsnaam) wordt eerst zelf ingekort.
+    $delen = @($t -split ' ' | ForEach-Object {
+        $wd = $_
+        if ([System.Windows.Forms.TextRenderer]::MeasureText($wd, $font).Width -gt $breed) {
+            while ($wd.Length -gt 2 -and [System.Windows.Forms.TextRenderer]::MeasureText($wd + [char]0x2026, $font).Width -gt $breed) { $wd = $wd.Substring(0, $wd.Length - 1) }
+            $wd = $wd + [char]0x2026
+        }
+        $wd })
+    $t = $delen -join ' '
+    $uit = $t
+    if ([System.Windows.Forms.TextRenderer]::MeasureText($t, $font, $maat, $tf).Height -gt $max) {
+        $woorden = @($t -split ' ')
+        for ($n = $woorden.Count - 1; $n -ge 1; $n--) {
+            $uit = (($woorden[0..($n - 1)]) -join ' ').TrimEnd(',', '.', ' ', '-') + [char]0x2026
+            if ([System.Windows.Forms.TextRenderer]::MeasureText($uit, $font, $maat, $tf).Height -le $max) { break }
+        }
+    }
+    if ($script:KortCache.Count -gt 500) { $script:KortCache.Clear() }
+    $script:KortCache[$sl] = $uit
+    return $uit
+}
 function Teken-WachtTegel($s, $g) {
     $st = $s.Tag; $w = $s.Width; $h = $s.Height
     if ($w -lt 12 -or $h -lt 12) { return }
     $g.Clear($cKaart)
-    $g.SmoothingMode = 'AntiAlias'; $g.InterpolationMode = 'Bilinear'; $g.PixelOffsetMode = 'Half'
+    $g.SmoothingMode = 'AntiAlias'; $g.InterpolationMode = 'HighQualityBilinear'; $g.PixelOffsetMode = 'Half'
     $r = [single]14
-    $pad = Rond-Pad 0 0 ($w - 1) ($h - 1) $r
+    $pad = Rond-Pad 0.5 0.5 ($w - 1) ($h - 1) $r
     try {
         if ($st.Beeld) {
             # Beeld vult de tegel (bijsnijden waar nodig), via een textuur zodat de hoeken glad blijven.
@@ -1680,11 +1923,22 @@ function Teken-WachtTegel($s, $g) {
         $vb = New-Object System.Drawing.Drawing2D.LinearGradientBrush($onder, [System.Drawing.Color]::FromArgb(0, 0, 0, 0), [System.Drawing.Color]::FromArgb(215, 0, 0, 0), 90.0)
         $oud = $g.Clip; $g.SetClip($pad); $g.FillRectangle($vb, $onder); $g.Clip = $oud; $vb.Dispose()
         if ($st.Clip) {
-            $vak = New-Object System.Drawing.Rectangle(9, ($h - 56), ($w - 18), 50)
-            [System.Windows.Forms.TextRenderer]::DrawText($g, [string]$st.Clip.Title, $fKlein, $vak, [System.Drawing.Color]::White,
-                [System.Windows.Forms.TextFormatFlags]'Bottom, Left, WordBreak, EndEllipsis, NoPrefix')
-            # Viraal-score linksboven.
-            if ($st.Clip.Score -ge 0) {
+            # Titel onderin: hooguit drie regels, anders ingekort met ... (nooit afgesneden tekst).
+            $tf = [System.Windows.Forms.TextFormatFlags]'Left, WordBreak, NoPrefix, NoPadding'
+            $tt = Kort-Tekst ([string]$st.Clip.Title) $fKlein ($w - 18) 3
+            $th = [System.Windows.Forms.TextRenderer]::MeasureText($tt, $fKlein, (New-Object System.Drawing.Size(($w - 18), 1000)), $tf).Height
+            $vak = New-Object System.Drawing.Rectangle(9, ($h - 9 - $th), ($w - 18), $th)
+            [System.Windows.Forms.TextRenderer]::DrawText($g, $tt, $fKlein, $vak, [System.Drawing.Color]::White, $tf)
+            # Linksboven: waarom hij niet in de wachtrij staat, of anders de viraal-score.
+            if ($st.Label) {
+                $tw = [System.Windows.Forms.TextRenderer]::MeasureText($st.Label, $fKlein, (New-Object System.Drawing.Size(500, 30)), [System.Windows.Forms.TextFormatFlags]'NoPadding, NoPrefix').Width
+                $bw2 = [Math]::Min($w - 16, $tw + 16)
+                $pil = Rond-Pad 8 8 $bw2 22 11
+                $pb = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(200, 12, 14, 24)); $g.FillPath($pb, $pil); $pb.Dispose()
+                $pp = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(120, 255, 255, 255), 1); $g.DrawPath($pp, $pil); $pp.Dispose(); $pil.Dispose()
+                [System.Windows.Forms.TextRenderer]::DrawText($g, $st.Label, $fKlein, (New-Object System.Drawing.Rectangle(8, 8, [int]$bw2, 22)), [System.Drawing.Color]::White,
+                    [System.Windows.Forms.TextFormatFlags]'HorizontalCenter, VerticalCenter, NoPrefix, SingleLine, EndEllipsis')
+            } elseif ($st.Clip.Score -ge 0) {
                 $sc = [string]$st.Clip.Score
                 $tw = [System.Windows.Forms.TextRenderer]::MeasureText($sc, $fVet).Width
                 $pil = Rond-Pad 8 8 ([Math]::Max(30, $tw + 6)) 22 11
@@ -1718,9 +1972,11 @@ function Wacht-Muis($t, [bool]$erop) {
 function Open-WachtClip($t) {
     $c = $t.Tag.Clip
     if (-not $c) { return }
+    # Niet in de wachtrij (al gepost, te lage score, losse nieuwe clip): dan de clip zelf afspelen.
+    if ($t.Tag.Label) { if (Test-Path -LiteralPath ([string]$c.Mp4)) { try { Start-Process -FilePath ([string]$c.Mp4) } catch { } }; return }
     Toon-Pagina 'Posten'
     for ($i = 0; $i -lt @($script:Shown).Count; $i++) {
-        if ([string]@($script:Shown)[$i].Key -eq [string]$c.Key) { $lvPost.Items[$i].Selected = $true; $lvPost.EnsureVisible($i); break }
+        if ([string]@($script:Shown)[$i].Mp4 -eq [string]$c.Mp4) { $lvPost.Items[$i].Selected = $true; $lvPost.EnsureVisible($i); break }
     }
 }
 # Zet beeldje $n van het voorbeeld in de tegel (het beeld wordt gekopieerd: dat tekent sneller en veiliger).
@@ -1745,7 +2001,7 @@ function Wacht-Stap([double]$dt) {
         if (-not $t.Visible) { continue }
         if ($st.H -ne $st.Doel) {
             $stap = $dt / 0.18
-            if (-not $bw.Aan) { $st.H = $st.Doel }
+            if (-not $bw.Aan -or $stap -le 0) { $st.H = $st.Doel }
             elseif ($st.H -lt $st.Doel) { $st.H = [Math]::Min($st.Doel, $st.H + $stap) }
             else { $st.H = [Math]::Max($st.Doel, $st.H - $stap) }
             Zet-WachtMaat $t; $t.Invalidate(); $druk = $true
@@ -1781,6 +2037,18 @@ function Laad-WachtGif($t, [string]$gif) {
         $st.Melding = ''
     } catch { $st.Melding = 'Geen voorbeeld'; $t.Invalidate() }
 }
+# Stilstaand beeld in de tegel (tot het bewegende voorbeeld klaar is).
+function Laad-WachtStil($t, [string]$jpg) {
+    $st = $t.Tag
+    try {
+        $ms = New-Object IO.MemoryStream(, [IO.File]::ReadAllBytes($jpg))
+        $img = [System.Drawing.Image]::FromStream($ms)
+        $bm = New-Object System.Drawing.Bitmap($img); $img.Dispose(); $ms.Dispose()
+        if ($st.Beeld) { try { $st.Beeld.Dispose() } catch { } }
+        $st.Beeld = $bm; $st.Melding = ''
+    } catch { Schrijf-WachtFout ('Beeld laden lukte niet: ' + $jpg) }
+    $t.Invalidate()
+}
 # Tegels vullen met de eerste zes clips van de wachtrij (hooguit elke 45 seconden opnieuw, of met -Nu).
 function Ververs-Wachtrij([switch]$Nu) {
     $w = $script:Wacht
@@ -1789,17 +2057,47 @@ function Ververs-Wachtrij([switch]$Nu) {
     $q = @()
     if ($script:posterGeladen) {
         $oud = $ErrorActionPreference; $ErrorActionPreference = 'Stop'
-        try { $script:All = @(Get-AllClips); $script:Queue = @(Get-Queue $script:All); $q = @($script:Queue) } catch { $q = @() } finally { $ErrorActionPreference = $oud }
+        try { $script:All = @(Get-AllClips); $script:Queue = @(Get-Queue $script:All); $q = @($script:Queue) }
+        catch { $q = @(); Schrijf-WachtFout ('Wachtrij lezen lukte niet: ' + $_.Exception.Message) }
+        finally { $ErrorActionPreference = $oud }
     }
     $tiktok = @($script:All | Where-Object { $_.Gepost -and -not $_.TikTok -and $_.YouTubeId -ne 'al eerder gepost' }).Count
     $lblWachtAantal.Text = [string]$q.Count
     $lblWachtKlein.Text = $(if ($q.Count) { $(if ($tiktok) { [string]$tiktok + ' nog naar TikTok' } else { 'klaar om te posten' }) } else { 'nog leeg' })
     $lblHeld.Text = $(if ($q.Count -eq 1) { '1 clip staat klaar.' } elseif ($q.Count) { [string]$q.Count + ' clips staan klaar.' } else { 'Nog geen clips klaar.' })
-    Vul-WachtTegels @($q | Select-Object -First 6)
+    # Minder dan zes in de wachtrij: aanvullen met je nieuwste andere clips (met een label waarom ze niet in de wachtrij staan),
+    # zodat je hier altijd je clips ziet zolang er clips zijn.
+    $tegels = New-Object System.Collections.Generic.List[object]
+    $gezien = @{}
+    foreach ($c in @($q | Select-Object -First 6)) { $tegels.Add(@{ Clip = $c; Label = '' }); $gezien[[string]$c.Mp4] = $true }
+    if ($tegels.Count -lt 6) {
+        foreach ($c in @($(if ($script:posterGeladen) { $script:All } else { @() }) | Where-Object { $_.Mp4 -and -not $gezien.ContainsKey([string]$_.Mp4) } | Sort-Object @{ Expression = { [datetime]$_.Toegevoegd }; Descending = $true })) {
+            if ($tegels.Count -ge 6) { break }
+            if (-not (Test-Path -LiteralPath ([string]$c.Mp4))) { continue }
+            $l = $(if ($c.Gepost) { 'Gepost' } elseif ($c.Zwak) { 'Te lage score' } elseif ($c.MuziekNodig) { 'Muziek nodig' } elseif ($c.Probleem) { 'Mist iets' } else { 'Niet in wachtrij' })
+            $tegels.Add(@{ Clip = $c; Label = $l }); $gezien[[string]$c.Mp4] = $true
+        }
+    }
+    if ($tegels.Count -lt 6) {
+        # Nog niets bij de Clip-poster (of hij laadt niet): dan de nieuwste clips uit de mappen zelf.
+        $los = @()
+        foreach ($m in @($aiMap, $socials)) { if ($m -and (Test-Path -LiteralPath $m)) { $los += @(Get-ChildItem -LiteralPath $m -File -Filter '*.mp4' -Recurse -ErrorAction SilentlyContinue | Where-Object { $_.FullName -notlike '*\_Originelen\*' }) } }
+        foreach ($f in @($los | Sort-Object LastWriteTime -Descending)) {
+            if ($tegels.Count -ge 6) { break }
+            if ($gezien.ContainsKey($f.FullName)) { continue }
+            $c = [pscustomobject]@{ Key = $f.FullName; Mp4 = $f.FullName; Title = $f.BaseName; Score = -1; Toegevoegd = $f.LastWriteTime }
+            $tegels.Add(@{ Clip = $c; Label = 'Nieuw' }); $gezien[$f.FullName] = $true
+        }
+    }
+    $lWachtKop.Text = $(if ($q.Count -ge 6 -or $tegels.Count -eq 0) { 'Volgende in de wachtrij' } elseif ($q.Count) { 'Volgende in de wachtrij en je nieuwste clips' } else { 'Je nieuwste clips' })
+    Vul-WachtTegels $tegels.ToArray()
+}
+function Schrijf-WachtFout([string]$t) {
+    try { Begrens-Log $script:foutLog; Add-Content -LiteralPath $script:foutLog -Value ((Get-Date).ToString('yyyy-MM-dd HH:mm:ss') + '  ' + $t) -Encoding UTF8 } catch { }
 }
 function Vul-WachtTegels($clips) {
     $w = $script:Wacht
-    $sleutel = (@($clips | ForEach-Object { [string]$_.Key + '|' + [string]$_.Score }) -join ';')
+    $sleutel = (@($clips | ForEach-Object { [string]$_.Clip.Mp4 + '|' + [string]$_.Clip.Score + '|' + $_.Label }) -join ';')
     $lWachtLeeg.Visible = (@($clips).Count -eq 0)
     $lWachtHint.Visible = (@($clips).Count -gt 0)
     if ($sleutel -eq $w.Sleutel) { return }
@@ -1809,22 +2107,32 @@ function Vul-WachtTegels($clips) {
     $i = 0
     foreach ($t in $w.Tegels) {
         $st = $t.Tag
-        $c = $(if ($i -lt @($clips).Count) { @($clips)[$i] } else { $null }); $i++
-        $zelfde = $st.Clip -and $c -and ([string]$st.Clip.Key -eq [string]$c.Key) -and $st.Gif
-        $st.Clip = $c; $st.H = 0.0; $st.Doel = 0.0
+        $e = $(if ($i -lt @($clips).Count) { @($clips)[$i] } else { $null }); $i++
+        $c = $(if ($e) { $e.Clip } else { $null })
+        $zelfde = $st.Clip -and $c -and ([string]$st.Clip.Mp4 -eq [string]$c.Mp4) -and $st.Gif
+        $st.Clip = $c; $st.H = 0.0; $st.Doel = 0.0; $st.Label = $(if ($e) { [string]$e.Label } else { '' })
         $t.Visible = [bool]$c
         if (-not $c) { continue }
         if ($zelfde) { Zet-WachtMaat $t; $t.Invalidate(); continue }
         if ($st.Gif) { try { $st.Gif.Dispose() } catch { }; $st.Gif = $null }
         if ($st.Beeld) { try { $st.Beeld.Dispose() } catch { }; $st.Beeld = $null }
+        $st.Melding = ''
         $gif = Wacht-GifPad $c
+        $jpg = $(if ($gif) { [IO.Path]::ChangeExtension($gif, '.jpg') } else { $null })
         if ($gif -and (Test-Path -LiteralPath $gif)) { Laad-WachtGif $t $gif }
-        elseif (-not $gif -or $w.Mislukt.ContainsKey($gif)) { $st.Melding = 'Geen voorbeeld' }
+        elseif (-not $gif) { $st.Melding = 'Clip niet gevonden' }
+        elseif ($w.Mislukt.ContainsKey($gif)) { $st.Melding = 'Geen voorbeeld' }
         elseif (-not $w.Ffmpeg) { $st.Melding = 'Geen voorbeeld (ffmpeg ontbreekt)' }
-        else { $st.Melding = 'Voorbeeld wordt gemaakt...'; $w.Banen.Add(@{ Tegel = $t; Mp4 = [string]$c.Mp4; Gif = $gif; Key = [string]$c.Key }) }
+        else {
+            # Eerst snel een stilstaand beeld (een fractie van een seconde), daarna het bewegende voorbeeld.
+            if (Test-Path -LiteralPath $jpg) { Laad-WachtStil $t $jpg }
+            else { $st.Melding = 'Beeld laden...'; $w.Banen.Insert([Math]::Min($w.Stil, $w.Banen.Count), @{ Tegel = $t; Mp4 = [string]$c.Mp4; Gif = $jpg; Key = [string]$c.Mp4; Stil = $true }); $w.Stil++ }
+            $w.Banen.Add(@{ Tegel = $t; Mp4 = [string]$c.Mp4; Gif = $gif; Key = [string]$c.Mp4; Stil = $false })
+        }
         Zet-WachtMaat $t; $t.Invalidate()
     }
-    if ($w.Banen.Count -and -not $script:wachtTimer.Enabled) { $script:wachtTimer.Start() }
+    $w.Stil = 0
+    if ($w.Banen.Count -and -not $script:wachtTimer.Enabled) { $script:wachtTimer.Start(); try { Wacht-Pomp } catch { } }
 }
 # Maakt de voorbeelden een voor een (ffmpeg op de achtergrond, onzichtbaar); het venster blijft gewoon werken.
 function Wacht-Pomp {
@@ -1838,25 +2146,34 @@ function Wacht-Pomp {
         $w.Bezig = $null
         $tijdelijk = $b.Gif + '.bezig.gif'
         $goed = $false
-        try { $goed = ($b.Proces.ExitCode -eq 0) -and (Test-Path -LiteralPath $tijdelijk) -and ((Get-Item -LiteralPath $tijdelijk).Length -gt 1000) } catch { }
+        $code = $null; try { $code = $b.Proces.ExitCode } catch { }
+        try { $goed = ($code -eq 0) -and (Test-Path -LiteralPath $tijdelijk) -and ((Get-Item -LiteralPath $tijdelijk).Length -gt 500) } catch { }
+        $st = $b.Tegel.Tag
+        $hier = $st.Clip -and [string]$st.Clip.Mp4 -eq $b.Key
         if ($goed) {
             Move-Item -LiteralPath $tijdelijk -Destination $b.Gif -Force
-            $st = $b.Tegel.Tag
-            if ($st.Clip -and [string]$st.Clip.Key -eq $b.Key) { Laad-WachtGif $b.Tegel $b.Gif }
+            if ($hier) { if ($b.Stil) { if (-not $st.Gif) { Laad-WachtStil $b.Tegel $b.Gif } } else { Laad-WachtGif $b.Tegel $b.Gif } }
         } else {
             Remove-Item -LiteralPath $tijdelijk -Force -ErrorAction SilentlyContinue
             $w.Mislukt[$b.Gif] = $true
-            $st = $b.Tegel.Tag
-            if ($st.Clip -and [string]$st.Clip.Key -eq $b.Key) { $st.Melding = 'Geen voorbeeld'; $b.Tegel.Invalidate() }
+            Schrijf-WachtFout ('Voorbeeld maken lukte niet (ffmpeg code ' + [string]$code + '): ' + $b.Mp4)
+            if ($hier -and -not $st.Beeld) { $st.Melding = 'Geen voorbeeld'; $b.Tegel.Invalidate() }
         }
     }
     if ($w.Banen.Count -eq 0) { $script:wachtTimer.Stop(); Ruim-Voorbeelden; return }
     $b = $w.Banen[0]; $w.Banen.RemoveAt(0)
     New-Item -ItemType Directory -Force -Path $w.Map | Out-Null
-    $tijdelijk = $b.Gif + '.bezig.gif'
-    # 5 seconden vanaf 1 seconde in de clip, 160 pixels breed, 10 beeldjes per seconde, met een eigen kleurenpalet.
-    $vf = 'fps={0},scale={1}:-2:flags=lanczos,split[a][b];[a]palettegen=max_colors=128:stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4' -f [int]$w.Fps, [int]$w.Breed
-    $arg = '-hide_banner -loglevel error -y -ss 1 -t 5 -i "{0}" -an -vf "{1}" -loop 0 "{2}"' -f $b.Mp4, $vf, $tijdelijk
+    if (-not (Test-Path -LiteralPath $b.Mp4)) { $w.Mislukt[$b.Gif] = $true; Schrijf-WachtFout ('Clip voor voorbeeld niet gevonden: ' + $b.Mp4); return }
+    if ($b.Stil) {
+        # Stilstaand beeld: 1 beeldje na een seconde (bij een heel korte clip het eerste), 2x zo scherp als de tegel.
+        $tijdelijk = $b.Gif + '.bezig.jpg'
+        $arg = '-hide_banner -loglevel error -y -ss 1 -i "{0}" -frames:v 1 -an -vf "scale={1}:-2:flags=lanczos" -q:v 3 "{2}"' -f $b.Mp4, ([int]$w.Breed * 2), $tijdelijk
+    } else {
+        $tijdelijk = $b.Gif + '.bezig.gif'
+        # 5 seconden vanaf 1 seconde in de clip, 10 beeldjes per seconde, met een eigen kleurenpalet.
+        $vf = 'fps={0},scale={1}:-2:flags=lanczos,split[a][b];[a]palettegen=max_colors=160:stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4' -f [int]$w.Fps, [int]$w.Breed
+        $arg = '-hide_banner -loglevel error -y -ss 1 -t 5 -i "{0}" -an -vf "{1}" -loop 0 "{2}"' -f $b.Mp4, $vf, $tijdelijk
+    }
     try {
         $b.Proces = Start-Process -FilePath $w.Ffmpeg -ArgumentList $arg -WindowStyle Hidden -PassThru -ErrorAction Stop
         $null = $b.Proces.Handle   # anders geeft ExitCode later soms niets terug
@@ -1963,7 +2280,7 @@ function Ververs-Start {
     try { $chkOpstart.Checked = (Test-Path -LiteralPath $opstartLnk) } catch { }
     try { Ververs-Samenvoegen } catch { }
     Ververs-Live
-    try { Ververs-Wachtrij -Nu:([bool]$script:wachtNu); $script:wachtNu = $false } catch { }
+    try { Ververs-Wachtrij -Nu:([bool]$script:wachtNu); $script:wachtNu = $false } catch { Schrijf-WachtFout ('Wachtrij op Overzicht: ' + $_.Exception.Message + ' (regel ' + $_.InvocationInfo.ScriptLineNumber + ')') }
 }
 
 # ===== Live-check (kaart op Overzicht) =====
@@ -2281,9 +2598,9 @@ $clipStapel.MaximumSize = New-Object System.Drawing.Size([Math]::Max(200, $pClip
 $pClip.Controls.Add($clipStapel)
 function Post-Invoer([int]$h) {
     $t = New-Object System.Windows.Forms.TextBox
-    $t.BackColor = $cKaart2; $t.ForeColor = $cTekst; $t.BorderStyle = 'FixedSingle'; $t.Font = $fBasis
-    $t.Anchor = 'Left,Right'; $t.Margin = '0,0,0,14'
-    if ($h) { $t.Multiline = $true; $t.ScrollBars = 'Vertical'; $t.Height = $h }
+    $t.ForeColor = $cTekst; $t.Font = $fBasis; Mooi-Invoer $t
+    $t.Anchor = 'Left,Right'; $t.Margin = '12,10,12,22'
+    if ($h) { $t.Multiline = $true; $t.ScrollBars = 'Vertical'; $t.Height = $h; Donker $t }
     return (Regel $clipStapel $t)
 }
 [void](Regel $clipStapel (Label-Maak 'Titel (YouTube, max. 100 tekens)' $fKlein $cZacht))
@@ -2763,8 +3080,8 @@ function Veld($kaart, [string]$sleutel, [string]$label, [string]$uitleg, [bool]$
     $l = Label-Maak $label $fVet $cTekst; $l.Margin = '0,6,0,2'; [void](Regel $kaart $l); $delen += $l
     if ($uitleg) { $u = Label-Maak $uitleg $fKlein $cZacht; $u.Margin = '0,0,0,4'; [void](Regel $kaart $u); $delen += $u }
     $t = New-Object System.Windows.Forms.TextBox
-    $t.BackColor = $cKaart2; $t.ForeColor = $cTekst; $t.BorderStyle = 'FixedSingle'; $t.Font = $fBasis
-    $t.Anchor = 'Left,Right'; $t.Margin = '0,2,12,10'
+    $t.ForeColor = $cTekst; $t.Font = $fBasis; Mooi-Invoer $t
+    $t.Anchor = 'Left,Right'; $t.Margin = '12,12,24,20'
     $velden[$sleutel] = $t
     if ($map) {
         $b = Knop 'Bladeren' 'gewoon' {
@@ -2818,7 +3135,7 @@ $script:StijlKeuzes = [ordered]@{
     reactie     = 'Reactie: grote ondertitels, webcam zoomt in op het hoogtepunt'
     chaos       = 'Chaos: neon-ondertitels, zoom met schok, slow motion en bas'
     filmisch    = 'Filmisch: rustig, zwarte balken, kleine ondertitels'
-    klassiek    = 'Klassiek: zoals Kliplab clips maakte voor versie 1.14'
+    klassiek    = 'Klassiek: zoals Kliplab clips maakte voor versie 1.15'
 }
 $script:cmbStijl = Nieuwe-Keuze
 $cmbStijl.Font = $fBasis; $cmbStijl.Width = 520; $cmbStijl.Margin = '0,0,0,8'
@@ -2962,7 +3279,7 @@ $pClips = Nieuwe-Pagina 'Clips'
 $pClips.Padding = '8,0,8,8'
 $clipsMidden = New-Object System.Windows.Forms.Panel
 $clipsMidden.Dock = 'Fill'; $clipsMidden.BackColor = $cKaart; $clipsMidden.Padding = '12,12,12,12'
-Rond $clipsMidden 16
+Glad-Vlak $clipsMidden 16
 Gloed-Rand $clipsMidden 16
 $script:lvClips = Lijst 0
 [void]$lvClips.Columns.Add('Naam', 400); [void]$lvClips.Columns.Add('Map', 150); [void]$lvClips.Columns.Add('MB', 60); [void]$lvClips.Columns.Add('Datum', 110)
@@ -3147,7 +3464,7 @@ $pOpslag = Nieuwe-Pagina 'Opslag'
 $pOpslag.Padding = '8,0,8,8'
 $opsMidden = New-Object System.Windows.Forms.Panel
 $opsMidden.Dock = 'Fill'; $opsMidden.BackColor = $cKaart; $opsMidden.Padding = '12,12,12,12'
-Rond $opsMidden 16
+Glad-Vlak $opsMidden 16
 $script:lvOpn = Lijst 2
 [void]$lvOpn.Columns.Add('Hele opname', 230); [void]$lvOpn.Columns.Add('GB', 70); [void]$lvOpn.Columns.Add('Status', 360)
 $opsMidden.Controls.Add($lvOpn)
@@ -3207,7 +3524,7 @@ $pLog = Nieuwe-Pagina 'Logboek'
 $pLog.Padding = '8,0,8,8'
 $logMidden = New-Object System.Windows.Forms.Panel
 $logMidden.Dock = 'Fill'; $logMidden.BackColor = $cKaart; $logMidden.Padding = '16,16,16,16'
-Rond $logMidden 16
+Glad-Vlak $logMidden 16
 $script:txtLog = New-Object System.Windows.Forms.TextBox
 $txtLog.Multiline = $true; $txtLog.ReadOnly = $true; $txtLog.ScrollBars = 'Vertical'; $txtLog.WordWrap = $true
 $txtLog.Font = New-Object System.Drawing.Font('Consolas', 10); $txtLog.BackColor = $cKaart; $txtLog.ForeColor = $cTekst
@@ -3359,18 +3676,27 @@ if ($env:KLIPLAB_ROOKTEST) {
         $sh = Bw-Staat $knopHulp
         $tijden = @(0..29 | ForEach-Object { $_ * 0.05 }) + @(1..65 | ForEach-Object { 1.5 + $_ * 0.1 })
         $n = 0; $ms = 0.0
+        if ($script:Meet) { $script:Meet.Clear() }
         foreach ($d in $tijden) {
             if ([Math]::Abs($d - 2.0) -lt 0.001) { $sh.Doel = 1.0 }
             if ([Math]::Abs($d - 3.2) -lt 0.001) { $sh.Doel = 0.0; (Bw-Staat $kHulp).Doel = 1.0 }
             if ([Math]::Abs($d - 4.6) -lt 0.001) { (Bw-Staat $kHulp).Doel = 0.0 }
             if ([Math]::Abs($d - 4.0) -lt 0.001) { Zet-HulpKnop $true; $lblHulp.Text = 'Draait'; $zijTekst.Text = 'Draait op deze pc'; $script:hulpAan = $true }
             $bw.TestTijd = $t0 + $d
-            $sw = [Diagnostics.Stopwatch]::StartNew(); Bw-Tik; [System.Windows.Forms.Application]::DoEvents(); $ms += $sw.Elapsed.TotalMilliseconds
+            # Voortgang (bij hangen laat de rooktest zien waar het bleef).
+            $vg = $env:KLIPLAB_ROOKTEST + '.voortgang'
+            $mt = $(if ($script:Meet) { (@($script:Meet.Keys | Sort-Object) | ForEach-Object { '{0}={1:N0}' -f $_, $script:Meet[$_] }) -join ' ' } else { '' })
+            Add-Content -LiteralPath $vg -Value ('{0:HH:mm:ss.fff} beeldje {1} (d={2}) voor tik  {3}' -f (Get-Date), $n, $d, $mt)
+            $sw = [Diagnostics.Stopwatch]::StartNew(); Bw-Tik
+            Add-Content -LiteralPath $vg -Value ('{0:HH:mm:ss.fff}   na tik, voor DoEvents' -f (Get-Date))
+            [System.Windows.Forms.Application]::DoEvents(); $ms += $sw.Elapsed.TotalMilliseconds
+            Add-Content -LiteralPath $vg -Value ('{0:HH:mm:ss.fff}   na DoEvents ({1:N0} ms), voor DrawToBitmap' -f (Get-Date), $sw.Elapsed.TotalMilliseconds)
             $bmp = New-Object System.Drawing.Bitmap($form.Width, $form.Height)
             $form.DrawToBitmap($bmp, (New-Object System.Drawing.Rectangle(0, 0, $form.Width, $form.Height)))
             $bmp.Save((Join-Path $map ('beweging-{0:D3}.jpg' -f $n)), $jpg, $par); $bmp.Dispose(); $n++
         }
         $uit = @(('BEWEGING {0} beeldjes vastgelegd, gemiddeld {1:N1} ms rekenen en tekenen per beeldje (budget 33 ms)' -f $n, ($ms / $n)))
+        if ($script:Meet) { $uit += ('BEWEGING tekenwerk per beeldje: ' + ((@($script:Meet.Keys | Sort-Object) | ForEach-Object { '{0} {1:N1}' -f $_, ($script:Meet[$_] / $n) }) -join ', ')); $script:Meet.Clear() }
         # Echt laten lopen: hoeveel procent van een processorkern kost het, met en zonder beweging?
         # Eerst de eerste seconde na het openen van een pagina (kaarten lichten op), dan 9 seconden rustig (een hele golf).
         $script:hulpAan = $false

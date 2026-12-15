@@ -1,4 +1,4 @@
-name: Tests
+﻿name: Tests
 
 # Bij elke wijziging (en met de hand via "Run workflow") worden Kliplab (posten, Live-check en clips maken)
 # getest op een echte Windows-machine van GitHub, met dezelfde Windows PowerShell 5.1 als op de stream-pc.
@@ -136,8 +136,9 @@ jobs:
         with:
           name: schermafbeeldingen
           path: schermafbeeldingen/
-      # main: branch "schermafbeeldingen" (voor de website). Andere branch in deze repo: branch "schermafbeeldingen-pr"
-      # (altijd de laatste), zodat je het nieuwe uiterlijk van een wijziging kunt bekijken zonder in te loggen.
+      # main: branch "schermafbeeldingen" (voor de website). Andere branch in deze repo: branch "schermafbeeldingen-pr-<branch>"
+      # (altijd de laatste van die branch), zodat je het nieuwe uiterlijk van een wijziging kunt bekijken zonder in te loggen,
+      # ook als er tegelijk aan meer branches wordt gewerkt.
       - name: Schermafbeeldingen bewaren in een branch
         if: always() && github.event_name == 'push' && github.ref_type == 'branch' && !startsWith(github.ref_name, 'schermafbeeldingen')
         shell: pwsh
@@ -152,7 +153,7 @@ jobs:
           Get-ChildItem $tmp | Copy-Item -Destination .
           git add -A
           git commit -q -m "Schermafbeeldingen van ${{ github.sha }}"
-          $doel = if ('${{ github.ref_name }}' -eq 'main') { 'schermafbeeldingen' } else { 'schermafbeeldingen-pr' }
+          $doel = if ('${{ github.ref_name }}' -eq 'main') { 'schermafbeeldingen' } else { 'schermafbeeldingen-pr-' + ('${{ github.ref_name }}' -replace '[^A-Za-z0-9._-]', '-') }
           git push -f origin "HEAD:$doel"
 
   server:

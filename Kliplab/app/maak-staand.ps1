@@ -346,9 +346,9 @@ function Zoom-Bij([string]$naam) {
 }
 # ---------- clipstijlen (presets) ----------
 # Drie stijlen naar wat grote gaming-clipaccounts doen (alleen de technieken, niets van hun eigen merk), plus
-# 'klassiek' (de Kliplab-stijl van voor 1.14). 'automatisch' kiest per game en leert welke stijl kijkers het
+# 'klassiek' (de Kliplab-stijl van voor 1.15). 'automatisch' kiest per game en leert welke stijl kijkers het
 # langst vasthoudt. Kleuren in ASS zijn &HBBGGRR (blauw-groen-rood).
-#  reactie  : streamer-clipkanalen. Grote witte ondertitels met dikke zwarte rand, 1-2 woorden, kernwoord geel,
+#  reactie  : streamer-clipkanalen. Grote witte ondertitels met dikke zwarte rand, 1-2 woorden, het gezegde woord geel,
 #             woorden ploppen in beeld. Op het hoogtepunt zoomt de webcam in, met een bas-dreun. Einde vlak na de
 #             laatste zin (loop).
 #  Alle drie: een 'woesj' (zelf gemaakt geluid) bij de overgang van teaser naar verhaal, of bij het begin.
