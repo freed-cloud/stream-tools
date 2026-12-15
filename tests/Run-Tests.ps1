@@ -1118,7 +1118,7 @@ if (-not $ffmpegCmd -or -not $ffprobeCmd -or -not $pyNumpy) {
     $null = Invoke-Native $ff @('-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=0x223344:size=1920x1080:rate=30', '-f', 'lavfi', '-i', $pGeluid, '-t', '30', '-vf', $beeld, '-c:v', 'libx264', '-preset', 'ultrafast', '-c:a', 'aac', $pClip)
     (Get-Item -LiteralPath $pClip).LastWriteTime = (Get-Date).AddMinutes(-10)
     $pWoorden = Join-Path $proot 'woorden.json'
-    [IO.File]::WriteAllText($pWoorden, '[{"w":"Kijk","s":14.0,"e":14.4,"p":0.9},{"w":"daar","s":14.5,"e":14.9,"p":0.9},{"w":"Wat","s":20.0,"e":20.4,"p":0.9},{"w":"Help!","s":20.5,"e":20.9,"p":0.9}]')
+    [IO.File]::WriteAllText($pWoorden, '[{"w":"Kijk","s":15.0,"e":15.4,"p":0.9},{"w":"daar","s":15.5,"e":15.9,"p":0.9},{"w":"Wat","s":20.0,"e":20.4,"p":0.9},{"w":"Help!","s":20.5,"e":20.9,"p":0.9}]')
     $env:KLIPLAB_TESTROOT = $proot; $env:KLIPLAB_TEST_WOORDEN = $pWoorden
     try { $pUit = (Invoke-Native $shell @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $staand, '-Ffmpeg', $ff, '-Ffprobe', $fp, '-Python', $pyNumpy)).Out }
     finally { $env:KLIPLAB_TESTROOT = $kroot; Remove-Item Env:KLIPLAB_TEST_WOORDEN -ErrorAction SilentlyContinue }
@@ -1132,8 +1132,14 @@ if (-not $ffmpegCmd -or -not $ffprobeCmd -or -not $pyNumpy) {
         $pd = 0.0; [void][double]::TryParse(((Invoke-Native $fp @('-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', $pMp4)).Out).Trim(), [Globalization.NumberStyles]::Float, [Globalization.CultureInfo]::InvariantCulture, [ref]$pd)
         Check ([math]::Abs($pd - [double]$pInfo.duur) -lt 0.35 -and $pd -lt 14.6) "de clip is echt korter: $pd s (info: $($pInfo.duur) s, zonder knippen 16,6 s)"
         $pAss = [IO.File]::ReadAllText((Join-Path (Join-Path $pHulp 'staand-bezig') 'onder.ass'))
-        $tWat = (9.0 - [double]$pInfo.geknipt).ToString('0.00', [Globalization.CultureInfo]::InvariantCulture)
-        Check ($pAss -match 'Dialogue: \d,0:00:03\.00,[^\r\n]*Kijk' -and $pAss -match ('Dialogue: \d,0:00:0' + [regex]::Escape($tWat) + ',[^\r\n]*Wat')) "ondertitels schuiven mee: `"Kijk`" blijft op 3,0 s en `"Wat`" staat op $tWat s (zonder knippen 9,0 s)"
+        # Tussen "Kijk" (15,0 s) en "Wat" (20,0 s) zat 5 s; daar is de stilte uit, dus nu 5 s min wat er geknipt is.
+        function Ass-Begin([string]$ass, [string]$woord) {
+            $mm = [regex]::Match($ass, 'Dialogue: \d,(\d+):(\d\d):(\d\d\.\d\d),[^\r\n]*\}' + $woord)
+            if (-not $mm.Success) { return -1.0 }
+            return [double]$mm.Groups[2].Value * 60 + [double]::Parse($mm.Groups[3].Value, [Globalization.CultureInfo]::InvariantCulture)
+        }
+        $tKijk = Ass-Begin $pAss 'Kijk'; $tWat = Ass-Begin $pAss 'Wat'
+        Check ($tKijk -ge 2.5 -and $tKijk -le 4.5 -and [math]::Abs(($tWat - $tKijk) - (5.0 - [double]$pInfo.geknipt)) -le 0.11) "ondertitels schuiven mee: `"Kijk`" op $tKijk s en `"Wat`" op $tWat s (zonder knippen 5 s later, nu $([math]::Round($tWat - $tKijk, 2)) s)"
         Check ($pAss -match '\{\\c&H4040FF&\\fscx140\\fscy140[^}]*\}Help!') 'het kernwoord "Help!" staat groot en rood in de ondertitels'
         # Het geluid: op de plek van de knip (5,4 s) wordt meteen weer gepraat, er zit geen gat van seconden meer.
         $stilR = Invoke-Native $ff @('-v', 'info', '-i', $pMp4, '-vn', '-af', 'silencedetect=noise=-35dB:d=1.5', '-f', 'null', '-')
