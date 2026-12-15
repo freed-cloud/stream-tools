@@ -6,8 +6,14 @@
 - *Je clips op Overzicht:* staat er niets (of weinig) in de wachtrij, dan zie je toch je nieuwste clips, met een label waarom ze niet in de wachtrij staan (Gepost, Te lage score, Muziek nodig, Mist iets of Nieuw). Klik je op zo'n clip, dan speelt hij af.
 - *Sneller beeld:* elke clip krijgt eerst binnen een seconde een scherp stilstaand beeld; het bewegende voorbeeld komt daarna. Lukt een voorbeeld niet, dan staat de reden in kliplab-fout.txt.
 - *Gladde lijnen:* ronde hoeken van tegels, knoppen en het menu worden nu met anti-aliasing getekend, zonder kartelranden; randen liggen precies op de pixel.
+- *Donker tot in de rand:* de titelbalk en de schuifbalken zijn nu ook donker, ook in de vensters van de clip-poster.
 
-**Nieuw in 1.13.0: een nieuw uiterlijk (Aurora Bento)**
+**Ook in 1.13.1: clips met een onbekende game gaan weer mee**
+- *Game per stream:* clips zonder game-hashtag (zoals #gta6) bleven bij *Overgeslagen* staan, ook als ze goed waren. Kliplab onthoudt nu de game per stream. Hebben andere clips van dezelfde stream al een game, dan krijgen de rest die vanzelf. Weet Kliplab het niet, dan krijg je een melding op je telefoon en kies je het één keer bij *Posten > Overgeslagen > Meer > Game kiezen*. Nieuwe clips van die stream krijgen de game daarna meteen.
+- *Melding als de voorraad bijna op is:* staan er minder dan 2 dagen clips klaar, dan krijg je een melding op je telefoon (een keer per dag), ook met hoeveel clips op een game wachten.
+- *Vaste hashtags:* een vaste hashtag zonder # in de instellingen (zoals "gamendeouders") wordt nu een echte hashtag.
+
+**Ook in 1.13.0: een nieuw uiterlijk (Aurora Bento)**
 - *Rustig donker met zachte kleuren:* achter alles bewegen heel langzaam zachte kleurvlekken in je kanaalkleur, blauw en oranje. De kaarten zijn tegels met ronde hoeken en de knoppen zijn rond.
 - *Menu onderin:* het menu staat nu als zwevende balk onderaan in het midden; de gekozen pagina is een witte knop. Bovenaan staan het logo, je kanaal en de status van de clip-hulp.
 - *Overzicht als tegels:* een grote tegel met hoeveel clips er klaarstaan en je laatste stream, en kleine tegels voor de wachtrij, de vrije ruimte en de Live-check.
