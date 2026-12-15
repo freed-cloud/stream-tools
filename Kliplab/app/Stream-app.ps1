@@ -705,17 +705,19 @@ function Bw-Stap([double]$dt) {
     # Doorlopende beweging alleen als Kliplab het actieve venster is en de tijd loopt. Bij een stilstaande klok
     # (vaste testtijd) verandert er niets: anders tekent hij een glans of lichtje dat net 'aan' staat eeuwig opnieuw.
     $mooi = $aan -and $bw.Actief -and $dt -gt 0.0
+    $vast = $dt -le 0.0                    # klok staat stil: niets dat op tijd loopt opnieuw laten tekenen
     $even = (($bw.Tik % 2) -eq 0)          # rustige dingen 15 keer per seconde
     $druk = $false; $teken = $false
     # Opstarten: het venster komt zacht in beeld.
     if ($null -ne $bw.Opstart) {
         $q = ($t - $bw.Opstart) / 0.45
         if ($q -ge 1.0 -or -not $aan) { $form.Opacity = 1.0; $bw.Opstart = $null }
-        else { $form.Opacity = [Math]::Max(0.02, (Bw-Uit $q)); $druk = $true }
+        elseif (-not $vast) { $form.Opacity = [Math]::Max(0.02, (Bw-Uit $q)); $druk = $true }
     }
     # Titel van de pagina: schuift in en licht op.
     foreach ($k in $script:Koppen) {
         if ($k.Klaar -or $null -eq $k.Start) { continue }
+        if ($vast -and $aan -and $k.Pagina.Visible) { continue }
         $q = ($t - $k.Start) / 0.45
         if ($q -ge 1.0 -or -not $aan -or -not $k.Pagina.Visible) {
             $k.Titel.Left = $k.X; $k.Titel.ForeColor = $cTekst; $k.Klein.ForeColor = (Kleur '#8FE3EC'); $k.Streep.Width = 22; $k.Klaar = $true; continue
@@ -744,6 +746,7 @@ function Bw-Stap([double]$dt) {
         }
         if (-not $st.Klaar) {
             if ($t -ge $st.Start + 0.65 -or -not $aan) { $st.Klaar = $true }
+            elseif ($vast) { continue }
             $c.Invalidate(); $druk = $true
         } elseif ($st.Licht -and $mooi) {
             # Alleen tijdens de 1,6 seconde dat het lichtje over de lijn glijdt (en een beeldje erna om het weg te halen).
@@ -762,7 +765,7 @@ function Bw-Stap([double]$dt) {
             $k.Invalidate(); $druk = $true; continue
         }
         if (-not $aan) { continue }
-        if (($t - $st.Druk) -lt 0.4) { $k.Invalidate(); $druk = $true; continue }
+        if (-not $vast -and ($t - $st.Druk) -lt 0.4) { $k.Invalidate(); $druk = $true; continue }
         if ($mooi -and $k.Enabled -and $k.BackColor.ToArgb() -eq $script:Thema.A1.ToArgb()) {
             $u = ($t - 1.2 - $st.Fase * 0.4) % 9.0
             if ($u -ge 0.0 -and $u -lt 1.0) { $k.Invalidate(); $teken = $true }
@@ -777,7 +780,7 @@ function Bw-Stap([double]$dt) {
             elseif ($st.H -lt $st.Doel) { $st.H = [Math]::Min($st.Doel, $st.H + $stap) }
             else { $st.H = [Math]::Max($st.Doel, $st.H - $stap) }
             $b.Invalidate(); $druk = $true
-        } elseif ($aan -and ($t - $bw.NavStart) -lt 0.35 -and [string]$b.Tag -eq $script:huidigePagina) { $b.Invalidate(); $druk = $true }
+        } elseif ($aan -and -not $vast -and ($t - $bw.NavStart) -lt 0.35 -and [string]$b.Tag -eq $script:huidigePagina) { $b.Invalidate(); $druk = $true }
     }
     # Clip-hulp draait: stip (en "Draait") pulseren, scanlijn onderin de zijbalk.
     if ($script:hulpAan) {
