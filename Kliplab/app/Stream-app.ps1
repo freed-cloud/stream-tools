@@ -724,7 +724,7 @@ function Bw-Stap([double]$dt) {
         if ($null -ne $muis) { $st.Doel = $(if ($c.RectangleToScreen($c.ClientRectangle).Contains($muis)) { 1.0 } else { 0.0 }) }
         elseif ($null -eq $bw.TestTijd) { $st.Doel = 0.0 }
         if ($st.H -ne $st.Doel) {
-            if (-not $aan) { $st.H = $st.Doel }
+            if (-not $aan -or $stap -le 0) { $st.H = $st.Doel }   # geen tijd verstreken (vaste testtijd): meteen klaar, anders blijft hij eeuwig tekenen
             elseif ($st.H -lt $st.Doel) { $st.H = [Math]::Min($st.Doel, $st.H + $stap) }
             else { $st.H = [Math]::Max($st.Doel, $st.H - $stap) }
             $c.Invalidate(); $druk = $true; continue
@@ -743,7 +743,7 @@ function Bw-Stap([double]$dt) {
         if (-not $k.Visible) { continue }
         $st = $bw.Staat[$k]
         if ($st.H -ne $st.Doel) {
-            if (-not $aan) { $st.H = $st.Doel }
+            if (-not $aan -or $stap -le 0) { $st.H = $st.Doel }
             elseif ($st.H -lt $st.Doel) { $st.H = [Math]::Min($st.Doel, $st.H + $stap) }
             else { $st.H = [Math]::Max($st.Doel, $st.H - $stap) }
             $k.Invalidate(); $druk = $true; continue
@@ -760,7 +760,7 @@ function Bw-Stap([double]$dt) {
         if (-not $b.Visible) { continue }
         $st = Bw-Staat $b
         if ($st.H -ne $st.Doel) {
-            if (-not $aan) { $st.H = $st.Doel }
+            if (-not $aan -or $stap -le 0) { $st.H = $st.Doel }
             elseif ($st.H -lt $st.Doel) { $st.H = [Math]::Min($st.Doel, $st.H + $stap) }
             else { $st.H = [Math]::Max($st.Doel, $st.H - $stap) }
             $b.Invalidate(); $druk = $true
@@ -1972,7 +1972,7 @@ function Wacht-Stap([double]$dt) {
         if (-not $t.Visible) { continue }
         if ($st.H -ne $st.Doel) {
             $stap = $dt / 0.18
-            if (-not $bw.Aan) { $st.H = $st.Doel }
+            if (-not $bw.Aan -or $stap -le 0) { $st.H = $st.Doel }
             elseif ($st.H -lt $st.Doel) { $st.H = [Math]::Min($st.Doel, $st.H + $stap) }
             else { $st.H = [Math]::Max($st.Doel, $st.H - $stap) }
             Zet-WachtMaat $t; $t.Invalidate(); $druk = $true
