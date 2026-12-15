@@ -498,11 +498,20 @@ function Aurora-Oorsprong($c) {
 }
 # Alleen in de rooktest: hoeveel tijd gaat er per soort tekenwerk in zitten (ms opgeteld).
 $script:Meet = $(if ($env:KLIPLAB_ROOKTEST) { @{} } else { $null })
-function Meet([string]$naam, $sw) {
+function Meet([string]$naam, $sw, $wie = $null) {
     if ($null -eq $script:Meet) { return }
     $script:Meet[$naam] = [double]$script:Meet[$naam] + $sw.Elapsed.TotalMilliseconds
     $script:Meet[$naam + ' (keer)'] = [int]$script:Meet[$naam + ' (keer)'] + 1
+    # Spoor voor de rooktest: elke 3000 tekenbeurten een regel met wat er het meest getekend wordt.
+    $script:MeetN++
+    if ($wie) { try { $k = $wie.GetType().Name + ':' + ([string]$wie.Text).Replace("`n", ' ').Substring(0, [Math]::Min(30, ([string]$wie.Text).Length)) + '@' + $(if ($wie.Parent) { $wie.Parent.GetType().Name } else { '-' }); $script:MeetWie[$k] = [int]$script:MeetWie[$k] + 1 } catch { } }
+    if (($script:MeetN % 3000) -eq 0 -and $env:KLIPLAB_ROOKTEST) {
+        $top = (@($script:MeetWie.GetEnumerator() | Sort-Object Value -Descending | Select-Object -First 6) | ForEach-Object { $_.Key + '=' + $_.Value }) -join ' | '
+        try { Add-Content -LiteralPath ($env:KLIPLAB_ROOKTEST + '.voortgang') -Value ('{0:HH:mm:ss.fff} tekenbeurten {1}: {2}' -f (Get-Date), $script:MeetN, $top) } catch { }
+        $script:MeetWie.Clear()
+    }
 }
+$script:MeetN = 0; $script:MeetWie = @{}
 function Teken-Aurora($c, $g, [switch]$Inhoud) {
     if (-not $form -or $form.ClientSize.Width -lt 10) { return }
     $msw = [Diagnostics.Stopwatch]::StartNew()
@@ -519,7 +528,7 @@ function Teken-Aurora($c, $g, [switch]$Inhoud) {
         $g.DrawImage($bmp, $vak, [single](($vak.X + $o[0]) * $sx), [single](($vak.Y + $o[1]) * $sy), [single]($vak.Width * $sx), [single]($vak.Height * $sy), [System.Drawing.GraphicsUnit]::Pixel, $script:Aurora.Attr)
         $g.InterpolationMode = $oudI; $g.PixelOffsetMode = $oudP
     } catch { }
-    Meet 'aurora' $msw
+    Meet 'aurora' $msw $c
 }
 # Tekent wat er achter onderdeel $c ligt (aurora of de kleur van de ouder). $true = het was de aurora.
 function Teken-Achter($c, $g) {
@@ -545,7 +554,7 @@ $script:AuroraGlad = New-Object System.Collections.Generic.HashSet[object]   # v
 function Glad-Vlak($c, [int]$r) {
     $script:GladR[$c] = $r
     $script:GladVlakken.Add($c)
-    $c.Add_Paint({ param($s, $e) $msw = [Diagnostics.Stopwatch]::StartNew(); try { Teken-GladVlak $s $e.Graphics } catch { }; Meet 'hoeken' $msw })
+    $c.Add_Paint({ param($s, $e) $msw = [Diagnostics.Stopwatch]::StartNew(); try { Teken-GladVlak $s $e.Graphics } catch { }; Meet 'hoeken' $msw $s })
     $c.Add_Resize({ param($s, $e) $s.Invalidate(); if ($null -ne $script:Meet) { $script:Meet['kaart-maat (keer)'] = [int]$script:Meet['kaart-maat (keer)'] + 1 } })
 }
 function Hoek-Regio($w, $h, $r) {
@@ -832,7 +841,7 @@ function Bezig-Balk {
 function Verloop-Knop($k) {
     $bw = $script:Bw
     $st = Bw-Staat $k
-    $k.Add_Paint({ param($s, $e) $msw = [Diagnostics.Stopwatch]::StartNew(); try { Teken-Knop $s $e.Graphics } catch { }; Meet 'knoppen' $msw })
+    $k.Add_Paint({ param($s, $e) $msw = [Diagnostics.Stopwatch]::StartNew(); try { Teken-Knop $s $e.Graphics } catch { }; Meet 'knoppen' $msw $s })
     $k.Add_MouseEnter({ param($s, $e) $st.Doel = 1.0; if (-not $bw.Aan) { $st.H = 1.0 }; $bw.Wek = $true; $s.Invalidate() }.GetNewClosure())
     $k.Add_MouseLeave({ param($s, $e) $st.Doel = 0.0; if (-not $bw.Aan) { $st.H = 0.0 }; $bw.Wek = $true; $s.Invalidate() }.GetNewClosure())
     $k.Add_MouseDown({ param($s, $e) $st.Druk = $bw.T; $bw.Wek = $true; $s.Invalidate() }.GetNewClosure())
@@ -1403,7 +1412,7 @@ foreach ($naam in 'Aan de slag', 'Overzicht', 'Clips', 'Posten', 'Instellingen')
     $b.Tag = $naam
     $b.Add_Click({ param($s, $e) Toon-Pagina ([string]$s.Tag) })
     # Onder de muis licht de knop zacht op (vloeiend); de gekozen pagina is een witte pil.
-    $b.Add_Paint({ param($s, $e) $msw = [Diagnostics.Stopwatch]::StartNew(); try { Teken-NavKnop $s $e.Graphics } catch { }; Meet 'menu' $msw })
+    $b.Add_Paint({ param($s, $e) $msw = [Diagnostics.Stopwatch]::StartNew(); try { Teken-NavKnop $s $e.Graphics } catch { }; Meet 'menu' $msw $s })
     $b.Add_MouseEnter({ param($s, $e) $st = Bw-Staat $s; $st.Doel = 1.0; if (-not $script:Bw.Aan) { $st.H = 1.0 }; Bw-Wek; $s.Invalidate() })
     $b.Add_MouseLeave({ param($s, $e) $st = Bw-Staat $s; $st.Doel = 0.0; if (-not $script:Bw.Aan) { $st.H = 0.0 }; Bw-Wek; $s.Invalidate() })
     $zijNav.Controls.Add($b); $navKnoppen[$naam] = $b
