@@ -262,6 +262,8 @@ try {
 # Overzicht: de volgende clips in de wachtrij. Met een echte testclip (ffmpeg) wordt een voorbeeld gemaakt; onder de muis
 # moet de tegel groeien en het voorbeeld afspelen (andere beeldjes), en daarna weer klein en stil worden.
 Toon-Pagina 'Overzicht'; [System.Windows.Forms.Application]::DoEvents()
+# De eigen onderdelen (C#) moeten gebouwd zijn; anders valt Kliplab stil terug op de gewone Windows-onderdelen.
+foreach ($ty in 'Kliplab.Keuze', 'Kliplab.Knoppenrij') { if (-not ($ty -as [type])) { $script:klikFouten.Add('Onderdeel ' + $ty + ' is niet gebouwd (C#-fout)') } }
 try {
     $zicht = @($script:Wacht.Tegels | Where-Object { $_.Visible })
     $script:klikRegels.Add(('WACHTRIJ   {0} clips op Overzicht: {1}' -f $zicht.Count, ((@($zicht | ForEach-Object { [string]$_.Tag.Clip.Title + ' (' + $_.Tag.Melding + ')' })) -join ' | ')))

@@ -918,6 +918,36 @@ function Label-Maak([string]$tekst, $font, $kleur) {
     $l.UseMnemonic = $false; $l.Text = $tekst; $l.Font = $font; $l.ForeColor = $kleur; $l.AutoSize = $true; $l.Margin = '0,0,0,6'
     return $l
 }
+# Invoerveld zonder de harde vierkante rand van Windows: de ouder tekent er een afgerond vak omheen
+# (gladde rand, in de kanaalkleur zolang je erin typt). Het veld heeft daarvoor 12 pixels marge rondom.
+$script:Invoeren = New-Object System.Collections.Generic.HashSet[object]
+$script:InvoerOuders = New-Object System.Collections.Generic.HashSet[object]
+function Mooi-Invoer($t) {
+    $t.BorderStyle = 'None'; $t.BackColor = $cKaart2
+    [void]$script:Invoeren.Add($t)
+    $t.Add_ParentChanged({ param($s, $e) Koppel-InvoerOuder $s })
+    $t.Add_GotFocus({ param($s, $e) if ($s.Parent) { $s.Parent.Invalidate() } })
+    $t.Add_LostFocus({ param($s, $e) if ($s.Parent) { $s.Parent.Invalidate() } })
+    $t.Add_LocationChanged({ param($s, $e) if ($s.Parent) { $s.Parent.Invalidate() } })
+    $t.Add_SizeChanged({ param($s, $e) if ($s.Parent) { $s.Parent.Invalidate() } })
+    $t.Add_VisibleChanged({ param($s, $e) if ($s.Parent) { $s.Parent.Invalidate() } })
+}
+function Koppel-InvoerOuder($t) {
+    $p = $t.Parent
+    if ($p -and $script:InvoerOuders.Add($p)) { $p.Add_Paint({ param($s, $e) try { Teken-Invoeren $s $e.Graphics } catch { } }) }
+}
+function Teken-Invoeren($p, $g) {
+    $oud = $g.SmoothingMode; $g.SmoothingMode = 'AntiAlias'
+    foreach ($t in $p.Controls) {
+        if (-not $script:Invoeren.Contains($t) -or -not $t.Visible) { continue }
+        $x = $t.Left - 10; $y = $t.Top - 8; $w = $t.Width + 20; $h = $t.Height + 16
+        $pad = Rond-Pad ($x + 0.5) ($y + 0.5) ($w - 1) ($h - 1) 10
+        $b = New-Object System.Drawing.SolidBrush($t.BackColor); $g.FillPath($b, $pad); $b.Dispose()
+        $rk = $(if ($t.Focused) { $script:Thema.A1 } else { Kleur '#343A55' })
+        $pen = New-Object System.Drawing.Pen($rk, 1); $g.DrawPath($pen, $pad); $pen.Dispose(); $pad.Dispose()
+    }
+    $g.SmoothingMode = $oud
+}
 # Minder flikkeren en geen restjes bij scrollen.
 function Dubbel($c) {
     try { $c.GetType().GetProperty('DoubleBuffered', [Reflection.BindingFlags]'NonPublic,Instance').SetValue($c, $true, $null) } catch { }
@@ -947,7 +977,7 @@ function Nieuwe-Keuze {
     $c = $null
     try { $c = New-Object Kliplab.Keuze } catch { $c = New-Object System.Windows.Forms.ComboBox; $c.DropDownStyle = 'DropDownList'; Donkere-Keuze $c }
     $c.BackColor = $cKaart2; $c.ForeColor = $cTekst; $c.Cursor = 'Hand'
-    try { $c.Accent = $script:Thema.A1; $c.Kies = $cSelectie } catch { }
+    try { $c.Accent = $script:Thema.A1; $c.Kies = $cSelectie; $c.ItemHeight = 28 } catch { }
     $script:Keuzes.Add($c)
     return $c
 }
@@ -1016,7 +1046,7 @@ namespace Kliplab {
     }
     // Keuzelijst die zichzelf helemaal tekent: Windows tekent een gesloten keuzelijst anders altijd wit.
     public class Keuze : ComboBox {
-        public Color Rand = Color.FromArgb(0x2C, 0x35, 0x45), Accent = Color.FromArgb(0xC8, 0xF5, 0x60), Pijl = Color.FromArgb(0x9A, 0xA6, 0xB8), Kies = Color.FromArgb(0x1A, 0x2A, 0x22);
+        public Color Rand = Color.FromArgb(0x34, 0x3A, 0x55), Accent = Color.FromArgb(0xC8, 0xF5, 0x60), Pijl = Color.FromArgb(0x9A, 0xA6, 0xB8), Kies = Color.FromArgb(0x1A, 0x2A, 0x22);
         // Gekleurde stip voor een regel (bijvoorbeeld de kleur van elk kanaal). Leeg (Transparent) = geen stip.
         public System.Collections.Generic.List<Color> Stippen = null;
         Color Stip(int i) { return (Stippen != null && i >= 0 && i < Stippen.Count) ? Stippen[i] : Color.Transparent; }
@@ -1027,6 +1057,12 @@ namespace Kliplab {
             g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.Default;
         }
         bool boven;
+        static System.Drawing.Drawing2D.GraphicsPath RondPad(float x, float y, float w, float h, float r) {
+            System.Drawing.Drawing2D.GraphicsPath p = new System.Drawing.Drawing2D.GraphicsPath(); float d = 2 * r;
+            p.AddArc(x, y, d, d, 180, 90); p.AddArc(x + w - d, y, d, d, 270, 90);
+            p.AddArc(x + w - d, y + h - d, d, d, 0, 90); p.AddArc(x, y + h - d, d, d, 90, 90); p.CloseFigure();
+            return p;
+        }
         public Keuze() {
             DropDownStyle = ComboBoxStyle.DropDownList; DrawMode = DrawMode.OwnerDrawFixed; ItemHeight = 24; FlatStyle = FlatStyle.Flat;
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
@@ -1038,8 +1074,15 @@ namespace Kliplab {
         protected override void OnSelectedIndexChanged(EventArgs e) { Invalidate(); base.OnSelectedIndexChanged(e); }
         protected override void OnPaint(PaintEventArgs e) {
             Graphics g = e.Graphics;
-            using (SolidBrush b = new SolidBrush(BackColor)) g.FillRectangle(b, ClientRectangle);
-            using (Pen p = new Pen((boven || Focused) ? Accent : Rand)) g.DrawRectangle(p, 0, 0, Width - 1, Height - 1);
+            // Hoeken: de kleur van wat erachter ligt; daarna een afgerond vak met gladde rand.
+            Control o = Parent; while (o != null && o.BackColor.A < 255) o = o.Parent;
+            using (SolidBrush b = new SolidBrush(o != null ? o.BackColor : BackColor)) g.FillRectangle(b, ClientRectangle);
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            using (System.Drawing.Drawing2D.GraphicsPath pad = RondPad(0.5f, 0.5f, Width - 1f, Height - 1f, 9f)) {
+                using (SolidBrush b = new SolidBrush(BackColor)) g.FillPath(b, pad);
+                using (Pen p = new Pen((boven || Focused) ? Accent : Rand)) g.DrawPath(p, pad);
+            }
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.Default;
             string t = SelectedIndex >= 0 ? GetItemText(SelectedItem) : Text;
             Color st = Stip(SelectedIndex);
             int tx = st.A == 0 ? 10 : 28;
@@ -2399,8 +2442,8 @@ $clipStapel.MaximumSize = New-Object System.Drawing.Size([Math]::Max(200, $pClip
 $pClip.Controls.Add($clipStapel)
 function Post-Invoer([int]$h) {
     $t = New-Object System.Windows.Forms.TextBox
-    $t.BackColor = $cKaart2; $t.ForeColor = $cTekst; $t.BorderStyle = 'FixedSingle'; $t.Font = $fBasis
-    $t.Anchor = 'Left,Right'; $t.Margin = '0,0,0,14'
+    $t.ForeColor = $cTekst; $t.Font = $fBasis; Mooi-Invoer $t
+    $t.Anchor = 'Left,Right'; $t.Margin = '12,10,12,22'
     if ($h) { $t.Multiline = $true; $t.ScrollBars = 'Vertical'; $t.Height = $h }
     return (Regel $clipStapel $t)
 }
@@ -2881,8 +2924,8 @@ function Veld($kaart, [string]$sleutel, [string]$label, [string]$uitleg, [bool]$
     $l = Label-Maak $label $fVet $cTekst; $l.Margin = '0,6,0,2'; [void](Regel $kaart $l); $delen += $l
     if ($uitleg) { $u = Label-Maak $uitleg $fKlein $cZacht; $u.Margin = '0,0,0,4'; [void](Regel $kaart $u); $delen += $u }
     $t = New-Object System.Windows.Forms.TextBox
-    $t.BackColor = $cKaart2; $t.ForeColor = $cTekst; $t.BorderStyle = 'FixedSingle'; $t.Font = $fBasis
-    $t.Anchor = 'Left,Right'; $t.Margin = '0,2,12,10'
+    $t.ForeColor = $cTekst; $t.Font = $fBasis; Mooi-Invoer $t
+    $t.Anchor = 'Left,Right'; $t.Margin = '12,12,24,20'
     $velden[$sleutel] = $t
     if ($map) {
         $b = Knop 'Bladeren' 'gewoon' {
