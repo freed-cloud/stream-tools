@@ -691,7 +691,9 @@ function Bw-Tik {
 # Een beeldje: wat er nu beweegt opnieuw laten tekenen. Geeft $true zolang er een eenmalige animatie loopt.
 function Bw-Stap([double]$dt) {
     $bw = $script:Bw; $t = $bw.T; $aan = $bw.Aan
-    $mooi = $aan -and $bw.Actief           # doorlopende beweging alleen als Kliplab het actieve venster is
+    # Doorlopende beweging alleen als Kliplab het actieve venster is en de tijd loopt. Bij een stilstaande klok
+    # (vaste testtijd) verandert er niets: anders tekent hij een glans of lichtje dat net 'aan' staat eeuwig opnieuw.
+    $mooi = $aan -and $bw.Actief -and $dt -gt 0.0
     $even = (($bw.Tik % 2) -eq 0)          # rustige dingen 15 keer per seconde
     $druk = $false; $teken = $false
     # Opstarten: het venster komt zacht in beeld.
