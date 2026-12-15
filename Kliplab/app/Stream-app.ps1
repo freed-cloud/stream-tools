@@ -496,8 +496,16 @@ function Aurora-Oorsprong($c) {
     $pt = $form.PointToClient($c.PointToScreen($leeg))
     return @($pt.X, $pt.Y, $form.ClientSize.Height)
 }
+# Alleen in de rooktest: hoeveel tijd gaat er per soort tekenwerk in zitten (ms opgeteld).
+$script:Meet = $(if ($env:KLIPLAB_ROOKTEST) { @{} } else { $null })
+function Meet([string]$naam, $sw) {
+    if ($null -eq $script:Meet) { return }
+    $script:Meet[$naam] = [double]$script:Meet[$naam] + $sw.Elapsed.TotalMilliseconds
+    $script:Meet[$naam + ' (keer)'] = [int]$script:Meet[$naam + ' (keer)'] + 1
+}
 function Teken-Aurora($c, $g, [switch]$Inhoud) {
     if (-not $form -or $form.ClientSize.Width -lt 10) { return }
+    $msw = [Diagnostics.Stopwatch]::StartNew()
     try {
         $o = Aurora-Oorsprong $c
         $bmp = Aurora-Beeld
@@ -511,6 +519,7 @@ function Teken-Aurora($c, $g, [switch]$Inhoud) {
         $g.DrawImage($bmp, $vak, [single](($vak.X + $o[0]) * $sx), [single](($vak.Y + $o[1]) * $sy), [single]($vak.Width * $sx), [single]($vak.Height * $sy), [System.Drawing.GraphicsUnit]::Pixel, $script:Aurora.Attr)
         $g.InterpolationMode = $oudI; $g.PixelOffsetMode = $oudP
     } catch { }
+    Meet 'aurora' $msw
 }
 # Tekent wat er achter onderdeel $c ligt (aurora of de kleur van de ouder). $true = het was de aurora.
 function Teken-Achter($c, $g) {
@@ -529,7 +538,7 @@ $script:AuroraGlad = New-Object System.Collections.Generic.HashSet[object]   # v
 function Glad-Vlak($c, [int]$r) {
     $script:GladR[$c] = $r
     $script:GladVlakken.Add($c)
-    $c.Add_Paint({ param($s, $e) try { Teken-GladVlak $s $e.Graphics } catch { } })
+    $c.Add_Paint({ param($s, $e) $msw = [Diagnostics.Stopwatch]::StartNew(); try { Teken-GladVlak $s $e.Graphics } catch { }; Meet 'hoeken' $msw })
     $c.Add_Resize({ param($s, $e) $s.Invalidate() })
 }
 function Hoek-Regio($w, $h, $r) {
@@ -809,7 +818,7 @@ function Bezig-Balk {
 function Verloop-Knop($k) {
     $bw = $script:Bw
     $st = Bw-Staat $k
-    $k.Add_Paint({ param($s, $e) try { Teken-Knop $s $e.Graphics } catch { } })
+    $k.Add_Paint({ param($s, $e) $msw = [Diagnostics.Stopwatch]::StartNew(); try { Teken-Knop $s $e.Graphics } catch { }; Meet 'knoppen' $msw })
     $k.Add_MouseEnter({ param($s, $e) $st.Doel = 1.0; if (-not $bw.Aan) { $st.H = 1.0 }; $bw.Wek = $true; $s.Invalidate() }.GetNewClosure())
     $k.Add_MouseLeave({ param($s, $e) $st.Doel = 0.0; if (-not $bw.Aan) { $st.H = 0.0 }; $bw.Wek = $true; $s.Invalidate() }.GetNewClosure())
     $k.Add_MouseDown({ param($s, $e) $st.Druk = $bw.T; $bw.Wek = $true; $s.Invalidate() }.GetNewClosure())
@@ -938,7 +947,7 @@ function Mooi-Invoer($t) {
 }
 function Koppel-InvoerOuder($t) {
     $p = $t.Parent
-    if ($p -and $script:InvoerOuders.Add($p)) { $p.Add_Paint({ param($s, $e) try { Teken-Invoeren $s $e.Graphics } catch { } }) }
+    if ($p -and $script:InvoerOuders.Add($p)) { $p.Add_Paint({ param($s, $e) $msw = [Diagnostics.Stopwatch]::StartNew(); try { Teken-Invoeren $s $e.Graphics } catch { }; Meet 'invoer' $msw }) }
 }
 function Teken-Invoeren($p, $g) {
     $oud = $g.SmoothingMode; $g.SmoothingMode = 'AntiAlias'
@@ -1373,7 +1382,7 @@ foreach ($naam in 'Aan de slag', 'Overzicht', 'Clips', 'Posten', 'Instellingen')
     $b.Tag = $naam
     $b.Add_Click({ param($s, $e) Toon-Pagina ([string]$s.Tag) })
     # Onder de muis licht de knop zacht op (vloeiend); de gekozen pagina is een witte pil.
-    $b.Add_Paint({ param($s, $e) try { Teken-NavKnop $s $e.Graphics } catch { } })
+    $b.Add_Paint({ param($s, $e) $msw = [Diagnostics.Stopwatch]::StartNew(); try { Teken-NavKnop $s $e.Graphics } catch { }; Meet 'menu' $msw })
     $b.Add_MouseEnter({ param($s, $e) $st = Bw-Staat $s; $st.Doel = 1.0; if (-not $script:Bw.Aan) { $st.H = 1.0 }; Bw-Wek; $s.Invalidate() })
     $b.Add_MouseLeave({ param($s, $e) $st = Bw-Staat $s; $st.Doel = 0.0; if (-not $script:Bw.Aan) { $st.H = 0.0 }; Bw-Wek; $s.Invalidate() })
     $zijNav.Controls.Add($b); $navKnoppen[$naam] = $b
@@ -1725,7 +1734,7 @@ foreach ($i in 0..5) {
     $p.BackColor = $cKaart; $p.Cursor = 'Hand'; $p.Visible = $false
     Dubbel $p
     $p.Tag = @{ Clip = $null; Gif = $null; Beeld = $null; Beeldjes = 0; Beeldje = -1; H = 0.0; Doel = 0.0; Start = 0.0; Basis = [System.Drawing.Rectangle]::Empty; Melding = ''; Nr = $i; Label = '' }
-    $p.Add_Paint({ param($s, $e) try { Teken-WachtTegel $s $e.Graphics } catch { } })
+    $p.Add_Paint({ param($s, $e) $msw = [Diagnostics.Stopwatch]::StartNew(); try { Teken-WachtTegel $s $e.Graphics } catch { }; Meet 'wachttegels' $msw })
     $p.Add_MouseEnter({ param($s, $e) Wacht-Muis $s $true })
     $p.Add_MouseLeave({ param($s, $e) Wacht-Muis $s $false })
     $p.Add_Click({ param($s, $e) Open-WachtClip $s })
@@ -1950,7 +1959,7 @@ function Ververs-Wachtrij([switch]$Nu) {
     $gezien = @{}
     foreach ($c in @($q | Select-Object -First 6)) { $tegels.Add(@{ Clip = $c; Label = '' }); $gezien[[string]$c.Mp4] = $true }
     if ($tegels.Count -lt 6) {
-        foreach ($c in @($script:All | Where-Object { $_.Mp4 -and -not $gezien.ContainsKey([string]$_.Mp4) } | Sort-Object @{ Expression = { [datetime]$_.Toegevoegd }; Descending = $true })) {
+        foreach ($c in @($(if ($script:posterGeladen) { $script:All } else { @() }) | Where-Object { $_.Mp4 -and -not $gezien.ContainsKey([string]$_.Mp4) } | Sort-Object @{ Expression = { [datetime]$_.Toegevoegd }; Descending = $true })) {
             if ($tegels.Count -ge 6) { break }
             if (-not (Test-Path -LiteralPath ([string]$c.Mp4))) { continue }
             $l = $(if ($c.Gepost) { 'Gepost' } elseif ($c.Zwak) { 'Te lage score' } elseif ($c.MuziekNodig) { 'Muziek nodig' } elseif ($c.Probleem) { 'Mist iets' } else { 'Niet in wachtrij' })
@@ -3504,6 +3513,7 @@ if ($env:KLIPLAB_ROOKTEST) {
         $sh = Bw-Staat $knopHulp
         $tijden = @(0..29 | ForEach-Object { $_ * 0.05 }) + @(1..65 | ForEach-Object { 1.5 + $_ * 0.1 })
         $n = 0; $ms = 0.0
+        if ($script:Meet) { $script:Meet.Clear() }
         foreach ($d in $tijden) {
             if ([Math]::Abs($d - 2.0) -lt 0.001) { $sh.Doel = 1.0 }
             if ([Math]::Abs($d - 3.2) -lt 0.001) { $sh.Doel = 0.0; (Bw-Staat $kHulp).Doel = 1.0 }
@@ -3516,6 +3526,7 @@ if ($env:KLIPLAB_ROOKTEST) {
             $bmp.Save((Join-Path $map ('beweging-{0:D3}.jpg' -f $n)), $jpg, $par); $bmp.Dispose(); $n++
         }
         $uit = @(('BEWEGING {0} beeldjes vastgelegd, gemiddeld {1:N1} ms rekenen en tekenen per beeldje (budget 33 ms)' -f $n, ($ms / $n)))
+        if ($script:Meet) { $uit += ('BEWEGING tekenwerk per beeldje: ' + ((@($script:Meet.Keys | Sort-Object) | ForEach-Object { '{0} {1:N1}' -f $_, ($script:Meet[$_] / $n) }) -join ', ')); $script:Meet.Clear() }
         # Echt laten lopen: hoeveel procent van een processorkern kost het, met en zonder beweging?
         # Eerst de eerste seconde na het openen van een pagina (kaarten lichten op), dan 9 seconden rustig (een hele golf).
         $script:hulpAan = $false
