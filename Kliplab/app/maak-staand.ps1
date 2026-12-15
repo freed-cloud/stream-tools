@@ -667,9 +667,10 @@ function Maak-Ass($woorden, [string]$hook, [double]$hookTot, $lay, [string]$font
         if ($i + 1 -lt $paginas.Count) { $eindP = [Math]::Min($eindP, @($paginas[$i + 1])[0].S) }
         $pos = '{\pos(540,' + $lay.OnderY + ')}'
         $heel = (@($p | ForEach-Object { $_.T }) -join ' ')
-        if ($stijl.Gloed) { [void]$sb.Append('Dialogue: 0,' + (Ass-Tijd $p[0].S) + ',' + (Ass-Tijd ([Math]::Max($eindP, $p[0].S + 0.05))) + ',Gloed,,0,0,0,,{\pos(540,' + $lay.OnderY + ')\blur9}' + $heel + $nl) }
+        $gloedPos = '{\pos(540,' + $lay.OnderY + ')\blur9}'
         $isK = @($p | ForEach-Object { $kernLijst.Count -gt 0 -and ($kernLijst -contains (Kern-Vorm $_.T)) })
         if (-not $stijl.Licht) {
+            if ($stijl.Gloed) { [void]$sb.Append('Dialogue: 0,' + (Ass-Tijd $p[0].S) + ',' + (Ass-Tijd ([Math]::Max($eindP, $p[0].S + 0.05))) + ',Gloed,,0,0,0,,' + $gloedPos + $heel + $nl) }
             # Zonder oplichtend woord: het hele stukje in een keer, rustig in en uit beeld (kernwoorden in kleur).
             $heelK = (@(for ($k = 0; $k -lt $p.Count; $k++) { if ($isK[$k]) { '{\c&H' + $stijl.Kern + '&}' + $p[$k].T + '{\c&HFFFFFF&}' } else { $p[$k].T } }) -join ' ')
             [void]$sb.Append('Dialogue: ' + $laag + ',' + (Ass-Tijd $p[0].S) + ',' + (Ass-Tijd ([Math]::Max($eindP, $p[0].S + 0.05))) + ',Onder,,0,0,0,,{\pos(540,' + $lay.OnderY + ')\fad(80,80)}' + $heelK + $nl)
@@ -686,6 +687,16 @@ function Maak-Ass($woorden, [string]$hook, [double]$hookTot, $lay, [string]$font
                 elseif ($k -eq $j) { '{\c&H' + $stijl.Licht + '&' + $pop + '}' + $p[$k].T + '{\c&HFFFFFF&' + $popUit + '}' }
                 elseif ($isK[$k]) { '{\c&H' + $stijl.Kern + '&}' + $p[$k].T + '{\c&HFFFFFF&}' }
                 else { $p[$k].T }
+            }
+            if ($stijl.Gloed) {
+                # De gloed loopt precies gelijk met de tekst: het woord dat groter is, is in de gloed even groot.
+                # (Anders schuift de tekst naast zijn gloed, vooral bij een kernwoord dat groot blijft.)
+                $gDelen = for ($k = 0; $k -lt $p.Count; $k++) {
+                    if ($k -eq $j -and $isK[$k]) { '{\fscx140\fscy140\t(0,130,\fscx115\fscy115)}' + $p[$k].T + '{\fscx100\fscy100}' }
+                    elseif ($k -eq $j -and $pop) { '{' + $pop + '}' + $p[$k].T + '{' + $popUit + '}' }
+                    else { $p[$k].T }
+                }
+                [void]$sb.Append('Dialogue: 0,' + (Ass-Tijd $van) + ',' + (Ass-Tijd $tot) + ',Gloed,,0,0,0,,' + $gloedPos + ($gDelen -join ' ') + $nl)
             }
             [void]$sb.Append('Dialogue: ' + $laag + ',' + (Ass-Tijd $van) + ',' + (Ass-Tijd $tot) + ',Onder,,0,0,0,,' + $pos + ($delen -join ' ') + $nl)
         }

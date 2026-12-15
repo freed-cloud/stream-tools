@@ -816,7 +816,16 @@ $env:KLIPLAB_TESTROOT = $kroot
     $aR = Maak-Ass $w 'Mama rijdt papa van de weg' 3.2 $lay 'Arial Black' $ClipStijlen['reactie']
     Check ($aR -match 'Style: Onder,Arial Black,88,' -and $aR -match '\{\\c&H00FFFF&\\fscx118\\fscy118\\t\(0,90,\\fscx100\\fscy100\)\}vrachtwagen!' -and $aR -match 'Style: Hook,Arial Black,84,&H0000FFFF') 'reactie: grote ondertitels, kernwoord geel en plopt, gele hooktekst'
     $aC = Maak-Ass $w 'Hook' 3.2 $lay 'Arial Black' $ClipStijlen['chaos'] ([pscustomobject]@{ Van = 2.0; Tekst = '8 seconden eerder...' })
-    Check ($aC -match 'Style: Gloed,Arial Black,80,&HFF000000,&HFF000000,&H00F0E138' -and ([regex]::Matches($aC, ',Gloed,')).Count -eq 4 -and ([regex]::Matches($aC, 'Dialogue: 1,[^\r\n]*,Onder,')).Count -eq 8) 'chaos: neongloed onder elk stukje, ondertitels erboven'
+    Check ($aC -match 'Style: Gloed,Arial Black,80,&HFF000000,&HFF000000,&H00F0E138' -and ([regex]::Matches($aC, 'Dialogue: 0,[^\r\n]*,Gloed,')).Count -eq 8 -and ([regex]::Matches($aC, 'Dialogue: 1,[^\r\n]*,Onder,')).Count -eq 8) 'chaos: neongloed onder elk woord, ondertitels erboven'
+    # De gloed moet precies onder de tekst liggen: zelfde tijden, zelfde woorden, zelfde grootte (alleen geen kleur).
+    # Is een woord in de tekst groter dan in de gloed, dan schuift de hele regel naast zijn gloed.
+    function Gloed-Gelijk([string]$ass) {
+        $o = @([regex]::Matches($ass, 'Dialogue: 1,([^,]+,[^,]+),Onder,,0,0,0,,\{\\pos\(540,\d+\)\}([^\r\n]*)') | ForEach-Object { $_.Groups[1].Value + '|' + (($_.Groups[2].Value -replace '\\c&H[0-9A-F]{6}&', '') -replace '\{\}', '') })
+        $g = @([regex]::Matches($ass, 'Dialogue: 0,([^,]+,[^,]+),Gloed,,0,0,0,,\{\\pos\(540,\d+\)\\blur9\}([^\r\n]*)') | ForEach-Object { $_.Groups[1].Value + '|' + $_.Groups[2].Value })
+        return ($o.Count -gt 0 -and $o.Count -eq $g.Count -and ($o -join "`n") -ceq ($g -join "`n"))
+    }
+    Check (Gloed-Gelijk $aC) 'chaos: de gloed loopt gelijk met de tekst (ook als een woord even groter plopt)'
+    Check (-not (Gloed-Gelijk ($aC -replace '(,Gloed,[^\r\n]*?)\\fscx118\\fscy118', '$1\fscx100\fscy100'))) 'chaos: de test ziet het als de gloed een andere grootte heeft dan de tekst'
     Check ($aC -match ('Dialogue: 2,0:00:02\.00,0:00:03\.60,Eerder,,0,0,0,,\{\\pos\(540,' + ($lay.GameY + 70) + '\)')) 'chaos: "8 seconden eerder..." na de teaser'
     $aF = Maak-Ass $w 'Hook' 3.2 $lay 'Arial Black' $ClipStijlen['filmisch']
     Check ($aF -match 'Style: Onder,Arial Black,58,' -and ([regex]::Matches($aF, ',Onder,')).Count -eq 3 -and $aF -notmatch '\\c&H' -and $aF -match '\\fad\(80,80\)\}Kijk uit, daar komt een') 'filmisch: kleine ondertitels, hele zin in een keer, geen kleur'
@@ -867,6 +876,7 @@ $env:KLIPLAB_TESTROOT = $kroot
     Check ($aRK -match '\{\\c&H4040FF&\\fscx140\\fscy140\\t\(0,130,\\fscx115\\fscy115\)\}vrachtwagen!\{\\c&HFFFFFF&\\fscx100\\fscy100\}' -and $aRK -match '\{\\c&H00FFFF&[^}]*\}Kijk') 'reactie: kernwoord rood en extra groot, gewone woorden geel'
     $aCK = Maak-Ass $w 'Hook' 3.2 $lay 'Arial Black' $ClipStijlen['chaos'] $null @('uit')
     Check ($aCK -match '\}Kijk\{[^}]*\} \{\\c&H8C3CFF&\}uit,\{\\c&HFFFFFF&\}') 'chaos: kernwoord blijft gekleurd als een ander woord gezegd wordt'
+    Check ((Gloed-Gelijk $aCK) -and $aCK -match ',Gloed,,0,0,0,,\{\\pos\(540,\d+\)\\blur9\}Kijk \{\\fscx140\\fscy140\\t\(0,130,\\fscx115\\fscy115\)\}uit,\{\\fscx100\\fscy100\}') 'chaos: de neongloed groeit mee met het grote kernwoord (staat er niet naast)'
     $aFK = Maak-Ass $w 'Hook' 3.2 $lay 'Arial Black' $ClipStijlen['filmisch'] $null @('vrachtwagen')
     Check ($aFK -match '\\fad\(80,80\)\}\{\\c&HA0DCFF&\}vrachtwagen!\{\\c&HFFFFFF&\}') 'filmisch: kernwoord in een zachte kleur'
     Check ((Maak-Ass $w 'Hook' 3.2 $lay 'Arial Black' $ClipStijlen['klassiek'] $null @('vrachtwagen')) -eq (Maak-Ass $w 'Hook' 3.2 $lay 'Arial Black')) 'klassiek: geen kernwoorden (blijft zoals het was)'
