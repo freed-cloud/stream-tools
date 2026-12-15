@@ -99,6 +99,9 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v5
+      - name: ffmpeg installeren (voor de clip-voorbeelden in de wachtrij)
+        shell: pwsh
+        run: choco install ffmpeg -y --no-progress
       - name: Kliplab-hoofdvenster - alle pagina's op verschillende groottes
         shell: powershell
         run: |

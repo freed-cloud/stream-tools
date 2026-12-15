@@ -11,6 +11,13 @@
 - *Loop-einde:* bij Reactie en Chaos stopt de clip kort na de laatste zin als het hoogtepunt al geweest is, zodat hij vloeiend opnieuw begint.
 - *Opgelost:* ondertitels konden tot een halve seconde te vroeg of te laat staan (de tijd werd afgerond op hele seconden).
 
+**Ook in 1.13.0: een nieuw uiterlijk (Aurora Bento)**
+- *Rustig donker met zachte kleuren:* achter alles bewegen heel langzaam zachte kleurvlekken in je kanaalkleur, blauw en oranje. De kaarten zijn tegels met ronde hoeken en de knoppen zijn rond.
+- *Menu onderin:* het menu staat nu als zwevende balk onderaan in het midden; de gekozen pagina is een witte knop. Bovenaan staan het logo, je kanaal en de status van de clip-hulp.
+- *Overzicht als tegels:* een grote tegel met hoeveel clips er klaarstaan en je laatste stream, en kleine tegels voor de wachtrij, de vrije ruimte en de Live-check.
+- *Clips afspelen in de wachtrij:* op Overzicht zie je de volgende clips uit de wachtrij. Ga je er met de muis op, dan wordt de clip iets groter en speelt hij klein af. Klik je erop, dan opent Posten met die clip. Kliplab maakt de voorbeelden zelf op de achtergrond (met ffmpeg).
+- *Nieuwe letter voor koppen:* Unbounded (meegeleverd, vrije licentie).
+
 **Ook in 1.11.0: Kliplab beweegt**
 - *Pagina's komen tot leven:* open je een pagina, dan lichten de kaarten een voor een op (de rand gloeit even in je kanaalkleur en de lichtlijn bovenaan groeit van links naar rechts) en schuift de titel in beeld. Kliplab zelf komt bij het opstarten zacht in beeld.
 - *Een lichtgolf:* elke 9 seconden glijdt er een lichtje over de lichtlijnen van de kaarten (van boven naar beneden), gaat er een glans over de hoofdknoppen en licht de neon-gloed achter het logo op. Daartussen staat alles rustig.
