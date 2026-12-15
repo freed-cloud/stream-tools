@@ -2956,6 +2956,56 @@ function Set-Input($t) {
     foreach ($ev in 'GotFocus', 'LostFocus', 'LocationChanged', 'SizeChanged', 'VisibleChanged') { $t.('add_' + $ev).Invoke([EventHandler]{ param($s, $e) if ($s.Parent) { $s.Parent.Invalidate() } }) }
 }
 try { Add-Type -Namespace Kliplab -Name InvoerMarge -ErrorAction Stop -MemberDefinition '[DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr h, int m, IntPtr w, IntPtr l);' } catch { }
+# Keuzelijst met ronde hoeken en een gladde rand (Windows tekent een gesloten keuzelijst anders hoekig, met een harde rand).
+# De regels in de open lijst tekent het eigen DrawItem van elke lijst, zoals eerst.
+try {
+    if (-not ('KliplabCP.RondeKeuze' -as [type])) {
+        Add-Type -ReferencedAssemblies System.Windows.Forms, System.Drawing -ErrorAction Stop -TypeDefinition @'
+using System;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Windows.Forms;
+namespace KliplabCP {
+    public class RondeKeuze : ComboBox {
+        public Color Rand = Color.FromArgb(0x34, 0x3A, 0x55), Accent = Color.FromArgb(0xC8, 0xF5, 0x60), Pijl = Color.FromArgb(0x9A, 0xA6, 0xB8);
+        bool boven;
+        public RondeKeuze() {
+            DropDownStyle = ComboBoxStyle.DropDownList; DrawMode = DrawMode.OwnerDrawFixed; FlatStyle = FlatStyle.Flat;
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+        }
+        protected override void OnMouseEnter(EventArgs e) { boven = true; Invalidate(); base.OnMouseEnter(e); }
+        protected override void OnMouseLeave(EventArgs e) { boven = false; Invalidate(); base.OnMouseLeave(e); }
+        protected override void OnGotFocus(EventArgs e) { Invalidate(); base.OnGotFocus(e); }
+        protected override void OnLostFocus(EventArgs e) { Invalidate(); base.OnLostFocus(e); }
+        protected override void OnSelectedIndexChanged(EventArgs e) { Invalidate(); base.OnSelectedIndexChanged(e); }
+        protected override void OnPaint(PaintEventArgs e) {
+            Graphics g = e.Graphics;
+            Control o = Parent; while (o != null && o.BackColor.A < 255) o = o.Parent;
+            using (SolidBrush b = new SolidBrush(o != null ? o.BackColor : BackColor)) g.FillRectangle(b, ClientRectangle);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            float r = 8f, d = 2 * r, w = Width - 1f, h = Height - 1f;
+            using (GraphicsPath p = new GraphicsPath()) {
+                p.AddArc(0.5f, 0.5f, d, d, 180, 90); p.AddArc(w - d + 0.5f, 0.5f, d, d, 270, 90);
+                p.AddArc(w - d + 0.5f, h - d + 0.5f, d, d, 0, 90); p.AddArc(0.5f, h - d + 0.5f, d, d, 90, 90); p.CloseFigure();
+                using (SolidBrush b = new SolidBrush(BackColor)) g.FillPath(b, p);
+                using (Pen pen = new Pen((boven || Focused) ? Accent : Rand)) g.DrawPath(pen, p);
+            }
+            string t = SelectedIndex >= 0 ? GetItemText(SelectedItem) : Text;
+            TextRenderer.DrawText(g, t, Font, new Rectangle(10, 0, Math.Max(1, Width - 36), Height), Enabled ? ForeColor : Pijl,
+                TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+            int cx = Width - 16, cy = Height / 2;
+            using (SolidBrush b = new SolidBrush(Pijl)) g.FillPolygon(b, new Point[] { new Point(cx - 5, cy - 2), new Point(cx + 5, cy - 2), new Point(cx, cy + 4) });
+        }
+    }
+}
+'@
+    }
+} catch { }
+function New-RondeKeuze {
+    $c = $null
+    try { $c = New-Object KliplabCP.RondeKeuze; $c.Rand = $Kleur.Line; $c.Accent = $Kleur.Accent; $c.Pijl = $Kleur.Muted; $c.Cursor = 'Hand' } catch { $c = New-Object System.Windows.Forms.ComboBox }
+    return $c
+}
 function Teken-RondeInvoer($p, $g) {
     $g.SmoothingMode = 'AntiAlias'
     foreach ($t in $p.Controls) {
@@ -3010,7 +3060,7 @@ function Show-KanaalSoort($cfg = $script:Cfg, [switch]$MetNaam, [string]$titel =
     $kolW = [int](($W - 72 - 16) / 2)
     function Nieuwe-Keuzelijst([string]$kop, [string[]]$items, [int]$x, [int]$y, [int]$w) {
         $null = New-Lbl $card $kop $x $y $Letter.Badge $Kleur.Muted
-        $c = New-Object System.Windows.Forms.ComboBox
+        $c = New-RondeKeuze
         $c.DropDownStyle = 'DropDownList'; $c.FlatStyle = 'Flat'; $c.BackColor = $Kleur.Input; $c.ForeColor = $Kleur.Text
         $c.DrawMode = 'OwnerDrawFixed'; $c.ItemHeight = 24; $c.MaxDropDownItems = 14
         $c.Location = New-Object System.Drawing.Point($x, ($y + 20)); $c.Size = New-Object System.Drawing.Size($w, 30)
@@ -3502,7 +3552,7 @@ function Show-TikTokPost($c) {
     Set-Input $tbT; $tbT.Text = (Get-TikTokTekst $c); $card.Controls.Add($tbT)
     $y += $tekstHoog + 30
     $null = New-Lbl $card 'WIE MAG DEZE VIDEO ZIEN?' $x $y $Letter.Badge $Kleur.Muted
-    $cmb = New-Object System.Windows.Forms.ComboBox
+    $cmb = New-RondeKeuze
     $cmb.DropDownStyle = 'DropDownList'; $cmb.FlatStyle = 'Flat'; $cmb.BackColor = $Kleur.Input; $cmb.ForeColor = $Kleur.Text
     $cmb.DrawMode = 'OwnerDrawFixed'; $cmb.ItemHeight = 22
     $cmb.Location = New-Object System.Drawing.Point($x, ($y + 20)); $cmb.Size = New-Object System.Drawing.Size(320, 28)
@@ -4187,7 +4237,7 @@ $txt.Location = New-Object System.Drawing.Point(20, 94); $txt.Size = New-Object 
 $txt.Anchor = 'Top,Left,Right'; Set-Input $txt
 $cardR.Controls.Add($txt)
 $lblPriv = New-Lbl $cardR 'ZICHTBAARHEID' 20 224 $Letter.Badge $Kleur.Muted
-$cmbPrivacy = New-Object System.Windows.Forms.ComboBox
+$cmbPrivacy = New-RondeKeuze
 $cmbPrivacy.DropDownStyle = 'DropDownList'; $cmbPrivacy.FlatStyle = 'Flat'
 $cmbPrivacy.BackColor = $Kleur.Input; $cmbPrivacy.ForeColor = $Kleur.Text
 $cmbPrivacy.DrawMode = 'OwnerDrawFixed'; $cmbPrivacy.ItemHeight = 22
