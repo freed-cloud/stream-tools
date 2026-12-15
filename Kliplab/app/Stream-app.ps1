@@ -1814,6 +1814,15 @@ function Kort-Tekst([string]$t, $font, [int]$breed, [int]$regels) {
     $tf = [System.Windows.Forms.TextFormatFlags]'Left, WordBreak, NoPrefix, NoPadding'
     $max = $font.Height * $regels + 2
     $maat = New-Object System.Drawing.Size($breed, 1000)
+    # Een woord dat breder is dan de tegel (bijvoorbeeld een bestandsnaam) wordt eerst zelf ingekort.
+    $delen = @($t -split ' ' | ForEach-Object {
+        $wd = $_
+        if ([System.Windows.Forms.TextRenderer]::MeasureText($wd, $font).Width -gt $breed) {
+            while ($wd.Length -gt 2 -and [System.Windows.Forms.TextRenderer]::MeasureText($wd + [char]0x2026, $font).Width -gt $breed) { $wd = $wd.Substring(0, $wd.Length - 1) }
+            $wd = $wd + [char]0x2026
+        }
+        $wd })
+    $t = $delen -join ' '
     $uit = $t
     if ([System.Windows.Forms.TextRenderer]::MeasureText($t, $font, $maat, $tf).Height -gt $max) {
         $woorden = @($t -split ' ')
@@ -2503,7 +2512,7 @@ function Post-Invoer([int]$h) {
     $t = New-Object System.Windows.Forms.TextBox
     $t.ForeColor = $cTekst; $t.Font = $fBasis; Mooi-Invoer $t
     $t.Anchor = 'Left,Right'; $t.Margin = '12,10,12,22'
-    if ($h) { $t.Multiline = $true; $t.ScrollBars = 'Vertical'; $t.Height = $h }
+    if ($h) { $t.Multiline = $true; $t.ScrollBars = 'Vertical'; $t.Height = $h; Donker $t }
     return (Regel $clipStapel $t)
 }
 [void](Regel $clipStapel (Label-Maak 'Titel (YouTube, max. 100 tekens)' $fKlein $cZacht))

@@ -2888,7 +2888,7 @@ function Teken-RondeKnop($s, $g) {
     $p.Dispose()
     $vlag = [System.Windows.Forms.TextFormatFlags]'HorizontalCenter, VerticalCenter, NoPrefix, EndEllipsis'
     if ($s.TextAlign -eq 'MiddleLeft') { $vlag = [System.Windows.Forms.TextFormatFlags]'Left, VerticalCenter, NoPrefix, EndEllipsis' }
-    [System.Windows.Forms.TextRenderer]::DrawText($g, $s.Text, $s.Font, (New-Object System.Drawing.Rectangle($s.Padding.Left + 4, 0, [Math]::Max(1, $w - $s.Padding.Horizontal - 8), $h)), $tk, $vlag)
+    [System.Windows.Forms.TextRenderer]::DrawText($g, $s.Text, $s.Font, (New-Object System.Drawing.Rectangle(($s.Padding.Left + 4), 0, ([Math]::Max(1, $w - $s.Padding.Horizontal - 8)), $h)), $tk, $vlag)
 }
 function Get-Lighter($c, [int]$n) { return [System.Drawing.Color]::FromArgb([math]::Min(255, $c.R + $n), [math]::Min(255, $c.G + $n), [math]::Min(255, $c.B + $n)) }
 function New-Btn($parent, [string]$text, [int]$x, [int]$y, [int]$w, [int]$h, $color, $font) {
