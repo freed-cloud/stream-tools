@@ -10,12 +10,17 @@
 
 **Ook in 1.14.0: clipstijlen zoals grote gaming-clipaccounts**
 - *Drie clipstijlen:* **Reactie** (grote ondertitels, kernwoord geel, de webcam zoomt in op het hoogtepunt), **Chaos** (neon-ondertitels, inzoomen met een schok, 1 seconde slow motion en "x seconden eerder...") en **Filmisch** (rustig, zwarte balken, kleine ondertitels). Alleen de technieken, niets van andermans merk.
-- *Automatisch per game:* GTA krijgt Chaos, Arma Filmisch, andere games met webcam Reactie. Ongeveer 1 van de 4 clips krijgt een andere stijl, zodat Kliplab uit je YouTube- en Instagram-cijfers leert welke stijl kijkers het langst vasthoudt (ook per game). Zelf kiezen kan bij *Instellingen > Clipstijl*.
+- *Automatisch per game:* GTA krijgt Chaos, Arma Filmisch, andere games met webcam Reactie. Weet Kliplab de game van de stream (zie *Game per stream* hieronder), dan krijgt ook een clip zonder Claude de stijl van die game. Ongeveer 1 van de 4 clips krijgt een andere stijl, zodat Kliplab uit je YouTube- en Instagram-cijfers leert welke stijl kijkers het langst vasthoudt (ook per game). Zelf kiezen kan bij *Instellingen > Clipstijl*.
 - *Geluidseffecten:* elke stijl krijgt een bas-dreun op het hoogtepunt en een "woesj" bij de overgang. Zelf gemaakt door Kliplab, dus geen rechtenproblemen.
 - *Clipbait-hooks:* de hooktekst is nu een open lus waardoor je de clip wilt afkijken, maar belooft alleen wat er echt gebeurt.
 - *Strenger op grappig:* Claude geeft elke clip ook een cijfer voor hoe grappig of spannend hij is. Een 1 of 2 wordt overgeslagen, en het cijfer telt mee in de viraal-score.
 - *Loop-einde:* bij Reactie en Chaos stopt de clip kort na de laatste zin als het hoogtepunt al geweest is, zodat hij vloeiend opnieuw begint.
 - *Opgelost:* ondertitels konden tot een halve seconde te vroeg of te laat staan (de tijd werd afgerond op hele seconden).
+
+**Ook in 1.13.1: clips met een onbekende game gaan weer mee**
+- *Game per stream:* clips zonder game-hashtag (zoals #gta6) bleven bij *Overgeslagen* staan, ook als ze goed waren. Kliplab onthoudt nu de game per stream. Hebben andere clips van dezelfde stream al een game, dan krijgen de rest die vanzelf. Weet Kliplab het niet, dan krijg je een melding op je telefoon en kies je het één keer bij *Posten > Overgeslagen > Meer > Game kiezen*. Nieuwe clips van die stream krijgen de game daarna meteen.
+- *Melding als de voorraad bijna op is:* staan er minder dan 2 dagen clips klaar, dan krijg je een melding op je telefoon (een keer per dag), ook met hoeveel clips op een game wachten.
+- *Vaste hashtags:* een vaste hashtag zonder # in de instellingen (zoals "gamendeouders") wordt nu een echte hashtag.
 
 **Ook in 1.13.0: een nieuw uiterlijk (Aurora Bento)**
 - *Rustig donker met zachte kleuren:* achter alles bewegen heel langzaam zachte kleurvlekken in je kanaalkleur, blauw en oranje. De kaarten zijn tegels met ronde hoeken en de knoppen zijn rond.

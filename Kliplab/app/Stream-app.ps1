@@ -30,6 +30,7 @@ $app     = $PSScriptRoot                                           # programmabe
 . (Join-Path $app 'onderdelen.ps1')                                # standaardmappen, ffmpeg en Python zoeken
 . (Join-Path $app 'kliplab-namen.ps1')                             # alles heet Kliplab (clips, gegevens, taak)
 . (Join-Path $app 'bijwerken.ps1')                                 # nieuwe versie zoeken en veilig installeren
+. (Join-Path $app 'game-herkenning.ps1')                           # game per stream (clips zonder game)
 
 # ---------- instellingen (per gebruiker, in %APPDATA%\Kliplab) ----------
 $cfgMap = Join-Path $env:APPDATA 'Kliplab'
@@ -2036,6 +2037,36 @@ function Vraag-WachtrijOpnieuw([bool]$bijStart) {
     $n = Zet-Opnieuw $k
     Meld ('{0} clips worden opnieuw gemaakt. Bij Posten zie je de nieuwe viraal-score verschijnen zodra een clip klaar is.' -f $n)
 }
+# Game kiezen voor een clip zonder game ("game onbekend"): voor de hele stream (alle clips zonder game, ook
+# clips die nog gemaakt worden) of alleen voor deze clip. Zie game-herkenning.ps1.
+function Toon-GameMenu {
+    $c = Get-Selected
+    if (-not $c) { return }
+    if ($c.Gepost) { Meld 'Deze clip staat al op YouTube.'; return }
+    $games = @(@($script:Cfg.Games) | Where-Object { $_ -and [string]$_.Naam })
+    if (-not $games.Count) { Meld 'Er zijn nog geen games ingesteld (Instellingen > Posten > Games).'; return }
+    $m = Nieuw-Menu
+    foreach ($g in $games) {
+        $i = Menu-Item $m ([string]$g.Naam) { param($s, $e) Poster-Doe { Zet-GameKeuze ([string]$s.Tag) } }
+        $i.Tag = [string]$g.Naam
+    }
+    $m.Show([System.Windows.Forms.Cursor]::Position)
+}
+function Zet-GameKeuze([string]$game) {
+    $c = Get-Selected
+    if (-not $c) { return }
+    $naam = [IO.Path]::GetFileNameWithoutExtension($c.Mp4) -replace '\s*-\s*staand$', ''
+    $stream = GameHerkenning-Stream $naam
+    $statusPad = $script:StatusFile
+    $n = 0
+    if ($stream -and (Vraag ('Speelde je ' + $game + ' in de hele stream van ' + $stream + '?' + "`r`n`r`n" + 'Ja = alle clips van die stream zonder game (ook clips die nog gemaakt worden).' + "`r`n" + 'Nee = alleen deze clip.'))) {
+        $n = Kliplab-ZetGame -Socials $SocialsDir -Hulp $hulp -Games $script:Cfg.Games -Game $game -Stream $stream -StatusPad $statusPad
+    } else {
+        $n = Kliplab-ZetGame -Socials $SocialsDir -Hulp $hulp -Games $script:Cfg.Games -Game $game -Clip $naam -StatusPad $statusPad
+    }
+    Set-Status ([string]$n + ' clip(s) hebben nu de game ' + $game + ' en gaan mee in de wachtrij.')
+    Refresh-List
+}
 function Invoke-OpnieuwKnop {
     $c = Get-Selected
     if (-not $c) { return }
@@ -2211,6 +2242,7 @@ $script:menuMeer = Nieuw-Menu
 [void](Menu-Item $menuMeer 'Gekozen clip opnieuw maken' { Poster-Doe { Invoke-OpnieuwKnop } })
 [void](Menu-Item $menuMeer 'Alle oude clips opnieuw maken (sterke start, hooktekst, ondertitels)' { Poster-Doe { Vraag-WachtrijOpnieuw $false }; try { Ververs-Posten } catch { } })
 [void](Menu-Item $menuMeer 'Muziek onder clips zetten' { Poster-Doe { Invoke-MuziekKnop } })
+[void](Menu-Item $menuMeer 'Game kiezen (gekozen clip of zijn hele stream)' { param($s, $e) Poster-Doe { Toon-GameMenu } })
 [void](Menu-Item $menuMeer '-' $null)
 [void](Menu-Item $menuMeer 'Cijfers van YouTube' { Poster-Doe { Show-Cijfers } })
 [void](Menu-Item $menuMeer 'Controle van de wachtrij' { Poster-Doe { Show-Controle } })
