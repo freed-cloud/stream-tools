@@ -528,8 +528,15 @@ function Teken-Achter($c, $g) {
     if (-not $p) { return $false }
     if ($script:Aurora.Vlakken.Contains($p)) { Teken-Aurora $c $g; return $true }
     $b = New-Object System.Drawing.SolidBrush($p.BackColor); $g.FillRectangle($b, 0, 0, $c.Width, $c.Height); $b.Dispose()
+    if ($script:AchterExtra.ContainsKey($p)) {
+        $pt = $p.PointToClient($c.PointToScreen([System.Drawing.Point]::Empty))
+        $bew = $g.Save(); $g.TranslateTransform(-$pt.X, -$pt.Y)
+        try { & $script:AchterExtra[$p] $p $g } catch { }
+        $g.Restore($bew)
+    }
     return $false
 }
+$script:AchterExtra = @{}   # vlak -> tekening die het zelf over zijn achtergrond zet (zie Teken-HulpVlek)
 # Afgerond vlak met gladde hoeken (geen Region: die geeft kartelranden). De hoeken krijgen wat erachter ligt,
 # daarna wordt de vorm met anti-aliasing in de eigen kleur gevuld. Gloed-Rand tekent er daarna de rand op.
 $script:GladR = @{}
@@ -551,13 +558,20 @@ function Hoek-Regio($w, $h, $r) {
 function Teken-GladVlak($s, $g) {
     $w = $s.Width; $h = $s.Height; $r = [int]$script:GladR[$s]
     if ($w -lt 2 * $r + 2 -or $h -lt 2 * $r + 2) { return }
+    # Per hoek apart (vier kleine vakjes): de aurora over de hele kaart tekenen voor alleen de hoeken was te traag.
+    $q = $r + 1; $oud = $g.Clip
+    foreach ($hk in @((New-Object System.Drawing.Rectangle(0, 0, $q, $q)), (New-Object System.Drawing.Rectangle(($w - $q), 0, $q, $q)),
+                      (New-Object System.Drawing.Rectangle(0, ($h - $q), $q, $q)), (New-Object System.Drawing.Rectangle(($w - $q), ($h - $q), $q, $q)))) {
+        $g.Clip = $oud; $g.SetClip($hk, [System.Drawing.Drawing2D.CombineMode]::Intersect)
+        if ($g.IsVisibleClipEmpty) { continue }
+        if (Teken-Achter $s $g) { [void]$script:AuroraGlad.Add($s) }
+    }
     $reg = Hoek-Regio $w $h $r
-    $g.Clip = $reg
-    if (Teken-Achter $s $g) { [void]$script:AuroraGlad.Add($s) }
+    $g.Clip = $oud; $g.SetClip($reg, [System.Drawing.Drawing2D.CombineMode]::Intersect)
     $g.SmoothingMode = 'AntiAlias'
     $pad = Rond-Pad 0 0 $w $h $r
     $b = New-Object System.Drawing.SolidBrush($s.BackColor); $g.FillPath($b, $pad); $b.Dispose(); $pad.Dispose()
-    $g.ResetClip(); $reg.Dispose()
+    $g.Clip = $oud; $reg.Dispose()
 }
 # (Geen GetNewClosure: dan zijn de eigen functies van Kliplab niet te zien. Welke vlakken inhoud zijn, staat in Aurora.Inh.)
 # -Kinderen: het vlak heeft doorzichtige teksten; die moeten mee opnieuw getekend worden als de aurora beweegt.
@@ -991,6 +1005,7 @@ function Nieuwe-Keuze {
     try { $c = New-Object Kliplab.Keuze } catch { $c = New-Object System.Windows.Forms.ComboBox; $c.DropDownStyle = 'DropDownList'; Donkere-Keuze $c }
     $c.BackColor = $cKaart2; $c.ForeColor = $cTekst; $c.Cursor = 'Hand'
     try { $c.Accent = $script:Thema.A1; $c.Kies = $cSelectie; $c.ItemHeight = 28 } catch { }
+    try { $c.TekenAchter = [System.Action[System.Windows.Forms.Control, System.Drawing.Graphics]]{ param($s, $g) if (Teken-Achter $s $g) { [void]$script:AuroraKnoppen.Add($s) } } } catch { }
     $script:Keuzes.Add($c)
     return $c
 }
@@ -1062,6 +1077,8 @@ namespace Kliplab {
         public Color Rand = Color.FromArgb(0x34, 0x3A, 0x55), Accent = Color.FromArgb(0xC8, 0xF5, 0x60), Pijl = Color.FromArgb(0x9A, 0xA6, 0xB8), Kies = Color.FromArgb(0x1A, 0x2A, 0x22);
         // Gekleurde stip voor een regel (bijvoorbeeld de kleur van elk kanaal). Leeg (Transparent) = geen stip.
         public System.Collections.Generic.List<Color> Stippen = null;
+        // Tekent wat er achter de keuzelijst ligt (de aurora of de kleur van de kaart), voor de ronde hoeken.
+        public Action<Control, Graphics> TekenAchter = null;
         Color Stip(int i) { return (Stippen != null && i >= 0 && i < Stippen.Count) ? Stippen[i] : Color.Transparent; }
         void TekenStip(Graphics g, Color c, int x, int midden) {
             if (c.A == 0) return;
@@ -1088,8 +1105,12 @@ namespace Kliplab {
         protected override void OnPaint(PaintEventArgs e) {
             Graphics g = e.Graphics;
             // Hoeken: de kleur van wat erachter ligt; daarna een afgerond vak met gladde rand.
-            Control o = Parent; while (o != null && o.BackColor.A < 255) o = o.Parent;
-            using (SolidBrush b = new SolidBrush(o != null ? o.BackColor : BackColor)) g.FillRectangle(b, ClientRectangle);
+            bool klaar = false;
+            if (TekenAchter != null) { try { TekenAchter(this, g); klaar = true; } catch { } }
+            if (!klaar) {
+                Control o = Parent; while (o != null && o.BackColor.A < 255) o = o.Parent;
+                using (SolidBrush b = new SolidBrush(o != null ? o.BackColor : BackColor)) g.FillRectangle(b, ClientRectangle);
+            }
             g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
             using (System.Drawing.Drawing2D.GraphicsPath pad = RondPad(0.5f, 0.5f, Width - 1f, Height - 1f, 9f)) {
                 using (SolidBrush b = new SolidBrush(BackColor)) g.FillPath(b, pad);
@@ -1599,10 +1620,12 @@ $rijHeld.BackColor = [System.Drawing.Color]::Transparent
 # Grote letters als er ruimte is; in een smal venster iets kleiner (dan past de zin op twee regels).
 $kHulp.Add_Resize({ param($s, $e) $f = $(if ($s.Width -ge 620) { $fReus } else { $fHeld }); if ($lblHeld.Font -ne $f) { $lblHeld.Font = $f } })
 # Zachte kleurvlek in de grote tegel (kanaalkleur linksboven, blauw rechtsonder), zoals de aurora erachter.
-$kHulp.Add_Paint({
-    param($s, $e)
+$kHulp.Add_Paint({ param($s, $e) try { Teken-HulpVlek $s $e.Graphics } catch { } })
+# Knoppen in deze tegel tekenen dezelfde vlekken achter hun ronde hoeken (anders zie je een donker blok om de knop).
+$script:AchterExtra[$kHulp] = { param($s, $g) Teken-HulpVlek $s $g }
+function Teken-HulpVlek($s, $g) {
     if ($s.Width -lt 40 -or $s.Height -lt 40) { return }
-    $g = $e.Graphics; $g.SmoothingMode = 'AntiAlias'
+    $g.SmoothingMode = 'AntiAlias'
     foreach ($v in @(@($script:Thema.A1, 0.18, 0.10, 0.75, 60), @($cAurora[0], 0.95, 1.0, 0.7, 45))) {
         $rx = $s.Width * $v[3]; $ry = $s.Height * $v[3] * 1.1
         $p = New-Object System.Drawing.Drawing2D.GraphicsPath
@@ -1611,7 +1634,7 @@ $kHulp.Add_Paint({
         $pb.CenterColor = [System.Drawing.Color]::FromArgb([int]$v[4], $v[0]); $pb.SurroundColors = @([System.Drawing.Color]::FromArgb(0, $v[0]))
         $g.FillPath($pb, $p); $pb.Dispose(); $p.Dispose()
     }
-})
+}
 # Starten of stoppen; de knop zelf blijft rustig (de hoofdknop is "Bekijk de clips").
 function Zet-HulpKnop([bool]$draait) {
     $knopHulp.Text = $(if ($draait) { 'Clip-hulp stoppen' } else { 'Clip-hulp starten' })
@@ -1783,6 +1806,26 @@ function Rond-Pad([single]$x, [single]$y, [single]$w, [single]$h, [single]$r) {
     $p.AddArc($x + $w - $d, $y + $h - $d, $d, $d, 0, 90); $p.AddArc($x, $y + $h - $d, $d, $d, 90, 90); $p.CloseFigure()
     return $p
 }
+# Tekst inkorten tot hij in $regels regels van $breed pixels past (woord voor woord, met ... erachter).
+$script:KortCache = @{}
+function Kort-Tekst([string]$t, $font, [int]$breed, [int]$regels) {
+    $sl = $t + '|' + $breed + '|' + $regels + '|' + $font.Size
+    if ($script:KortCache.ContainsKey($sl)) { return $script:KortCache[$sl] }
+    $tf = [System.Windows.Forms.TextFormatFlags]'Left, WordBreak, NoPrefix, NoPadding'
+    $max = $font.Height * $regels + 2
+    $maat = New-Object System.Drawing.Size($breed, 1000)
+    $uit = $t
+    if ([System.Windows.Forms.TextRenderer]::MeasureText($t, $font, $maat, $tf).Height -gt $max) {
+        $woorden = @($t -split ' ')
+        for ($n = $woorden.Count - 1; $n -ge 1; $n--) {
+            $uit = (($woorden[0..($n - 1)]) -join ' ').TrimEnd(',', '.', ' ', '-') + [char]0x2026
+            if ([System.Windows.Forms.TextRenderer]::MeasureText($uit, $font, $maat, $tf).Height -le $max) { break }
+        }
+    }
+    if ($script:KortCache.Count -gt 500) { $script:KortCache.Clear() }
+    $script:KortCache[$sl] = $uit
+    return $uit
+}
 function Teken-WachtTegel($s, $g) {
     $st = $s.Tag; $w = $s.Width; $h = $s.Height
     if ($w -lt 12 -or $h -lt 12) { return }
@@ -1814,9 +1857,12 @@ function Teken-WachtTegel($s, $g) {
         $vb = New-Object System.Drawing.Drawing2D.LinearGradientBrush($onder, [System.Drawing.Color]::FromArgb(0, 0, 0, 0), [System.Drawing.Color]::FromArgb(215, 0, 0, 0), 90.0)
         $oud = $g.Clip; $g.SetClip($pad); $g.FillRectangle($vb, $onder); $g.Clip = $oud; $vb.Dispose()
         if ($st.Clip) {
-            $vak = New-Object System.Drawing.Rectangle(9, ($h - 56), ($w - 18), 50)
-            [System.Windows.Forms.TextRenderer]::DrawText($g, [string]$st.Clip.Title, $fKlein, $vak, [System.Drawing.Color]::White,
-                [System.Windows.Forms.TextFormatFlags]'Bottom, Left, WordBreak, EndEllipsis, NoPrefix')
+            # Titel onderin: hooguit drie regels, anders ingekort met ... (nooit afgesneden tekst).
+            $tf = [System.Windows.Forms.TextFormatFlags]'Left, WordBreak, NoPrefix, NoPadding'
+            $tt = Kort-Tekst ([string]$st.Clip.Title) $fKlein ($w - 18) 3
+            $th = [System.Windows.Forms.TextRenderer]::MeasureText($tt, $fKlein, (New-Object System.Drawing.Size(($w - 18), 1000)), $tf).Height
+            $vak = New-Object System.Drawing.Rectangle(9, ($h - 9 - $th), ($w - 18), $th)
+            [System.Windows.Forms.TextRenderer]::DrawText($g, $tt, $fKlein, $vak, [System.Drawing.Color]::White, $tf)
             # Linksboven: waarom hij niet in de wachtrij staat, of anders de viraal-score.
             if ($st.Label) {
                 $tw = [System.Windows.Forms.TextRenderer]::MeasureText($st.Label, $fKlein, (New-Object System.Drawing.Size(500, 30)), [System.Windows.Forms.TextFormatFlags]'NoPadding, NoPrefix').Width

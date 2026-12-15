@@ -2837,16 +2837,58 @@ function New-RoundPath([System.Drawing.Rectangle]$r, [int]$rad) {
     $p.CloseFigure()
     return $p
 }
-# Afgeronde hoeken voor knoppen en kaarten.
+# Afgeronde hoeken voor knoppen en kaarten: zelf getekend met anti-aliasing (een Region gaf kartelranden).
+$script:RondStraal = @{}
 function Set-Round($ctrl, [int]$rad) {
-    $apply = {
-        param($s, $e)
-        if ($s.Width -lt 2 -or $s.Height -lt 2) { return }
-        $s.Region = New-Object System.Drawing.Region((New-RoundPath (New-Object System.Drawing.Rectangle(0, 0, $s.Width, $s.Height)) $s.Tag))
+    $script:RondStraal[$ctrl] = $rad
+    if ($ctrl -is [System.Windows.Forms.ButtonBase]) {
+        $ctrl.Add_Paint({ param($s, $e) try { Teken-RondeKnop $s $e.Graphics } catch { } })
+        $ctrl.Add_MouseEnter({ param($s, $e) $s.Invalidate() }); $ctrl.Add_MouseLeave({ param($s, $e) $s.Invalidate() })
+        $ctrl.Add_MouseDown({ param($s, $e) $s.Invalidate() }); $ctrl.Add_MouseUp({ param($s, $e) $s.Invalidate() })
+        $ctrl.Add_EnabledChanged({ param($s, $e) $s.Invalidate() })
+    } else {
+        $ctrl.Add_Paint({ param($s, $e) try { Teken-RondeHoeken $s $e.Graphics } catch { } })
+        $ctrl.Add_Resize({ param($s, $e) $s.Invalidate() })
     }
-    $ctrl.Tag = $rad
-    $ctrl.Add_Resize($apply)
-    & $apply $ctrl $null
+}
+function Get-AchterKleur($c) {
+    $o = $c.Parent; while ($o -and $o.BackColor.A -lt 255) { $o = $o.Parent }
+    if ($o) { return $o.BackColor } else { return $c.BackColor }
+}
+function Teken-RondeHoeken($s, $g) {
+    $r = [int]$script:RondStraal[$s]; $w = $s.Width; $h = $s.Height
+    if ($w -lt 2 * $r + 2 -or $h -lt 2 * $r + 2) { return }
+    $q = $r + 1; $oud = $g.Clip
+    $reg = New-Object System.Drawing.Region((New-Object System.Drawing.Rectangle(0, 0, $q, $q)))
+    $reg.Union((New-Object System.Drawing.Rectangle(($w - $q), 0, $q, $q))); $reg.Union((New-Object System.Drawing.Rectangle(0, ($h - $q), $q, $q))); $reg.Union((New-Object System.Drawing.Rectangle(($w - $q), ($h - $q), $q, $q)))
+    $g.SetClip($reg, [System.Drawing.Drawing2D.CombineMode]::Intersect)
+    $b = New-Object System.Drawing.SolidBrush((Get-AchterKleur $s)); $g.FillRectangle($b, 0, 0, $w, $h); $b.Dispose()
+    $g.SmoothingMode = 'AntiAlias'
+    $p = New-RoundPath (New-Object System.Drawing.Rectangle(0, 0, $w, $h)) $r
+    $b = New-Object System.Drawing.SolidBrush($s.BackColor); $g.FillPath($b, $p); $b.Dispose(); $p.Dispose()
+    $g.Clip = $oud; $reg.Dispose()
+}
+function Teken-RondeKnop($s, $g) {
+    $w = $s.Width; $h = $s.Height
+    if ($w -lt 6 -or $h -lt 6) { return }
+    $b = New-Object System.Drawing.SolidBrush((Get-AchterKleur $s)); $g.FillRectangle($b, 0, 0, $w, $h); $b.Dispose()
+    $g.SmoothingMode = 'AntiAlias'
+    $r = [single][Math]::Min([double]$script:RondStraal[$s], ($h - 1) / 2.0); $d = 2 * $r
+    $p = New-Object System.Drawing.Drawing2D.GraphicsPath
+    $p.AddArc([single]0.5, [single]0.5, $d, $d, 180, 90); $p.AddArc([single]($w - 0.5 - $d), [single]0.5, $d, $d, 270, 90)
+    $p.AddArc([single]($w - 0.5 - $d), [single]($h - 0.5 - $d), $d, $d, 0, 90); $p.AddArc([single]0.5, [single]($h - 0.5 - $d), $d, $d, 90, 90); $p.CloseFigure()
+    $kl = $s.BackColor; $tk = $s.ForeColor
+    $muis = $s.ClientRectangle.Contains($s.PointToClient([System.Windows.Forms.Cursor]::Position))
+    if (-not $s.Enabled) { $kl = Get-Lighter $kl 6; $tk = [System.Drawing.Color]::FromArgb(0x6B, 0x71, 0x90) }
+    elseif ($muis -and [System.Windows.Forms.Control]::MouseButtons -ne 'None') { $kl = $s.FlatAppearance.MouseDownBackColor }
+    elseif ($muis) { $kl = $s.FlatAppearance.MouseOverBackColor }
+    if ($kl.A -eq 0) { $kl = $s.BackColor }
+    $b = New-Object System.Drawing.SolidBrush($kl); $g.FillPath($b, $p); $b.Dispose()
+    if ($s.FlatAppearance.BorderSize -gt 0 -and $s.FlatAppearance.BorderColor.A -gt 0) { $pen = New-Object System.Drawing.Pen($s.FlatAppearance.BorderColor, 1); $g.DrawPath($pen, $p); $pen.Dispose() }
+    $p.Dispose()
+    $vlag = [System.Windows.Forms.TextFormatFlags]'HorizontalCenter, VerticalCenter, NoPrefix, EndEllipsis'
+    if ($s.TextAlign -eq 'MiddleLeft') { $vlag = [System.Windows.Forms.TextFormatFlags]'Left, VerticalCenter, NoPrefix, EndEllipsis' }
+    [System.Windows.Forms.TextRenderer]::DrawText($g, $s.Text, $s.Font, (New-Object System.Drawing.Rectangle($s.Padding.Left + 4, 0, [Math]::Max(1, $w - $s.Padding.Horizontal - 8), $h)), $tk, $vlag)
 }
 function Get-Lighter($c, [int]$n) { return [System.Drawing.Color]::FromArgb([math]::Min(255, $c.R + $n), [math]::Min(255, $c.G + $n), [math]::Min(255, $c.B + $n)) }
 function New-Btn($parent, [string]$text, [int]$x, [int]$y, [int]$w, [int]$h, $color, $font) {
@@ -2874,7 +2916,34 @@ function New-Card($parent, [int]$x, [int]$y, [int]$w, [int]$h) {
     $parent.Controls.Add($p); Set-Round $p 12
     return $p
 }
-function Set-Input($t) { $t.BackColor = $Kleur.Input; $t.ForeColor = $Kleur.Text; $t.BorderStyle = 'FixedSingle'; $t.Font = $Letter.Body }
+# Invoervak zonder harde vierkante rand: de ouder tekent er een afgerond vak omheen; de tekst krijgt binnen wat ruimte.
+$script:RondeInvoer = New-Object System.Collections.Generic.HashSet[object]
+$script:RondeInvoerOuders = New-Object System.Collections.Generic.HashSet[object]
+function Set-Input($t) {
+    $t.BackColor = $Kleur.Input; $t.ForeColor = $Kleur.Text; $t.BorderStyle = 'None'; $t.Font = $Letter.Body
+    # Een regel tekst wordt zonder rand lager; een paar pixels omlaag zodat hij midden in het oude vak staat.
+    if (-not $t.Multiline -and $t.Top -gt 0) { $t.Top += 4 }
+    [void]$script:RondeInvoer.Add($t)
+    $marge = { param($s, $e) try { [void][Kliplab.InvoerMarge]::SendMessage($s.Handle, 0xD3, [IntPtr]3, [IntPtr](8 + (8 -shl 16))) } catch { } }
+    $t.Add_HandleCreated($marge)
+    $t.Add_ParentChanged({ param($s, $e) $p = $s.Parent; if ($p -and $script:RondeInvoerOuders.Add($p)) { $p.Add_Paint({ param($s2, $e2) try { Teken-RondeInvoer $s2 $e2.Graphics } catch { } }) } })
+    foreach ($ev in 'GotFocus', 'LostFocus', 'LocationChanged', 'SizeChanged', 'VisibleChanged') { $t.('add_' + $ev).Invoke([EventHandler]{ param($s, $e) if ($s.Parent) { $s.Parent.Invalidate() } }) }
+}
+try { Add-Type -Namespace Kliplab -Name InvoerMarge -ErrorAction Stop -MemberDefinition '[DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr h, int m, IntPtr w, IntPtr l);' } catch { }
+function Teken-RondeInvoer($p, $g) {
+    $g.SmoothingMode = 'AntiAlias'
+    foreach ($t in $p.Controls) {
+        if (-not $script:RondeInvoer.Contains($t) -or -not $t.Visible) { continue }
+        # Een regel tekst: het vak is wat hoger dan het veld (zoals de oude rand), de tekst staat in het midden.
+        $ey = $(if ($t.Multiline) { 3 } else { 4 })
+        $x = [single]($t.Left - 1.5); $y = [single]($t.Top - $ey + 0.5); $w = [single]($t.Width + 2); $h = [single]($t.Height + 2 * $ey - 1); $d = [single]12
+        $pad = New-Object System.Drawing.Drawing2D.GraphicsPath
+        $pad.AddArc($x, $y, $d, $d, 180, 90); $pad.AddArc($x + $w - $d, $y, $d, $d, 270, 90)
+        $pad.AddArc($x + $w - $d, $y + $h - $d, $d, $d, 0, 90); $pad.AddArc($x, $y + $h - $d, $d, $d, 90, 90); $pad.CloseFigure()
+        $b = New-Object System.Drawing.SolidBrush($t.BackColor); $g.FillPath($b, $pad); $b.Dispose()
+        $pen = New-Object System.Drawing.Pen($(if ($t.Focused) { $Kleur.Accent } else { Get-Lighter $t.BackColor 26 }), 1); $g.DrawPath($pen, $pad); $pen.Dispose(); $pad.Dispose()
+    }
+}
 
 # Schermafbeelding maken (alleen voor de website/handleiding, via CLIPPOSTER_SCREENSHOT).
 function Save-Shot($frm, [string]$path) {
@@ -2975,7 +3044,7 @@ function Show-KanaalSoort($cfg = $script:Cfg, [switch]$MetNaam, [string]$titel =
     $lblRegel = New-Object System.Windows.Forms.Label
     $lblRegel.Text = 'ONDER ELKE POST  (bijvoorbeeld je website, adres en openingstijden)'; $lblRegel.AutoSize = $true; $lblRegel.Font = $Letter.Badge; $lblRegel.ForeColor = $Kleur.Muted; $lblRegel.Margin = '0,4,0,2'
     $tbRegel = New-Object System.Windows.Forms.TextBox
-    Set-Input $tbRegel; $tbRegel.Width = ($W - 72); $tbRegel.Margin = '0,0,0,6'
+    Set-Input $tbRegel; $tbRegel.Width = ($W - 72); $tbRegel.Margin = '2,6,0,10'
     $tbRegel.Text = $(if ($cfg) { [string]$cfg.TwitchRegel } else { '' })
     foreach ($c in @($chkKids, $chkAi, $lblRegel, $tbRegel)) { $extra.Controls.Add($c) }
     # Kleur van het kanaal: zeven kleuren om uit te kiezen.
@@ -3163,7 +3232,7 @@ function Show-Settings([bool]$eerste) {
         if ($h) { $tb.Multiline = $true; $tb.ScrollBars = 'Vertical' }
         Set-Input $tb; $tb.Text = $value
         $ouder.Controls.Add($tb)
-        $script:fy += 20 + $tb.Height + 2
+        $script:fy += 20 + $(if ($h) { $h } else { 28 }) + 2
         if ($hint) { $null = New-Lbl $ouder $hint 20 $script:fy $Letter.Small $Kleur.Muted; $script:fy += 20 }
         $script:fy += 8
         return $tb
