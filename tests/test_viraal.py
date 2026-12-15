@@ -108,6 +108,63 @@ class Planning(unittest.TestCase):
         self.assertAlmostEqual(k["duur"], ((p["teaser"][1] - p["teaser"][0]) + p["eind"] - p["start"]) / 10, 1)
 
 
+class DodeStukken(unittest.TestCase):
+    def test_lange_stilte_wordt_geknipt(self):
+        rust = [0.0] * 100 + [1.0] * 40 + [0.0] * 160        # 4 s stil, van 10 tot 14 s
+        st = viraal.dode_stukken(rust, [0.0] * 300, 0, 300, piek=250)
+        self.assertEqual(st, [(104, 136)])                    # aan beide kanten blijft 0,4 s staan
+
+    def test_korte_pauze_blijft(self):
+        rust = [0.0] * 100 + [1.0] * 12 + [0.0] * 188        # 1,2 s: gewone adempauze
+        self.assertEqual(viraal.dode_stukken(rust, [0.0] * 300, 0, 300), [])
+
+    def test_stilte_voor_het_hoogtepunt_blijft(self):
+        rust = [0.0] * 100 + [1.0] * 40 + [0.0] * 160
+        self.assertEqual(viraal.dode_stukken(rust, [0.0] * 300, 0, 300, piek=145), [])   # spanning voor de clou
+        self.assertEqual(viraal.dode_stukken(rust, [0.0] * 300, 0, 300, piek=95), [])    # reactie na de clou
+
+    def test_niet_als_er_iets_gebeurt(self):
+        rust = [0.0] * 100 + [1.0] * 40 + [0.0] * 160
+        it = [0.0] * 300
+        it[108:132] = [0.5] * 24                              # er wordt gelachen midden in de stilte
+        self.assertEqual(viraal.dode_stukken(rust, it, 0, 300), [])
+
+    def test_niet_aan_begin_en_eind(self):
+        rust = [1.0] * 40 + [0.0] * 220 + [1.0] * 40
+        self.assertEqual(viraal.dode_stukken(rust, [0.0] * 300, 0, 300), [])
+        self.assertEqual(viraal.dode_stukken([0.0] * 100 + [1.0] * 40 + [0.0] * 160, [0.0] * 300, 110, 300), [])
+
+    def test_alleen_als_het_beeld_ook_stilstaat(self):
+        meet = {(10, 20): 0.4, (30, 40): 12.0, (50, 60): None}
+        st = viraal.alleen_stil_beeld([(10, 20), (30, 40), (50, 60)], lambda a, b: meet[(a, b)])
+        self.assertEqual(st, [(10, 20)])                      # actie zonder praten, of onbekend: niet knippen
+
+    def test_beweging_meten(self):
+        import shutil, tempfile
+        ff = shutil.which("ffmpeg")
+        if not ff:
+            self.skipTest("geen ffmpeg")
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "t.mp4")
+            subprocess.run([ff, "-v", "error", "-y", "-f", "lavfi", "-i", "color=c=gray:s=320x180:d=3:r=30", "-f", "lavfi",
+                            "-i", "testsrc2=s=320x180:d=3:r=30", "-filter_complex", "[0:v][1:v]concat=n=2:v=1[v]",
+                            "-map", "[v]", "-c:v", "libx264", "-preset", "ultrafast", p], check=True)
+            stil = viraal.beeld_beweging(ff, p, 0.5, 2.0)
+            druk = viraal.beeld_beweging(ff, p, 3.5, 2.0)
+            self.assertLess(stil, 0.5)
+            self.assertGreater(druk, stil + 0.5)
+            self.assertIsNone(viraal.beeld_beweging(ff, os.path.join(d, "bestaat-niet.mp4"), 0, 2))
+
+    def test_analyse_geeft_rust(self):
+        import numpy as np
+        t = np.arange(viraal.SR * 12) / viraal.SR
+        x = (0.3 * np.sin(2 * np.pi * 220 * t) * (np.sin(2 * np.pi * 4 * t) > 0)).astype(np.float32)
+        x[viraal.SR * 4:viraal.SR * 8] = 0.0                  # 4 s helemaal stil
+        an = viraal.analyseer(x)
+        self.assertEqual(len(an["rust"]), len(an["interesse"]))
+        self.assertGreater(sum(an["rust"][45:75]), 25)
+
+
 class Ondertitels(unittest.TestCase):
     def test_scheldwoorden(self):
         self.assertEqual(viraal.plak_af("kut!"), "k**!")

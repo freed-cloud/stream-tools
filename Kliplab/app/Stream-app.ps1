@@ -25,7 +25,7 @@ try {
 } catch { }
 
 # ---------- paden ----------
-$KliplabVersie = '1.13.0'
+$KliplabVersie = '1.14.0'
 $app     = $PSScriptRoot                                           # programmabestanden
 . (Join-Path $app 'onderdelen.ps1')                                # standaardmappen, ffmpeg en Python zoeken
 . (Join-Path $app 'kliplab-namen.ps1')                             # alles heet Kliplab (clips, gegevens, taak)
@@ -57,6 +57,7 @@ function Standaard-Instellingen {
         Ondertitels = $true
         AutoZoom   = $true        # op het hoogtepunt even inzoomen op het spelbeeld
         HookSoort  = 'wissel'     # soort hooktekst: wissel (om en om, om te leren wat werkt) of vraag/schok/uitspraak/herkenning
+        StiltesKnippen = $true    # dode stukken (lang stil en het beeld staat stil) uit de clip knippen, zoals een clipper doet
         ClipStijl  = 'automatisch' # stijl van de staande clips: automatisch (per game, leert wat werkt), reactie, chaos, filmisch of klassiek
         MinScore   = 30
         MaxSeconden = 35

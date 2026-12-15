@@ -2,7 +2,13 @@
 
 **Installeren:** download `Kliplab-Setup.exe` hieronder en dubbelklik. Geen beheerdersrechten nodig. Een eerdere versie van Kliplab wordt netjes bijgewerkt; je instellingen en koppelingen blijven staan.
 
-**Nieuw in 1.12.0: clipstijlen zoals grote gaming-clipaccounts**
+**Nieuw in 1.14.0: Kliplab knipt als een professionele clipper**
+- *Dode stukken eruit (jump cuts):* een stilte van 1,5 seconde of langer waarin ook het beeld stilstaat (wachten, niets te zien) wordt uit de clip geknipt. Aan beide kanten blijft 0,4 seconde staan, zodat het natuurlijk blijft. De stilte vlak voor het hoogtepunt blijft heel, want die spanning hoort bij de grap. Een achtervolging of schietpartij zonder praten wordt nooit geknipt. Ondertitels, zoom en geluidseffecten schuiven mee.
+- *Kernwoorden groot en in kleur:* de belangrijkste of grappigste woorden (Claude kiest ze uit wat er gezegd wordt; zonder Claude de uitroepen) staan in een eigen kleur in de ondertitels en springen extra groot op als ze gezegd worden.
+- *Strengere keuze van momenten:* Claude slaat nu ook clips over die een onbekende kijker zonder uitleg niet snapt, en clips zonder duidelijke clou (aanleiding, oplopen, hoogtepunt, klaar).
+- Deze versie bevat ook de clipstijlen hieronder.
+
+**Ook in 1.14.0: clipstijlen zoals grote gaming-clipaccounts**
 - *Drie clipstijlen:* **Reactie** (grote ondertitels, kernwoord geel, de webcam zoomt in op het hoogtepunt), **Chaos** (neon-ondertitels, inzoomen met een schok, 1 seconde slow motion en "x seconden eerder...") en **Filmisch** (rustig, zwarte balken, kleine ondertitels). Alleen de technieken, niets van andermans merk.
 - *Automatisch per game:* GTA krijgt Chaos, Arma Filmisch, andere games met webcam Reactie. Ongeveer 1 van de 4 clips krijgt een andere stijl, zodat Kliplab uit je YouTube- en Instagram-cijfers leert welke stijl kijkers het langst vasthoudt (ook per game). Zelf kiezen kan bij *Instellingen > Clipstijl*.
 - *Geluidseffecten:* elke stijl krijgt een bas-dreun op het hoogtepunt en een "woesj" bij de overgang. Zelf gemaakt door Kliplab, dus geen rechtenproblemen.

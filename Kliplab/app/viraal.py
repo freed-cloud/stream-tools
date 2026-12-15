@@ -139,8 +139,12 @@ def analyseer(x):
     lach = hv1 + 1.5 * tr1
     luid = ((db > basis + 12) & (harm > 0.45)).reshape(m, 5).mean(1)
     interesse = glad(lach + 0.7 * luid, PER_SEC)
+    # Rustig: er wordt niet gepraat en het is duidelijk zachter dan gewoon praten (dus ook geen harde actie
+    # in het spel). Zulke stukken mag de clip overslaan, zoals een clipper de dode lucht eruit knipt.
+    rust = ((sp < 0.5) & (db5 < basis - 6.0)).astype(np.float32)
     return {"interesse": [float(v) for v in interesse], "lach": [float(v) for v in glad(lach, PER_SEC)],
-            "luid": [float(v) for v in luid], "sp": [float(v) for v in sp], "spraakbron": bron}
+            "luid": [float(v) for v in luid], "sp": [float(v) for v in sp], "rust": [float(v) for v in rust],
+            "spraakbron": bron}
 
 
 # ----------------------------------------------------------------------------- planning (pure Python)
@@ -281,6 +285,56 @@ def _zonder_hoogtepunt(interesse, sp, maxf, minf):
     return {"start": s, "eind": e, "teaser": None, "piek": None, "begin_moment": None, "keuze": "rustig"}
 
 
+def dode_stukken(rust, interesse, start, eind, piek=None, minimaal=15, rand=4):
+    """Stukken (begin, eind in stapjes van 0,1 s) die uit het verhaal geknipt mogen worden: minstens 1,5 s
+    stil en niets te beleven. Van elke stilte blijft aan beide kanten 0,4 s staan (de pauze voelt dan nog
+    gewoon). De stilte vlak voor het hoogtepunt blijft heel: die spanning hoort bij de grap."""
+    uit = []
+    n = min(len(rust), len(interesse), eind)
+    k = max(0, start)
+    while k < n:
+        if rust[k] >= 0.5 and interesse[k] < 0.08:
+            j = k
+            while j < n and rust[j] >= 0.5 and interesse[j] < 0.08:
+                j += 1
+            a, b = k + rand, j - rand
+            if j - k >= minimaal and b - a >= 5 and a >= start + 10 and b <= eind - 10:
+                if piek is None or b <= piek - 20 or a >= piek + 15:
+                    uit.append((a, b))
+            k = j
+        else:
+            k += 1
+    return uit
+
+
+def beeld_beweging(ffmpeg, pad, start, duur):
+    """Hoeveel het beeld verandert in een stuk (gemiddeld verschil tussen kleine grijze beeldjes, 5 per
+    seconde; 0 = stilstaand beeld, boven de 5 = actie). None als het niet te meten is."""
+    import numpy as np
+    try:
+        cmd = [ffmpeg, "-v", "error", "-ss", "%.3f" % max(0.0, start), "-i", pad, "-t", "%.3f" % max(0.4, duur),
+               "-an", "-vf", "fps=5,scale=64:36,format=gray", "-f", "rawvideo", "-"]
+        raw = subprocess.run(cmd, check=True, capture_output=True, timeout=120).stdout
+        n = len(raw) // (64 * 36)
+        if n < 2:
+            return None
+        b = np.frombuffer(raw[:n * 64 * 36], dtype=np.uint8).reshape(n, 36, 64).astype(np.int16)
+        return float(np.abs(np.diff(b, axis=0)).mean())
+    except Exception:
+        return None
+
+
+def alleen_stil_beeld(stukken, meet, grens=2.0):
+    """Houdt alleen de stiltes over waarin ook het beeld (bijna) stilstaat. Een achtervolging of een
+    schietpartij zonder praten is geen dode lucht. `meet(begin, eind)` geeft de beweging (None = onbekend)."""
+    uit = []
+    for a, b in stukken:
+        m = meet(a, b)
+        if m is not None and m < grens:
+            uit.append((a, b))
+    return uit
+
+
 def kenmerken_voor_score(a, plan):
     """Getallen voor de viraal-score, over het stuk dat echt in de clip komt."""
     it, sp, lach = a["interesse"], a["sp"], a["lach"]
@@ -378,6 +432,8 @@ def main():
         except ValueError:
             hint = None
     plan = kies_stuk(an["interesse"], an["sp"], hint, a.sterk, int(a.maximum * PER_SEC), int(a.minimum * PER_SEC))
+    dood = dode_stukken(an["rust"], an["interesse"], plan["start"], plan["eind"], plan["piek"])
+    dood = alleen_stil_beeld(dood, lambda b0, b1: beeld_beweging(a.ffmpeg, a.video, S + b0 / PER_SEC, (b1 - b0) / PER_SEC))
     uit = {
         "versie": 1,
         "start": round(S + plan["start"] / PER_SEC, 2),
@@ -387,6 +443,7 @@ def main():
         "keuze": plan["keuze"],
         "kenmerken": kenmerken_voor_score(an, plan),
         "spraakbron": an["spraakbron"],
+        "stiltes": [[round(S + b0 / PER_SEC, 2), round(S + b1 / PER_SEC, 2)] for b0, b1 in dood],
         "woorden": [],
     }
     if a.ondertitels:
