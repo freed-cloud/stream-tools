@@ -2,7 +2,22 @@
 
 **Installeren:** download `Kliplab-Setup.exe` hieronder en dubbelklik. Geen beheerdersrechten nodig. Een eerdere versie van Kliplab wordt netjes bijgewerkt; je instellingen en koppelingen blijven staan.
 
-**Nieuw in 1.14.0: strakker afgewerkt, en je ziet altijd je clips**
+**Nieuw in 1.15.0: Kliplab knipt als een professionele clipper**
+- *Dode stukken eruit (jump cuts):* een stilte van 1,5 seconde of langer waarin ook het beeld stilstaat (wachten, niets te zien) wordt uit de clip geknipt. Aan beide kanten blijft 0,4 seconde staan, zodat het natuurlijk blijft. De stilte vlak voor het hoogtepunt blijft heel, want die spanning hoort bij de grap. Een achtervolging of schietpartij zonder praten wordt nooit geknipt. Ondertitels, zoom en geluidseffecten schuiven mee. Uitzetten kan met het vinkje *Dode stukken eruit* bij *Instellingen > Viraal*.
+- *Kernwoorden groot en in kleur:* de belangrijkste of grappigste woorden (Claude kiest ze uit wat er gezegd wordt; zonder Claude de uitroepen) staan in een eigen kleur in de ondertitels en springen extra groot op als ze gezegd worden.
+- *Strengere keuze van momenten:* Claude slaat nu ook clips over die een onbekende kijker zonder uitleg niet snapt, en clips zonder duidelijke clou (aanleiding, oplopen, hoogtepunt, klaar).
+- Deze versie bevat ook de clipstijlen hieronder.
+
+**Ook in 1.15.0: clipstijlen zoals grote gaming-clipaccounts**
+- *Drie clipstijlen:* **Reactie** (grote ondertitels, het woord dat gezegd wordt geel, de webcam zoomt in op het hoogtepunt), **Chaos** (neon-ondertitels, inzoomen met een schok, 1 seconde slow motion en "x seconden eerder...") en **Filmisch** (rustig, zwarte balken, kleine ondertitels). Alleen de technieken, niets van andermans merk.
+- *Automatisch per game:* GTA krijgt Chaos, Arma Filmisch, andere games met webcam Reactie. Weet Kliplab de game van de stream (zie *Game per stream* hieronder), dan krijgt ook een clip zonder Claude de stijl van die game. Ongeveer 1 van de 4 clips krijgt een andere stijl, zodat Kliplab uit je YouTube- en Instagram-cijfers leert welke stijl kijkers het langst vasthoudt (ook per game). Zelf kiezen kan bij *Instellingen > Clipstijl*.
+- *Geluidseffecten:* elke stijl krijgt een bas-dreun op het hoogtepunt en een "woesj" bij de overgang. Zelf gemaakt door Kliplab, dus geen rechtenproblemen.
+- *Clipbait-hooks:* de hooktekst is nu een open lus waardoor je de clip wilt afkijken, maar belooft alleen wat er echt gebeurt.
+- *Strenger op grappig:* Claude geeft elke clip ook een cijfer voor hoe grappig of spannend hij is. Een 1 of 2 wordt overgeslagen, en het cijfer telt mee in de viraal-score.
+- *Loop-einde:* bij Reactie en Chaos stopt de clip kort na de laatste zin als het hoogtepunt al geweest is, zodat hij vloeiend opnieuw begint.
+- *Opgelost:* ondertitels konden tot een halve seconde te vroeg of te laat staan (de tijd werd afgerond op hele seconden).
+
+**Ook in 1.14.0: strakker afgewerkt, en je ziet altijd je clips**
 - *Je clips op Overzicht:* staat er niets (of weinig) in de wachtrij, dan zie je toch je nieuwste clips, met een label waarom ze niet in de wachtrij staan (Gepost, Te lage score, Muziek nodig, Mist iets of Nieuw). Klik je op zo'n clip, dan speelt hij af.
 - *Sneller beeld:* elke clip krijgt eerst binnen een seconde een scherp stilstaand beeld; het bewegende voorbeeld komt daarna. Lukt een voorbeeld niet, dan staat de reden in kliplab-fout.txt.
 - *Gladde lijnen:* ronde hoeken van tegels, knoppen en het menu worden nu met anti-aliasing getekend, zonder kartelranden; randen liggen precies op de pixel.
@@ -20,7 +35,7 @@
 - *Clips afspelen in de wachtrij:* op Overzicht zie je de volgende clips uit de wachtrij. Ga je er met de muis op, dan wordt de clip iets groter en speelt hij klein af. Klik je erop, dan opent Posten met die clip. Kliplab maakt de voorbeelden zelf op de achtergrond (met ffmpeg).
 - *Nieuwe letter voor koppen:* Unbounded (meegeleverd, vrije licentie).
 
-**Nieuw in 1.11.0: Kliplab beweegt**
+**Ook in 1.11.0: Kliplab beweegt**
 - *Pagina's komen tot leven:* open je een pagina, dan lichten de kaarten een voor een op (de rand gloeit even in je kanaalkleur en de lichtlijn bovenaan groeit van links naar rechts) en schuift de titel in beeld. Kliplab zelf komt bij het opstarten zacht in beeld.
 - *Een lichtgolf:* elke 9 seconden glijdt er een lichtje over de lichtlijnen van de kaarten (van boven naar beneden), gaat er een glans over de hoofdknoppen en licht de neon-gloed achter het logo op. Daartussen staat alles rustig.
 - *Alles reageert op je muis:* de rand van een kaart licht op als je muis erboven is, hover op knoppen loopt vloeiend aan en uit (ook in het menu links), een klik geeft een korte lichtflits en het streepje bij de gekozen pagina groeit aan.

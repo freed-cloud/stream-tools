@@ -9,7 +9,7 @@
 | | |
 | --- | --- |
 | **Momenten vinden** | Na je stream luistert Kliplab je opname door en kiest de leukste momenten. Dat gebeurt op je eigen pc: je opnames gaan nergens heen. |
-| **Staande clips maken** | 9:16-clips met je webcam boven en de game onder, een sterke start, een hooktekst en ondertitels die woord voor woord meelopen. |
+| **Staande clips maken** | 9:16-clips met je webcam boven en de game onder, een sterke start, een clipbait-hooktekst, ondertitels die woord voor woord meelopen met de kernwoorden groot en in kleur, en drie clipstijlen (Reactie, Chaos, Filmisch) met zoom, slow motion en eigen geluidseffecten. Dode stukken (lang stil terwijl ook het beeld stilstaat) knipt Kliplab eruit, zoals een clipper doet. Kliplab kiest de stijl per game en leert welke werkt. |
 | **Viraal-score** | Elke clip krijgt een score van 0 tot 100. De beste clips gaan op je beste tijd online, zwakke clips blijven staan tot jij ze kiest. |
 | **Automatisch posten** | Een wachtrij zet op vaste tijden de volgende clip op YouTube en Instagram, ook als Kliplab dicht is. TikTok gaat met één klik. |
 | **Meerdere kanalen** | Post voor meer dan één kanaal, elk met eigen koppelingen, map, wachtrij en posttijden. Ook video's van buiten Kliplab (bijvoorbeeld uit HeyGen) gaan mee. |

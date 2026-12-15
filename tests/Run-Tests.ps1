@@ -809,6 +809,79 @@ $env:KLIPLAB_TESTROOT = $kroot
     Remove-Item -LiteralPath (Join-Path $kCfg 'geleerd.json'); $script:geleerd = $null
     Check ((Kies-HookSoort 'a') -eq (Kies-HookSoort 'a') -and -not (Lees-Geleerd)) 'zonder geleerd.json weer gewoon wisselen'
     Check ((Trend-Deel 'GTA 6') -eq '') 'zonder populaire Shorts: geen voorbeelden'
+    "== Clipstijlen (presets)"
+    $pag2 = Maak-Paginas $w 2 14
+    Check ((@($pag2 | % { (@($_) | % { $_.T }) -join ' ' }) -join '|') -eq 'Kijk uit,|daar komt|een|vrachtwagen!|Nee nee') 'reactie: ondertitels in stukjes van hoogstens 2 woorden'
+    Check ((Maak-Ass $w 'Hook' 3.2 $lay 'Arial Black' $ClipStijlen['klassiek']) -eq (Maak-Ass $w 'Hook' 3.2 $lay 'Arial Black')) 'klassiek = precies zoals Kliplab het al deed'
+    $aR = Maak-Ass $w 'Mama rijdt papa van de weg' 3.2 $lay 'Arial Black' $ClipStijlen['reactie']
+    Check ($aR -match 'Style: Onder,Arial Black,88,' -and $aR -match '\{\\c&H00FFFF&\\fscx118\\fscy118\\t\(0,90,\\fscx100\\fscy100\)\}vrachtwagen!' -and $aR -match 'Style: Hook,Arial Black,84,&H0000FFFF') 'reactie: grote ondertitels, kernwoord geel en plopt, gele hooktekst'
+    $aC = Maak-Ass $w 'Hook' 3.2 $lay 'Arial Black' $ClipStijlen['chaos'] ([pscustomobject]@{ Van = 2.0; Tekst = '8 seconden eerder...' })
+    Check ($aC -match 'Style: Gloed,Arial Black,80,&HFF000000,&HFF000000,&H00F0E138' -and ([regex]::Matches($aC, 'Dialogue: 0,[^\r\n]*,Gloed,')).Count -eq 8 -and ([regex]::Matches($aC, 'Dialogue: 1,[^\r\n]*,Onder,')).Count -eq 8) 'chaos: neongloed onder elk woord, ondertitels erboven'
+    # De gloed moet precies onder de tekst liggen: zelfde tijden, zelfde woorden, zelfde grootte (alleen geen kleur).
+    # Is een woord in de tekst groter dan in de gloed, dan schuift de hele regel naast zijn gloed.
+    function Gloed-Gelijk([string]$ass) {
+        $o = @([regex]::Matches($ass, 'Dialogue: 1,([^,]+,[^,]+),Onder,,0,0,0,,\{\\pos\(540,\d+\)\}([^\r\n]*)') | ForEach-Object { $_.Groups[1].Value + '|' + (($_.Groups[2].Value -replace '\\c&H[0-9A-F]{6}&', '') -replace '\{\}', '') })
+        $g = @([regex]::Matches($ass, 'Dialogue: 0,([^,]+,[^,]+),Gloed,,0,0,0,,\{\\pos\(540,\d+\)\\blur9\}([^\r\n]*)') | ForEach-Object { $_.Groups[1].Value + '|' + $_.Groups[2].Value })
+        return ($o.Count -gt 0 -and $o.Count -eq $g.Count -and ($o -join "`n") -ceq ($g -join "`n"))
+    }
+    Check (Gloed-Gelijk $aC) 'chaos: de gloed loopt gelijk met de tekst (ook als een woord even groter plopt)'
+    Check (-not (Gloed-Gelijk ($aC -replace '(,Gloed,[^\r\n]*?)\\fscx118\\fscy118', '$1\fscx100\fscy100'))) 'chaos: de test ziet het als de gloed een andere grootte heeft dan de tekst'
+    Check ($aC -match ('Dialogue: 2,0:00:02\.00,0:00:03\.60,Eerder,,0,0,0,,\{\\pos\(540,' + ($lay.GameY + 70) + '\)')) 'chaos: "8 seconden eerder..." na de teaser'
+    $aF = Maak-Ass $w 'Hook' 3.2 $lay 'Arial Black' $ClipStijlen['filmisch']
+    Check ($aF -match 'Style: Onder,Arial Black,58,' -and ([regex]::Matches($aF, ',Onder,')).Count -eq 3 -and $aF -notmatch '\\c&H' -and $aF -match '\\fad\(80,80\)\}Kijk uit, daar komt een') 'filmisch: kleine ondertitels, hele zin in een keer, geen kleur'
+    $sfC = Spel-Filter 70 1180 $z 1.3 3
+    Check ($sfC -match "crop=906:830:'207\+15\*sin\(t\*97\)\*\(between\(t,0\.8,1\.16\)\+between\(t,10\.9,11\.26\)\)':'125\+15\*cos" -and $sfC.EndsWith('[game]')) 'chaos: zoom 1,3x met een korte schok aan het begin van elk zoomstuk'
+    Check ((Spel-Filter 70 1180 $z 0.0 0) -eq '[c]crop=1180:1080:70:0,scale=1080:988[game]') 'filmisch: geen zoom'
+    Check ((Game-Stijl 'GTA 6' $true) -eq 'chaos' -and (Game-Stijl 'Arma Reforger' $true) -eq 'filmisch' -and (Game-Stijl '' $true) -eq 'reactie' -and (Game-Stijl '' $false) -eq 'chaos') 'stijl per game (GTA chaos, Arma filmisch, onbekend met webcam reactie)'
+    $tel = @{}; foreach ($nm in $namen) { $k = Kies-ClipStijl $nm 'GTA 6' $true; $tel[$k] = 1 + [int]$tel[$k] }
+    Check ($tel['chaos'] -ge 270 -and $tel['chaos'] -le 330 -and $tel['reactie'] -ge 30 -and $tel['filmisch'] -ge 30 -and -not $tel['klassiek']) "automatisch: GTA meestal chaos, 1 van de 4 een andere stijl om te meten ($(($tel.Keys | Sort-Object | % { $_ + ' ' + $tel[$_] }) -join ', '))"
+    Check ((Kies-ClipStijl 'a' 'GTA 6' $true) -eq (Kies-ClipStijl 'a' 'GTA 6' $true)) 'zelfde clip = zelfde stijl (ook bij opnieuw maken)'
+    [IO.File]::WriteAllText((Join-Path $kCfg 'geleerd.json'), '{"stijl":{"beste":"reactie","nodig":5,"games":{"Arma Reforger":"chaos"}}}')
+    $script:geleerd = $null
+    $telG = @{}; $telA = @{}
+    foreach ($nm in $namen) { $k = Kies-ClipStijl $nm 'GTA 6' $true; $telG[$k] = 1 + [int]$telG[$k]; $k = Kies-ClipStijl $nm 'Arma Reforger' $true; $telA[$k] = 1 + [int]$telA[$k] }
+    Check ($telG['reactie'] -ge 270 -and $telA['chaos'] -ge 270) "geleerd: beste stijl (en per game) bij ongeveer 3 van de 4 clips (GTA reactie $($telG['reactie']), Arma chaos $($telA['chaos']))"
+    Remove-Item -LiteralPath (Join-Path $kCfg 'geleerd.json'); $script:geleerd = $null
+    $clipStijlCfg = 'filmisch'
+    Check (@($namen | Select-Object -First 50 | % { Kies-ClipStijl $_ 'GTA 6' $true } | Sort-Object -Unique) -join ',' -eq 'filmisch') 'vaste stijl in de instellingen: altijd die stijl'
+    $clipStijlCfg = 'automatisch'
+    $lw = @([pscustomobject]@{ w = 'a'; s = 2.0; e = 2.4 }, [pscustomobject]@{ w = 'b'; s = 9.0; e = 9.6 })
+    $lp = [pscustomobject]@{ Start = 10.0; Eind = 30.0; Teaser = $null }
+    Check ((Loop-Eind $lp $lw 0.0 15.0) -eq 20.6) 'loop-einde: 1 s na de laatste zin als er daarna niets meer gezegd wordt'
+    Check ((Loop-Eind $lp $lw 0.0 25.0) -eq 30.0) 'loop-einde: niet als het hoogtepunt nog moet komen'
+    Check ((Loop-Eind ([pscustomobject]@{ Start = 10.0; Eind = 21.5; Teaser = $null }) $lw 0.0 15.0) -eq 21.5) 'loop-einde: niet bij een korte staart'
+    Check ((Loop-Eind ([pscustomobject]@{ Start = 10.0; Eind = 30.0; Teaser = $null }) @([pscustomobject]@{ w = 'a'; s = 1.0; e = 1.5 }, [pscustomobject]@{ w = 'b'; s = 4.0; e = 4.5 }) 0.0 11.0) -eq 30.0) 'loop-einde: clip nooit korter dan 10 s'
+    $pt = Piek-Tijden ([pscustomobject]@{ piek = 19.0 }) $zplan 2.0
+    Check (@($pt).Count -eq 2 -and $pt[0] -eq 1.1 -and $pt[1] -eq 11.2) "hoogtepunt in teaser en verhaal ($($pt -join ', ') s)"
+    $sv = Bereken-Score $laag ([pscustomobject]@{ viraal = 8 }); $sg = Bereken-Score $laag ([pscustomobject]@{ viraal = 8; grappig = 2 }); $sh = Bereken-Score $laag ([pscustomobject]@{ viraal = 8; grappig = 10 })
+    Check ($sg -lt $sv -and $sh -gt $sv) "hoe grappig het moment is telt mee in de score (niet grappig $sg, zonder cijfer $sv, heel grappig $sh)"
+    $pt0 = Piek-Tijden $null $zplan 2.0; $pt1 = Piek-Tijden ([pscustomobject]@{ piek = 5.0 }) $zplan 2.0
+    Check (@($pt0).Count -eq 0 -and @($pt1).Count -eq 0) 'geen hoogtepunt (of buiten de clip): geen bas en geen slow motion'
+    "== Professionele clipper: dode stukken eruit en kernwoorden"
+    $kplan = [pscustomobject]@{ Start = 10.0; Eind = 40.0; Teaser = $null }
+    $kvi = [pscustomobject]@{ stiltes = @(@(13.0, 15.5), @(20.0, 24.0), @(10.2, 11.5), @(38.5, 39.8), @(30.0, 30.3)) }
+    $kk = Kies-Knips $kvi $kplan 0.0; $kk = @($kk)
+    Check ($kk.Count -eq 2 -and $kk[0].A -eq 3 -and $kk[0].B -eq 5.5 -and $kk[1].A -eq 10 -and $kk[1].B -eq 14) 'dode stukken: alleen stiltes midden in het verhaal (niet in de eerste of laatste seconde, niet korter dan 0,5 s)'
+    $kkKort = Kies-Knips $kvi ([pscustomobject]@{ Start = 10.0; Eind = 23.0; Teaser = $null }) 0.0; $kkKort = @($kkKort)
+    Check ($kkKort.Count -eq 1 -and $kkKort[0].A -eq 3) "dode stukken: de clip blijft minstens 10 seconden ($($kkKort.Count) knip bij een clip van 13 s)"
+    $kkGeen = Kies-Knips $null $kplan 0.0; $kkOud = Kies-Knips ([pscustomobject]@{ piek = 5.0 }) $kplan 0.0
+    Check (@($kkGeen).Count -eq 0 -and @($kkOud).Count -eq 0) 'dode stukken: zonder analyse (of oude viraal.py) wordt er niets geknipt'
+    Check ((Na-Knip $kk 2.0 1.5) -eq 1.5 -and (Na-Knip $kk 2.0 4.0) -eq 4.0 -and (Na-Knip $kk 2.0 6.0) -eq 5.0 -and (Na-Knip $kk 2.0 9.0) -eq 6.5 -and (Na-Knip $kk 2.0 14.0) -eq 9.5 -and (Na-Knip $kk 2.0 20.0) -eq 13.5 -and (Na-Knip @() 2.0 20.0) -eq 20.0) 'tijden schuiven mee met de knips (teaser blijft staan, tijd in een knip valt op het begin ervan)'
+    $kern1 = Kies-Kern ([pscustomobject]@{ kernwoorden = 'Vrachtwagen, nee  olifant' }) $w; $kern1 = @($kern1)
+    Check (($kern1 -join ' ') -eq 'vrachtwagen nee') "kernwoorden van Claude: alleen woorden die echt gezegd worden ($($kern1 -join ' '))"
+    $kern2 = Kies-Kern $null $w; $kern2 = @($kern2)
+    Check (($kern2 -join ' ') -eq 'vrachtwagen') "kernwoorden zonder Claude: uitroepen ($($kern2 -join ' '))"
+    $kern3 = Kies-Kern $null @(); Check (@($kern3).Count -eq 0) 'kernwoorden: niets gezegd, geen kernwoorden'
+    $aRK = Maak-Ass $w 'Hook' 3.2 $lay 'Arial Black' $ClipStijlen['reactie'] $null @('vrachtwagen')
+    Check ($aRK -match '\{\\c&H4040FF&\\fscx140\\fscy140\\t\(0,130,\\fscx115\\fscy115\)\}vrachtwagen!\{\\c&HFFFFFF&\\fscx100\\fscy100\}' -and $aRK -match '\{\\c&H00FFFF&[^}]*\}Kijk') 'reactie: kernwoord rood en extra groot, gewone woorden geel'
+    $aCK = Maak-Ass $w 'Hook' 3.2 $lay 'Arial Black' $ClipStijlen['chaos'] $null @('uit')
+    Check ($aCK -match '\}Kijk\{[^}]*\} \{\\c&H8C3CFF&\}uit,\{\\c&HFFFFFF&\}') 'chaos: kernwoord blijft gekleurd als een ander woord gezegd wordt'
+    Check ((Gloed-Gelijk $aCK) -and $aCK -match ',Gloed,,0,0,0,,\{\\pos\(540,\d+\)\\blur9\}Kijk \{\\fscx140\\fscy140\\t\(0,130,\\fscx115\\fscy115\)\}uit,\{\\fscx100\\fscy100\}') 'chaos: de neongloed groeit mee met het grote kernwoord (staat er niet naast)'
+    $aFK = Maak-Ass $w 'Hook' 3.2 $lay 'Arial Black' $ClipStijlen['filmisch'] $null @('vrachtwagen')
+    Check ($aFK -match '\\fad\(80,80\)\}\{\\c&HA0DCFF&\}vrachtwagen!\{\\c&HFFFFFF&\}') 'filmisch: kernwoord in een zachte kleur'
+    Check ((Maak-Ass $w 'Hook' 3.2 $lay 'Arial Black' $ClipStijlen['klassiek'] $null @('vrachtwagen')) -eq (Maak-Ass $w 'Hook' 3.2 $lay 'Arial Black')) 'klassiek: geen kernwoorden (blijft zoals het was)'
+    $mst = [IO.File]::ReadAllText($staand)
+    Check ($mst -match 'een onbekende kijker het zonder uitleg niet snapt' -and $mst -match 'geen duidelijke clou' -and $mst -match '"kernwoorden":') 'Claude let op: los te begrijpen, een duidelijke clou, en geeft kernwoorden'
     $script:zoomVoorClip01 = Zoom-Bij 'Kliplab 2026-12-01 20-00-00 moment 01'
 }
 
@@ -859,8 +932,11 @@ if (-not $ffmpegCmd -or -not $ffprobeCmd -or -not $pyNumpy) {
     Check ([math]::Abs([double]$info.duur - $duur) -lt 0.6) 'lengte in info.json klopt met de video'
     Check ($info -and [int]$info.versie -eq 2 -and ([int]$info.zoom -ge 1) -eq $script:zoomVoorClip01 -and (@($info.edits) -contains 'zoom') -eq $script:zoomVoorClip01 -and @($info.edits) -contains 'teaser' -and @($info.edits) -contains 'hooktekst') "info.json: wat er gedaan is ($(@($info.edits) -join ', '))"
     Check ($info -and $info.hooksoort -eq 'titel' -and $info.game -eq 'GTA 6') 'info.json: hooksoort en game (om later te leren wat werkt)'
-    Check ((Get-Content -LiteralPath (Join-Path $kSoc 'verwerkt.txt') -Raw) -match 'moment 01 \(hoogtepunt eerst, ondertitels, viraal-score \d+\)') 'verwerkt.txt'
+    Check ((Get-Content -LiteralPath (Join-Path $kSoc 'verwerkt.txt') -Raw) -match 'moment 01 \(hoogtepunt eerst, ondertitels, viraal-score \d+, stijl [a-z]+\)') 'verwerkt.txt'
     Check (Test-Path -LiteralPath (Join-Path $kSoc 'Kliplab 2026-12-01 20-00-00 moment 01 - tekst.txt')) 'tekst.txt'
+    # Ondertitels op de goede tijd: "Kijk" op 11,0 s in het origineel = 2 s teaser + (11,0 - 9,8) = 3,2 s (niet afgerond op hele seconden).
+    $assNu = [IO.File]::ReadAllText((Join-Path (Join-Path (Join-Path (Join-Path $kVideos 'Hele streams') 'Hulp') 'staand-bezig') 'onder.ass'))
+    Check ($assNu -match 'Dialogue: \d,0:00:03\.20,0:00:03\.55,Onder,[^\r\n]*Kijk') 'ondertitels precies op de tijd van het woord (niet afgerond op hele seconden)'
     # Staat de hooktekst echt in beeld? Na 1 seconde: limoengroene balk op de hoogte van de hooktekst.
     $tmpPng = Join-Path $kroot 'beeld.rgb'
     $null = Invoke-Native $ff @('-v', 'error', '-y', '-ss', '1', '-i', $video, '-frames:v', '1', '-vf', 'scale=108:192', '-f', 'rawvideo', '-pix_fmt', 'rgb24', $tmpPng)
@@ -919,6 +995,228 @@ if (-not $ffmpegCmd -or -not $ffprobeCmd -or -not $pyNumpy) {
     Check (($uit4 -match 'in gebruik') -and (Test-Path -LiteralPath (Join-Path $kOpn ($b01 + '.txt'))) -and ((Get-Item -LiteralPath $s01).LastWriteTime -eq $voorTijd)) 'oude versie in gebruik: niet gewisseld, briefje blijft'
     Remove-Item -LiteralPath (Join-Path $kOpn ($b01 + '.txt'))
     Remove-Item Env:KLIPLAB_TEST_WOORDEN -ErrorAction SilentlyContinue
+
+    "== Clipstijlen echt gemaakt (elke stijl een clip, met beelden en geluid gecontroleerd)"
+    & {
+        . $staand -AlleenFuncties -Ffmpeg $ff -Ffprobe $fp
+        $bron = Join-Path $kAi 'Replay 2026-12-01 20-00-00 moment 01.mp4'
+        $cam = [pscustomobject]@{ X = 1258; Y = 608; W = 658; H = 354 }
+        $lay = Bepaal-Layout $cam
+        $sw = @(); $tt = 3.0
+        foreach ($x in 'Kijk', 'uit,', 'daar', 'komt', 'hij!') { $sw += [pscustomobject]@{ w = $x; s = $tt; e = $tt + 0.4 }; $tt += 0.45 }
+        $tt = 10.6; foreach ($x in 'Wat', 'doe', 'je', 'nou?') { $sw += [pscustomobject]@{ w = $x; s = $tt; e = $tt + 0.4 }; $tt += 0.45 }
+        New-Item -ItemType Directory -Force -Path $werk | Out-Null
+        $font = Zet-Lettertype
+        $beeldMap = $env:KLIPLAB_TEST_BEELDEN
+        if ($beeldMap) { New-Item -ItemType Directory -Force -Path $beeldMap | Out-Null }
+        # Hoeveel puntjes in een strook van het beeld een kleur hebben (beeld verkleind naar 108x192).
+        function Tel-Kleur([string]$video, [double]$t, [int]$y1, [int]$y2, [scriptblock]$kleur) {
+            $raw = Join-Path $kroot 'stijl.rgb'
+            $null = Invoke-Native $ff @('-v', 'error', '-y', '-ss', (T $t), '-i', $video, '-frames:v', '1', '-vf', 'scale=108:192', '-f', 'rawvideo', '-pix_fmt', 'rgb24', $raw)
+            $px = [IO.File]::ReadAllBytes($raw); $n = 0
+            for ($y = $y1; $y -le $y2; $y++) { for ($x = 0; $x -lt 108; $x++) { $i = ($y * 108 + $x) * 3; if (& $kleur $px[$i] $px[$i + 1] $px[$i + 2]) { $n++ } } }
+            return $n
+        }
+        # Hoe hard de lage tonen (onder 90 Hz) klinken in een stukje (dB, RMS).
+        function Bas-Niveau([string]$video, [double]$van, [double]$lang) {
+            $r = Invoke-Native $ff @('-v', 'info', '-ss', (T $van), '-t', (T $lang), '-i', $video, '-vn', '-af', 'lowpass=f=90,lowpass=f=90,astats=measure_perchannel=none', '-f', 'null', '-')
+            $m = [regex]::Match(([string]$r.Out + [string]$r.Err), 'RMS level dB:\s*(-?[\d.]+|-inf)')
+            if (-not $m.Success -or $m.Groups[1].Value -eq '-inf') { return -200.0 }
+            return [double]::Parse($m.Groups[1].Value, [Globalization.CultureInfo]::InvariantCulture)
+        }
+        $gemaakt = @{}
+        foreach ($sn in 'klassiek', 'reactie', 'chaos', 'filmisch') {
+            $st = $ClipStijlen[$sn]
+            $plan = [pscustomobject]@{ Start = 9.8; Eind = 22.6; Teaser = @(17.9, 19.9); Zoom = @(@(0.8, 2.0), @(10.9, 12.4)); Bas = @(); Slowmo = $null }
+            if ($st.Bas -gt 0) { $plan.Bas = @(1.1, 11.2) }
+            $plan | Add-Member -NotePropertyName Woesj -NotePropertyValue $(if ($st.Woesj -gt 0) { @(2.0) } else { @() })
+            if ($st.Slowmo -gt 0) { $plan.Slowmo = @(10.9, 11.9) }
+            $eerder = $null; if ($st.Eerder) { $eerder = [pscustomobject]@{ Van = 2.0; Tekst = '8 seconden eerder...' } }
+            [IO.File]::WriteAllText((Join-Path $werk "stijl-$sn.ass"), (Maak-Ass $sw 'Mama rijdt papa van de weg' 3.5 $lay $font $st $eerder), (New-Object System.Text.UTF8Encoding($false)))
+            $doelV = Join-Path $kroot "stijl-$sn.mp4"
+            $r = Maak-Video $bron $plan $cam $doelV "stijl-$sn.ass" $st
+            $ok = Test-Gemaakt $r $doelV
+            Check $ok "stijl $($sn): clip gemaakt $(if (-not $ok) { Korte-Fout $r })"
+            if (-not $ok) { continue }
+            $gemaakt[$sn] = $doelV
+            $d = 0.0; [void][double]::TryParse(((Invoke-Native $fp @('-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', $doelV)).Out).Trim(), [Globalization.NumberStyles]::Float, [Globalization.CultureInfo]::InvariantCulture, [ref]$d)
+            $verwacht = 14.8 + $(if ($plan.Slowmo) { 1.0 } else { 0.0 })
+            Check ([math]::Abs($d - $verwacht) -lt 0.35) "stijl $($sn): lengte $d s (verwacht $verwacht)"
+            if ($beeldMap) {
+                foreach ($tb in @(1.0, 2.3, 3.6, 11.0, 11.5, 13.2)) {
+                    $null = Invoke-Native $ff @('-v', 'error', '-y', '-ss', (T $tb), '-i', $doelV, '-frames:v', '1', '-vf', 'scale=540:960', (Join-Path $beeldMap ("$sn-" + (T $tb) + 's.png')))
+                }
+            }
+        }
+        if ($gemaakt.Count -eq 4) {
+            $oy = [int][Math]::Round($lay.OnderY / 10.0)
+            $geel = { param($r, $g, $b) $r -gt 200 -and $g -gt 200 -and $b -lt 90 }
+            $cyaan = { param($r, $g, $b) $r -lt 140 -and $g -gt 150 -and $b -gt 180 }
+            $nGeel = Tel-Kleur $gemaakt['reactie'] 3.1 ($oy - 5) ($oy + 5) $geel
+            $nGeelK = Tel-Kleur $gemaakt['klassiek'] 3.1 ($oy - 5) ($oy + 5) $geel
+            Check ($nGeel -ge $nGeelK + 20) "reactie: woord dat gezegd wordt is geel ($nGeel gele puntjes, klassiek $nGeelK; het testbeeld zelf heeft ook geel)"
+            $nCy = Tel-Kleur $gemaakt['chaos'] 3.1 ($oy - 6) ($oy + 6) $cyaan
+            $nCyK = Tel-Kleur $gemaakt['klassiek'] 3.1 ($oy - 6) ($oy + 6) $cyaan
+            Check ($nCy -ge 6 -and $nCy -ge 3 * $nCyK + 6) "chaos: neongloed rond de ondertitels ($nCy cyaan puntjes, klassiek $nCyK)"
+            $gy = [int][Math]::Round($lay.GameY / 10.0)
+            $zwart = { param($r, $g, $b) $r -lt 12 -and $g -lt 12 -and $b -lt 12 }
+            $nZw = Tel-Kleur $gemaakt['filmisch'] 6.0 ($gy + 1) ($gy + 4) $zwart
+            Check ($nZw -ge 300) "filmisch: zwarte balk boven het spelbeeld ($nZw zwarte puntjes)"
+            $bC = Bas-Niveau $gemaakt['chaos'] 11.4 0.5; $bK = Bas-Niveau $gemaakt['klassiek'] 11.4 0.5
+            Check ($bC -gt $bK + 6) "chaos: bas-dreun op het hoogtepunt (lage tonen $([math]::Round($bC,1)) dB, klassiek $([math]::Round($bK,1)) dB)"
+            $bR = Bas-Niveau $gemaakt['reactie'] 11.2 0.5; $bK2 = Bas-Niveau $gemaakt['klassiek'] 11.2 0.5
+            Check ($bR -gt $bK2 + 6) "reactie: ook een bas-dreun ($([math]::Round($bR,1)) dB, klassiek $([math]::Round($bK2,1)) dB)"
+            # Woesj: ruis tussen 1 en 3 kHz rond de overgang van teaser naar verhaal (op 2 s).
+            function Woesj-Niveau([string]$video) {
+                $r = Invoke-Native $ff @('-v', 'info', '-ss', '1.8', '-t', '0.4', '-i', $video, '-vn', '-af', 'bandpass=f=1600:width_type=o:w=1,astats=measure_perchannel=none', '-f', 'null', '-')
+                $m = [regex]::Match(([string]$r.Out + [string]$r.Err), 'RMS level dB:\s*(-?[\d.]+|-inf)')
+                if (-not $m.Success -or $m.Groups[1].Value -eq '-inf') { return -200.0 }
+                return [double]::Parse($m.Groups[1].Value, [Globalization.CultureInfo]::InvariantCulture)
+            }
+            foreach ($sn in 'reactie', 'chaos', 'filmisch') {
+                $wS = Woesj-Niveau $gemaakt[$sn]; $wK = Woesj-Niveau $gemaakt['klassiek']
+                Check ($wS -gt $wK + 1.5) "$($sn): woesj bij de overgang ($([math]::Round($wS,1)) dB, klassiek $([math]::Round($wK,1)) dB)"
+            }
+        }
+        # Dode stukken eruit: 2 knips in het verhaal (3 tot 5 s en 8 tot 9,5 s), met teaser ervoor.
+        function Lees-Beeld([string]$video, [double]$t) {
+            $raw = Join-Path $kroot 'knip.rgb'
+            $null = Invoke-Native $ff @('-v', 'error', '-y', '-ss', (T $t), '-i', $video, '-frames:v', '1', '-vf', 'scale=54:96', '-f', 'rawvideo', '-pix_fmt', 'rgb24', $raw)
+            return , [IO.File]::ReadAllBytes($raw)
+        }
+        function Beeld-Verschil($b1, $b2) { $som = 0; for ($i = 0; $i -lt $b1.Length; $i++) { $som += [Math]::Abs([int]$b1[$i] - [int]$b2[$i]) }; return [Math]::Round($som / [double]$b1.Length, 2) }
+        function Duur-Van([string]$video, [string]$soort) {
+            $d = 0.0; [void][double]::TryParse(((Invoke-Native $fp @('-v', 'error', '-select_streams', $soort, '-show_entries', 'stream=duration', '-of', 'csv=p=0', $video)).Out).Trim(), [Globalization.NumberStyles]::Float, [Globalization.CultureInfo]::InvariantCulture, [ref]$d)
+            return $d
+        }
+        $kst = $ClipStijlen['klassiek']
+        foreach ($metTeaser in $true, $false) {
+            $tsr = $null; $tlK = 0.0; if ($metTeaser) { $tsr = @(17.9, 19.9); $tlK = 2.0 }
+            $heel = [pscustomobject]@{ Start = 9.8; Eind = 22.6; Teaser = $tsr; Zoom = @(); Bas = @(); Woesj = @(); Slowmo = $null; Knip = @() }
+            $kort = [pscustomobject]@{ Start = 9.8; Eind = 22.6; Teaser = $tsr; Zoom = @(); Bas = @(); Woesj = @(); Slowmo = $null
+                Knip = @([pscustomobject]@{ A = 3.0; B = 5.0 }, [pscustomobject]@{ A = 8.0; B = 9.5 }) }
+            $vHeel = Join-Path $kroot 'knip-heel.mp4'; $vKort = Join-Path $kroot 'knip-kort.mp4'
+            $r1 = Maak-Video $bron $heel $cam $vHeel '' $kst; $r2 = Maak-Video $bron $kort $cam $vKort '' $kst
+            $wat = $(if ($metTeaser) { 'met teaser' } else { 'zonder teaser' })
+            $okK = (Test-Gemaakt $r1 $vHeel) -and (Test-Gemaakt $r2 $vKort)
+            Check $okK "dode stukken eruit ($wat): clip gemaakt $(if (-not $okK) { Korte-Fout $r2 })"
+            if (-not $okK) { continue }
+            $dv = Duur-Van $vKort 'v:0'; $da = Duur-Van $vKort 'a:0'; $verw = $tlK + 12.8 - 3.5
+            Check ([math]::Abs($dv - $verw) -lt 0.2 -and [math]::Abs($da - $verw) -lt 0.2) "dode stukken eruit ($wat): beeld $dv s en geluid $da s, verwacht $verw s"
+            # Na de 1e knip loopt de korte clip 2 s voor, na de 2e 3,5 s. Vlak voor de knip is alles nog gelijk.
+            $v0 = Beeld-Verschil (Lees-Beeld $vKort ($tlK + 2.0)) (Lees-Beeld $vHeel ($tlK + 2.0))
+            $v1 = Beeld-Verschil (Lees-Beeld $vKort ($tlK + 4.0)) (Lees-Beeld $vHeel ($tlK + 6.0))
+            $v1fout = Beeld-Verschil (Lees-Beeld $vKort ($tlK + 4.0)) (Lees-Beeld $vHeel ($tlK + 4.0))
+            $v2 = Beeld-Verschil (Lees-Beeld $vKort ($tlK + 7.5)) (Lees-Beeld $vHeel ($tlK + 11.0))
+            Check ($v0 -lt 3 -and $v1 -lt 3 -and $v2 -lt 3 -and $v1fout -gt 2 * $v1 + 2) "dode stukken eruit ($wat): het beeld springt over de stiltes heen (verschil met het juiste beeld $v0, $v1, $v2; met het oude beeld $v1fout)"
+            if ($beeldMap -and $metTeaser) { Copy-Item -LiteralPath $vKort -Destination (Join-Path $beeldMap 'knip-kort.mp4') -Force }
+        }
+    }
+
+    "== Professionele clipper, echte clip van begin tot eind (stilte van 3,5 s met stilstaand beeld gaat eruit)"
+    $proot = Join-Path ([IO.Path]::GetTempPath()) 'kliplab-test-knip'
+    Remove-Item -Recurse -Force $proot -ErrorAction SilentlyContinue
+    $pVideos = Join-Path $proot 'Videos'; $pAi = Join-Path $pVideos 'AI-clips'; $pSoc = Join-Path (Join-Path $proot 'Desktop') 'Clips voor socials'
+    $pCfg = Join-Path (Join-Path $proot 'AppData') 'Kliplab'; $pHulp = Join-Path (Join-Path $pVideos 'Hele streams') 'Hulp'
+    foreach ($d in @($pAi, $pSoc, $pCfg, $pHulp, (Join-Path (Join-Path $pVideos 'Hele streams') 'Knippen'))) { New-Item -ItemType Directory -Force $d | Out-Null }
+    [IO.File]::WriteAllText((Join-Path $pSoc 'verwerkt.txt'), '')
+    # Instellingen van deze test. $stijl leeg = clipstijl op automatisch (per game), anders een vaste stijl.
+    function Zet-PInst([string]$stijl) {
+        $o = [ordered]@{ Kanaal = 'testkanaal'; Games = @('GTA 6'); OpnameMap = $pVideos; AiMap = $pAi; SocialsMap = $pSoc; DataMap = (Join-Path $pVideos 'Hele streams') }
+        if ($stijl) { $o['ClipStijl'] = $stijl }
+        (([pscustomobject]$o) | ConvertTo-Json) | Set-Content -LiteralPath (Join-Path $pCfg 'instellingen.json') -Encoding UTF8
+    }
+    Zet-PInst ''
+    # Praten van 2 tot 16 s, dan 3,5 s niets (beeld staat stil), praten vanaf 19,5 s en een lach van 22 tot 25 s.
+    # Het verhaal begint niet op elk systeem op dezelfde tijd (gezien: 13,0 s op Linux en 14,2 s op Windows), daarom
+    # rekent deze test met verschillen tussen tijden en niet met vaste tijden.
+    $pGeluid = "aevalsrc='0.5*(sin(2*PI*420*t)+0.5*sin(2*PI*840*t)+0.33*sin(2*PI*1260*t))*between(t,22,25)*lt(mod(t,0.2),0.1)+0.05*(sin(2*PI*220*t)+0.6*sin(2*PI*440*t)+0.4*sin(2*PI*660*t))*lt(mod(t,1.2),0.8)*(between(t,2,16)+between(t,19.5,30))+0.002*(random(0)-0.5)':s=16000:d=30"
+    $pNaam = 'Kliplab 2026-12-02 21-00-00 moment 01'
+    $pClip = Join-Path $pAi ($pNaam + '.mp4')
+    $null = Invoke-Native $ff @('-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=0x223344:size=1920x1080:rate=30', '-f', 'lavfi', '-i', $pGeluid, '-t', '30', '-vf', $beeld, '-c:v', 'libx264', '-preset', 'ultrafast', '-c:a', 'aac', $pClip)
+    (Get-Item -LiteralPath $pClip).LastWriteTime = (Get-Date).AddMinutes(-10)
+    $pWoorden = Join-Path $proot 'woorden.json'
+    [IO.File]::WriteAllText($pWoorden, '[{"w":"Kijk","s":15.0,"e":15.4,"p":0.9},{"w":"daar","s":15.5,"e":15.9,"p":0.9},{"w":"Wat","s":20.0,"e":20.4,"p":0.9},{"w":"Help!","s":20.5,"e":20.9,"p":0.9}]')
+    $env:KLIPLAB_TESTROOT = $proot; $env:KLIPLAB_TEST_WOORDEN = $pWoorden
+    $pMp4 = Join-Path $pSoc ($pNaam + ' - staand.mp4')
+    $pProef0 = ''; $pProef1 = ''; $pNietsGemaakt = $false
+    try {
+        # Game van de stream (Hulp\game-per-stream.json, sinds 1.13.1). Zonder Claude en zonder eigen titel is de game van
+        # een clip onbekend; kent Kliplab de game van de stream, dan telt die, ook voor de clipstijl. Eerst twee keer
+        # een proef (er wordt niets gemaakt) met de stijl op automatisch: zonder game Reactie, met GTA 6 Chaos.
+        $pProefArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $staand, '-Ffmpeg', $ff, '-Ffprobe', $fp, '-Python', $pyNumpy, '-Proef')
+        $pProef0 = (Invoke-Native $shell $pProefArgs).Out
+        [IO.File]::WriteAllText((Join-Path $pHulp 'game-per-stream.json'), '{"games":{"2026-12-02 21-00-00":"GTA 6"},"gevraagd":{}}')
+        $pProef1 = (Invoke-Native $shell $pProefArgs).Out
+        $pNietsGemaakt = -not (Test-Path -LiteralPath $pMp4)
+        # Daarna echt maken, met de vaste stijl Reactie (de controles hieronder gaan over die stijl).
+        Zet-PInst 'reactie'
+        $pUit = (Invoke-Native $shell @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $staand, '-Ffmpeg', $ff, '-Ffprobe', $fp, '-Python', $pyNumpy)).Out
+    }
+    finally { $env:KLIPLAB_TESTROOT = $kroot; Remove-Item Env:KLIPLAB_TEST_WOORDEN -ErrorAction SilentlyContinue }
+    ($pUit -split "`n") | Where-Object { $_.Trim() } | % { "     $_" }
+    Check ($pProef0 -match 'Zou maken: [^\r\n]*, stijl reactie, ' -and $pNietsGemaakt) 'proef zonder game: stijl Reactie, en er is niets gemaakt'
+    Check ($pProef1 -match 'Zou maken: [^\r\n]*, stijl chaos, ') 'game van de stream bekend (GTA 6): de clip krijgt de stijl van die game (Chaos)'
+    $pInfo = $null; try { $pInfo = Get-Content -LiteralPath (Join-Path $pSoc ($pNaam + ' - info.json')) -Raw -Encoding UTF8 | ConvertFrom-Json } catch { }
+    Check ((Test-Path -LiteralPath $pMp4) -and $pInfo) 'clip met een dode stilte: gemaakt, met info'
+    $pTekst = ''; try { $pTekst = [IO.File]::ReadAllText((Join-Path $pSoc ($pNaam + ' - tekst.txt'))) } catch { }
+    # Zelfde regel als de Clip-poster: de game staat als hashtag in de tekst (anders blijft de clip bij Overgeslagen).
+    Check ($pInfo -and [string]$pInfo.game -eq 'GTA 6' -and $pTekst -match '(?i)#gta6\b') "game van de stream staat in info.json en als hashtag in de tekst ($((@($pTekst.Trim() -split "`r?`n"))[-1]))"
+    # Het geluid in blokjes van een halve seconde: de langste reeks blokjes achter elkaar die stil zijn (onder de
+    # -40 dB). De laatste seconde telt niet mee (daar loopt het geluid af). -1 = niet te meten.
+    function Stilste-Reeks([string]$video) {
+        $r = Invoke-Native $ff @('-v', 'error', '-i', $video, '-vn', '-af', 'aresample=48000,asetnsamples=n=24000:p=0,astats=metadata=1:reset=1,ametadata=print:key=lavfi.astats.Overall.RMS_level:file=-', '-f', 'null', '-')
+        $db = @([regex]::Matches(([string]$r.Out + [string]$r.Err), 'RMS_level=(-?[\d.]+|-inf)') | ForEach-Object { if ($_.Groups[1].Value -eq '-inf') { -200.0 } else { [double]::Parse($_.Groups[1].Value, [Globalization.CultureInfo]::InvariantCulture) } })
+        if ($db.Count -lt 6) { return -1 }
+        $langst = 0; $nu = 0
+        for ($bi = 0; $bi -lt $db.Count - 2; $bi++) { if ($db[$bi] -lt -40) { $nu++; if ($nu -gt $langst) { $langst = $nu } } else { $nu = 0 } }
+        return $langst
+    }
+    if ($pInfo) {
+        Check ([double]$pInfo.geknipt -ge 2.5 -and [double]$pInfo.geknipt -le 2.9 -and (@($pInfo.edits) -contains 'stiltes geknipt')) "de stilte is eruit geknipt ($($pInfo.geknipt) s van de 3,5; aan beide kanten blijft 0,4 s staan)"
+        Check ((@($pInfo.edits) -contains 'kernwoorden') -and [string]$pInfo.stijl -eq 'reactie') 'kernwoorden gebruikt (stijl reactie)'
+        $pd = 0.0; [void][double]::TryParse(((Invoke-Native $fp @('-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', $pMp4)).Out).Trim(), [Globalization.NumberStyles]::Float, [Globalization.CultureInfo]::InvariantCulture, [ref]$pd)
+        Check ([math]::Abs($pd - [double]$pInfo.duur) -lt 0.35 -and $pd -lt 14.6) "de clip is echt korter: $pd s (info: $($pInfo.duur) s, zonder knippen 16,6 s)"
+        $pAss = [IO.File]::ReadAllText((Join-Path (Join-Path $pHulp 'staand-bezig') 'onder.ass'))
+        # Tussen "Kijk" (15,0 s) en "Wat" (20,0 s) zat 5 s; daar is de stilte uit, dus nu 5 s min wat er geknipt is.
+        function Ass-Begin([string]$ass, [string]$woord) {
+            $mm = [regex]::Match($ass, 'Dialogue: \d,(\d+):(\d\d):(\d\d\.\d\d),[^\r\n]*\}' + $woord)
+            if (-not $mm.Success) { return -1.0 }
+            return [double]$mm.Groups[2].Value * 60 + [double]::Parse($mm.Groups[3].Value, [Globalization.CultureInfo]::InvariantCulture)
+        }
+        $tKijk = Ass-Begin $pAss 'Kijk'; $tWat = Ass-Begin $pAss 'Wat'
+        Check ($tKijk -ge 2.5 -and $tKijk -le 4.5 -and [math]::Abs(($tWat - $tKijk) - (5.0 - [double]$pInfo.geknipt)) -le 0.11) "ondertitels schuiven mee: `"Kijk`" op $tKijk s en `"Wat`" op $tWat s (zonder knippen 5 s later, nu $([math]::Round($tWat - $tKijk, 2)) s)"
+        Check ($pAss -match '\{\\c&H4040FF&\\fscx140\\fscy140[^}]*\}Help!') 'het kernwoord "Help!" staat groot en rood in de ondertitels'
+        # Het geluid: na het knippen blijft er 0,8 s pauze over, dus hoogstens 1 blokje van een halve seconde is nog stil.
+        # Zonder knippen zijn dat er minstens 4 achter elkaar (zie de test met het vinkje uit, hieronder).
+        $reeksKort = Stilste-Reeks $pMp4
+        Check ($reeksKort -ge 0 -and $reeksKort -le 1) "geen stilte van een seconde of langer meer in de clip (langste stille stuk: $reeksKort blokjes van 0,5 s)"
+    }
+
+    "== Hetzelfde filmpje met het vinkje 'Dode stukken eruit' uit (StiltesKnippen = false): er wordt niets geknipt"
+    $uroot = Join-Path ([IO.Path]::GetTempPath()) 'kliplab-test-knip-uit'
+    Remove-Item -Recurse -Force $uroot -ErrorAction SilentlyContinue
+    $uVideos = Join-Path $uroot 'Videos'; $uAi = Join-Path $uVideos 'AI-clips'; $uSoc = Join-Path (Join-Path $uroot 'Desktop') 'Clips voor socials'
+    $uCfg = Join-Path (Join-Path $uroot 'AppData') 'Kliplab'
+    foreach ($d in @($uAi, $uSoc, $uCfg, (Join-Path (Join-Path $uVideos 'Hele streams') 'Hulp'), (Join-Path (Join-Path $uVideos 'Hele streams') 'Knippen'))) { New-Item -ItemType Directory -Force $d | Out-Null }
+    [IO.File]::WriteAllText((Join-Path $uSoc 'verwerkt.txt'), '')
+    (([pscustomobject]@{ Kanaal = 'testkanaal'; Games = @('GTA 6'); ClipStijl = 'reactie'; StiltesKnippen = $false; OpnameMap = $uVideos; AiMap = $uAi; SocialsMap = $uSoc; DataMap = (Join-Path $uVideos 'Hele streams') }) | ConvertTo-Json) | Set-Content -LiteralPath (Join-Path $uCfg 'instellingen.json') -Encoding UTF8
+    $uClip = Join-Path $uAi ($pNaam + '.mp4')
+    Copy-Item -LiteralPath $pClip -Destination $uClip
+    (Get-Item -LiteralPath $uClip).LastWriteTime = (Get-Date).AddMinutes(-10)
+    $env:KLIPLAB_TESTROOT = $uroot; $env:KLIPLAB_TEST_WOORDEN = $pWoorden
+    try { $uUit = (Invoke-Native $shell @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $staand, '-Ffmpeg', $ff, '-Ffprobe', $fp, '-Python', $pyNumpy)).Out }
+    finally { $env:KLIPLAB_TESTROOT = $kroot; Remove-Item Env:KLIPLAB_TEST_WOORDEN -ErrorAction SilentlyContinue }
+    $uMp4 = Join-Path $uSoc ($pNaam + ' - staand.mp4')
+    $uInfo = $null; try { $uInfo = Get-Content -LiteralPath (Join-Path $uSoc ($pNaam + ' - info.json')) -Raw -Encoding UTF8 | ConvertFrom-Json } catch { }
+    Check ((Test-Path -LiteralPath $uMp4) -and $uInfo) 'vinkje uit: clip gemaakt, met info'
+    if ($uInfo -and $pInfo) {
+        $ud = 0.0; [void][double]::TryParse(((Invoke-Native $fp @('-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', $uMp4)).Out).Trim(), [Globalization.NumberStyles]::Float, [Globalization.CultureInfo]::InvariantCulture, [ref]$ud)
+        Check ([double]$uInfo.geknipt -eq 0 -and (@($uInfo.edits) -notcontains 'stiltes geknipt')) "vinkje uit: niets geknipt (geknipt $($uInfo.geknipt) s)"
+        Check ([math]::Abs($ud - ($pd + [double]$pInfo.geknipt)) -lt 0.4) "vinkje uit: de clip is $ud s, even lang als de geknipte clip ($pd s) plus wat daar geknipt was ($($pInfo.geknipt) s)"
+        $reeksLang = Stilste-Reeks $uMp4
+        Check ($reeksLang -ge 4) "vinkje uit: de stilte zit er nog in (langste stille stuk: $reeksLang blokjes van 0,5 s, met knippen $reeksKort)"
+    }
 }
 Remove-Item Env:KLIPLAB_TESTROOT -ErrorAction SilentlyContinue
 
@@ -1266,6 +1564,7 @@ foreach ($c in $sluit) {
 Check ($sluit.Count -ge 5 -and $mis.Count -eq 0) ("geen eigen functies in tekencode met GetNewClosure ($($sluit.Count) blokken) $($mis -join ', ')")
 $bron = Get-Content -Raw -LiteralPath $sa
 Check ($bron -match 'Animaties\s+=\s+\$true' -and $bron -match "'HookSoort', 'Animaties'") 'instelling Animaties: standaard aan en blijft bewaard bij Opslaan'
+Check ($bron -match 'StiltesKnippen = \$true' -and $bron -match '\$n\.StiltesKnippen = \[bool\]\$chkStiltes\.Checked' -and $bron -match '\$chkStiltes\.Checked = \[bool\]\$Inst\.StiltesKnippen') 'instelling "Dode stukken eruit": standaard aan, met een vinkje bij Instellingen > Viraal dat Opslaan bewaart (de kliktest op Windows klikt het echt)'
 Check ($bron -match 'catch \{\s*# Gaat er iets mis in de beweging[\s\S]{0,200}\$form\.Opacity = 1\.0') 'fout in de beweging: venster wordt altijd zichtbaar (geen onzichtbaar venster)'
 
 ""
