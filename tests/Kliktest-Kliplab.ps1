@@ -265,6 +265,7 @@ Toon-Pagina 'Overzicht'; [System.Windows.Forms.Application]::DoEvents()
 # De eigen onderdelen (C#) moeten gebouwd zijn; anders valt Kliplab stil terug op de gewone Windows-onderdelen.
 foreach ($ty in 'Kliplab.Keuze', 'Kliplab.Knoppenrij') { if (-not ($ty -as [type])) { $script:klikFouten.Add('Onderdeel ' + $ty + ' is niet gebouwd (C#-fout)') } }
 try {
+    try { Ververs-Wachtrij -Nu; [System.Windows.Forms.Application]::DoEvents() } catch { $script:klikFouten.Add('Overzicht: wachtrij verversen: ' + $_.Exception.Message + ' (regel ' + $_.InvocationInfo.ScriptLineNumber + ')') }
     $zicht = @($script:Wacht.Tegels | Where-Object { $_.Visible })
     $script:klikRegels.Add(('WACHTRIJ   {0} clips op Overzicht: {1}' -f $zicht.Count, ((@($zicht | ForEach-Object { [string]$_.Tag.Clip.Title + ' (' + $_.Tag.Melding + ')' })) -join ' | ')))
     if ($script:Queue.Count -and -not $zicht.Count) { $script:klikFouten.Add('Overzicht: de wachtrij heeft clips, maar er staan geen tegels') }

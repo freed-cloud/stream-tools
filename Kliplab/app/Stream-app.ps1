@@ -501,10 +501,14 @@ function Teken-Aurora($c, $g, [switch]$Inhoud) {
     try {
         $o = Aurora-Oorsprong $c
         $bmp = Aurora-Beeld
+        # Alleen het stuk tekenen dat echt opnieuw moet (het vak dat Windows vraagt, binnen dit onderdeel):
+        # het hele venster opblazen voor elk onderdeel kostte seconden per beeldje.
+        $vak = [System.Drawing.Rectangle]::Intersect([System.Drawing.Rectangle]::Ceiling($g.VisibleClipBounds), (New-Object System.Drawing.Rectangle(0, 0, $c.Width, $c.Height)))
+        if ($vak.Width -lt 1 -or $vak.Height -lt 1) { return }
+        $sx = $bmp.Width / [double]$form.ClientSize.Width; $sy = $bmp.Height / [double]$o[2]
         $oudI = $g.InterpolationMode; $oudP = $g.PixelOffsetMode
         $g.InterpolationMode = 'Bilinear'; $g.PixelOffsetMode = 'Half'
-        $doel = New-Object System.Drawing.Rectangle((-$o[0]), (-$o[1]), $form.ClientSize.Width, $o[2])
-        $g.DrawImage($bmp, $doel, 0, 0, $bmp.Width, $bmp.Height, [System.Drawing.GraphicsUnit]::Pixel, $script:Aurora.Attr)
+        $g.DrawImage($bmp, $vak, [single](($vak.X + $o[0]) * $sx), [single](($vak.Y + $o[1]) * $sy), [single]($vak.Width * $sx), [single]($vak.Height * $sy), [System.Drawing.GraphicsUnit]::Pixel, $script:Aurora.Attr)
         $g.InterpolationMode = $oudI; $g.PixelOffsetMode = $oudP
     } catch { }
 }
@@ -1965,7 +1969,7 @@ function Ververs-Wachtrij([switch]$Nu) {
         }
     }
     $lWachtKop.Text = $(if ($q.Count -ge 6 -or $tegels.Count -eq 0) { 'Volgende in de wachtrij' } elseif ($q.Count) { 'Volgende in de wachtrij en je nieuwste clips' } else { 'Je nieuwste clips' })
-    Vul-WachtTegels @($tegels)
+    Vul-WachtTegels $tegels.ToArray()
 }
 function Schrijf-WachtFout([string]$t) {
     try { Begrens-Log $script:foutLog; Add-Content -LiteralPath $script:foutLog -Value ((Get-Date).ToString('yyyy-MM-dd HH:mm:ss') + '  ' + $t) -Encoding UTF8 } catch { }
@@ -2155,7 +2159,7 @@ function Ververs-Start {
     try { $chkOpstart.Checked = (Test-Path -LiteralPath $opstartLnk) } catch { }
     try { Ververs-Samenvoegen } catch { }
     Ververs-Live
-    try { Ververs-Wachtrij -Nu:([bool]$script:wachtNu); $script:wachtNu = $false } catch { }
+    try { Ververs-Wachtrij -Nu:([bool]$script:wachtNu); $script:wachtNu = $false } catch { Schrijf-WachtFout ('Wachtrij op Overzicht: ' + $_.Exception.Message + ' (regel ' + $_.InvocationInfo.ScriptLineNumber + ')') }
 }
 
 # ===== Live-check (kaart op Overzicht) =====
