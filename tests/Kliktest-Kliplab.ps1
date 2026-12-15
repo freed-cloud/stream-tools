@@ -85,6 +85,16 @@ function Bewaar-Scherm([string]$naam) {
         $bmp.Save((Join-Path $schermMap ($naam + '.png')), [System.Drawing.Imaging.ImageFormat]::Png)
     } finally { $bmp.Dispose() }
 }
+# Zoals het echt op het scherm staat (met titelbalk en echte schuifbalken; DrawToBitmap tekent die anders).
+function Bewaar-EchtScherm([string]$naam) {
+    try {
+        $form.Activate(); [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 400; [System.Windows.Forms.Application]::DoEvents()
+        $vak = [System.Drawing.Rectangle]::Intersect($form.Bounds, [System.Windows.Forms.Screen]::FromControl($form).Bounds)
+        $bmp = New-Object System.Drawing.Bitmap($vak.Width, $vak.Height)
+        $gr = [System.Drawing.Graphics]::FromImage($bmp); $gr.CopyFromScreen($vak.Location, [System.Drawing.Point]::Empty, $vak.Size); $gr.Dispose()
+        $bmp.Save((Join-Path $schermMap ($naam + '.png')), [System.Drawing.Imaging.ImageFormat]::Png); $bmp.Dispose()
+    } catch { }
+}
 function Bestandsnaam([string]$pagina) { return 'kliplab-' + (($pagina.ToLowerInvariant()) -replace '[^a-z0-9]+', '-').Trim('-') }
 
 # Een klik uitvoeren en opschrijven wat er gebeurde: welke meldingen opengingen en of er een fout was.
@@ -245,6 +255,8 @@ try {
     if ($script:Thema.A1.ToArgb() -ne (Kleur '#FFA24C').ToArgb()) { $script:klikFouten.Add('Posten: het nieuwskanaal heeft niet zijn eigen kleur (oranje)') }
     elseif ($knopPostNu.BackColor.ToArgb() -ne (Kleur '#FFA24C').ToArgb()) { $script:klikFouten.Add('Posten: de hoofdknop kreeg de kleur van het kanaal niet') }
     else { $script:klikRegels.Add('KLEUR      nieuwskanaal: oranje, ook de hoofdknop') }
+    if ($global:KliplabTitelHr -eq 0) { $script:klikRegels.Add('TITELBALK  donker gezet (Windows gaf 0 terug)') }
+    else { $script:klikFouten.Add(('Titelbalk: donker zetten lukte niet (Windows gaf {0} terug)' -f $global:KliplabTitelHr)) }
     if ($lnkSoort.Text -notlike 'Nieuws en uitleg*') { $script:klikFouten.Add('Posten: de soort van het kanaal staat er niet bij') }
     if ($lvPost.Columns[1].Text -ne 'Datum') { $script:klikFouten.Add('Posten: bij een kanaal zonder games hoort de kolom Datum') }
     Toon-Pagina 'Instellingen'; [System.Windows.Forms.Application]::DoEvents()
@@ -287,6 +299,7 @@ try {
         else { $script:klikRegels.Add(('WACHTRIJ   stilstaand beeld na {0:N1} s ({1}x{2})' -f $sw.Elapsed.TotalSeconds, $t0.Tag.Beeld.Width, $t0.Tag.Beeld.Height)) }
         while (($script:Wacht.Bezig -or $script:Wacht.Banen.Count) -and $sw.Elapsed.TotalSeconds -lt 60) { [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 100 }
         for ($i = 0; $i -lt 10 -and $script:wachtTimer.Enabled; $i++) { [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 100 }
+        Bewaar-EchtScherm 'kliplab-overzicht-scherm'
         $st = $t0.Tag
         if (-not $st.Gif) { $script:klikFouten.Add(('Overzicht: geen voorbeeld gemaakt van de testclip ({0}, ffmpeg exitcode {1})' -f $st.Melding, $p.ExitCode)) }
         else {

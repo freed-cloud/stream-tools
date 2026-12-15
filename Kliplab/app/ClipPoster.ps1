@@ -2969,6 +2969,7 @@ function Show-KanaalSoort($cfg = $script:Cfg, [switch]$MetNaam, [string]$titel =
     $p = Get-KanaalProfiel $cfg
     $W = 700
     $d = New-Object System.Windows.Forms.Form
+    if (Get-Command Kliplab-DonkereTitel -ErrorAction SilentlyContinue) { Kliplab-DonkereTitel $d }
     $d.Text = $titel + ' - ' + $Merk
     $d.StartPosition = 'CenterParent'; $d.FormBorderStyle = 'FixedDialog'; $d.MaximizeBox = $false; $d.MinimizeBox = $false
     $d.BackColor = $Kleur.Bg; $d.ForeColor = $Kleur.Text; $d.Font = $Letter.Body
@@ -3214,6 +3215,7 @@ function Show-Settings([bool]$eerste) {
     # Games en om en om posten horen bij gamen. Bij een ander soort kanaal blijven die velden weg (wat er stond blijft bewaard).
     $toonGames = [bool]($prof.Games -or @(@($script:Cfg.Games) | Where-Object { $_ -and $_.Naam }).Count)
     $d = New-Object System.Windows.Forms.Form
+    if (Get-Command Kliplab-DonkereTitel -ErrorAction SilentlyContinue) { Kliplab-DonkereTitel $d }
     $d.Text = ('Instellingen - ' + $Merk + '')
     if ($script:KanaalSlug) { $d.Text = ('Instellingen voor ' + (Get-KanaalTekst) + ' - ' + $Merk) }
     $d.ClientSize = New-Object System.Drawing.Size(660, 700)
@@ -3435,6 +3437,7 @@ function Show-TikTokPost($c) {
     $lengte = Get-VideoSeconden $c.Mp4
 
     $d = New-Object System.Windows.Forms.Form
+    if (Get-Command Kliplab-DonkereTitel -ErrorAction SilentlyContinue) { Kliplab-DonkereTitel $d }
     $d.Text = 'Posten naar TikTok - Kliplab'
     $d.ClientSize = New-Object System.Drawing.Size(830, 720)
     $d.StartPosition = 'CenterParent'; $d.FormBorderStyle = 'FixedDialog'; $d.MaximizeBox = $false; $d.MinimizeBox = $false
@@ -3658,6 +3661,7 @@ function Show-InstaPost($c) {
     if (-not (Test-InstaGekoppeld)) { [System.Windows.Forms.MessageBox]::Show('Koppel eerst Instagram (Instellingen > Koppelingen > Instagram en TikTok koppelen).', 'Instagram') | Out-Null; return $false }
     $script:igGepost = $false; $script:igJob = $null; $script:igStart = $null
     $d = New-Object System.Windows.Forms.Form
+    if (Get-Command Kliplab-DonkereTitel -ErrorAction SilentlyContinue) { Kliplab-DonkereTitel $d }
     $d.Text = 'Posten naar Instagram - Kliplab'
     $d.ClientSize = New-Object System.Drawing.Size(830, 560)
     $d.StartPosition = 'CenterParent'; $d.FormBorderStyle = 'FixedDialog'; $d.MaximizeBox = $false; $d.MinimizeBox = $false
@@ -3724,6 +3728,7 @@ function Show-InstaPost($c) {
 # Venster "Socials koppelen": TikTok en Instagram koppelen, ontkoppelen en instellen.
 function Show-Socials {
     $d = New-Object System.Windows.Forms.Form
+    if (Get-Command Kliplab-DonkereTitel -ErrorAction SilentlyContinue) { Kliplab-DonkereTitel $d }
     $d.Text = 'Socials koppelen - Kliplab'
     if ($script:KanaalSlug) { $d.Text = 'Socials koppelen voor ' + (Get-KanaalTekst) + ' - Kliplab' }
     $d.ClientSize = New-Object System.Drawing.Size(700, 750)

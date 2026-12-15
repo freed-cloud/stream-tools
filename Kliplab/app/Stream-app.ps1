@@ -1301,11 +1301,7 @@ $icoon = Join-Path $app 'Kliplab.ico'
 if (-not (Test-Path -LiteralPath $icoon)) { $icoon = Join-Path $app 'Stream-app.ico' }
 if (Test-Path -LiteralPath $icoon) { try { $form.Icon = New-Object System.Drawing.Icon($icoon) } catch { } }
 Kliplab-TaakbalkVenster $form
-# Donkere titelbalk (Windows 11)
-try {
-    Add-Type -Namespace Kliplab -Name Dwm -MemberDefinition '[DllImport("dwmapi.dll")] public static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);' -ErrorAction Stop
-    $form.Add_HandleCreated({ $een = 1; [void][Kliplab.Dwm]::DwmSetWindowAttribute($form.Handle, 20, [ref]$een, 4) })
-} catch { }
+# (Donkere titelbalk: dat doet Kliplab-TaakbalkVenster hierboven.)
 
 # ----- balk bovenaan en menu onderin (stijl Aurora Bento) -----
 # Bovenaan: logo en naam links, kanaal en versie en de status van de clip-hulp rechts.
