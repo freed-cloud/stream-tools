@@ -303,19 +303,32 @@ $btnSettings.FlatStyle = 'Flat'; $btnSettings.BackColor = [System.Drawing.ColorT
 $btnSettings.Anchor = 'Bottom,Right'
 $form.Controls.Add($btnSettings)
 
-# Ronde knoppen, zoals in Kliplab.
+# Ronde knoppen, zoals in Kliplab: zelf getekend met gladde randen (anti-aliasing), geen kartelrand.
 function Rond-Knop($c, [int]$r) {
-    $zet = {
+    $teken = {
         param($s, $e)
-        if ($s.Width -lt 2 -or $s.Height -lt 2) { return }
+        $g = $e.Graphics; $w = $s.Width; $h = $s.Height
+        if ($w -lt 4 -or $h -lt 4) { return }
+        $o = $s.Parent; while ($o -and $o.BackColor.A -lt 255) { $o = $o.Parent }
+        $b = New-Object System.Drawing.SolidBrush($(if ($o) { $o.BackColor } else { $s.BackColor })); $g.FillRectangle($b, 0, 0, $w, $h); $b.Dispose()
+        $g.SmoothingMode = 'AntiAlias'
+        $rr = [single][Math]::Min(($h - 1) / 2.0, $r); $d = 2 * $rr
         $p = New-Object System.Drawing.Drawing2D.GraphicsPath
-        $d = $r * 2; $w = $s.Width; $h = $s.Height
-        $p.AddArc(0, 0, $d, $d, 180, 90); $p.AddArc($w - $d, 0, $d, $d, 270, 90)
-        $p.AddArc($w - $d, $h - $d, $d, $d, 0, 90); $p.AddArc(0, $h - $d, $d, $d, 90, 90); $p.CloseFigure()
-        $s.Region = New-Object System.Drawing.Region($p)
+        $p.AddArc([single]0.5, [single]0.5, $d, $d, 180, 90); $p.AddArc([single]($w - 0.5 - $d), [single]0.5, $d, $d, 270, 90)
+        $p.AddArc([single]($w - 0.5 - $d), [single]($h - 0.5 - $d), $d, $d, 0, 90); $p.AddArc([single]0.5, [single]($h - 0.5 - $d), $d, $d, 90, 90); $p.CloseFigure()
+        $kl = $s.BackColor; $tk = $s.ForeColor
+        if (-not $s.Enabled) { $kl = [System.Drawing.Color]::FromArgb(0x1A, 0x1D, 0x2B); $tk = [System.Drawing.Color]::FromArgb(0x6B, 0x71, 0x90) }
+        elseif ($s.ClientRectangle.Contains($s.PointToClient([System.Windows.Forms.Cursor]::Position))) {
+            $kl = [System.Drawing.Color]::FromArgb([int]($kl.R + (255 - $kl.R) * 0.14), [int]($kl.G + (255 - $kl.G) * 0.14), [int]($kl.B + (255 - $kl.B) * 0.14))
+        }
+        $b = New-Object System.Drawing.SolidBrush($kl); $g.FillPath($b, $p); $b.Dispose()
+        if ($s.FlatAppearance.BorderSize -gt 0) { $pen = New-Object System.Drawing.Pen($s.FlatAppearance.BorderColor, 1); $g.DrawPath($pen, $p); $pen.Dispose() }
+        $p.Dispose()
+        [System.Windows.Forms.TextRenderer]::DrawText($g, $s.Text, $s.Font, $s.ClientRectangle, $tk, [System.Windows.Forms.TextFormatFlags]'HorizontalCenter, VerticalCenter, SingleLine, NoPrefix, EndEllipsis')
     }.GetNewClosure()
-    $c.Add_Resize($zet)
-    & $zet $c $null
+    $c.Add_Paint($teken)
+    $c.Add_MouseEnter({ param($s, $e) $s.Invalidate() }); $c.Add_MouseLeave({ param($s, $e) $s.Invalidate() })
+    $c.Add_EnabledChanged({ param($s, $e) $s.Invalidate() })
 }
 Rond-Knop $btnCheck 24; Rond-Knop $btnObs 22; Rond-Knop $btnSettings 22
 
