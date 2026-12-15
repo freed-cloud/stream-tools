@@ -1799,11 +1799,17 @@ foreach ($i in 0..5) {
     $p = New-Object System.Windows.Forms.Panel
     $p.BackColor = $cKaart; $p.Cursor = 'Hand'; $p.Visible = $false
     Dubbel $p
-    $p.Tag = @{ Clip = $null; Gif = $null; Beeld = $null; Beeldjes = 0; Beeldje = -1; H = 0.0; Doel = 0.0; Start = 0.0; Basis = [System.Drawing.Rectangle]::Empty; Melding = ''; Nr = $i; Label = '' }
+    $p.Tag = @{ Clip = $null; Gif = $null; Beeld = $null; Beeldjes = 0; Beeldje = -1; H = 0.0; Doel = 0.0; Start = 0.0; Basis = [System.Drawing.Rectangle]::Empty; Melding = ''; Nr = $i; Label = ''; Druk = '' }
     $p.Add_Paint({ param($s, $e) $msw = [Diagnostics.Stopwatch]::StartNew(); try { Teken-WachtTegel $s $e.Graphics } catch { }; Meet 'wachttegels' $msw })
     $p.Add_MouseEnter({ param($s, $e) Wacht-Muis $s $true })
     $p.Add_MouseLeave({ param($s, $e) Wacht-Muis $s $false })
-    $p.Add_MouseClick({ param($s, $e) if ($e.Button -eq 'Right') { Post-WachtClip $s } else { Open-WachtClip $s } })
+    # Klik zelf afhandelen bij loslaten (Windows' eigen Click vraagt ook dat het venster onder de muis precies deze tegel is,
+    # en dat kan net misgaan terwijl de tegel groeit).
+    $p.Add_MouseDown({ param($s, $e) $s.Tag.Druk = [string]$e.Button })
+    $p.Add_MouseUp({ param($s, $e)
+        $knop = [string]$s.Tag.Druk; $s.Tag.Druk = ''
+        if ($knop -ne [string]$e.Button -or -not $s.ClientRectangle.Contains($e.Location)) { return }
+        if ($knop -eq 'Right') { Post-WachtClip $s } elseif ($knop -eq 'Left') { Open-WachtClip $s } })
     $rijWacht.Controls.Add($p); $script:Wacht.Tegels.Add($p)
 }
 # Plaats en maat van de tegels: zes vakken over de hele breedte (9:16), met ruimte om onder de muis te groeien.
