@@ -3594,7 +3594,14 @@ if ($env:KLIPLAB_ROOKTEST) {
             if ([Math]::Abs($d - 4.6) -lt 0.001) { (Bw-Staat $kHulp).Doel = 0.0 }
             if ([Math]::Abs($d - 4.0) -lt 0.001) { Zet-HulpKnop $true; $lblHulp.Text = 'Draait'; $zijTekst.Text = 'Draait op deze pc'; $script:hulpAan = $true }
             $bw.TestTijd = $t0 + $d
-            $sw = [Diagnostics.Stopwatch]::StartNew(); Bw-Tik; [System.Windows.Forms.Application]::DoEvents(); $ms += $sw.Elapsed.TotalMilliseconds
+            # Voortgang (bij hangen laat de rooktest zien waar het bleef).
+            $vg = $env:KLIPLAB_ROOKTEST + '.voortgang'
+            $mt = $(if ($script:Meet) { (@($script:Meet.Keys | Sort-Object) | ForEach-Object { '{0}={1:N0}' -f $_, $script:Meet[$_] }) -join ' ' } else { '' })
+            Add-Content -LiteralPath $vg -Value ('{0:HH:mm:ss.fff} beeldje {1} (d={2}) voor tik  {3}' -f (Get-Date), $n, $d, $mt)
+            $sw = [Diagnostics.Stopwatch]::StartNew(); Bw-Tik
+            Add-Content -LiteralPath $vg -Value ('{0:HH:mm:ss.fff}   na tik, voor DoEvents' -f (Get-Date))
+            [System.Windows.Forms.Application]::DoEvents(); $ms += $sw.Elapsed.TotalMilliseconds
+            Add-Content -LiteralPath $vg -Value ('{0:HH:mm:ss.fff}   na DoEvents ({1:N0} ms), voor DrawToBitmap' -f (Get-Date), $sw.Elapsed.TotalMilliseconds)
             $bmp = New-Object System.Drawing.Bitmap($form.Width, $form.Height)
             $form.DrawToBitmap($bmp, (New-Object System.Drawing.Rectangle(0, 0, $form.Width, $form.Height)))
             $bmp.Save((Join-Path $map ('beweging-{0:D3}.jpg' -f $n)), $jpg, $par); $bmp.Dispose(); $n++

@@ -59,6 +59,8 @@ public delegate bool Cb(IntPtr h, IntPtr l);
         $p.Kill()
         $err = Get-Content (Join-Path $basis "$naam-stderr.txt") -Raw -ErrorAction SilentlyContinue
         if ($err) { Write-Host "[$naam] stderr: $err" }
+        $vg = $uit + '.voortgang'
+        if (Test-Path $vg) { Write-Host "[$naam] voortgang (laatste regels):"; Get-Content $vg -Tail 12 | ForEach-Object { Write-Host "  $_" } }
         $fl = Join-Path $appdata 'Kliplab\kliplab-fout.txt'
         if (Test-Path $fl) { Write-Host "[$naam] kliplab-fout.txt:"; Get-Content $fl -Tail 30 | ForEach-Object { Write-Host "  $_" } }
         return $false
