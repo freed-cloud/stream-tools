@@ -1112,6 +1112,8 @@ if (-not $ffmpegCmd -or -not $ffprobeCmd -or -not $pyNumpy) {
     [IO.File]::WriteAllText((Join-Path $pSoc 'verwerkt.txt'), '')
     (([pscustomobject]@{ Kanaal = 'testkanaal'; Games = @('GTA 6'); ClipStijl = 'reactie'; OpnameMap = $pVideos; AiMap = $pAi; SocialsMap = $pSoc; DataMap = (Join-Path $pVideos 'Hele streams') }) | ConvertTo-Json) | Set-Content -LiteralPath (Join-Path $pCfg 'instellingen.json') -Encoding UTF8
     # Praten van 2 tot 16 s, dan 3,5 s niets (beeld staat stil), praten vanaf 19,5 s en een lach van 22 tot 25 s.
+    # Het verhaal begint niet op elk systeem op dezelfde tijd (gezien: 13,0 s op Linux en 14,2 s op Windows), daarom
+    # rekent deze test met verschillen tussen tijden en niet met vaste tijden.
     $pGeluid = "aevalsrc='0.5*(sin(2*PI*420*t)+0.5*sin(2*PI*840*t)+0.33*sin(2*PI*1260*t))*between(t,22,25)*lt(mod(t,0.2),0.1)+0.05*(sin(2*PI*220*t)+0.6*sin(2*PI*440*t)+0.4*sin(2*PI*660*t))*lt(mod(t,1.2),0.8)*(between(t,2,16)+between(t,19.5,30))+0.002*(random(0)-0.5)':s=16000:d=30"
     $pNaam = 'Kliplab 2026-12-02 21-00-00 moment 01'
     $pClip = Join-Path $pAi ($pNaam + '.mp4')
@@ -1126,6 +1128,16 @@ if (-not $ffmpegCmd -or -not $ffprobeCmd -or -not $pyNumpy) {
     $pMp4 = Join-Path $pSoc ($pNaam + ' - staand.mp4')
     $pInfo = $null; try { $pInfo = Get-Content -LiteralPath (Join-Path $pSoc ($pNaam + ' - info.json')) -Raw -Encoding UTF8 | ConvertFrom-Json } catch { }
     Check ((Test-Path -LiteralPath $pMp4) -and $pInfo) 'clip met een dode stilte: gemaakt, met info'
+    # Het geluid in blokjes van een halve seconde: de langste reeks blokjes achter elkaar die stil zijn (onder de
+    # -40 dB). De laatste seconde telt niet mee (daar loopt het geluid af). -1 = niet te meten.
+    function Stilste-Reeks([string]$video) {
+        $r = Invoke-Native $ff @('-v', 'error', '-i', $video, '-vn', '-af', 'aresample=48000,asetnsamples=n=24000:p=0,astats=metadata=1:reset=1,ametadata=print:key=lavfi.astats.Overall.RMS_level:file=-', '-f', 'null', '-')
+        $db = @([regex]::Matches(([string]$r.Out + [string]$r.Err), 'RMS_level=(-?[\d.]+|-inf)') | ForEach-Object { if ($_.Groups[1].Value -eq '-inf') { -200.0 } else { [double]::Parse($_.Groups[1].Value, [Globalization.CultureInfo]::InvariantCulture) } })
+        if ($db.Count -lt 6) { return -1 }
+        $langst = 0; $nu = 0
+        for ($bi = 0; $bi -lt $db.Count - 2; $bi++) { if ($db[$bi] -lt -40) { $nu++; if ($nu -gt $langst) { $langst = $nu } } else { $nu = 0 } }
+        return $langst
+    }
     if ($pInfo) {
         Check ([double]$pInfo.geknipt -ge 2.5 -and [double]$pInfo.geknipt -le 2.9 -and (@($pInfo.edits) -contains 'stiltes geknipt')) "de stilte is eruit geknipt ($($pInfo.geknipt) s van de 3,5; aan beide kanten blijft 0,4 s staan)"
         Check ((@($pInfo.edits) -contains 'kernwoorden') -and [string]$pInfo.stijl -eq 'reactie') 'kernwoorden gebruikt (stijl reactie)'
@@ -1141,10 +1153,35 @@ if (-not $ffmpegCmd -or -not $ffprobeCmd -or -not $pyNumpy) {
         $tKijk = Ass-Begin $pAss 'Kijk'; $tWat = Ass-Begin $pAss 'Wat'
         Check ($tKijk -ge 2.5 -and $tKijk -le 4.5 -and [math]::Abs(($tWat - $tKijk) - (5.0 - [double]$pInfo.geknipt)) -le 0.11) "ondertitels schuiven mee: `"Kijk`" op $tKijk s en `"Wat`" op $tWat s (zonder knippen 5 s later, nu $([math]::Round($tWat - $tKijk, 2)) s)"
         Check ($pAss -match '\{\\c&H4040FF&\\fscx140\\fscy140[^}]*\}Help!') 'het kernwoord "Help!" staat groot en rood in de ondertitels'
-        # Het geluid: op de plek van de knip (5,4 s) wordt meteen weer gepraat, er zit geen gat van seconden meer.
-        $stilR = Invoke-Native $ff @('-v', 'info', '-i', $pMp4, '-vn', '-af', 'silencedetect=noise=-35dB:d=1.5', '-f', 'null', '-')
-        $gaten = [regex]::Matches(([string]$stilR.Out + [string]$stilR.Err), 'silence_duration:\s*([\d.]+)').Count
-        Check ($gaten -eq 0) "geen stilte van 1,5 s of langer meer in de clip ($gaten gevonden)"
+        # Het geluid: na het knippen blijft er 0,8 s pauze over, dus hoogstens 1 blokje van een halve seconde is nog stil.
+        # Zonder knippen zijn dat er minstens 4 achter elkaar (zie de test met het vinkje uit, hieronder).
+        $reeksKort = Stilste-Reeks $pMp4
+        Check ($reeksKort -ge 0 -and $reeksKort -le 1) "geen stilte van een seconde of langer meer in de clip (langste stille stuk: $reeksKort blokjes van 0,5 s)"
+    }
+
+    "== Hetzelfde filmpje met het vinkje 'Dode stukken eruit' uit (StiltesKnippen = false): er wordt niets geknipt"
+    $uroot = Join-Path ([IO.Path]::GetTempPath()) 'kliplab-test-knip-uit'
+    Remove-Item -Recurse -Force $uroot -ErrorAction SilentlyContinue
+    $uVideos = Join-Path $uroot 'Videos'; $uAi = Join-Path $uVideos 'AI-clips'; $uSoc = Join-Path (Join-Path $uroot 'Desktop') 'Clips voor socials'
+    $uCfg = Join-Path (Join-Path $uroot 'AppData') 'Kliplab'
+    foreach ($d in @($uAi, $uSoc, $uCfg, (Join-Path (Join-Path $uVideos 'Hele streams') 'Hulp'), (Join-Path (Join-Path $uVideos 'Hele streams') 'Knippen'))) { New-Item -ItemType Directory -Force $d | Out-Null }
+    [IO.File]::WriteAllText((Join-Path $uSoc 'verwerkt.txt'), '')
+    (([pscustomobject]@{ Kanaal = 'testkanaal'; Games = @('GTA 6'); ClipStijl = 'reactie'; StiltesKnippen = $false; OpnameMap = $uVideos; AiMap = $uAi; SocialsMap = $uSoc; DataMap = (Join-Path $uVideos 'Hele streams') }) | ConvertTo-Json) | Set-Content -LiteralPath (Join-Path $uCfg 'instellingen.json') -Encoding UTF8
+    $uClip = Join-Path $uAi ($pNaam + '.mp4')
+    Copy-Item -LiteralPath $pClip -Destination $uClip
+    (Get-Item -LiteralPath $uClip).LastWriteTime = (Get-Date).AddMinutes(-10)
+    $env:KLIPLAB_TESTROOT = $uroot; $env:KLIPLAB_TEST_WOORDEN = $pWoorden
+    try { $uUit = (Invoke-Native $shell @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $staand, '-Ffmpeg', $ff, '-Ffprobe', $fp, '-Python', $pyNumpy)).Out }
+    finally { $env:KLIPLAB_TESTROOT = $kroot; Remove-Item Env:KLIPLAB_TEST_WOORDEN -ErrorAction SilentlyContinue }
+    $uMp4 = Join-Path $uSoc ($pNaam + ' - staand.mp4')
+    $uInfo = $null; try { $uInfo = Get-Content -LiteralPath (Join-Path $uSoc ($pNaam + ' - info.json')) -Raw -Encoding UTF8 | ConvertFrom-Json } catch { }
+    Check ((Test-Path -LiteralPath $uMp4) -and $uInfo) 'vinkje uit: clip gemaakt, met info'
+    if ($uInfo -and $pInfo) {
+        $ud = 0.0; [void][double]::TryParse(((Invoke-Native $fp @('-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', $uMp4)).Out).Trim(), [Globalization.NumberStyles]::Float, [Globalization.CultureInfo]::InvariantCulture, [ref]$ud)
+        Check ([double]$uInfo.geknipt -eq 0 -and (@($uInfo.edits) -notcontains 'stiltes geknipt')) "vinkje uit: niets geknipt (geknipt $($uInfo.geknipt) s)"
+        Check ([math]::Abs($ud - ($pd + [double]$pInfo.geknipt)) -lt 0.4) "vinkje uit: de clip is $ud s, even lang als de geknipte clip ($pd s) plus wat daar geknipt was ($($pInfo.geknipt) s)"
+        $reeksLang = Stilste-Reeks $uMp4
+        Check ($reeksLang -ge 4) "vinkje uit: de stilte zit er nog in (langste stille stuk: $reeksLang blokjes van 0,5 s, met knippen $reeksKort)"
     }
 }
 Remove-Item Env:KLIPLAB_TESTROOT -ErrorAction SilentlyContinue
@@ -1427,6 +1464,7 @@ foreach ($c in $sluit) {
 Check ($sluit.Count -ge 5 -and $mis.Count -eq 0) ("geen eigen functies in tekencode met GetNewClosure ($($sluit.Count) blokken) $($mis -join ', ')")
 $bron = Get-Content -Raw -LiteralPath $sa
 Check ($bron -match 'Animaties\s+=\s+\$true' -and $bron -match "'HookSoort', 'Animaties'") 'instelling Animaties: standaard aan en blijft bewaard bij Opslaan'
+Check ($bron -match 'StiltesKnippen = \$true' -and $bron -match '\$n\.StiltesKnippen = \[bool\]\$chkStiltes\.Checked' -and $bron -match '\$chkStiltes\.Checked = \[bool\]\$Inst\.StiltesKnippen') 'instelling "Dode stukken eruit": standaard aan, met een vinkje bij Instellingen > Viraal dat Opslaan bewaart (de kliktest op Windows klikt het echt)'
 Check ($bron -match 'catch \{\s*# Gaat er iets mis in de beweging[\s\S]{0,200}\$form\.Opacity = 1\.0') 'fout in de beweging: venster wordt altijd zichtbaar (geen onzichtbaar venster)'
 
 ""

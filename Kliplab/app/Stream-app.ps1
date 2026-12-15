@@ -57,7 +57,7 @@ function Standaard-Instellingen {
         Ondertitels = $true
         AutoZoom   = $true        # op het hoogtepunt even inzoomen op het spelbeeld
         HookSoort  = 'wissel'     # soort hooktekst: wissel (om en om, om te leren wat werkt) of vraag/schok/uitspraak/herkenning
-        StiltesKnippen = $true    # dode stukken (lang stil en het beeld staat stil) uit de clip knippen, zoals een clipper doet
+        StiltesKnippen = $true    # dode stukken (lang stil en het beeld staat stil) uit de clip knippen; vinkje bij Instellingen > Viraal
         ClipStijl  = 'automatisch' # stijl van de staande clips: automatisch (per game, leert wat werkt), reactie, chaos, filmisch of klassiek
         MinScore   = 30
         MaxSeconden = 35
@@ -2777,6 +2777,8 @@ $script:chkOnder = Nieuw-Vinkje 'Ondertitels in beeld, woord voor woord (op deze
 [void](Regel $kInstViraal $chkOnder)
 $script:chkZoom = Nieuw-Vinkje 'Auto-zoom: op het hoogtepunt zoomt het spelbeeld even in (1 van de 5 clips zonder, om te vergelijken)' $cTekst
 [void](Regel $kInstViraal $chkZoom)
+$script:chkStiltes = Nieuw-Vinkje 'Dode stukken eruit: een lange stilte waarin ook het beeld stilstaat wordt uit de clip geknipt' $cTekst
+[void](Regel $kInstViraal $chkStiltes)
 # Clipstijl: hoe de staande clips eruitzien (technieken van grote gaming-clipaccounts, maak-staand.ps1).
 [void](Regel $kInstViraal (Label-Maak 'Clipstijl' $fKlein $cZacht))
 $script:StijlKeuzes = [ordered]@{
@@ -2784,7 +2786,7 @@ $script:StijlKeuzes = [ordered]@{
     reactie     = 'Reactie: grote ondertitels, webcam zoomt in op het hoogtepunt'
     chaos       = 'Chaos: neon-ondertitels, zoom met schok, slow motion en bas'
     filmisch    = 'Filmisch: rustig, zwarte balken, kleine ondertitels'
-    klassiek    = 'Klassiek: zoals Kliplab clips maakte voor versie 1.12'
+    klassiek    = 'Klassiek: zoals Kliplab clips maakte voor versie 1.14'
 }
 $script:cmbStijl = Nieuwe-Keuze
 $cmbStijl.Font = $fBasis; $cmbStijl.Width = 520; $cmbStijl.Margin = '0,0,0,8'
@@ -2860,6 +2862,7 @@ $kOpslaan = Knop 'Opslaan' 'hoofd' {
     $n.Watermerk = [bool]$chkWatermerk.Checked
     $n.SterkeStart = [bool]$chkSterk.Checked; $n.Hooktekst = [bool]$chkHook.Checked; $n.Ondertitels = [bool]$chkOnder.Checked; $n.AutoZoom = [bool]$chkZoom.Checked
     $n.ClipStijl = $(if ($cmbStijl.SelectedIndex -ge 0) { @($StijlKeuzes.Keys)[$cmbStijl.SelectedIndex] } else { 'automatisch' })
+    $n.StiltesKnippen = [bool]$chkStiltes.Checked
     $ms = 0
     if (-not [int]::TryParse(([string]$n.MinScore).Trim(), [ref]$ms) -or $ms -lt 0 -or $ms -gt 100) { Meld 'Vul bij Minimale viraal-score een getal van 0 tot 100 in.'; return }
     $n.MinScore = $ms
@@ -2888,6 +2891,7 @@ function Vul-Velden {
     $chkSterk.Checked = [bool]$Inst.SterkeStart; $chkHook.Checked = [bool]$Inst.Hooktekst; $chkOnder.Checked = [bool]$Inst.Ondertitels; $chkZoom.Checked = [bool]$Inst.AutoZoom
     $si = [array]::IndexOf(@($StijlKeuzes.Keys), ([string]$Inst.ClipStijl).ToLower()); if ($si -lt 0) { $si = 0 }
     $cmbStijl.SelectedIndex = $si
+    $chkStiltes.Checked = [bool]$Inst.StiltesKnippen
     # Wijkt een van de andere mappen af van de standaard, laat ze dan meteen zien.
     $std = Standaard-Instellingen
     $chkMappen.Checked = [bool](@('AiMap', 'F9Map', 'DataMap', 'ObsPad') | Where-Object { [string]$Inst[$_] -and [string]$Inst[$_] -ne [string]$std[$_] })

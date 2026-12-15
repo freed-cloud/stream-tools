@@ -48,6 +48,9 @@ $ok2 = Draai 'met-clips' $ad2 $testroot -Klik
 $na = Get-Content $instPad -Raw | ConvertFrom-Json
 if ((Get-Item $instPad).LastWriteTimeUtc -le $voorOpslaan -or $na.Kanaal -ne 'playingparentsnl' -or $na.AiMap -notlike '*AI-clips' -or $na.Animaties -ne $true) { Write-Host 'FOUT: Opslaan op Instellingen heeft de instellingen niet goed bewaard.'; $ok2 = $false }
 else { Write-Host 'Opslaan op Instellingen: instellingen bewaard.' }
+# De kliktest koos vlak voor Opslaan de clipstijl Chaos en zette het vinkje "Dode stukken eruit" uit: dat moet bewaard zijn.
+if ([string]$na.ClipStijl -ne 'chaos' -or $na.StiltesKnippen -ne $false) { Write-Host ('FOUT: Opslaan heeft de clipstijl of "Dode stukken eruit" niet bewaard (ClipStijl=' + $na.ClipStijl + ', StiltesKnippen=' + $na.StiltesKnippen + ').'); $ok2 = $false }
+else { Write-Host 'Opslaan op Instellingen: clipstijl (chaos) en "Dode stukken eruit" (uit) bewaard.' }
 $verslag = Get-Content (Join-Path $basis 'met-clips.txt') -ErrorAction SilentlyContinue
 if (-not @($verslag | Where-Object { $_ -like 'KLIK *' }).Count) { Write-Host 'FOUT: de kliktest heeft niets aangeklikt.'; $ok2 = $false }
 if (@($verslag | Where-Object { $_ -like 'KLIK FOUT*' }).Count) { $ok2 = $false }

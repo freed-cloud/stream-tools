@@ -330,5 +330,31 @@ try {
     $kOpslag.GetType().GetMethod('OnClick', [Reflection.BindingFlags]'NonPublic,Instance').Invoke($kOpslag, @([EventArgs]::Empty)); [System.Windows.Forms.Application]::DoEvents()
     if ($paginas['Opslag'].Visible) { $script:klikRegels.Add('KLIK ok    Overzicht > tegel Opslag vrij: opent pagina Opslag') } else { $script:klikFouten.Add('Overzicht: de tegel Opslag opent Opslag niet') }
 } catch { $script:klikFouten.Add('Overzicht: tegel Opslag: ' + $_.Exception.Message) }
+# Instellingen > Viraal: de keuzelijst Clipstijl en het vinkje "Dode stukken eruit" volgen de instellingen. Daarna
+# kiest de test een andere stijl en zet het vinkje uit: Opslaan (de allerlaatste klik, na deze test) moet dat
+# bewaren. De rooktest leest het na in instellingen.json.
+try {
+    Toon-Pagina 'Instellingen'; [System.Windows.Forms.Application]::DoEvents()
+    $stijlSleutels = @($StijlKeuzes.Keys)
+    $wasStijl = [string]$Inst.ClipStijl; $wasStiltes = [bool]$Inst.StiltesKnippen; $wasMappen = [bool]$chkMappen.Checked
+    $Inst.ClipStijl = 'filmisch'; $Inst.StiltesKnippen = $false; Vul-Velden
+    $gelezen = ($cmbStijl.Items.Count -eq 5 -and $stijlSleutels[$cmbStijl.SelectedIndex] -eq 'filmisch' -and -not $chkStiltes.Checked)
+    $Inst.ClipStijl = $wasStijl; $Inst.StiltesKnippen = $wasStiltes; Vul-Velden
+    $terug = ($stijlSleutels[$cmbStijl.SelectedIndex] -eq 'automatisch' -and $chkStiltes.Checked)
+    $chkMappen.Checked = $wasMappen
+    if (-not $gelezen -or -not $terug) { $script:klikFouten.Add('Instellingen: de keuzelijst Clipstijl of het vinkje "Dode stukken eruit" volgt de instellingen niet') }
+    else { $script:klikRegels.Add(('INSTELLING Clipstijl ({0} keuzes) en het vinkje "Dode stukken eruit" volgen de instellingen' -f $cmbStijl.Items.Count)) }
+    $cmbStijl.SelectedIndex = [array]::IndexOf($stijlSleutels, 'chaos'); $chkStiltes.Checked = $false
+    [System.Windows.Forms.Application]::DoEvents()
+    $rolInst = @(Scroll-Panelen $paginas['Instellingen']) | Select-Object -First 1
+    if ($rolInst) {
+        $yViraal = $rolInst.PointToClient($kInstViraal.PointToScreen([System.Drawing.Point]::Empty)).Y
+        $rolInst.AutoScrollPosition = New-Object System.Drawing.Point(0, [Math]::Max(0, ($rolInst.VerticalScroll.Value + $yViraal - 8)))
+        [System.Windows.Forms.Application]::DoEvents()
+    }
+    Bewaar-Scherm 'kliplab-instellingen-viraal'
+    if ($rolInst) { $rolInst.AutoScrollPosition = New-Object System.Drawing.Point(0, 0) }
+    $script:klikRegels.Add('INSTELLING Clipstijl op Chaos gezet en "Dode stukken eruit" uitgezet: Opslaan moet dat bewaren')
+} catch { $script:klikFouten.Add('Instellingen: clipstijl en dode stukken: ' + $_.Exception.Message + ' (regel ' + $_.InvocationInfo.ScriptLineNumber + ')') }
 Toon-Pagina 'Overzicht'
 $script:klikSluiter.Stop()
