@@ -1618,7 +1618,12 @@ $script:knopHulp = Knop 'Clip-hulp starten' 'gewoon' {
 $rijHeld = Regel $kHulp (Knoppenrij @($knopClips, $knopHulp))
 $rijHeld.BackColor = [System.Drawing.Color]::Transparent
 # Grote letters als er ruimte is; in een smal venster iets kleiner (dan past de zin op twee regels).
-$kHulp.Add_Resize({ param($s, $e) $f = $(if ($s.Width -ge 620) { $fReus } else { $fHeld }); if ($lblHeld.Font -ne $f) { $lblHeld.Font = $f } })
+# Met speling (groot vanaf 640, klein onder 600): anders kan het blijven wisselen als de schuifbalk door de andere
+# letter verschijnt en weer verdwijnt (17 pixels breedte), en blijft Kliplab bezig met opnieuw indelen.
+$kHulp.Add_Resize({ param($s, $e)
+    $f = $lblHeld.Font
+    if ($s.Width -ge 640) { $f = $fReus } elseif ($s.Width -lt 600) { $f = $fHeld }
+    if ($lblHeld.Font -ne $f) { $lblHeld.Font = $f } })
 # Zachte kleurvlek in de grote tegel (kanaalkleur linksboven, blauw rechtsonder), zoals de aurora erachter.
 $kHulp.Add_Paint({ param($s, $e) try { Teken-HulpVlek $s $e.Graphics } catch { } })
 # Knoppen in deze tegel tekenen dezelfde vlekken achter hun ronde hoeken (anders zie je een donker blok om de knop).
