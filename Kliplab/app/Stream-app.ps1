@@ -25,7 +25,7 @@ try {
 } catch { }
 
 # ---------- paden ----------
-$KliplabVersie = '1.15.0'
+$KliplabVersie = '1.15.1'
 $app     = $PSScriptRoot                                           # programmabestanden
 . (Join-Path $app 'onderdelen.ps1')                                # standaardmappen, ffmpeg en Python zoeken
 . (Join-Path $app 'kliplab-namen.ps1')                             # alles heet Kliplab (clips, gegevens, taak)
@@ -1752,7 +1752,7 @@ $kopWacht.Margin = '0,0,0,4'; $kopWacht.Padding = '0,0,0,0'; $kopWacht.Anchor = 
 [void]$kopWacht.ColumnStyles.Add((New-Object System.Windows.Forms.ColumnStyle('Percent', 50)))
 [void]$kopWacht.ColumnStyles.Add((New-Object System.Windows.Forms.ColumnStyle('Percent', 50)))
 $lWachtKop = Label-Maak 'Volgende in de wachtrij' $fBasis $cZacht; $lWachtKop.Anchor = 'Left'
-$script:lWachtHint = Label-Maak 'Ga met de muis op een clip om hem af te spelen' $fKlein $cZacht; $lWachtHint.Anchor = 'Right'
+$script:lWachtHint = Label-Maak 'Klik op een clip om hem af te spelen, rechtsklik om hem te posten' $fKlein $cZacht; $lWachtHint.Anchor = 'Right'
 $kopWacht.Controls.Add($lWachtKop, 0, 0); $kopWacht.Controls.Add($lWachtHint, 1, 0)
 [void](Regel $kWacht $kopWacht)
 $script:rijWacht = New-Object System.Windows.Forms.Panel
@@ -1803,7 +1803,7 @@ foreach ($i in 0..5) {
     $p.Add_Paint({ param($s, $e) $msw = [Diagnostics.Stopwatch]::StartNew(); try { Teken-WachtTegel $s $e.Graphics } catch { }; Meet 'wachttegels' $msw })
     $p.Add_MouseEnter({ param($s, $e) Wacht-Muis $s $true })
     $p.Add_MouseLeave({ param($s, $e) Wacht-Muis $s $false })
-    $p.Add_Click({ param($s, $e) Open-WachtClip $s })
+    $p.Add_MouseClick({ param($s, $e) if ($e.Button -eq 'Right') { Post-WachtClip $s } else { Open-WachtClip $s } })
     $rijWacht.Controls.Add($p); $script:Wacht.Tegels.Add($p)
 }
 # Plaats en maat van de tegels: zes vakken over de hele breedte (9:16), met ruimte om onder de muis te groeien.
@@ -1969,15 +1969,41 @@ function Wacht-Muis($t, [bool]$erop) {
     $script:Bw.Wek = $true; Bw-Wek
     $t.Invalidate()
 }
+# Klik op een clip op Overzicht: de clip afspelen in je eigen videospeler (elke tegel, ook clips uit de wachtrij).
+# Posten met die clip open je met de rechtermuisknop.
 function Open-WachtClip($t) {
     $c = $t.Tag.Clip
     if (-not $c) { return }
-    # Niet in de wachtrij (al gepost, te lage score, losse nieuwe clip): dan de clip zelf afspelen.
-    if ($t.Tag.Label) { if (Test-Path -LiteralPath ([string]$c.Mp4)) { try { Start-Process -FilePath ([string]$c.Mp4) } catch { } }; return }
+    [void](Speel-Clip ([string]$c.Mp4))
+}
+function Post-WachtClip($t) {
+    $c = $t.Tag.Clip
+    if (-not $c) { return }
     Toon-Pagina 'Posten'
     for ($i = 0; $i -lt @($script:Shown).Count; $i++) {
         if ([string]@($script:Shown)[$i].Mp4 -eq [string]$c.Mp4) { $lvPost.Items[$i].Selected = $true; $lvPost.EnsureVisible($i); break }
     }
+}
+# Een clip afspelen. Lukt het niet (geen videospeler gekoppeld aan .mp4, bestand weg), dan zeg Kliplab waarom
+# en opent hij de map met de clip erin gekozen. $script:Afgespeeld onthoudt de laatste (voor de kliktest).
+$script:Afgespeeld = ''
+function Speel-Clip([string]$pad) {
+    $fout = ''; $script:AfspeelFout = ''
+    if (-not $pad -or -not (Test-Path -LiteralPath $pad)) { $fout = 'Deze clip staat niet meer op zijn plek: ' + $pad }
+    else {
+        $script:Afgespeeld = $pad
+        if ($env:KLIPLAB_ROOKTEST) { return $true }   # in de test geen videospeler openen
+        try {
+            if ($pad -like '*.kliplab') { Invoke-Item -LiteralPath (Kluis-Bekijkpad $pad) } else { Invoke-Item -LiteralPath $pad }
+            return $true
+        } catch {
+            $fout = 'Afspelen lukte niet (' + $_.Exception.Message + '). Kliplab opent de map met de clip.'
+            try { Start-Process explorer.exe -ArgumentList ('/select,"' + $pad + '"') } catch { }
+        }
+    }
+    $script:AfspeelFout = $fout
+    if (-not $env:KLIPLAB_ROOKTEST) { Meld $fout }
+    return $false
 }
 # Zet beeldje $n van het voorbeeld in de tegel (het beeld wordt gekopieerd: dat tekent sneller en veiliger).
 function Zet-WachtBeeldje($t, [int]$n) {

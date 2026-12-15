@@ -14,6 +14,16 @@ using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Text;
 namespace KliplabTest {
+    // Een muisklik als echte Windows-berichten naar een venster (zoals Windows hem stuurt bij een klik).
+    public static class Muis {
+        [DllImport("user32.dll")] static extern IntPtr SendMessageW(IntPtr h, uint m, IntPtr w, IntPtr l);
+        public static bool Klik(IntPtr h, IntPtr punt, bool rechts) {
+            SendMessageW(h, 0x0200, IntPtr.Zero, punt);                                   // WM_MOUSEMOVE
+            SendMessageW(h, rechts ? 0x0204u : 0x0201u, (IntPtr)(rechts ? 2 : 1), punt); // knop omlaag
+            SendMessageW(h, rechts ? 0x0205u : 0x0202u, IntPtr.Zero, punt);               // knop omhoog
+            return true;
+        }
+    }
     public static class Dialogen {
         delegate bool EnumProc(IntPtr h, IntPtr l);
         [DllImport("user32.dll")] static extern bool EnumThreadWindows(uint t, EnumProc f, IntPtr l);
@@ -359,15 +369,40 @@ try {
             }
         } else { $script:klikRegels.Add('WACHTRIJ   geen AI-clipsmap: test zonder wachtrij overgeslagen') }
         Remove-Item -LiteralPath $mp4 -Force -ErrorAction SilentlyContinue
-        # Klikken op een tegel opent Posten met die clip gekozen.
+        # Klikken op een tegel speelt de clip af (elke tegel, met en zonder label); rechtsklik opent Posten met die clip.
+        # De klik gaat als echte muisberichten naar de tegel (WM_LBUTTONDOWN/UP via Windows), niet via de functie zelf.
         Ververs-Wachtrij -Nu; [System.Windows.Forms.Application]::DoEvents()
-        $t1 = @($script:Wacht.Tegels | Where-Object { $_.Visible -and -not $_.Tag.Label }) | Select-Object -Skip 1 -First 1
+        $tegelsNu = @($script:Wacht.Tegels | Where-Object { $_.Visible -and $_.Tag.Clip })
+        $t1 = @($tegelsNu | Where-Object { -not $_.Tag.Label }) | Select-Object -Skip 1 -First 1
+        if (-not $t1) { $t1 = $tegelsNu | Select-Object -First 1 }
         if ($t1) {
-            Open-WachtClip $t1; [System.Windows.Forms.Application]::DoEvents()
-            $gekozen = $(if ($lvPost.SelectedIndices.Count) { [string]@($script:Shown)[$lvPost.SelectedIndices[0]].Key } else { '' })
-            if (-not $paginas['Posten'].Visible -or $gekozen -ne [string]$t1.Tag.Clip.Key) { $script:klikFouten.Add('Overzicht: klikken op een clip in de wachtrij opent Posten niet met die clip') }
-            else { $script:klikRegels.Add('WACHTRIJ   klik op de tweede clip: Posten opent met die clip gekozen') }
-        }
+            $midden = [IntPtr]((($t1.Height / 2) -shl 16) -bor ($t1.Width / 2))
+            $script:Afgespeeld = ''
+            Wacht-Muis $t1 $true; for ($i = 0; $i -lt 10; $i++) { Bw-Tik; [System.Windows.Forms.Application]::DoEvents() }   # tegel is gegroeid, zoals onder de muis
+            [void][KliplabTest.Muis]::Klik($t1.Handle, $midden, $false); [System.Windows.Forms.Application]::DoEvents()
+            if ($script:Afgespeeld -ne [string]$t1.Tag.Clip.Mp4) { $script:klikFouten.Add(('Overzicht: klikken op een clip speelt hem niet af (gekozen: "{0}", fout: {1})' -f $script:Afgespeeld, $script:AfspeelFout)) }
+            else { $script:klikRegels.Add(('WACHTRIJ   klik op een clip (label "{0}"): speelt {1} af' -f $t1.Tag.Label, (Split-Path -Leaf $script:Afgespeeld))) }
+            Wacht-Muis $t1 $false; [System.Windows.Forms.Application]::DoEvents()
+            # Een clip met label (gepost, nieuw...) ook.
+            $tl = @($tegelsNu | Where-Object { $_.Tag.Label }) | Select-Object -First 1
+            if ($tl) {
+                $script:Afgespeeld = ''
+                [void][KliplabTest.Muis]::Klik($tl.Handle, [IntPtr]((($tl.Height / 2) -shl 16) -bor ($tl.Width / 2)), $false); [System.Windows.Forms.Application]::DoEvents()
+                if ($script:Afgespeeld -ne [string]$tl.Tag.Clip.Mp4) { $script:klikFouten.Add('Overzicht: klikken op een clip met label "' + $tl.Tag.Label + '" speelt hem niet af') }
+                else { $script:klikRegels.Add(('WACHTRIJ   klik op een clip met label "{0}": speelt hem af' -f $tl.Tag.Label)) }
+            }
+            # Bestaat de clip niet meer, dan zegt Kliplab dat (en gaat er niets stuk).
+            $script:AfspeelFout = ''
+            if ((Speel-Clip 'C:\bestaat-niet\weg.mp4') -or -not $script:AfspeelFout) { $script:klikFouten.Add('Overzicht: een verdwenen clip geeft geen duidelijke melding') }
+            else { $script:klikRegels.Add('WACHTRIJ   verdwenen clip: melding "' + $script:AfspeelFout + '"') }
+            # Rechtsklik: Posten met die clip gekozen (alleen voor een clip uit de wachtrij).
+            if (-not $t1.Tag.Label) {
+                [void][KliplabTest.Muis]::Klik($t1.Handle, $midden, $true); [System.Windows.Forms.Application]::DoEvents()
+                $gekozen = $(if ($lvPost.SelectedIndices.Count) { [string]@($script:Shown)[$lvPost.SelectedIndices[0]].Key } else { '' })
+                if (-not $paginas['Posten'].Visible -or $gekozen -ne [string]$t1.Tag.Clip.Key) { $script:klikFouten.Add('Overzicht: rechtsklikken op een clip in de wachtrij opent Posten niet met die clip') }
+                else { $script:klikRegels.Add('WACHTRIJ   rechtsklik op een clip: Posten opent met die clip gekozen') }
+            }
+        } else { $script:klikFouten.Add('Overzicht: geen clip op Overzicht om op te klikken') }
     }
 } catch { $script:klikFouten.Add('Overzicht: wachtrij: ' + $_.Exception.Message + ' (regel ' + $_.InvocationInfo.ScriptLineNumber + ')') }
 # De tegel Opslag op Overzicht is zelf een knop (opent Opslag).
