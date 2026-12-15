@@ -1,6 +1,11 @@
-**Kliplab** maakt van je Twitch-stream automatisch korte clips en zet ze op YouTube Shorts, TikTok en Instagram Reels.
+﻿**Kliplab** maakt van je Twitch-stream automatisch korte clips en zet ze op YouTube Shorts, TikTok en Instagram Reels.
 
 **Installeren:** download `Kliplab-Setup.exe` hieronder en dubbelklik. Geen beheerdersrechten nodig. Een eerdere versie van Kliplab wordt netjes bijgewerkt; je instellingen en koppelingen blijven staan.
+
+**Nieuw in 1.14.0: strakker afgewerkt, en je ziet altijd je clips**
+- *Je clips op Overzicht:* staat er niets (of weinig) in de wachtrij, dan zie je toch je nieuwste clips, met een label waarom ze niet in de wachtrij staan (Gepost, Te lage score, Muziek nodig, Mist iets of Nieuw). Klik je op zo'n clip, dan speelt hij af.
+- *Sneller beeld:* elke clip krijgt eerst binnen een seconde een scherp stilstaand beeld; het bewegende voorbeeld komt daarna. Lukt een voorbeeld niet, dan staat de reden in kliplab-fout.txt.
+- *Gladde lijnen:* ronde hoeken van tegels, knoppen en het menu worden nu met anti-aliasing getekend, zonder kartelranden; randen liggen precies op de pixel.
 
 **Nieuw in 1.13.0: een nieuw uiterlijk (Aurora Bento)**
 - *Rustig donker met zachte kleuren:* achter alles bewegen heel langzaam zachte kleurvlekken in je kanaalkleur, blauw en oranje. De kaarten zijn tegels met ronde hoeken en de knoppen zijn rond.
