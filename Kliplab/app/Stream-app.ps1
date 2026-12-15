@@ -1186,7 +1186,7 @@ function Rek-Kolom($lv) {
     # Reken vanaf de buitenmaat (zonder rand gelijk aan de lijst met schuifbalk) en houd ruimte voor de
     # schuifbalk zodra er meer regels zijn dan passen. Zo komt er nooit een horizontale schuifbalk bij,
     # ook niet als Windows de verticale balk pas na het vullen toont.
-    $ruimte = $lv.Width - 4
+    $ruimte = $lv.Width   # precies vol: anders tekent Windows rechts in de kop een licht streepje
     if ($lv.Items.Count -gt 0) {
         $boven = 32; $hoog = 30
         try { if ($lv.IsHandleCreated) { $r0 = $lv.GetItemRect(0); if ($r0.Height -gt 0) { $boven = $r0.Top; $hoog = $r0.Height } } } catch { }
