@@ -1666,7 +1666,7 @@ function Teken-WachtTegel($s, $g) {
             $vb = New-Object System.Drawing.Drawing2D.LinearGradientBrush((New-Object System.Drawing.Rectangle(0, 0, $w, $h)), $cKaart2, (Kleur '#0C0E17'), 90.0)
             $g.FillPath($vb, $pad); $vb.Dispose()
             if ($st.Melding) {
-                $vak = New-Object System.Drawing.Rectangle(10, [int]($h * 0.38), ($w - 20), 60)
+                $vak = New-Object System.Drawing.Rectangle(10, [int]($h * 0.32), ($w - 20), 44)
                 [System.Windows.Forms.TextRenderer]::DrawText($g, $st.Melding, $fKlein, $vak, $cZacht, [System.Windows.Forms.TextFormatFlags]'HorizontalCenter, WordBreak, NoPrefix')
             }
         }
@@ -1676,7 +1676,7 @@ function Teken-WachtTegel($s, $g) {
         $vb = New-Object System.Drawing.Drawing2D.LinearGradientBrush($onder, [System.Drawing.Color]::FromArgb(0, 0, 0, 0), [System.Drawing.Color]::FromArgb(215, 0, 0, 0), 90.0)
         $oud = $g.Clip; $g.SetClip($pad); $g.FillRectangle($vb, $onder); $g.Clip = $oud; $vb.Dispose()
         if ($st.Clip) {
-            $vak = New-Object System.Drawing.Rectangle(9, ($h - 46), ($w - 18), 40)
+            $vak = New-Object System.Drawing.Rectangle(9, ($h - 56), ($w - 18), 50)
             [System.Windows.Forms.TextRenderer]::DrawText($g, [string]$st.Clip.Title, $fKlein, $vak, [System.Drawing.Color]::White,
                 [System.Windows.Forms.TextFormatFlags]'Bottom, Left, WordBreak, EndEllipsis, NoPrefix')
             # Viraal-score linksboven.
