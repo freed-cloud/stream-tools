@@ -1342,6 +1342,7 @@ $lichtLijn.Add_Paint({
     }
 })
 $inhoud.Controls.Add($lichtLijn)
+$lichtLijn.Visible = $false   # Aurora Bento: geen lijn bovenaan (het kaartje bij een kanaalwissel blijft)
 # Kaartje met de naam en de soort van het kanaal: schuift bij een wissel even in beeld en weer weg.
 $script:kaartje = New-Object System.Windows.Forms.Panel
 $kaartje.Size = '340,66'; $kaartje.BackColor = $cAchter; $kaartje.Visible = $false; $kaartje.Anchor = 'Top,Right'
@@ -1456,6 +1457,8 @@ $script:knopHulp = Knop 'Clip-hulp starten' 'gewoon' {
 }
 $rijHeld = Regel $kHulp (Knoppenrij @($knopClips, $knopHulp))
 $rijHeld.BackColor = [System.Drawing.Color]::Transparent
+# Grote letters als er ruimte is; in een smal venster iets kleiner (dan past de zin op twee regels).
+$kHulp.Add_Resize({ param($s, $e) $f = $(if ($s.Width -ge 620) { $fReus } else { $fHeld }); if ($lblHeld.Font -ne $f) { $lblHeld.Font = $f } })
 # Zachte kleurvlek in de grote tegel (kanaalkleur linksboven, blauw rechtsonder), zoals de aurora erachter.
 $kHulp.Add_Paint({
     param($s, $e)
@@ -1486,7 +1489,8 @@ $script:lblWachtKlein = Regel $kWachtAantal (Label-Maak '' $fKlein $cZacht)
 $kOpslag = Tegel 'Opslag vrij'
 $script:lblOpslagGroot = Regel $kOpslag (Label-Maak '' $fReus $cTekst)
 $script:lblOpslagKlein = Regel $kOpslag (Label-Maak '' $fKlein $cZacht)
-[void](Regel $kOpslag (Knoppenrij @((Knop 'Opslag bekijken' 'gewoon' { Toon-Pagina 'Opslag' }))))
+# De hele tegel is aan te klikken (opent Opslag); de knop Opslag bekijken staat ook bij Mappen.
+foreach ($c in @($kOpslag) + @($kOpslag.Controls)) { $c.Cursor = 'Hand'; $c.Add_Click({ Toon-Pagina 'Opslag' }) }
 
 # OBS koppelen: OBS zoeken, opnamemap overnemen, WebSocket aanzetten (als OBS dicht is) en de Live-check instellen.
 function Invoke-ObsKoppelen {
@@ -1522,10 +1526,17 @@ function Invoke-ObsKoppelen {
 }
 
 # Tegel: Live-check (twee vakken breed). Het venster van de check heeft zelf ook "Open OBS" en de OBS-instellingen.
-$kLive = Tegel 'Live-check: klaar om live te gaan?'
-$script:lblLiveGroot = Regel $kLive (Label-Maak '' $fHeld $cTekst)
-$script:lblLive = Regel $kLive (Label-Maak '' $fKlein $cZacht)
-[void](Regel $kLive (Knoppenrij @((Knop 'Check alles' 'hoofd' { Start-Tool 'StreamCheck.ps1' }), (Knop 'OBS koppelen' 'gewoon' { Invoke-ObsKoppelen }))))
+$kLive = Kaart '' -Kolommen 2
+$kLive.Padding = '20,16,20,10'
+[void](Regel $kLive (Label-Maak 'Live-check: klaar om live te gaan?' $fBasis $cZacht))
+$liveLinks = Stapel 1; $liveLinks.BackColor = $cKaart; $liveLinks.Dock = 'Fill'
+$script:lblLiveGroot = Regel $liveLinks (Label-Maak '' $fHeld $cTekst)
+$script:lblLive = Regel $liveLinks (Label-Maak '' $fKlein $cZacht)
+$liveKnoppen = New-Object System.Windows.Forms.FlowLayoutPanel
+$liveKnoppen.FlowDirection = 'TopDown'; $liveKnoppen.WrapContents = $false; $liveKnoppen.AutoSize = $true; $liveKnoppen.AutoSizeMode = 'GrowAndShrink'
+$liveKnoppen.Margin = '12,0,0,0'; $liveKnoppen.Padding = '0,0,0,0'
+foreach ($k in @((Knop 'Check alles' 'hoofd' { Start-Tool 'StreamCheck.ps1' }), (Knop 'OBS koppelen' 'gewoon' { Invoke-ObsKoppelen }))) { $k.AutoSize = $false; $k.Width = 150; $liveKnoppen.Controls.Add($k) }
+[void](Regel $kLive @($liveLinks, $liveKnoppen))
 
 # Kaart: de volgende clips in de wachtrij, met een voorbeeld dat afspeelt onder de muis.
 $kWacht = Kaart ''
@@ -1554,7 +1565,7 @@ $script:lblStatus = Regel $kStatus (Label-Maak '' $fBasis $cTekst)
 # Kaart: mappen. Alle Kliplab-mappen staan bij elkaar; de clips zelf kies je op de pagina Clips.
 $kMappen = Kaart 'Mappen'
 [void](Regel $kMappen (Label-Maak 'Opnames, clips en werkbestanden staan in de Kliplab-map. Losse clips bekijken en sorteren doe je bij Clips.' $fBasis $cZacht))
-[void](Regel $kMappen (Knoppenrij @((Knop 'Kliplab-map openen' 'gewoon' { Open-Map (Kliplab-Hoofdmap) }))))
+[void](Regel $kMappen (Knoppenrij @((Knop 'Kliplab-map openen' 'gewoon' { Open-Map (Kliplab-Hoofdmap) }), (Knop 'Opslag bekijken' 'gewoon' { Toon-Pagina 'Opslag' }))))
 # Alleen te zien als er nog oude losse mappen zijn: alles naar Video's\Kliplab verplaatsen.
 $script:lSamen = Regel $kMappen (Label-Maak '' $fBasis $cZacht)
 $script:rijSamen = Regel $kMappen (Knoppenrij @((Knop 'Alles naar de Kliplab-map' 'hoofd' { Invoke-MappenSamenvoegen })))
@@ -1592,23 +1603,30 @@ foreach ($i in 0..5) {
 }
 # Plaats en maat van de tegels: zes vakken over de hele breedte (9:16), met ruimte om onder de muis te groeien.
 $script:zetWacht = {
-    $W = $rijWacht.ClientSize.Width
-    if ($W -lt 60) { return }
+    # (Let op: in PowerShell zijn $breed en $Breed dezelfde variabele; daarom geen $W naast $w.)
+    $breed = $rijWacht.ClientSize.Width
+    if ($breed -lt 60) { return }
     $gat = 16
-    $w = [int][Math]::Min(124, [Math]::Floor(($W - 5 * $gat) / 6))
+    # Zo groot dat de rij nog in beeld past zonder te scrollen (maar nooit kleiner dan 100 en nooit groter dan 150 breed).
+    $sv = $raster.Parent
+    $vrij = $sv.ClientSize.Height - $kWacht.Top - $rijWacht.Top - 22
+    $hMax = [Math]::Max(178, [int](($vrij - 4) / 1.14))
+    $w = [int][Math]::Min([Math]::Min(150, [Math]::Floor(($breed - 5 * $gat) / 6)), [Math]::Floor($hMax * 9 / 16))
     $w = [Math]::Max(60, $w)
     $h = [int]($w * 16 / 9)
     $rh = [int][Math]::Ceiling($h * 1.14) + 4
     if ($rijWacht.Height -ne $rh) { $rijWacht.Height = $rh }
-    $stap = $(if ($W -gt $w) { ($W - $w) / 5.0 } else { 0 })
+    $stap = $(if ($breed -gt $w) { ($breed - $w) / 5.0 } else { 0 })
     foreach ($t in $script:Wacht.Tegels) {
         $st = $t.Tag
         $st.Basis = New-Object System.Drawing.Rectangle([int]($st.Nr * $stap), [int](($rh - $h) / 2), $w, $h)
         Zet-WachtMaat $t
     }
-    $lWachtLeeg.MaximumSize = New-Object System.Drawing.Size([Math]::Max(100, $W), 0)
+    $lWachtLeeg.MaximumSize = New-Object System.Drawing.Size([Math]::Max(100, $breed), 0)
 }
 $rijWacht.Add_Resize($zetWacht)
+$kWacht.Add_LocationChanged($zetWacht)
+$raster.Parent.Add_Resize($zetWacht)
 function Zet-WachtMaat($t) {
     $st = $t.Tag; $b = $st.Basis
     if ($b.Width -lt 1) { return }
@@ -2039,6 +2057,7 @@ $rPost.Dock = 'Fill'; $rPost.ColumnCount = 2; $rPost.RowCount = 3; $rPost.BackCo
 [void]$rPost.RowStyles.Add((New-Object System.Windows.Forms.RowStyle('Percent', 100)))
 [void]$rPost.RowStyles.Add((New-Object System.Windows.Forms.RowStyle('Absolute', 160)))
 Dubbel $rPost
+Aurora-Vlak $rPost
 $pPost.Controls.Add($rPost)
 $script:titelPost = Kopregel $pPost 'YouTube en Instagram automatisch, TikTok met een klik' 'Posten'
 $rPost.BringToFront()
@@ -2047,6 +2066,7 @@ $rPost.BringToFront()
 $rijPost = New-Object System.Windows.Forms.FlowLayoutPanel
 $rijPost.Dock = 'Fill'; $rijPost.BackColor = $cAchter; $rijPost.Padding = '8,8,8,0'
 $rijPost.AutoSize = $true; $rijPost.AutoSizeMode = 'GrowAndShrink'; $rijPost.Margin = '0,0,0,0'
+Aurora-Vlak $rijPost
 # Kanaal kiezen: Kliplab kan voor meerdere kanalen posten. Elk kanaal heeft eigen koppelingen (YouTube,
 # Instagram, TikTok), een eigen map met clips, een eigen wachtrij en eigen posttijden.
 $script:cmbKanaal = Nieuwe-Keuze
@@ -2130,7 +2150,7 @@ $cmbKanaal.Add_SelectionChangeCommitted({ try { Kies-Kanaal } catch { Meld ('Dat
 $rijPost.Controls.Add($cmbKanaal)
 $script:lnkSoort = New-Object System.Windows.Forms.LinkLabel
 $lnkSoort.AutoSize = $true; $lnkSoort.Font = $fKlein; $lnkSoort.ForeColor = $cZacht; $lnkSoort.LinkColor = $cAccent; $lnkSoort.ActiveLinkColor = $cAccentL
-$lnkSoort.LinkBehavior = 'HoverUnderline'; $lnkSoort.BackColor = $cAchter; $lnkSoort.UseMnemonic = $false
+$lnkSoort.LinkBehavior = 'HoverUnderline'; $lnkSoort.BackColor = [System.Drawing.Color]::Transparent; $lnkSoort.UseMnemonic = $false
 $lnkSoort.Add_LinkClicked({ try { Kies-Soort } catch { Meld ('Dat lukte niet: ' + $_.Exception.Message) } })
 # Naast de titel "Posten" (zo blijven de knoppen op een rij).
 $titelPost.Parent.Controls.Add($lnkSoort)
@@ -2895,6 +2915,7 @@ $clipsMidden.Controls.Add($lvClips)
 
 $clipsBoven = New-Object System.Windows.Forms.FlowLayoutPanel
 $clipsBoven.Dock = 'Top'; $clipsBoven.Height = 56; $clipsBoven.BackColor = $cAchter; $clipsBoven.Padding = '0,6,0,0'
+Aurora-Vlak $clipsBoven
 $script:cmbBron = Nieuwe-Keuze
 $cmbBron.Width = 320; $cmbBron.Font = $fBasis; $cmbBron.Margin = '0,8,8,0'
 'Nieuwe AI-clips (nog niet gesorteerd)', 'Alle AI-clips', 'F9-clips', 'Clips voor socials', 'Vandaag posten', 'Kluis (geposte clips, versleuteld)' | ForEach-Object { [void]$cmbBron.Items.Add($_) }
@@ -2905,6 +2926,7 @@ $clipsBoven.Controls.Add($cmbBron)
 $clipsRechts = New-Object System.Windows.Forms.FlowLayoutPanel
 $clipsRechts.Dock = 'Right'; $clipsRechts.Width = 260; $clipsRechts.FlowDirection = 'TopDown'; $clipsRechts.WrapContents = $false
 $clipsRechts.BackColor = $cAchter; $clipsRechts.Padding = '16,0,0,0'; $clipsRechts.AutoScroll = $true; Donker $clipsRechts
+Dubbel $clipsRechts; Aurora-Vlak $clipsRechts -Kinderen
 function Breed($k) { $k.AutoSize = $false; $k.Width = 236; $k.Margin = '0,0,0,8'; return $k }
 function Clip-Afspelen {
     Gekozen-ClipsMeld | Select-Object -First 1 | ForEach-Object {
@@ -3026,6 +3048,7 @@ $menuClips.Add_Opening({ Vul-SpelMenu })
 })
 $clipsRechts.Controls.Add((Breed (Menu-Knop 'Meer' $menuClips)))
 $lKluisUitleg = Label-Maak 'Geposte clips gaan vanzelf versleuteld in de kluis. Alleen Kliplab kan ze openen.' $fKlein $cZacht
+$lKluisUitleg.BackColor = [System.Drawing.Color]::Transparent
 $lKluisUitleg.MaximumSize = New-Object System.Drawing.Size(236, 0); $lKluisUitleg.Margin = '0,12,0,0'
 $clipsRechts.Controls.Add($lKluisUitleg)
 
@@ -3075,7 +3098,8 @@ $opsMidden.Controls.Add($lvOpn)
 $opsRechts = New-Object System.Windows.Forms.FlowLayoutPanel
 $opsRechts.Dock = 'Right'; $opsRechts.Width = 260; $opsRechts.FlowDirection = 'TopDown'; $opsRechts.WrapContents = $false
 $opsRechts.BackColor = $cAchter; $opsRechts.Padding = '16,0,0,0'
-$script:lblRuimte = Label-Maak '' $fBasis $cZacht; $lblRuimte.AutoSize = $false; $lblRuimte.Size = '236,60'; $lblRuimte.Margin = '0,0,0,8'
+Dubbel $opsRechts; Aurora-Vlak $opsRechts -Kinderen
+$script:lblRuimte = Label-Maak '' $fBasis $cZacht; $lblRuimte.BackColor = [System.Drawing.Color]::Transparent; $lblRuimte.AutoSize = $false; $lblRuimte.Size = '236,60'; $lblRuimte.Margin = '0,0,0,8'
 $opsRechts.Controls.Add($lblRuimte)
 $opsRechts.Controls.Add((Breed (Knop 'Kies alle geknipte' 'gewoon' { foreach ($it in $lvOpn.Items) { $it.Selected = ($it.SubItems[2].Text -like 'geknipt*') }; [void]$lvOpn.Focus() })))
 $opsRechts.Controls.Add((Breed (Knop 'Gekozen naar prullenbak' 'gevaar' {
@@ -3135,6 +3159,7 @@ $txtLog.BorderStyle = 'None'; $txtLog.Dock = 'Fill'; Donker $txtLog
 $logMidden.Controls.Add($txtLog)
 $logBoven = New-Object System.Windows.Forms.FlowLayoutPanel
 $logBoven.Dock = 'Top'; $logBoven.Height = 56; $logBoven.BackColor = $cAchter
+Aurora-Vlak $logBoven
 $logBoven.Controls.Add((Knop 'Hele logboek openen' 'gewoon' { if (Test-Path -LiteralPath $logboek) { Invoke-Item -LiteralPath $logboek } }))
 $pLog.Controls.Add($logMidden)
 $pLog.Controls.Add($logBoven)

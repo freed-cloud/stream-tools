@@ -132,6 +132,14 @@ function Toon-AccountVenster([string]$bekendEmail) {
     if (Get-Command Kliplab-TaakbalkVenster -ErrorAction SilentlyContinue) { Kliplab-TaakbalkVenster $f }   # taakbalk: Kliplab
 
     $kop = New-Object System.Windows.Forms.Label; $kop.Font = $fKop; $kop.AutoSize = $false; $kop.Location = '28,24'; $kop.Size = '404,34'
+    # Kop in de letter van Kliplab (Unbounded, meegeleverd); lukt dat niet, dan gewoon Segoe UI.
+    try {
+        if (-not $script:accountLetters) {
+            $script:accountLetters = New-Object System.Drawing.Text.PrivateFontCollection
+            $script:accountLetters.AddFontFile((Join-Path $PSScriptRoot 'Unbounded-SemiBold.ttf'))
+        }
+        $kop.Font = New-Object System.Drawing.Font($script:accountLetters.Families[0], 15); $kop.UseCompatibleTextRendering = $true
+    } catch { }
     $uitleg = New-Object System.Windows.Forms.Label; $uitleg.ForeColor = $K.Zacht; $uitleg.AutoSize = $false; $uitleg.Location = '28,62'; $uitleg.Size = '404,62'
     $melding = New-Object System.Windows.Forms.Label; $melding.ForeColor = $K.Rood; $melding.AutoSize = $false; $melding.Location = '28,500'; $melding.Size = '404,44'
     $f.Controls.AddRange(@($kop, $uitleg, $melding))
@@ -148,6 +156,10 @@ function Toon-AccountVenster([string]$bekendEmail) {
         $b.Location = New-Object System.Drawing.Point($x, $y); $b.Size = New-Object System.Drawing.Size($w, 40)
         if ($hoofd) { $b.BackColor = $K.Accent; $b.ForeColor = $K.Achter; $b.FlatAppearance.BorderSize = 0 }
         else { $b.BackColor = $K.Kaart; $b.ForeColor = $K.Tekst; $b.FlatAppearance.BorderColor = $K.Rand }
+        # Ronde knop (pil), zoals in Kliplab.
+        $p = New-Object System.Drawing.Drawing2D.GraphicsPath
+        $p.AddArc(0, 0, 40, 40, 90, 180); $p.AddArc(($w - 40), 0, 40, 40, 270, 180); $p.CloseFigure()
+        $b.Region = New-Object System.Drawing.Region($p)
         $f.Controls.Add($b)
         return $b
     }

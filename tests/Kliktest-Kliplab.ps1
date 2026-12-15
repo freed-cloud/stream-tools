@@ -324,5 +324,20 @@ try {
         }
     }
 } catch { $script:klikFouten.Add('Overzicht: wachtrij: ' + $_.Exception.Message + ' (regel ' + $_.InvocationInfo.ScriptLineNumber + ')') }
+# De tegel Opslag op Overzicht is zelf een knop (opent Opslag).
+try {
+    Toon-Pagina 'Overzicht'; [System.Windows.Forms.Application]::DoEvents()
+    $kOpslag.GetType().GetMethod('OnClick', [Reflection.BindingFlags]'NonPublic,Instance').Invoke($kOpslag, @([EventArgs]::Empty)); [System.Windows.Forms.Application]::DoEvents()
+    if ($paginas['Opslag'].Visible) { $script:klikRegels.Add('KLIK ok    Overzicht > tegel Opslag vrij: opent pagina Opslag') } else { $script:klikFouten.Add('Overzicht: de tegel Opslag opent Opslag niet') }
+} catch { $script:klikFouten.Add('Overzicht: tegel Opslag: ' + $_.Exception.Message) }
+# Overzicht zoals hij echt op het scherm staat (met ronde hoeken van knoppen; DrawToBitmap laat die weg).
+try {
+    Toon-Pagina 'Overzicht'; $form.Activate(); $form.BringToFront()
+    for ($i = 0; $i -lt 6; $i++) { [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 100 }
+    $r = $form.Bounds
+    $bmp = New-Object System.Drawing.Bitmap($r.Width, $r.Height)
+    $g = [System.Drawing.Graphics]::FromImage($bmp); $g.CopyFromScreen($r.Location, [System.Drawing.Point]::Empty, $r.Size); $g.Dispose()
+    $bmp.Save((Join-Path $schermMap 'kliplab-overzicht-scherm.png'), [System.Drawing.Imaging.ImageFormat]::Png); $bmp.Dispose()
+} catch { $script:klikRegels.Add('SCHERM     vastleggen van het echte scherm lukte niet: ' + $_.Exception.Message) }
 Toon-Pagina 'Overzicht'
 $script:klikSluiter.Stop()
