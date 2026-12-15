@@ -2863,16 +2863,58 @@ function New-RoundPath([System.Drawing.Rectangle]$r, [int]$rad) {
     $p.CloseFigure()
     return $p
 }
-# Afgeronde hoeken voor knoppen en kaarten.
+# Afgeronde hoeken voor knoppen en kaarten: zelf getekend met anti-aliasing (een Region gaf kartelranden).
+$script:RondStraal = @{}
 function Set-Round($ctrl, [int]$rad) {
-    $apply = {
-        param($s, $e)
-        if ($s.Width -lt 2 -or $s.Height -lt 2) { return }
-        $s.Region = New-Object System.Drawing.Region((New-RoundPath (New-Object System.Drawing.Rectangle(0, 0, $s.Width, $s.Height)) $s.Tag))
+    $script:RondStraal[$ctrl] = $rad
+    if ($ctrl -is [System.Windows.Forms.ButtonBase]) {
+        $ctrl.Add_Paint({ param($s, $e) try { Teken-RondeKnop $s $e.Graphics } catch { } })
+        $ctrl.Add_MouseEnter({ param($s, $e) $s.Invalidate() }); $ctrl.Add_MouseLeave({ param($s, $e) $s.Invalidate() })
+        $ctrl.Add_MouseDown({ param($s, $e) $s.Invalidate() }); $ctrl.Add_MouseUp({ param($s, $e) $s.Invalidate() })
+        $ctrl.Add_EnabledChanged({ param($s, $e) $s.Invalidate() })
+    } else {
+        $ctrl.Add_Paint({ param($s, $e) try { Teken-RondeHoeken $s $e.Graphics } catch { } })
+        $ctrl.Add_Resize({ param($s, $e) $s.Invalidate() })
     }
-    $ctrl.Tag = $rad
-    $ctrl.Add_Resize($apply)
-    & $apply $ctrl $null
+}
+function Get-AchterKleur($c) {
+    $o = $c.Parent; while ($o -and $o.BackColor.A -lt 255) { $o = $o.Parent }
+    if ($o) { return $o.BackColor } else { return $c.BackColor }
+}
+function Teken-RondeHoeken($s, $g) {
+    $r = [int]$script:RondStraal[$s]; $w = $s.Width; $h = $s.Height
+    if ($w -lt 2 * $r + 2 -or $h -lt 2 * $r + 2) { return }
+    $q = $r + 1; $oud = $g.Clip
+    $reg = New-Object System.Drawing.Region((New-Object System.Drawing.Rectangle(0, 0, $q, $q)))
+    $reg.Union((New-Object System.Drawing.Rectangle(($w - $q), 0, $q, $q))); $reg.Union((New-Object System.Drawing.Rectangle(0, ($h - $q), $q, $q))); $reg.Union((New-Object System.Drawing.Rectangle(($w - $q), ($h - $q), $q, $q)))
+    $g.SetClip($reg, [System.Drawing.Drawing2D.CombineMode]::Intersect)
+    $b = New-Object System.Drawing.SolidBrush((Get-AchterKleur $s)); $g.FillRectangle($b, 0, 0, $w, $h); $b.Dispose()
+    $g.SmoothingMode = 'AntiAlias'
+    $p = New-RoundPath (New-Object System.Drawing.Rectangle(0, 0, $w, $h)) $r
+    $b = New-Object System.Drawing.SolidBrush($s.BackColor); $g.FillPath($b, $p); $b.Dispose(); $p.Dispose()
+    $g.Clip = $oud; $reg.Dispose()
+}
+function Teken-RondeKnop($s, $g) {
+    $w = $s.Width; $h = $s.Height
+    if ($w -lt 6 -or $h -lt 6) { return }
+    $b = New-Object System.Drawing.SolidBrush((Get-AchterKleur $s)); $g.FillRectangle($b, 0, 0, $w, $h); $b.Dispose()
+    $g.SmoothingMode = 'AntiAlias'
+    $r = [single][Math]::Min([double]$script:RondStraal[$s], ($h - 1) / 2.0); $d = 2 * $r
+    $p = New-Object System.Drawing.Drawing2D.GraphicsPath
+    $p.AddArc([single]0.5, [single]0.5, $d, $d, 180, 90); $p.AddArc([single]($w - 0.5 - $d), [single]0.5, $d, $d, 270, 90)
+    $p.AddArc([single]($w - 0.5 - $d), [single]($h - 0.5 - $d), $d, $d, 0, 90); $p.AddArc([single]0.5, [single]($h - 0.5 - $d), $d, $d, 90, 90); $p.CloseFigure()
+    $kl = $s.BackColor; $tk = $s.ForeColor
+    $muis = $s.ClientRectangle.Contains($s.PointToClient([System.Windows.Forms.Cursor]::Position))
+    if (-not $s.Enabled) { $kl = Get-Lighter $kl 6; $tk = [System.Drawing.Color]::FromArgb(0x6B, 0x71, 0x90) }
+    elseif ($muis -and [System.Windows.Forms.Control]::MouseButtons -ne 'None') { $kl = $s.FlatAppearance.MouseDownBackColor }
+    elseif ($muis) { $kl = $s.FlatAppearance.MouseOverBackColor }
+    if ($kl.A -eq 0) { $kl = $s.BackColor }
+    $b = New-Object System.Drawing.SolidBrush($kl); $g.FillPath($b, $p); $b.Dispose()
+    if ($s.FlatAppearance.BorderSize -gt 0 -and $s.FlatAppearance.BorderColor.A -gt 0) { $pen = New-Object System.Drawing.Pen($s.FlatAppearance.BorderColor, 1); $g.DrawPath($pen, $p); $pen.Dispose() }
+    $p.Dispose()
+    $vlag = [System.Windows.Forms.TextFormatFlags]'HorizontalCenter, VerticalCenter, NoPrefix, EndEllipsis'
+    if ($s.TextAlign -eq 'MiddleLeft') { $vlag = [System.Windows.Forms.TextFormatFlags]'Left, VerticalCenter, NoPrefix, EndEllipsis' }
+    [System.Windows.Forms.TextRenderer]::DrawText($g, $s.Text, $s.Font, (New-Object System.Drawing.Rectangle(($s.Padding.Left + 4), 0, ([Math]::Max(1, $w - $s.Padding.Horizontal - 8)), $h)), $tk, $vlag)
 }
 function Get-Lighter($c, [int]$n) { return [System.Drawing.Color]::FromArgb([math]::Min(255, $c.R + $n), [math]::Min(255, $c.G + $n), [math]::Min(255, $c.B + $n)) }
 function New-Btn($parent, [string]$text, [int]$x, [int]$y, [int]$w, [int]$h, $color, $font) {
@@ -2900,7 +2942,84 @@ function New-Card($parent, [int]$x, [int]$y, [int]$w, [int]$h) {
     $parent.Controls.Add($p); Set-Round $p 12
     return $p
 }
-function Set-Input($t) { $t.BackColor = $Kleur.Input; $t.ForeColor = $Kleur.Text; $t.BorderStyle = 'FixedSingle'; $t.Font = $Letter.Body }
+# Invoervak zonder harde vierkante rand: de ouder tekent er een afgerond vak omheen; de tekst krijgt binnen wat ruimte.
+$script:RondeInvoer = New-Object System.Collections.Generic.HashSet[object]
+$script:RondeInvoerOuders = New-Object System.Collections.Generic.HashSet[object]
+function Set-Input($t) {
+    $t.BackColor = $Kleur.Input; $t.ForeColor = $Kleur.Text; $t.BorderStyle = 'None'; $t.Font = $Letter.Body
+    # Een regel tekst wordt zonder rand lager; een paar pixels omlaag zodat hij midden in het oude vak staat.
+    if (-not $t.Multiline -and $t.Top -gt 0) { $t.Top += 4 }
+    [void]$script:RondeInvoer.Add($t)
+    $marge = { param($s, $e) try { [void][Kliplab.InvoerMarge]::SendMessage($s.Handle, 0xD3, [IntPtr]3, [IntPtr](8 + (8 -shl 16))) } catch { } }
+    $t.Add_HandleCreated($marge)
+    $t.Add_ParentChanged({ param($s, $e) $p = $s.Parent; if ($p -and $script:RondeInvoerOuders.Add($p)) { $p.Add_Paint({ param($s2, $e2) try { Teken-RondeInvoer $s2 $e2.Graphics } catch { } }) } })
+    foreach ($ev in 'GotFocus', 'LostFocus', 'LocationChanged', 'SizeChanged', 'VisibleChanged') { $t.('add_' + $ev).Invoke([EventHandler]{ param($s, $e) if ($s.Parent) { $s.Parent.Invalidate() } }) }
+}
+try { Add-Type -Namespace Kliplab -Name InvoerMarge -ErrorAction Stop -MemberDefinition '[DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr h, int m, IntPtr w, IntPtr l);' } catch { }
+# Keuzelijst met ronde hoeken en een gladde rand (Windows tekent een gesloten keuzelijst anders hoekig, met een harde rand).
+# De regels in de open lijst tekent het eigen DrawItem van elke lijst, zoals eerst.
+try {
+    if (-not ('KliplabCP.RondeKeuze' -as [type])) {
+        Add-Type -ReferencedAssemblies System.Windows.Forms, System.Drawing -ErrorAction Stop -TypeDefinition @'
+using System;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Windows.Forms;
+namespace KliplabCP {
+    public class RondeKeuze : ComboBox {
+        public Color Rand = Color.FromArgb(0x34, 0x3A, 0x55), Accent = Color.FromArgb(0xC8, 0xF5, 0x60), Pijl = Color.FromArgb(0x9A, 0xA6, 0xB8);
+        bool boven;
+        public RondeKeuze() {
+            DropDownStyle = ComboBoxStyle.DropDownList; DrawMode = DrawMode.OwnerDrawFixed; FlatStyle = FlatStyle.Flat;
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+        }
+        protected override void OnMouseEnter(EventArgs e) { boven = true; Invalidate(); base.OnMouseEnter(e); }
+        protected override void OnMouseLeave(EventArgs e) { boven = false; Invalidate(); base.OnMouseLeave(e); }
+        protected override void OnGotFocus(EventArgs e) { Invalidate(); base.OnGotFocus(e); }
+        protected override void OnLostFocus(EventArgs e) { Invalidate(); base.OnLostFocus(e); }
+        protected override void OnSelectedIndexChanged(EventArgs e) { Invalidate(); base.OnSelectedIndexChanged(e); }
+        protected override void OnPaint(PaintEventArgs e) {
+            Graphics g = e.Graphics;
+            Control o = Parent; while (o != null && o.BackColor.A < 255) o = o.Parent;
+            using (SolidBrush b = new SolidBrush(o != null ? o.BackColor : BackColor)) g.FillRectangle(b, ClientRectangle);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            float r = 8f, d = 2 * r, w = Width - 1f, h = Height - 1f;
+            using (GraphicsPath p = new GraphicsPath()) {
+                p.AddArc(0.5f, 0.5f, d, d, 180, 90); p.AddArc(w - d + 0.5f, 0.5f, d, d, 270, 90);
+                p.AddArc(w - d + 0.5f, h - d + 0.5f, d, d, 0, 90); p.AddArc(0.5f, h - d + 0.5f, d, d, 90, 90); p.CloseFigure();
+                using (SolidBrush b = new SolidBrush(BackColor)) g.FillPath(b, p);
+                using (Pen pen = new Pen((boven || Focused) ? Accent : Rand)) g.DrawPath(pen, p);
+            }
+            string t = SelectedIndex >= 0 ? GetItemText(SelectedItem) : Text;
+            TextRenderer.DrawText(g, t, Font, new Rectangle(10, 0, Math.Max(1, Width - 36), Height), Enabled ? ForeColor : Pijl,
+                TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+            int cx = Width - 16, cy = Height / 2;
+            using (SolidBrush b = new SolidBrush(Pijl)) g.FillPolygon(b, new Point[] { new Point(cx - 5, cy - 2), new Point(cx + 5, cy - 2), new Point(cx, cy + 4) });
+        }
+    }
+}
+'@
+    }
+} catch { }
+function New-RondeKeuze {
+    $c = $null
+    try { $c = New-Object KliplabCP.RondeKeuze; $c.Rand = $Kleur.Line; $c.Accent = $Kleur.Accent; $c.Pijl = $Kleur.Muted; $c.Cursor = 'Hand' } catch { $c = New-Object System.Windows.Forms.ComboBox }
+    return $c
+}
+function Teken-RondeInvoer($p, $g) {
+    $g.SmoothingMode = 'AntiAlias'
+    foreach ($t in $p.Controls) {
+        if (-not $script:RondeInvoer.Contains($t) -or -not $t.Visible) { continue }
+        # Een regel tekst: het vak is wat hoger dan het veld (zoals de oude rand), de tekst staat in het midden.
+        $ey = $(if ($t.Multiline) { 3 } else { 4 })
+        $x = [single]($t.Left - 1.5); $y = [single]($t.Top - $ey + 0.5); $w = [single]($t.Width + 2); $h = [single]($t.Height + 2 * $ey - 1); $d = [single]12
+        $pad = New-Object System.Drawing.Drawing2D.GraphicsPath
+        $pad.AddArc($x, $y, $d, $d, 180, 90); $pad.AddArc($x + $w - $d, $y, $d, $d, 270, 90)
+        $pad.AddArc($x + $w - $d, $y + $h - $d, $d, $d, 0, 90); $pad.AddArc($x, $y + $h - $d, $d, $d, 90, 90); $pad.CloseFigure()
+        $b = New-Object System.Drawing.SolidBrush($t.BackColor); $g.FillPath($b, $pad); $b.Dispose()
+        $pen = New-Object System.Drawing.Pen($(if ($t.Focused) { $Kleur.Accent } else { Get-Lighter $t.BackColor 26 }), 1); $g.DrawPath($pen, $pad); $pen.Dispose(); $pad.Dispose()
+    }
+}
 
 # Schermafbeelding maken (alleen voor de website/handleiding, via CLIPPOSTER_SCREENSHOT).
 function Save-Shot($frm, [string]$path) {
@@ -2926,6 +3045,7 @@ function Show-KanaalSoort($cfg = $script:Cfg, [switch]$MetNaam, [string]$titel =
     $p = Get-KanaalProfiel $cfg
     $W = 700
     $d = New-Object System.Windows.Forms.Form
+    if (Get-Command Kliplab-DonkereTitel -ErrorAction SilentlyContinue) { Kliplab-DonkereTitel $d }
     $d.Text = $titel + ' - ' + $Merk
     $d.StartPosition = 'CenterParent'; $d.FormBorderStyle = 'FixedDialog'; $d.MaximizeBox = $false; $d.MinimizeBox = $false
     $d.BackColor = $Kleur.Bg; $d.ForeColor = $Kleur.Text; $d.Font = $Letter.Body
@@ -2940,7 +3060,7 @@ function Show-KanaalSoort($cfg = $script:Cfg, [switch]$MetNaam, [string]$titel =
     $kolW = [int](($W - 72 - 16) / 2)
     function Nieuwe-Keuzelijst([string]$kop, [string[]]$items, [int]$x, [int]$y, [int]$w) {
         $null = New-Lbl $card $kop $x $y $Letter.Badge $Kleur.Muted
-        $c = New-Object System.Windows.Forms.ComboBox
+        $c = New-RondeKeuze
         $c.DropDownStyle = 'DropDownList'; $c.FlatStyle = 'Flat'; $c.BackColor = $Kleur.Input; $c.ForeColor = $Kleur.Text
         $c.DrawMode = 'OwnerDrawFixed'; $c.ItemHeight = 24; $c.MaxDropDownItems = 14
         $c.Location = New-Object System.Drawing.Point($x, ($y + 20)); $c.Size = New-Object System.Drawing.Size($w, 30)
@@ -3001,7 +3121,7 @@ function Show-KanaalSoort($cfg = $script:Cfg, [switch]$MetNaam, [string]$titel =
     $lblRegel = New-Object System.Windows.Forms.Label
     $lblRegel.Text = 'ONDER ELKE POST  (bijvoorbeeld je website, adres en openingstijden)'; $lblRegel.AutoSize = $true; $lblRegel.Font = $Letter.Badge; $lblRegel.ForeColor = $Kleur.Muted; $lblRegel.Margin = '0,4,0,2'
     $tbRegel = New-Object System.Windows.Forms.TextBox
-    Set-Input $tbRegel; $tbRegel.Width = ($W - 72); $tbRegel.Margin = '0,0,0,6'
+    Set-Input $tbRegel; $tbRegel.Width = ($W - 72); $tbRegel.Margin = '2,6,0,10'
     $tbRegel.Text = $(if ($cfg) { [string]$cfg.TwitchRegel } else { '' })
     foreach ($c in @($chkKids, $chkAi, $lblRegel, $tbRegel)) { $extra.Controls.Add($c) }
     # Kleur van het kanaal: zeven kleuren om uit te kiezen.
@@ -3171,6 +3291,7 @@ function Show-Settings([bool]$eerste) {
     # Games en om en om posten horen bij gamen. Bij een ander soort kanaal blijven die velden weg (wat er stond blijft bewaard).
     $toonGames = [bool]($prof.Games -or @(@($script:Cfg.Games) | Where-Object { $_ -and $_.Naam }).Count)
     $d = New-Object System.Windows.Forms.Form
+    if (Get-Command Kliplab-DonkereTitel -ErrorAction SilentlyContinue) { Kliplab-DonkereTitel $d }
     $d.Text = ('Instellingen - ' + $Merk + '')
     if ($script:KanaalSlug) { $d.Text = ('Instellingen voor ' + (Get-KanaalTekst) + ' - ' + $Merk) }
     $d.ClientSize = New-Object System.Drawing.Size(660, 700)
@@ -3189,7 +3310,7 @@ function Show-Settings([bool]$eerste) {
         if ($h) { $tb.Multiline = $true; $tb.ScrollBars = 'Vertical' }
         Set-Input $tb; $tb.Text = $value
         $ouder.Controls.Add($tb)
-        $script:fy += 20 + $tb.Height + 2
+        $script:fy += 20 + $(if ($h) { $h } else { 28 }) + 2
         if ($hint) { $null = New-Lbl $ouder $hint 20 $script:fy $Letter.Small $Kleur.Muted; $script:fy += 20 }
         $script:fy += 8
         return $tb
@@ -3392,6 +3513,7 @@ function Show-TikTokPost($c) {
     $lengte = Get-VideoSeconden $c.Mp4
 
     $d = New-Object System.Windows.Forms.Form
+    if (Get-Command Kliplab-DonkereTitel -ErrorAction SilentlyContinue) { Kliplab-DonkereTitel $d }
     $d.Text = 'Posten naar TikTok - Kliplab'
     $d.ClientSize = New-Object System.Drawing.Size(830, 720)
     $d.StartPosition = 'CenterParent'; $d.FormBorderStyle = 'FixedDialog'; $d.MaximizeBox = $false; $d.MinimizeBox = $false
@@ -3430,7 +3552,7 @@ function Show-TikTokPost($c) {
     Set-Input $tbT; $tbT.Text = (Get-TikTokTekst $c); $card.Controls.Add($tbT)
     $y += $tekstHoog + 30
     $null = New-Lbl $card 'WIE MAG DEZE VIDEO ZIEN?' $x $y $Letter.Badge $Kleur.Muted
-    $cmb = New-Object System.Windows.Forms.ComboBox
+    $cmb = New-RondeKeuze
     $cmb.DropDownStyle = 'DropDownList'; $cmb.FlatStyle = 'Flat'; $cmb.BackColor = $Kleur.Input; $cmb.ForeColor = $Kleur.Text
     $cmb.DrawMode = 'OwnerDrawFixed'; $cmb.ItemHeight = 22
     $cmb.Location = New-Object System.Drawing.Point($x, ($y + 20)); $cmb.Size = New-Object System.Drawing.Size(320, 28)
@@ -3615,6 +3737,7 @@ function Show-InstaPost($c) {
     if (-not (Test-InstaGekoppeld)) { [System.Windows.Forms.MessageBox]::Show('Koppel eerst Instagram (Instellingen > Koppelingen > Instagram en TikTok koppelen).', 'Instagram') | Out-Null; return $false }
     $script:igGepost = $false; $script:igJob = $null; $script:igStart = $null
     $d = New-Object System.Windows.Forms.Form
+    if (Get-Command Kliplab-DonkereTitel -ErrorAction SilentlyContinue) { Kliplab-DonkereTitel $d }
     $d.Text = 'Posten naar Instagram - Kliplab'
     $d.ClientSize = New-Object System.Drawing.Size(830, 560)
     $d.StartPosition = 'CenterParent'; $d.FormBorderStyle = 'FixedDialog'; $d.MaximizeBox = $false; $d.MinimizeBox = $false
@@ -3681,6 +3804,7 @@ function Show-InstaPost($c) {
 # Venster "Socials koppelen": TikTok en Instagram koppelen, ontkoppelen en instellen.
 function Show-Socials {
     $d = New-Object System.Windows.Forms.Form
+    if (Get-Command Kliplab-DonkereTitel -ErrorAction SilentlyContinue) { Kliplab-DonkereTitel $d }
     $d.Text = 'Socials koppelen - Kliplab'
     if ($script:KanaalSlug) { $d.Text = 'Socials koppelen voor ' + (Get-KanaalTekst) + ' - Kliplab' }
     $d.ClientSize = New-Object System.Drawing.Size(700, 750)
@@ -4113,7 +4237,7 @@ $txt.Location = New-Object System.Drawing.Point(20, 94); $txt.Size = New-Object 
 $txt.Anchor = 'Top,Left,Right'; Set-Input $txt
 $cardR.Controls.Add($txt)
 $lblPriv = New-Lbl $cardR 'ZICHTBAARHEID' 20 224 $Letter.Badge $Kleur.Muted
-$cmbPrivacy = New-Object System.Windows.Forms.ComboBox
+$cmbPrivacy = New-RondeKeuze
 $cmbPrivacy.DropDownStyle = 'DropDownList'; $cmbPrivacy.FlatStyle = 'Flat'
 $cmbPrivacy.BackColor = $Kleur.Input; $cmbPrivacy.ForeColor = $Kleur.Text
 $cmbPrivacy.DrawMode = 'OwnerDrawFixed'; $cmbPrivacy.ItemHeight = 22

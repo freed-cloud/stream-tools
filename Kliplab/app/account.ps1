@@ -144,11 +144,33 @@ function Toon-AccountVenster([string]$bekendEmail) {
     $melding = New-Object System.Windows.Forms.Label; $melding.ForeColor = $K.Rood; $melding.AutoSize = $false; $melding.Location = '28,500'; $melding.Size = '404,44'
     $f.Controls.AddRange(@($kop, $uitleg, $melding))
 
+    # Invoervak zonder harde vierkante rand: het venster tekent er een afgerond vak omheen (glad, met anti-aliasing).
+    $velden = New-Object System.Collections.Generic.List[object]
+    function Mooi-Veld($t) {
+        $t.BorderStyle = 'None'; $t.Left += 10; $t.Width -= 20; $t.Top += 6
+        $velden.Add($t)
+        $t.Add_GotFocus({ param($s, $e) $s.Parent.Invalidate() }); $t.Add_LostFocus({ param($s, $e) $s.Parent.Invalidate() })
+        $t.Add_VisibleChanged({ param($s, $e) if ($s.Parent) { $s.Parent.Invalidate() } })
+    }
+    $rand = $K.Rand; $accent = $K.Accent
+    $f.Add_Paint({
+        param($s, $e)
+        $g = $e.Graphics; $g.SmoothingMode = 'AntiAlias'
+        foreach ($t in $velden) {
+            if (-not $t.Visible) { continue }
+            $x = [single]($t.Left - 9.5); $y = [single]($t.Top - 5.5); $w = [single]($t.Width + 19); $h = [single]($t.Height + 11); $d = [single]16
+            $p = New-Object System.Drawing.Drawing2D.GraphicsPath
+            $p.AddArc($x, $y, $d, $d, 180, 90); $p.AddArc($x + $w - $d, $y, $d, $d, 270, 90)
+            $p.AddArc($x + $w - $d, $y + $h - $d, $d, $d, 0, 90); $p.AddArc($x, $y + $h - $d, $d, $d, 90, 90); $p.CloseFigure()
+            $b = New-Object System.Drawing.SolidBrush($t.BackColor); $g.FillPath($b, $p); $b.Dispose()
+            $pen = New-Object System.Drawing.Pen($(if ($t.Focused) { $accent } else { $rand }), 1); $g.DrawPath($pen, $p); $pen.Dispose(); $p.Dispose()
+        }
+    }.GetNewClosure())
     function Veld([string]$label, [int]$y, [bool]$geheim) {
         $l = New-Object System.Windows.Forms.Label; $l.Text = $label; $l.ForeColor = $K.Zacht; $l.AutoSize = $true; $l.Location = New-Object System.Drawing.Point(28, $y)
         $t = New-Object System.Windows.Forms.TextBox; $t.Location = New-Object System.Drawing.Point(28, ($y + 22)); $t.Width = 404
-        $t.BackColor = $K.Kaart; $t.ForeColor = $K.Tekst; $t.BorderStyle = 'FixedSingle'; $t.UseSystemPasswordChar = $geheim
-        $f.Controls.AddRange(@($l, $t))
+        $t.BackColor = $K.Kaart; $t.ForeColor = $K.Tekst; $t.UseSystemPasswordChar = $geheim
+        $f.Controls.AddRange(@($l, $t)); Mooi-Veld $t
         return @($l, $t)
     }
     function Knop([string]$tekst, [int]$x, [int]$y, [int]$w, [bool]$hoofd) {
@@ -156,10 +178,32 @@ function Toon-AccountVenster([string]$bekendEmail) {
         $b.Location = New-Object System.Drawing.Point($x, $y); $b.Size = New-Object System.Drawing.Size($w, 40)
         if ($hoofd) { $b.BackColor = $K.Accent; $b.ForeColor = $K.Achter; $b.FlatAppearance.BorderSize = 0 }
         else { $b.BackColor = $K.Kaart; $b.ForeColor = $K.Tekst; $b.FlatAppearance.BorderColor = $K.Rand }
-        # Ronde knop (pil), zoals in Kliplab.
-        $p = New-Object System.Drawing.Drawing2D.GraphicsPath
-        $p.AddArc(0, 0, 40, 40, 90, 180); $p.AddArc(($w - 40), 0, 40, 40, 270, 180); $p.CloseFigure()
-        $b.Region = New-Object System.Drawing.Region($p)
+        # Ronde knop (pil), zoals in Kliplab: zelf getekend met gladde randen (geen kartelrand).
+        $r = 20
+        $teken = {
+            param($s, $e)
+            $g = $e.Graphics; $w = $s.Width; $h = $s.Height
+            if ($w -lt 4 -or $h -lt 4) { return }
+            $o = $s.Parent; while ($o -and $o.BackColor.A -lt 255) { $o = $o.Parent }
+            $b = New-Object System.Drawing.SolidBrush($(if ($o) { $o.BackColor } else { $s.BackColor })); $g.FillRectangle($b, 0, 0, $w, $h); $b.Dispose()
+            $g.SmoothingMode = 'AntiAlias'
+            $rr = [single][Math]::Min(($h - 1) / 2.0, $r); $d = 2 * $rr
+            $p = New-Object System.Drawing.Drawing2D.GraphicsPath
+            $p.AddArc([single]0.5, [single]0.5, $d, $d, 180, 90); $p.AddArc([single]($w - 0.5 - $d), [single]0.5, $d, $d, 270, 90)
+            $p.AddArc([single]($w - 0.5 - $d), [single]($h - 0.5 - $d), $d, $d, 0, 90); $p.AddArc([single]0.5, [single]($h - 0.5 - $d), $d, $d, 90, 90); $p.CloseFigure()
+            $kl = $s.BackColor; $tk = $s.ForeColor
+            if (-not $s.Enabled) { $kl = [System.Drawing.Color]::FromArgb(0x1A, 0x1D, 0x2B); $tk = [System.Drawing.Color]::FromArgb(0x6B, 0x71, 0x90) }
+            elseif ($s.ClientRectangle.Contains($s.PointToClient([System.Windows.Forms.Cursor]::Position))) {
+                $kl = [System.Drawing.Color]::FromArgb([int]($kl.R + (255 - $kl.R) * 0.14), [int]($kl.G + (255 - $kl.G) * 0.14), [int]($kl.B + (255 - $kl.B) * 0.14))
+            }
+            $b = New-Object System.Drawing.SolidBrush($kl); $g.FillPath($b, $p); $b.Dispose()
+            if ($s.FlatAppearance.BorderSize -gt 0) { $pen = New-Object System.Drawing.Pen($s.FlatAppearance.BorderColor, 1); $g.DrawPath($pen, $p); $pen.Dispose() }
+            $p.Dispose()
+            [System.Windows.Forms.TextRenderer]::DrawText($g, $s.Text, $s.Font, $s.ClientRectangle, $tk, [System.Windows.Forms.TextFormatFlags]'HorizontalCenter, VerticalCenter, SingleLine, NoPrefix, EndEllipsis')
+        }.GetNewClosure()
+        $b.Add_Paint($teken)
+        $b.Add_MouseEnter({ param($s, $e) $s.Invalidate() }); $b.Add_MouseLeave({ param($s, $e) $s.Invalidate() })
+        $b.Add_EnabledChanged({ param($s, $e) $s.Invalidate() })
         $f.Controls.Add($b)
         return $b
     }
@@ -178,11 +222,11 @@ function Toon-AccountVenster([string]$bekendEmail) {
     $vCode[1].Font = $fCode; $vCode[1].MaxLength = 12
     $qr = New-Object System.Windows.Forms.PictureBox; $qr.Location = '116,124'; $qr.Size = '228,228'; $qr.SizeMode = 'CenterImage'; $f.Controls.Add($qr)
     $geheimTekst = New-Object System.Windows.Forms.TextBox; $geheimTekst.ReadOnly = $true; $geheimTekst.Location = '28,378'; $geheimTekst.Width = 404
-    $geheimTekst.BackColor = $K.Kaart; $geheimTekst.ForeColor = $K.Tekst; $geheimTekst.BorderStyle = 'FixedSingle'; $geheimTekst.Font = $fCode; $f.Controls.Add($geheimTekst)
+    $geheimTekst.BackColor = $K.Kaart; $geheimTekst.ForeColor = $K.Tekst; $geheimTekst.Font = $fCode; $f.Controls.Add($geheimTekst); Mooi-Veld $geheimTekst
     $geheimLabel = New-Object System.Windows.Forms.Label; $geheimLabel.Text = 'Lukt scannen niet? Typ deze sleutel over in de app:'; $geheimLabel.ForeColor = $K.Zacht
     $geheimLabel.AutoSize = $true; $geheimLabel.Location = '28,356'; $f.Controls.Add($geheimLabel)
     $codes = New-Object System.Windows.Forms.TextBox; $codes.Multiline = $true; $codes.ReadOnly = $true; $codes.Location = '28,132'; $codes.Size = '404,230'
-    $codes.BackColor = $K.Kaart; $codes.ForeColor = $K.Tekst; $codes.BorderStyle = 'FixedSingle'; $codes.Font = $fCode; $f.Controls.Add($codes)
+    $codes.BackColor = $K.Kaart; $codes.ForeColor = $K.Tekst; $codes.Font = $fCode; $f.Controls.Add($codes); Mooi-Veld $codes; $codes.Height -= 12
     $bewaard = New-Object System.Windows.Forms.CheckBox; $bewaard.Text = 'Ik heb deze herstelcodes veilig bewaard'; $bewaard.AutoSize = $true; $bewaard.Location = '28,424'; $f.Controls.Add($bewaard)
 
     $bHoofd = Knop 'Inloggen' 28 444 404 $true

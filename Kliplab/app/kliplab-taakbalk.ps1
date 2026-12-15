@@ -119,8 +119,30 @@ function Kliplab-TaakbalkProces {
     try { return ([KliplabTaakbalk.Shell]::ZetProces($KliplabAppId) -eq 0) } catch { return $false }
 }
 
-# Hoofdvenster: Kliplab-icoon, en in de taakbalk Kliplab (ook bij vastzetten: dan wordt Kliplab.exe vastgezet).
+# Donkere titelbalk (Windows 10 2004+ kent nummer 20, oudere Windows 10 nummer 19). Ook als het venster al bestaat.
+# $global:KliplabTitelHr: 0 = gelukt (de kliktest kijkt hiernaar).
+$global:KliplabTitelHr = $null
+function Kliplab-DonkereTitel($f) {
+    try {
+        if (-not ('KliplabTitel.Dwm' -as [type])) {
+            Add-Type -Namespace KliplabTitel -Name Dwm -ErrorAction Stop -MemberDefinition '[DllImport("dwmapi.dll")] public static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);'
+        }
+    } catch { return }
+    $zet = { param($s, $e)
+        try {
+            $een = 1
+            $hr = [KliplabTitel.Dwm]::DwmSetWindowAttribute($s.Handle, 20, [ref]$een, 4)
+            if ($hr -ne 0) { $hr = [KliplabTitel.Dwm]::DwmSetWindowAttribute($s.Handle, 19, [ref]$een, 4) }
+            $global:KliplabTitelHr = $hr
+        } catch { }
+    }
+    $f.Add_HandleCreated($zet)
+    if ($f.IsHandleCreated) { & $zet $f $null }
+}
+
+# Hoofdvenster: Kliplab-icoon, donkere titelbalk, en in de taakbalk Kliplab (ook bij vastzetten: dan wordt Kliplab.exe vastgezet).
 function Kliplab-TaakbalkVenster($form, [string]$Exe = (Join-Path (Split-Path -Parent $KliplabTaakbalkMap) 'Kliplab.exe')) {
+    Kliplab-DonkereTitel $form
     $ico = Join-Path $KliplabTaakbalkMap 'Kliplab.ico'
     if (Test-Path -LiteralPath $ico) { try { $form.Icon = New-Object System.Drawing.Icon($ico) } catch { } }
     if (-not (Kliplab-TaakbalkLaden)) { return }

@@ -1,8 +1,14 @@
-**Kliplab** maakt van je Twitch-stream automatisch korte clips en zet ze op YouTube Shorts, TikTok en Instagram Reels.
+﻿**Kliplab** maakt van je Twitch-stream automatisch korte clips en zet ze op YouTube Shorts, TikTok en Instagram Reels.
 
 **Installeren:** download `Kliplab-Setup.exe` hieronder en dubbelklik. Geen beheerdersrechten nodig. Een eerdere versie van Kliplab wordt netjes bijgewerkt; je instellingen en koppelingen blijven staan.
 
-**Nieuw in 1.13.1: clips met een onbekende game gaan weer mee**
+**Nieuw in 1.14.0: strakker afgewerkt, en je ziet altijd je clips**
+- *Je clips op Overzicht:* staat er niets (of weinig) in de wachtrij, dan zie je toch je nieuwste clips, met een label waarom ze niet in de wachtrij staan (Gepost, Te lage score, Muziek nodig, Mist iets of Nieuw). Klik je op zo'n clip, dan speelt hij af.
+- *Sneller beeld:* elke clip krijgt eerst binnen een seconde een scherp stilstaand beeld; het bewegende voorbeeld komt daarna. Lukt een voorbeeld niet, dan staat de reden in kliplab-fout.txt.
+- *Gladde lijnen:* ronde hoeken van tegels, knoppen en het menu worden nu met anti-aliasing getekend, zonder kartelranden; randen liggen precies op de pixel.
+- *Donker tot in de rand:* de titelbalk en de schuifbalken zijn nu ook donker, en de keuzelijsten in de vensters van de clip-poster zijn rond, net als in Kliplab zelf.
+
+**Ook in 1.13.1: clips met een onbekende game gaan weer mee**
 - *Game per stream:* clips zonder game-hashtag (zoals #gta6) bleven bij *Overgeslagen* staan, ook als ze goed waren. Kliplab onthoudt nu de game per stream. Hebben andere clips van dezelfde stream al een game, dan krijgen de rest die vanzelf. Weet Kliplab het niet, dan krijg je een melding op je telefoon en kies je het één keer bij *Posten > Overgeslagen > Meer > Game kiezen*. Nieuwe clips van die stream krijgen de game daarna meteen.
 - *Melding als de voorraad bijna op is:* staan er minder dan 2 dagen clips klaar, dan krijg je een melding op je telefoon (een keer per dag), ook met hoeveel clips op een game wachten.
 - *Vaste hashtags:* een vaste hashtag zonder # in de instellingen (zoals "gamendeouders") wordt nu een echte hashtag.
