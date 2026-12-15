@@ -1008,8 +1008,21 @@ function Dubbel($c) {
 try { Add-Type -Namespace Kliplab -Name Stijl -ErrorAction Stop -MemberDefinition '[DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr h, int i);' } catch { }
 try { Add-Type -Namespace Kliplab -Name Bericht -ErrorAction Stop -MemberDefinition '[DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr h, int m, IntPtr w, IntPtr l);' } catch { }
 try { Add-Type -Namespace Kliplab -Name Thema -ErrorAction Stop -MemberDefinition '[DllImport("uxtheme.dll", CharSet = CharSet.Unicode)] public static extern int SetWindowTheme(IntPtr h, string app, string id);' } catch { }
+# Windows laat schuifbalken pas donker tekenen als de app (en het venster) donker toestaat. Dat gaat via twee functies
+# zonder naam in uxtheme.dll (nummer 135 en 133, sinds Windows 10 1809, build 17763). Ouder of mislukt: dan gewoon licht.
+$script:DonkerToegestaan = $false
+try {
+    if ([Environment]::OSVersion.Version.Build -ge 17763) {
+        Add-Type -Namespace Kliplab -Name DonkerApp -ErrorAction Stop -MemberDefinition @'
+[DllImport("uxtheme.dll", EntryPoint = "#135")] public static extern int SetPreferredAppMode(int mode);
+[DllImport("uxtheme.dll", EntryPoint = "#133")] public static extern bool AllowDarkModeForWindow(IntPtr h, bool allow);
+'@
+        [void][Kliplab.DonkerApp]::SetPreferredAppMode(1)
+        $script:DonkerToegestaan = $true
+    }
+} catch { }
 function Donker($c) {
-    $zet = { param($s, $e) try { [void][Kliplab.Thema]::SetWindowTheme($s.Handle, 'DarkMode_Explorer', $null) } catch { } }
+    $zet = { param($s, $e) try { if ($script:DonkerToegestaan) { [void][Kliplab.DonkerApp]::AllowDarkModeForWindow($s.Handle, $true) }; [void][Kliplab.Thema]::SetWindowTheme($s.Handle, 'DarkMode_Explorer', $null) } catch { } }
     $c.Add_HandleCreated($zet)
     if ($c.IsHandleCreated) { & $zet $c $null }
 }
