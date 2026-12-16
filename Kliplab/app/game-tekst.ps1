@@ -1,4 +1,4 @@
-# Kliplab - game van een stream herkennen aan de tekst die de game zelf in beeld zet (draait in de clip-hulp).
+﻿# Kliplab - game van een stream herkennen aan de tekst die de game zelf in beeld zet (draait in de clip-hulp).
 # Werkt zonder Claude en zonder internet: ffmpeg haalt een paar beelden uit de opname en de tekstlezer van
 # Windows (Windows.Media.Ocr) leest wat er staat. GTA 6 toont bijvoorbeeld "JASON & LUCIA / BRIEF / PROGRESS",
 # Arma Reforger "TOGGLE OBJECT OWNERSHIP INFO" en "YOU ARE CAPTURING THIS BASE".
