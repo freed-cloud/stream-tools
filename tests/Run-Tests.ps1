@@ -787,6 +787,33 @@ $env:KLIPLAB_TESTROOT = $kroot
     $sf = Spel-Filter 70 1180 $z
     Check ($sf -match "crop=944:864:188:108,scale=1080:988\[gz\]" -and $sf -match "enable='between\(t,0\.8,2\)\+between\(t,10\.9,12\.4\)'" -and $sf.EndsWith('[game]')) 'zoomfilter: 1,25x in het midden van het spelbeeld, alleen in de zoomstukken'
     Check ((Spel-Filter 110 1380 @()) -eq '[c]crop=1380:1080:110:0,scale=1080:846[game]') 'zonder zoom: gewoon spelbeeld'
+    "== Pro-bewerking: plan, tekst en filters"
+    $pw = @([pscustomobject]@{ w = 'Kijk'; s = 3.0; e = 3.4 }, [pscustomobject]@{ w = 'HELP!'; s = 5.0; e = 5.4 }, [pscustomobject]@{ w = 'help'; s = 5.2; e = 5.5 }, [pscustomobject]@{ w = 'boem'; s = 9.0; e = 9.4 })
+    $pplan = [pscustomobject]@{ Start = 9.8; Eind = 22.6; Teaser = @(17.9, 19.9); Slowmo = $null
+        Knip = @([pscustomobject]@{ A = 3.0; B = 5.0 }, [pscustomobject]@{ A = 8.0; B = 9.5 }) }
+    $pp = Pro-Plan $pplan $pw @('help', 'boem') @(1.0, 11.2) 2.0 12.3
+    Check ($pp.Bevries -and $pp.Bevries[0] -eq 10.95 -and $pp.Bevries[1] -eq 0.6) "freeze 0,25 s voor de laatste clou ($($pp.Bevries -join ', '))"
+    Check ((@($pp.Woesj) -join ',') -eq '5,8') "woesj op elke knip (op $(@($pp.Woesj) -join ' en ') s)"
+    $zz = (@($pp.Zacht) | % { $_ -join '-' }) -join ' '
+    Check ($zz -eq '0-2 5-8 5-5.8 9-9.8') "zoom-wissel om en om per knip (teaser, 5-8 s), en op de kernwoorden ($zz)"
+    Check ((@($pp.Pop) -join ',') -eq '5,9') "plop op de kernwoorden, niet twee keer kort na elkaar ($(@($pp.Pop) -join ', '))"
+    $pplan.Slowmo = @(10.9, 11.9)
+    Check ((Pro-Plan $pplan $pw @() @(11.2) 2.0 12.3).Bevries[0] -eq 10.9) 'met slow motion: freeze precies waar de slow motion begint'
+    $pv = Pro-Plan ([pscustomobject]@{ Start = 0; Eind = 20; Teaser = $null; Slowmo = $null; Knip = @() }) @() @() @() 0.0 20.0
+    Check ($null -eq $pv.Bevries -and ((@($pv.Zacht) | % { $_ -join '-' }) -join ' ') -eq '0-4.5 9-13.5' -and @($pv.Pop).Count -eq 0) "zonder clou en knippen: geen freeze, wel om de 4,5 s een zoom-wissel ($((@($pv.Zacht) | % { $_ -join '-' }) -join ' '))"
+    $pplan.Slowmo = $null
+    Check ($null -eq (Pro-Plan $pplan $pw @() @(0.5) 2.0 12.3).Bevries -and $null -eq (Pro-Plan $pplan $pw @() @(11.9) 2.0 12.3).Bevries) 'clou in de eerste seconde of vlak voor het eind: geen freeze'
+    $aGewoon = Maak-Ass $w 'Hook' 3.2 $lay 'Arial Black' $ClipStijlen['reactie']
+    $aPro = Maak-Ass $w 'Hook' 3.2 $lay 'Arial Black' $ClipStijlen['reactie'] $null $null $true 15.0
+    Check ($aGewoon -eq (Maak-Ass $w 'Hook' 3.2 $lay 'Arial Black' $ClipStijlen['reactie'] $null $null $false 15.0) -and $aGewoon -notmatch 'HookKlein|Balk') 'zonder Pro: tekst precies zoals het was'
+    Check ($aPro -match ('Dialogue: 1,0:00:03\.20,0:00:15\.00,HookKlein,.*\\pos\(540,' + $lay.HookY + '\).*\}Hook')) 'Pro: hooktekst blijft daarna klein op de naad staan tot het eind'
+    Check ($aPro -match ('Dialogue: 3,0:00:00\.00,0:00:15\.00,Balk,.*\\pos\(0,' + ($lay.GameY + $lay.GameH) + '\).*\\fscx0\\t\(0,15000,\\fscx100\)\\p1\}m 0 0 l 1080 0')) 'Pro: voortgangsbalk onder het spelbeeld, in 15 s vol'
+    Check ((Spel-Filter 70 1180 $z 1.25 0 @()) -eq (Spel-Filter 70 1180 $z)) 'zonder zoom-wissels: zoomfilter zoals het was'
+    $sfz = Spel-Filter 70 1180 $z 1.25 0 @(, @(2, 5))
+    Check ($sfz -match "crop=1072:982:124:49,scale=1080:988\[gl1\]" -and $sfz -match "\[gl0\]\[gl1\]overlay=0:0:enable='between\(t,2,5\)'" -and $sfz -match 'crop=944:864:188:108' -and $sfz.EndsWith('[game]')) 'zoom-wissel: 1,1x eronder, de punch-in op het hoogtepunt er nog bovenop'
+    Check ((Tijd-Filter ([pscustomobject]@{ Slowmo = $null; Bevries = $null })) -eq ';[vx]null[v];[au1]anull[au]') 'zonder slow motion en freeze: niets'
+    $tf = Tijd-Filter ([pscustomobject]@{ Slowmo = @(10.9, 11.9); Bevries = @(10.9, 0.6) })
+    Check ($tf -match 'split=4' -and $tf -match 'asplit=3' -and $tf -match 'tpad=stop_mode=clone:stop_duration=0\.6' -and $tf -match 'concat=n=4:v=1' -and $tf -match 'afade=t=out:st=10\.885' -and $tf -match 'atempo=0\.5,afade=t=in') 'freeze + slow motion: gewoon, freeze, slow motion; geluid fadet rond de freeze'
     $tel = @{}; for ($i = 1; $i -le 200; $i++) { $k = Kies-HookSoort ('Kliplab 2026-12-0' + ($i % 9) + ' 20-00-00 moment ' + $i); $tel[$k] = 1 + [int]$tel[$k] }
     Check ($tel.Count -eq 4 -and @($tel.Values | ? { $_ -lt 25 }).Count -eq 0) "hooksoorten wisselen ($(($tel.Keys | Sort-Object | % { $_ + ' ' + $tel[$_] }) -join ', '))"
     Check ((Kies-HookSoort 'a') -eq (Kies-HookSoort 'a')) 'zelfde clip = zelfde hooksoort (ook bij opnieuw maken)'
@@ -1216,6 +1243,40 @@ if (-not $ffmpegCmd -or -not $ffprobeCmd -or -not $pyNumpy) {
         Check ([math]::Abs($ud - ($pd + [double]$pInfo.geknipt)) -lt 0.4) "vinkje uit: de clip is $ud s, even lang als de geknipte clip ($pd s) plus wat daar geknipt was ($($pInfo.geknipt) s)"
         $reeksLang = Stilste-Reeks $uMp4
         Check ($reeksLang -ge 4) "vinkje uit: de stilte zit er nog in (langste stille stuk: $reeksLang blokjes van 0,5 s, met knippen $reeksKort)"
+    }
+    "== Pro-bewerking: dezelfde clip met een briefje 'pro' (knop Pro-bewerking) opnieuw gemaakt"
+    # In de map van de test hierboven (vinkje 'Dode stukken eruit' uit): Pro zet alles van Viraal toch aan.
+    $uOpn = Join-Path (Join-Path (Join-Path $uVideos 'Hele streams') 'Hulp') 'opnieuw'
+    New-Item -ItemType Directory -Force $uOpn | Out-Null
+    Set-Content -LiteralPath (Join-Path $uOpn ($pNaam + '.txt')) -Value @('pro', '2026-12-16 14:00') -Encoding ASCII
+    $env:KLIPLAB_TESTROOT = $uroot; $env:KLIPLAB_TEST_WOORDEN = $pWoorden
+    try { $proUit = (Invoke-Native $shell @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $staand, '-Ffmpeg', $ff, '-Ffprobe', $fp, '-Python', $pyNumpy)).Out }
+    finally { $env:KLIPLAB_TESTROOT = $kroot; Remove-Item Env:KLIPLAB_TEST_WOORDEN -ErrorAction SilentlyContinue }
+    ($proUit -split "`n") | Where-Object { $_.Trim() } | % { "     $_" }
+    $proInfo = $null; try { $proInfo = Get-Content -LiteralPath (Join-Path $uSoc ($pNaam + ' - info.json')) -Raw -Encoding UTF8 | ConvertFrom-Json } catch { }
+    $proOud = @(Get-ChildItem -LiteralPath (Join-Path $uSoc '_Oude versies') -Recurse -File -Filter '*staand.mp4' -ErrorAction SilentlyContinue).Count
+    Check ($proUit -match 'Pro-bewerking voor' -and $proInfo -and $proInfo.pro -eq $true -and -not (Test-Path -LiteralPath (Join-Path $uOpn ($pNaam + '.txt'))) -and $proOud -ge 1) "Pro: clip opnieuw gemaakt, briefje weg, oude versie bewaard ($proOud in _Oude versies)"
+    if ($proInfo -and $pInfo) {
+        $pe = @($proInfo.edits)
+        Check (($pe -contains 'freeze') -and ($pe -contains 'voortgangsbalk') -and ($pe -contains 'zoom-wissel') -and ($pe -contains 'pops') -and ($pe -contains 'stiltes geknipt') -and ($pe -contains 'zoom')) "Pro: alle bewerkingen gedaan, ook de uitgezette 'Dode stukken eruit' ($($pe -join ', '))"
+        $prod = 0.0; [void][double]::TryParse(((Invoke-Native $fp @('-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', $uMp4)).Out).Trim(), [Globalization.NumberStyles]::Float, [Globalization.CultureInfo]::InvariantCulture, [ref]$prod)
+        Check ([math]::Abs($prod - ($pd + 0.6)) -lt 0.4 -and [math]::Abs($prod - [double]$proInfo.duur) -lt 0.35) "Pro: de clip is $prod s, de geknipte clip ($pd s) plus 0,6 s freeze"
+        # Flits aan het begin van de freeze, en de voortgangsbalk (geel bij Reactie) onder het spelbeeld: aan het eind vol.
+        function Tel-Pro([double]$t, [int]$y1, [int]$y2, [scriptblock]$kleur) {
+            $raw = Join-Path $kroot 'pro.rgb'
+            $null = Invoke-Native $ff @('-v', 'error', '-y', '-ss', $t.ToString([Globalization.CultureInfo]::InvariantCulture), '-i', $uMp4, '-frames:v', '1', '-vf', 'scale=108:192', '-f', 'rawvideo', '-pix_fmt', 'rgb24', $raw)
+            $px = [IO.File]::ReadAllBytes($raw); $n = 0
+            for ($y = $y1; $y -le $y2; $y++) { for ($x = 0; $x -lt 108; $x++) { $i = ($y * 108 + $x) * 3; if (& $kleur $px[$i] $px[$i + 1] $px[$i + 2]) { $n++ } } }
+            return $n
+        }
+        $fz = [double]$proInfo.freeze
+        $licht = { param($r, $g, $b) $r -gt 130 -and $g -gt 130 -and $b -gt 130 }
+        $nFlits = Tel-Pro ($fz + 0.03) 0 191 $licht; $nVoor = Tel-Pro ($fz - 0.3) 0 191 $licht
+        Check ($fz -gt 1 -and $nFlits -gt 5000 -and $nFlits -gt 3 * $nVoor) "Pro: witte flits bij de freeze op $fz s ($nFlits lichte puntjes, net ervoor $nVoor)"
+        $by = [int][Math]::Floor(1648 / 10.0)
+        $geelP = { param($r, $g, $b) $r -gt 200 -and $g -gt 200 -and $b -lt 90 }
+        $nBegin = Tel-Pro 0.3 ($by - 1) ($by + 2) $geelP; $nEind = Tel-Pro ($prod - 0.3) ($by - 1) ($by + 2) $geelP
+        Check ($nEind -ge 80 -and $nBegin -le 15) "Pro: voortgangsbalk loopt vol (begin $nBegin, eind $nEind gele puntjes)"
     }
 }
 Remove-Item Env:KLIPLAB_TESTROOT -ErrorAction SilentlyContinue

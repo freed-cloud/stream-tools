@@ -25,7 +25,7 @@ try {
 } catch { }
 
 # ---------- paden ----------
-$KliplabVersie = '1.15.0'
+$KliplabVersie = '1.16.0'
 $app     = $PSScriptRoot                                           # programmabestanden
 . (Join-Path $app 'onderdelen.ps1')                                # standaardmappen, ffmpeg en Python zoeken
 . (Join-Path $app 'kliplab-namen.ps1')                             # alles heet Kliplab (clips, gegevens, taak)
@@ -59,6 +59,7 @@ function Standaard-Instellingen {
         AutoZoom   = $true        # op het hoogtepunt even inzoomen op het spelbeeld
         HookSoort  = 'wissel'     # soort hooktekst: wissel (om en om, om te leren wat werkt) of vraag/schok/uitspraak/herkenning
         StiltesKnippen = $true    # dode stukken (lang stil en het beeld staat stil) uit de clip knippen; vinkje bij Instellingen > Viraal
+        ProBewerking = $false     # elke nieuwe clip met de Pro-bewerking (anders alleen met de knop Pro-bewerking bij Posten)
         ClipStijl  = 'automatisch' # stijl van de staande clips: automatisch (per game, leert wat werkt), reactie, chaos, filmisch of klassiek
         MinScore   = 30
         MaxSeconden = 35
@@ -2328,13 +2329,15 @@ try { Zet-MinScore ([int]$Inst.MinScore) } catch { }
 $opnieuwMap = Join-Path $hulp 'opnieuw'
 function Opnieuw-Bronnen { return @($f9Map, $aiMap, (Join-Path $aiMap '_Originelen'), $videos) }
 function Opnieuw-Aantal { return @(Get-ChildItem -LiteralPath $opnieuwMap -File -Filter '*.txt' -ErrorAction SilentlyContinue | Where-Object { Is-Clipnaam $_.Name }).Count }
-function Zet-Opnieuw($clips) {
+# $pro: met de Pro-bewerking (regel "pro" in het briefje, zie maak-staand.ps1).
+function Zet-Opnieuw($clips, [bool]$pro = $false) {
     New-Item -ItemType Directory -Force -Path $opnieuwMap | Out-Null
     $n = 0
     foreach ($c in @($clips)) {
         $base = Get-OriginalName $c.Key
         if (-not (Is-Clipnaam $base)) { continue }
-        Set-Content -LiteralPath (Join-Path $opnieuwMap ($base + '.txt')) -Value (Get-Date -Format 'yyyy-MM-dd HH:mm') -Encoding ASCII
+        $regels = @(Get-Date -Format 'yyyy-MM-dd HH:mm'); if ($pro) { $regels = @('pro') + $regels }
+        Set-Content -LiteralPath (Join-Path $opnieuwMap ($base + '.txt')) -Value $regels -Encoding ASCII
         $n++
     }
     if ($n -and -not (Clip-Hulp-Draait)) { Start-ClipHulp }
@@ -2398,6 +2401,51 @@ function Invoke-OpnieuwKnop {
     [void](Zet-Opnieuw @($c))
     Set-Status 'Wordt opnieuw gemaakt. De nieuwe versie verschijnt vanzelf in de lijst.'
     Refresh-List
+}
+
+# Pro-bewerking: de gekozen clip opnieuw maken zoals een professionele clipper hem zou bewerken.
+$script:ProUitleg = 'freeze met een flits en geluid vlak voor de clou, een zoom-wissel bij elke knip en een korte zoom op de belangrijkste woorden, ' +
+    'een plop als die woorden in beeld springen, de hooktekst blijft klein in beeld staan en een voortgangsbalk loopt mee. ' +
+    'Ook alles van Viraal staat dan aan (sterke start, hooktekst, ondertitels, zoom, dode stukken eruit, clipstijl).'
+function Invoke-ProKnop {
+    $c = Get-Selected
+    if (-not $c) { return }
+    if ($c.Gepost) { Meld 'Deze clip staat al op YouTube. Opnieuw bewerken heeft dan geen zin meer.'; return }
+    $base = Get-OriginalName $c.Key
+    if (-not (Is-Clipnaam $base) -or -not (Find-Origineel $base (Opnieuw-Bronnen))) {
+        Meld 'Het origineel van deze clip staat niet meer in de map met AI-clips, F9-clips of opnames. Pro-bewerking kan dan niet.'; return
+    }
+    $vraag = '"' + [string]$c.Title + '" opnieuw maken met de Pro-bewerking?' + "`r`n`r`n" + 'Dat is: ' + $script:ProUitleg + "`r`n`r`n" +
+        'Dat gebeurt op de achtergrond (ongeveer 1 minuut). De oude versie gaat naar "_Oude versies" zodra de nieuwe klaar is.'
+    if (-not (Vraag $vraag)) { return }
+    [void](Zet-Opnieuw @($c) $true)
+    Set-Status 'Pro-bewerking gestart. De nieuwe versie verschijnt vanzelf in de lijst.'
+    Refresh-List
+}
+# Wat de gekozen clip met de Pro-bewerking te maken heeft (voor de regel onder de knoppen), of leeg.
+function Pro-Stand($c) {
+    try {
+        $base = Get-OriginalName $c.Key
+        $briefje = Join-Path $opnieuwMap ($base + '.txt')
+        if ((Test-Path -LiteralPath $briefje) -and ([IO.File]::ReadAllText($briefje) -match '(?m)^\s*pro\s*$')) { return 'Pro-bewerking: wordt nu gemaakt' }
+        $info = Load-Json (Join-Path $SocialsDir ($base + ' - info.json')) $null
+        if ($info -and $info.PSObject.Properties.Name -contains 'pro' -and $info.pro -eq $true) { return 'Pro-bewerking: ja' }
+    } catch { }
+    return ''
+}
+# Alle clips die nog in de wachtrij staan (niet gepost, origineel nog aanwezig) met de Pro-bewerking.
+function Invoke-ProAlles {
+    if (-not $script:posterGeladen) { Meld ('Posten werkt nu niet: ' + $script:posterFout); return }
+    # (Clips die de Pro-bewerking al hebben, slaat hij over.)
+    $k = @(Get-OpnieuwKandidaten (Opnieuw-Bronnen) -OokNieuwe | Where-Object {
+        $info = Load-Json (Join-Path $SocialsDir ((Get-OriginalName $_.Key) + ' - info.json')) $null
+        -not ($info -and $info.PSObject.Properties.Name -contains 'pro' -and $info.pro -eq $true) })
+    if (-not $k.Count) { Meld 'Er staan geen clips in de wachtrij die nog een Pro-bewerking kunnen krijgen (al gepost, al pro, of het origineel is weg).'; return }
+    $vraag = ('{0} clips in de wachtrij opnieuw maken met de Pro-bewerking?' -f $k.Count) + "`r`n`r`n" + 'Dat is: ' + $script:ProUitleg + "`r`n`r`n" +
+        'Dat gebeurt op de achtergrond (ongeveer 1 minuut per clip, niet tijdens het streamen). Een clip wordt pas gewisseld als de nieuwe versie klaar is; de oude gaat naar "_Oude versies".'
+    if (-not (Vraag $vraag)) { return }
+    $n = Zet-Opnieuw $k $true
+    Meld ('{0} clips krijgen de Pro-bewerking.' -f $n)
 }
 
 $pPost = Nieuwe-Pagina 'Posten'
@@ -2557,6 +2605,7 @@ function Menu-Knop([string]$tekst, $menu) {
 $script:menuMeer = Nieuw-Menu
 [void](Menu-Item $menuMeer 'TikTok-ronde (alle clips die nog naar TikTok moeten)' { Poster-Doe { Invoke-TikTokRonde } })
 [void](Menu-Item $menuMeer 'Gekozen clip opnieuw maken' { Poster-Doe { Invoke-OpnieuwKnop } })
+[void](Menu-Item $menuMeer 'Alle clips in de wachtrij: Pro-bewerking' { Poster-Doe { Invoke-ProAlles }; try { Ververs-Posten } catch { } })
 [void](Menu-Item $menuMeer 'Alle oude clips opnieuw maken (sterke start, hooktekst, ondertitels)' { Poster-Doe { Vraag-WachtrijOpnieuw $false }; try { Ververs-Posten } catch { } })
 [void](Menu-Item $menuMeer 'Muziek onder clips zetten' { Poster-Doe { Invoke-MuziekKnop } })
 [void](Menu-Item $menuMeer 'Game kiezen (gekozen clip of zijn hele stream)' { param($s, $e) Poster-Doe { Toon-GameMenu } })
@@ -2623,7 +2672,8 @@ $script:miIg = Menu-Item $menuAlleen 'Instagram' { Poster-Doe { Invoke-PostInsta
 $script:miTt = Menu-Item $menuAlleen 'TikTok' { Poster-Doe { Invoke-PostTikTok } }
 $script:miTtKlaar = Menu-Item $menuAlleen 'Staat al op TikTok (zelf geplaatst)' { Poster-Doe { Invoke-TikTokKlaar } }
 $script:knopAlleen = Menu-Knop 'Alleen op' $menuAlleen
-$rijClip = Knoppenrij @($knopAlles, $knopAlleen)
+$script:knopPro = Knop 'Pro-bewerking' 'gewoon' { Poster-Doe { Invoke-ProKnop } }
+$rijClip = Knoppenrij @($knopAlles, $knopAlleen, $knopPro)
 # Knoppen en status staan vast onder het scrollvak, zodat ze altijd in beeld en binnen het vak blijven.
 $rijClip.Margin = '0,10,12,0'
 [void](Regel $kClip $rijClip)
@@ -2770,6 +2820,7 @@ $lvPost.Add_SelectedIndexChanged({
         if ($c.Hook) { $vi += "`r`nHooktekst: " + $c.Hook }
         $vi += "`r`n"
     }
+    $ps = Pro-Stand $c; if ($ps) { $vi += $ps + "`r`n" }
     if ($c.Gepost -and $c.YouTubeId -ne 'al eerder gepost') { Set-Status ($vi + 'Al op YouTube: https://youtube.com/shorts/' + $c.YouTubeId) }
     elseif (-not ($script:posterGeladen -and $script:Cfg.AutoGepauzeerd)) { Set-Status ($vi + 'Bestand: ' + $c.Mp4) }
 })
@@ -3128,6 +3179,8 @@ $script:chkZoom = Nieuw-Vinkje 'Auto-zoom: op het hoogtepunt zoomt het spelbeeld
 [void](Regel $kInstViraal $chkZoom)
 $script:chkStiltes = Nieuw-Vinkje 'Dode stukken eruit: een lange stilte waarin ook het beeld stilstaat wordt uit de clip geknipt' $cTekst
 [void](Regel $kInstViraal $chkStiltes)
+$script:chkPro = Nieuw-Vinkje 'Pro-bewerking bij elke nieuwe clip: freeze op de clou, zoom-wissels, geluidseffecten, voortgangsbalk (anders alleen met de knop bij Posten)' $cTekst
+[void](Regel $kInstViraal $chkPro)
 # Clipstijl: hoe de staande clips eruitzien (technieken van grote gaming-clipaccounts, maak-staand.ps1).
 [void](Regel $kInstViraal (Label-Maak 'Clipstijl' $fKlein $cZacht))
 $script:StijlKeuzes = [ordered]@{
@@ -3212,6 +3265,7 @@ $kOpslaan = Knop 'Opslaan' 'hoofd' {
     $n.SterkeStart = [bool]$chkSterk.Checked; $n.Hooktekst = [bool]$chkHook.Checked; $n.Ondertitels = [bool]$chkOnder.Checked; $n.AutoZoom = [bool]$chkZoom.Checked
     $n.ClipStijl = $(if ($cmbStijl.SelectedIndex -ge 0) { @($StijlKeuzes.Keys)[$cmbStijl.SelectedIndex] } else { 'automatisch' })
     $n.StiltesKnippen = [bool]$chkStiltes.Checked
+    $n.ProBewerking = [bool]$chkPro.Checked
     $ms = 0
     if (-not [int]::TryParse(([string]$n.MinScore).Trim(), [ref]$ms) -or $ms -lt 0 -or $ms -gt 100) { Meld 'Vul bij Minimale viraal-score een getal van 0 tot 100 in.'; return }
     $n.MinScore = $ms
@@ -3241,6 +3295,7 @@ function Vul-Velden {
     $si = [array]::IndexOf(@($StijlKeuzes.Keys), ([string]$Inst.ClipStijl).ToLower()); if ($si -lt 0) { $si = 0 }
     $cmbStijl.SelectedIndex = $si
     $chkStiltes.Checked = [bool]$Inst.StiltesKnippen
+    $chkPro.Checked = [bool]$Inst.ProBewerking
     # Wijkt een van de andere mappen af van de standaard, laat ze dan meteen zien.
     $std = Standaard-Instellingen
     $chkMappen.Checked = [bool](@('AiMap', 'F9Map', 'DataMap', 'ObsPad') | Where-Object { [string]$Inst[$_] -and [string]$Inst[$_] -ne [string]$std[$_] })

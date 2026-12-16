@@ -76,6 +76,9 @@ $hookAan     = Uit-CfgAan 'Hooktekst' $true
 $ondertitelsAan = Uit-CfgAan 'Ondertitels' $true
 $autoZoom    = Uit-CfgAan 'AutoZoom' $true
 $stiltesKnippen = Uit-CfgAan 'StiltesKnippen' $true    # dode stukken (lang stil, niets te beleven) uit de clip knippen
+# Pro-bewerking (knop "Pro-bewerking" bij Posten, of voor elke nieuwe clip met het vinkje bij Instellingen > Viraal):
+# alles van een professionele clipper tegelijk. Zie Pro-Plan hieronder.
+$proAltijd = Uit-CfgAan 'ProBewerking' $false
 # Soort hooktekst: 'wissel' = om en om (zo kan Kliplab later meten welke soort het best werkt), of een vaste soort.
 $hookSoortCfg = (Uit-Cfg 'HookSoort' 'wissel').Trim().ToLower()
 $maxSeconden = 35
@@ -446,6 +449,67 @@ function Na-Knip($knips, [double]$teaserLen, [double]$t) {
     foreach ($k in @($knips)) { if ($null -ne $k -and [double]$k.A -lt $x) { $af += [Math]::Min([double]$k.B, $x) - [double]$k.A } }
     return [Math]::Round($t - $af, 2)
 }
+# ---------- Pro-bewerking ----------
+# Wat een professionele clipper er nog bovenop doet (op verzoek van kijkers: meer clipbait, geluidseffecten,
+# en een clip die echt af wordt gekeken). Tijden in seconden van de nieuwe clip (na teaser en knips):
+#  Bevries: (tijd, lengte) het beeld staat 0,6 s stil vlak voor de clou, met een flits en een bandstop-geluid.
+#  Zacht  : stukken met een lichte zoom: om en om per knip (zoom-wissel, zodat elke knip een bewuste 'cut' is),
+#           anders om de 4,5 s, plus een korte punch-in op elk kernwoord.
+#  Woesj  : extra woesj op elke knip.   Pop: een plop op elk kernwoord (hoogstens 6).
+function Pro-Plan($plan, $woorden, $kern, $pieken, [double]$teaserLen, [double]$duur) {
+    $uit = [pscustomobject]@{ Bevries = $null; Zacht = @(); Woesj = @(); Pop = @() }
+    # Freeze vlak voor de clou (bij slow motion: precies waar de slow motion begint).
+    $pk = @(@($pieken) | Where-Object { $null -ne $_ })
+    if ($pk.Count) {
+        $f = [double]$pk[$pk.Count - 1] - 0.25
+        if ($plan.Slowmo) { $f = [double]$plan.Slowmo[0] }
+        if ($f -ge 0.8 -and $f -le $duur - 1.0) { $uit.Bevries = @([Math]::Round($f, 2), 0.6) }
+    }
+    # Knippunten: de overgang van teaser naar verhaal en elke weggeknipte stilte.
+    $grens = New-Object System.Collections.ArrayList
+    $knipPos = @()
+    if ($teaserLen -gt 0) { [void]$grens.Add([Math]::Round($teaserLen, 2)) }
+    foreach ($k in @(@($plan.Knip) | Where-Object { $null -ne $_ })) {
+        $c = Na-Knip $plan.Knip $teaserLen ($teaserLen + [double]$k.A)
+        if ($c -gt 0.3 -and $c -lt $duur - 0.3) { [void]$grens.Add($c); $knipPos += $c }
+    }
+    # Weinig knippen? Dan om de 4,5 s een wissel (na de teaser), zodat het beeld blijft bewegen.
+    if ($grens.Count -lt 2) {
+        $t = [Math]::Max($teaserLen, 0.0) + 4.5
+        while ($t -lt $duur - 2.0) { [void]$grens.Add([Math]::Round($t, 2)); $t += 4.5 }
+    }
+    $g = @($grens | Sort-Object -Unique)
+    $zacht = @()
+    $van = 0.0
+    for ($i = 0; $i -le $g.Count; $i++) {
+        $tot = $(if ($i -lt $g.Count) { [double]$g[$i] } else { $duur })
+        if (($i % 2) -eq 0 -and $tot - $van -ge 0.4) { $zacht += , @([Math]::Round($van, 2), [Math]::Round($tot, 2)) }
+        $van = $tot
+    }
+    # Punch-in op de kernwoorden, en een plop.
+    $kl = @(@($kern) | Where-Object { $_ })
+    $pops = @(); $laatste = -9.0
+    if ($kl.Count) {
+        foreach ($w in @($woorden)) {
+            if (-not ($kl -contains (Kern-Vorm ([string]$w.w)))) { continue }
+            $s = [double]$w.s
+            if ($s - $laatste -lt 0.4 -or $pops.Count -ge 6) { continue }
+            $pops += [Math]::Round($s, 2); $laatste = $s
+            $zacht += , @([Math]::Round($s, 2), [Math]::Round([Math]::Min($duur, $s + 0.8), 2))
+        }
+    }
+    $uit.Zacht = $zacht; $uit.Pop = $pops; $uit.Woesj = $knipPos
+    return $uit
+}
+# Korte beschrijving voor het logboek (proef).
+function Pro-Tekst($plan) {
+    $d = @()
+    if ($plan.Bevries) { $d += ('freeze op ' + (T $plan.Bevries[0]) + ' s') }
+    if (@($plan.Zacht).Count) { $d += ([string]@($plan.Zacht).Count + ' zoom-wissels') }
+    if (@($plan.Pop).Count) { $d += ([string]@($plan.Pop).Count + ' plops') }
+    $d += 'voortgangsbalk'
+    return ($d -join ', ')
+}
 # Kernwoorden: de woorden die een clipper groot en in kleur zet. Van Claude (uit wat er gezegd wordt), anders
 # uitroepen en een paar vaste schrikwoorden. Hoogstens 6, in kleine letters zonder leestekens.
 $KernVast = @('help', 'dood', 'wow', 'omg', 'boem', 'nooit', 'kapot', 'rennen', 'schiet', 'nee', 'wat', 'nooo', 'jaaa')
@@ -637,7 +701,9 @@ function Maak-Paginas($woorden, [int]$maxWoorden = 3, [int]$maxTekens = 16) {
 # dat gezegd wordt oplicht. Hoe het eruitziet hangt af van de clipstijl ($stijl, leeg = klassiek).
 # $eerder: tekst die na de teaser even in beeld komt (bijv. "10 seconden eerder..."), met Van (seconden).
 # $kern: kernwoorden (kleine letters); die staan in de kernkleur van de stijl en springen groter op.
-function Maak-Ass($woorden, [string]$hook, [double]$hookTot, $lay, [string]$font, $stijl = $null, $eerder = $null, $kern = $null) {
+# $pro (Pro-bewerking, met $duur = lengte van de clip): de hooktekst blijft daarna klein op de naad staan, en
+# onder het spelbeeld loopt een voortgangsbalk mee (kijkers zien dat de clip kort is en kijken hem af).
+function Maak-Ass($woorden, [string]$hook, [double]$hookTot, $lay, [string]$font, $stijl = $null, $eerder = $null, $kern = $null, [bool]$pro = $false, [double]$duur = 0) {
     if (-not $stijl) { $stijl = $ClipStijlen['klassiek'] }
     $kernLijst = @(); if ($stijl.Kern -and $kern) { $kernLijst = @($kern) }
     $nl = "`r`n"
@@ -652,12 +718,27 @@ function Maak-Ass($woorden, [string]$hook, [double]$hookTot, $lay, [string]$font
         'dun'  { [void]$sb.Append('Style: Hook,' + $font + ',56,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,6,0,1,2,3,5,100,100,0,1' + $nl) }
         default { [void]$sb.Append('Style: Hook,' + $font + ',70,&H00111111,&H00111111,&H0060F5C8,&H0060F5C8,-1,0,0,0,100,100,0,0,3,20,0,5,100,100,0,1' + $nl) }
     }
+    if ($pro) {
+        [void]$sb.Append('Style: HookKlein,' + $font + ',42,&H00FFFFFF,&H00FFFFFF,&H00000000,&HA0000000,-1,0,0,0,100,100,1,0,3,10,0,5,80,80,0,1' + $nl)
+        [void]$sb.Append('Style: Balk,' + $font + ',20,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,0,0,7,0,0,0,1' + $nl)
+    }
     if ($eerder) { [void]$sb.Append('Style: Eerder,' + $font + ',50,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,-1,0,0,0,100,100,2,0,3,14,0,5,80,80,0,1' + $nl) }
     [void]$sb.Append($nl + '[Events]' + $nl + 'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text' + $nl)
     $h = Ass-Tekst $hook
     if ($h -and $hookTot -gt 0) {
         $popH = ''; if ($stijl.Pop) { $popH = '\fscx130\fscy130\t(0,160,\fscx100\fscy100)' }
         [void]$sb.Append('Dialogue: 1,' + (Ass-Tijd 0) + ',' + (Ass-Tijd $hookTot) + ',Hook,,0,0,0,,{\pos(540,' + $lay.HookY + ')\fad(120,250)' + $popH + '}' + $h + $nl)
+        # Pro: daarna blijft de hooktekst klein staan (zoals de titelbalk bij grote clipaccounts).
+        if ($pro -and $duur -gt $hookTot + 1) {
+            [void]$sb.Append('Dialogue: 1,' + (Ass-Tijd $hookTot) + ',' + (Ass-Tijd $duur) + ',HookKlein,,0,0,0,,{\pos(540,' + $lay.HookY + ')\fad(250,0)}' + $h + $nl)
+        }
+    }
+    if ($pro -and $duur -gt 1) {
+        # Voortgangsbalk: een dun streepje onder het spelbeeld dat in de lengte van de clip vol loopt.
+        $kleur = $(if ($stijl.Licht) { $stijl.Licht } elseif ($stijl.Kern) { $stijl.Kern } else { 'FFFFFF' })
+        $by = [int][Math]::Min(1908, [int]$lay.GameY + [int]$lay.GameH)
+        $ms = [int][Math]::Round($duur * 1000)
+        [void]$sb.Append('Dialogue: 3,' + (Ass-Tijd 0) + ',' + (Ass-Tijd $duur) + ',Balk,,0,0,0,,{\an7\pos(0,' + $by + ')\1c&H' + $kleur + '&\fscx0\t(0,' + $ms + ',\fscx100)\p1}m 0 0 l 1080 0 1080 12 0 12{\p0}' + $nl)
     }
     if ($eerder -and (Ass-Tekst ([string]$eerder.Tekst))) {
         [void]$sb.Append('Dialogue: 2,' + (Ass-Tijd ([double]$eerder.Van)) + ',' + (Ass-Tijd ([double]$eerder.Van + 1.6)) + ',Eerder,,0,0,0,,{\pos(540,' + ([int]$lay.GameY + 70) + ')\fad(100,200)}' + (Ass-Tekst ([string]$eerder.Tekst)) + $nl)
@@ -725,9 +806,20 @@ function Bepaal-Zoom($vi, $plan, [double]$teaserLen, [double]$duur) {
 }
 # Het spelbeeld als filter: uitsnede ($gw breed, vanaf $gx) naar 1080 breed, met de zoom-stukken ingezoomd
 # ($factor, standaard 1,25x). $schok: bij het begin van elk zoomstuk schudt het beeld even (pixels, 0 = niet).
-function Spel-Filter([int]$gx, [int]$gw, $zoom, [double]$factor = 1.25, [int]$schok = 0) {
+# $zacht (Pro-bewerking): stukken met een lichte zoom (1,1x), de zoom-wissels bij elke knip en op de kernwoorden.
+function Spel-Filter([int]$gx, [int]$gw, $zoom, [double]$factor = 1.25, [int]$schok = 0, $zacht = $null) {
     $h = [int][Math]::Round(1080.0 * 1080 / $gw); if ($h % 2) { $h++ }
     $gewoon = "crop=$($gw):1080:$($gx):0,scale=1080:$($h)"
+    if ($zacht -and @($zacht).Count) {
+        # Eerst de lichte zoom over het gewone beeld, daarna (hieronder) eventueel de punch-in op het hoogtepunt.
+        $lw = [int][Math]::Floor($gw / 1.1); if ($lw % 2) { $lw-- }
+        $lh = [int][Math]::Round(1080.0 / 1.1); if ($lh % 2) { $lh-- }
+        $lx = $gx + [int][Math]::Floor(($gw - $lw) / 2); $ly = [int][Math]::Floor((1080 - $lh) / 2)
+        $laan = (@($zacht) | ForEach-Object { 'between(t,' + (T $_[0]) + ',' + (T $_[1]) + ')' }) -join '+'
+        $gewoonL = "split=2[cl0][cl1];[cl0]$($gewoon)[gl0];[cl1]crop=$($lw):$($lh):$($lx):$($ly),scale=1080:$($h)[gl1];[gl0][gl1]overlay=0:0:enable='$($laan)'"
+        if (-not $zoom -or @($zoom).Count -eq 0 -or $factor -le 1.0) { return "[c]$($gewoonL)[game]" }
+        $gewoon = $gewoonL
+    }
     if (-not $zoom -or @($zoom).Count -eq 0 -or $factor -le 1.0) { return "[c]$($gewoon)[game]" }
     $zw = [int][Math]::Floor($gw / $factor); if ($zw % 2) { $zw-- }
     $zh = [int][Math]::Round(1080.0 / $factor); if ($zh % 2) { $zh-- }
@@ -747,11 +839,79 @@ function Bas-Bron([double]$t, [double]$sterkte, [string]$naam) {
     return "aevalsrc=exprs='$($e)|$($e)':s=48000:d=0.9,adelay=delays=$([int][Math]::Round($t * 1000)):all=1[$($naam)]"
 }
 
+# Pop (zelf gemaakt): een kort, hoog 'plop' als een kernwoord in beeld springt. Op tijd $t, 0,15 s.
+function Pop-Bron([double]$t, [double]$sterkte, [string]$naam) {
+    $e = "$(T $sterkte)*sin(2*PI*(520+2200*t)*t)*exp(-32*t)"
+    return "aevalsrc=exprs='$($e)|$($e)':s=48000:d=0.15,adelay=delays=$([int][Math]::Round($t * 1000)):all=1[$($naam)]"
+}
+# Bandstop (zelf gemaakt) bij een freeze: een tik en dan een toon die wegzakt, alsof de band stopt. $d seconden.
+function Stop-Bron([double]$d, [double]$sterkte, [string]$naam) {
+    # (Aan het eind heel kort wegfaden, anders tikt het als het spelgeluid weer begint.)
+    $e = "$(T $sterkte)*(0.7*sin(2*PI*(300*t-230*t*t))*exp(-2.2*t)+0.35*(random(0)*2-1)*exp(-70*t))*min(1,($(T $d)-t)*30)"
+    return "aevalsrc=exprs='$($e)|$($e)':s=48000:d=$(T $d)[$($naam)]"
+}
+
 # Woesj (zelf gemaakt): ruis die aanzwelt en wegzakt, gefilterd tot een zwiep. Op tijd $t (midden), 0,5 s lang.
 function Woesj-Bron([double]$t, [double]$sterkte, [string]$naam) {
     $e = "$(T $sterkte)*(random(0)*2-1)*pow(sin(PI*t/0.5),2)"
     $start = [Math]::Max(0.0, $t - 0.25)
     return "aevalsrc=exprs='$($e)|$($e)':s=48000:d=0.5,bandpass=f=1600:width_type=o:w=2.5,highpass=f=300,volume=2.2,adelay=delays=$([int][Math]::Round($start * 1000)):all=1[$($naam)]"
+}
+
+# Slow motion en freeze als filter (van [vx] en [au1] naar [v] en [au]). De clip wordt in stukken geknipt:
+# gewoon, slow motion (beeld 2x zo lang, geluid op halve snelheid) en freeze (1 beeldje vastgehouden, met een
+# witte flits en een kleine zoom; geluid: het bandstop-geluid in plaats van het spel).
+function Tijd-Filter($plan) {
+    $delen = @()
+    $bv = $null; if ($plan.Bevries -and @($plan.Bevries).Count -ge 2) { $bv = $plan.Bevries }
+    $sl = $null; if ($plan.Slowmo -and @($plan.Slowmo).Count -ge 2) { $sl = $plan.Slowmo }
+    if (-not $bv -and -not $sl) { return ';[vx]null[v];[au1]anull[au]' }
+    $punten = @()
+    if ($bv) { $punten += [pscustomobject]@{ T = [double]$bv[0]; S = 'f' } }
+    if ($sl) { $punten += [pscustomobject]@{ T = [double]$sl[0]; S = 's' } }
+    $van = 0.0
+    foreach ($p in @($punten | Sort-Object -Property T, @{ Expression = { $_.S -ne 'f' } })) {
+        if ($p.T -gt $van + 0.01) { $delen += [pscustomobject]@{ S = 'n'; A = $van; B = $p.T } }
+        if ($p.S -eq 'f') { $delen += [pscustomobject]@{ S = 'f'; A = $p.T; B = $p.T; L = [double]$bv[1] }; $van = [Math]::Max($van, $p.T) }
+        else { $delen += [pscustomobject]@{ S = 's'; A = $p.T; B = [double]$sl[1] }; $van = [double]$sl[1] }
+    }
+    $delen += [pscustomobject]@{ S = 'n'; A = $van; B = -1 }
+    $bron = @($delen | Where-Object { $_.S -ne 'f' }).Count
+    $f = ";[vx]split=$($bron + $(if ($bv) { 1 } else { 0 }))"
+    $fa = ";[au1]asplit=$($bron)"
+    for ($i = 1; $i -le $bron + $(if ($bv) { 1 } else { 0 }); $i++) { $f += "[tv$i]" }
+    for ($i = 1; $i -le $bron; $i++) { $fa += "[ta$i]" }
+    $f += ';'; $fa += ';'
+    $iv = 0; $ia = 0; $cv = ''; $ca = ''; $k = 0
+    foreach ($d in $delen) {
+        $k++
+        $tr = 'start=' + (T $d.A); if ($d.B -ge 0) { $tr += ':end=' + (T $d.B) }
+        # Geluid rond een freeze heel kort in- en uitfaden: anders tikt het waar het spelgeluid stopt of weer begint.
+        $fd = ''
+        if ($k -gt 1 -and $delen[$k - 2].S -eq 'f') { $fd += ',afade=t=in:d=0.015' }
+        if ($k -lt $delen.Count -and $delen[$k].S -eq 'f' -and $d.B -ge 0) {
+            $len = ([double]$d.B - [double]$d.A) * $(if ($d.S -eq 's') { 2 } else { 1 })
+            $fd += ',afade=t=out:st=' + (T ([Math]::Max(0.0, $len - 0.015))) + ':d=0.015'
+        }
+        if ($d.S -eq 'f') {
+            $iv++
+            $l = T $d.L
+            $f += "[tv$iv]trim=start=$(T $d.A):duration=0.05,setpts=PTS-STARTPTS,tpad=stop_mode=clone:stop_duration=$($l),trim=duration=$($l),scale=1144:2034,crop=1080:1920,drawbox=x=0:y=0:w=iw:h=ih:color=white@0.55:t=fill:enable='lt(t,0.08)',setsar=1[wv$k];"
+            $fa += (Stop-Bron ([double]$d.L) 0.5 ("wa$k")).TrimEnd() + ';'
+        } elseif ($d.S -eq 's') {
+            $iv++; $ia++
+            $f += "[tv$iv]trim=$($tr),setpts=2*(PTS-STARTPTS),setsar=1[wv$k];"
+            $fa += "[ta$ia]atrim=$($tr),asetpts=PTS-STARTPTS,atempo=0.5$($fd)[wa$k];"
+        } else {
+            $iv++; $ia++
+            $f += "[tv$iv]trim=$($tr),setpts=PTS-STARTPTS,setsar=1[wv$k];"
+            $fa += "[ta$ia]atrim=$($tr),asetpts=PTS-STARTPTS$($fd)[wa$k];"
+        }
+        $cv += "[wv$k]"; $ca += "[wa$k]"
+    }
+    $f += "$($cv)concat=n=$($k):v=1:a=0[v]"
+    $fa += "$($ca)concat=n=$($k):v=0:a=1[au]"
+    return $f + $fa
 }
 
 # ---------- staande video maken ----------
@@ -815,8 +975,9 @@ function Maak-Video([string]$pad, $plan, $cam, [string]$doel, [string]$assNaam =
     if ($stijl.Loop) { $af += ",afade=t=in:d=0.04,afade=t=out:st=$(T ([Math]::Max(0.0, $eindUit - 0.08))):d=0.08" }
     $lay = Bepaal-Layout $cam
     $spelZoom = $plan.Zoom; if ($stijl.CamZoom -and $cam) { $spelZoom = @() }   # reactie: de webcam zoomt, niet het spel
-    $spel = Spel-Filter $lay.Gx $lay.Gw $spelZoom $stijl.Zoom $stijl.Schok
-    if (-not $cam) { $spel = Spel-Filter 110 1380 $plan.Zoom $stijl.Zoom $stijl.Schok }
+    $zacht = $plan.Zacht   # (niet door een pijp: dan wordt 1 stuk (van, tot) twee losse getallen)
+    $spel = Spel-Filter $lay.Gx $lay.Gw $spelZoom $stijl.Zoom $stijl.Schok $zacht
+    if (-not $cam) { $spel = Spel-Filter 110 1380 $plan.Zoom $stijl.Zoom $stijl.Schok $zacht }
     if ($cam) {
         $camDeel = "[b]crop=$($cam.W):$($cam.H):$($cam.X):$($cam.Y),scale=1000:-2[cam]"
         $camOp = "[bg][cam]overlay=(W-w)/2:$($lay.CamY)[t1];[t1][game]overlay=0:$($lay.GameY)[t2]"
@@ -849,14 +1010,13 @@ function Maak-Video([string]$pad, $plan, $cam, [string]$doel, [string]$assNaam =
     $n = 0; $labels = ''
     if ($stijl.Bas -gt 0) { foreach ($t in $bas) { $n++; $fc += ';' + (Bas-Bron ([double]$t) $stijl.Bas ('fx' + $n)); $labels += "[fx$n]" } }
     if ($stijl.Woesj -gt 0) { foreach ($t in $woesj) { $n++; $fc += ';' + (Woesj-Bron ([double]$t) $stijl.Woesj ('fx' + $n)); $labels += "[fx$n]" } }
+    foreach ($t in @(@($plan.Pop) | Where-Object { $null -ne $_ -and [double]$_ -ge 0 })) { $n++; $fc += ';' + (Pop-Bron ([double]$t) 0.32 ('fx' + $n)); $labels += "[fx$n]" }
     if ($n) { $fc += ";[au0]$($labels)amix=inputs=$($n + 1):duration=first:dropout_transition=0:normalize=0,alimiter=limit=0.97:level=0[au1]" }
     else { $fc += ';[au0]anull[au1]' }
-    # Slow motion: 1 stukje van de clip op halve snelheid (beeld en geluid samen, dus de ondertitels blijven gelijk).
-    if ($plan.Slowmo) {
-        $sa = T ([double]$plan.Slowmo[0]); $sb2 = T ([double]$plan.Slowmo[1])
-        $fc += ";[vx]split=3[s1][s2][s3];[s1]trim=end=$($sa),setpts=PTS-STARTPTS[w1];[s2]trim=start=$($sa):end=$($sb2),setpts=2*(PTS-STARTPTS)[w2];[s3]trim=start=$($sb2),setpts=PTS-STARTPTS[w3];[w1][w2][w3]concat=n=3:v=1:a=0[v]"
-        $fc += ";[au1]asplit=3[x1][x2][x3];[x1]atrim=end=$($sa),asetpts=PTS-STARTPTS[y1];[x2]atrim=start=$($sa):end=$($sb2),asetpts=PTS-STARTPTS,atempo=0.5[y2];[x3]atrim=start=$($sb2),asetpts=PTS-STARTPTS[y3];[y1][y2][y3]concat=n=3:v=0:a=1[au]"
-    } else { $fc += ';[vx]null[v];[au1]anull[au]' }
+    # Slow motion (1 stukje op halve snelheid) en freeze (Pro: beeld staat even stil): beeld en geluid samen,
+    # na de tekst, dus de ondertitels lopen gelijk mee.
+    $fc += Tijd-Filter $plan
+
     $arg += @('-filter_complex', $fc, '-map', '[v]', '-map', '[au]',
         '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '21', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', $doel)
     # In de werkmap starten: daar staan het ASS-bestand en de lettertypes.
@@ -1028,7 +1188,10 @@ foreach ($f in @(Get-ChildItem -LiteralPath $opnieuwMap -File -Filter '*.txt' -E
         $nw = Join-Path $opnieuwMap (Kliplab-Clipnaam $f.Name)
         try { if (Test-Path -LiteralPath $nw) { Remove-Item -LiteralPath $f.FullName } else { Move-Item -LiteralPath $f.FullName -Destination $nw } } catch { }
     }
-    $opnieuw[(Kliplab-Clipnaam $f.BaseName)] = $true
+    # Staat er "pro" in het briefje, dan wordt de clip opnieuw gemaakt met de Pro-bewerking.
+    $isPro = $false
+    try { $isPro = [bool]([IO.File]::ReadAllText($f.FullName) -match '(?m)^\s*pro\s*$') } catch { }
+    $opnieuw[(Kliplab-Clipnaam $f.BaseName)] = $isPro
 }
 
 # Nieuwe clips zoeken
@@ -1050,7 +1213,8 @@ foreach ($m in @($f9Map, $aiMap, (Join-Path $aiMap '_Originelen'), $opnameMap)) 
         }
         if ($f.LastWriteTime -gt (Get-Date).AddMinutes(-2)) { continue }     # wordt nog geschreven
         $soort = 'F9-clip'; if ($n -match ' moment \d+$') { $soort = 'AI-clip' }
-        [void]$nieuw.Add([pscustomobject]@{ Naam = $n; Pad = $f.FullName; Soort = $soort; Grootte = $f.Length; Opnieuw = $isOpnieuw })
+        $isPro = $proAltijd -or ($isOpnieuw -and [bool]$opnieuw[$n])
+        [void]$nieuw.Add([pscustomobject]@{ Naam = $n; Pad = $f.FullName; Soort = $soort; Grootte = $f.Length; Opnieuw = $isOpnieuw; Pro = $isPro })
     }
 }
 # Briefjes van clips waarvan het origineel nergens meer staat: weghalen, anders blijven ze hangen.
@@ -1080,9 +1244,16 @@ if ($kanaal -or $gameNamen.Count) {
     $whisperPrompt += '.'
 }
 
+# Zoals ingesteld; een Pro-clip zet alles tijdelijk aan (per clip, hieronder).
+$basisViraal = @{ SterkeStart = $sterkeStart; Hook = $hookAan; Onder = $ondertitelsAan; Zoom = $autoZoom; Stiltes = $stiltesKnippen }
+
 # Nieuwe clips eerst, daarna pas de clips die opnieuw gemaakt worden.
 foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $Max)) {
     $n = $clip.Naam
+    $pro = [bool]$clip.Pro
+    $sterkeStart = $basisViraal.SterkeStart -or $pro; $hookAan = $basisViraal.Hook -or $pro; $ondertitelsAan = $basisViraal.Onder -or $pro
+    $autoZoom = $basisViraal.Zoom -or $pro; $stiltesKnippen = $basisViraal.Stiltes -or $pro
+    if ($pro) { Zeg ('  Pro-bewerking voor ' + $n + '.') }
     if ($clip.Opnieuw) { Zeg ('Staande clip opnieuw maken: ' + $n + ' (' + $clip.Soort + ')...') }
     else { Zeg ('Staande clip: ' + $n + ' (' + $clip.Soort + ') bekijken...') }
     $a = Analyseer $clip.Pad
@@ -1203,6 +1374,7 @@ foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $M
     # Zo krijgt de clip ook de stijl die bij die game past, en staat de game in de tekst en in info.json.
     if (-not $game) { try { $game = Kliplab-StreamGame $hulp $n } catch { } }
     $stijlNaam = Kies-ClipStijl $n $game ([bool]$cam)
+    if ($pro -and $stijlNaam -eq 'klassiek') { $stijlNaam = Game-Stijl $game ([bool]$cam) }   # Pro is nooit de oude stijl
     $stijl = $ClipStijlen[$stijlNaam]
     $piekOrig = $null; if ($vi -and $null -ne $vi.piek -and [string]$vi.piek -ne '') { $piekOrig = [double]$vi.piek }
     $loopEinde = $false
@@ -1227,7 +1399,7 @@ foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $M
         }
     }
     # (Filmisch zoomt niet; reactie zoomt op de webcam.)
-    if ($autoZoom -and (Zoom-Bij $n) -and ($stijl.Zoom -gt 1 -or $stijl.CamZoom)) {
+    if ($autoZoom -and ($pro -or (Zoom-Bij $n)) -and ($stijl.Zoom -gt 1 -or $stijl.CamZoom)) {
         $zm = Bepaal-Zoom $vi $plan $teaserLen $duurVoorKnip; $zm = @($zm)
         $plan.Zoom = @($zm | ForEach-Object { , @((Na-Knip $plan.Knip $teaserLen ([double]$_[0])), (Na-Knip $plan.Knip $teaserLen ([double]$_[1]))) })
     }
@@ -1250,13 +1422,24 @@ foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $M
         $sec = [int][Math]::Round([double]$plan.Teaser[0] - [double]$plan.Start)
         if ($sec -ge 3) { $eerder = [pscustomobject]@{ Van = [Math]::Round($teaserLen, 2); Tekst = ([string]$sec + ' seconden eerder...') } }
     }
+    # Pro-bewerking: freeze op de clou, zoom-wissels, extra geluidseffecten, hooktekst blijft klein staan, voortgangsbalk.
+    $plan | Add-Member -NotePropertyName Bevries -NotePropertyValue $null -Force
+    $plan | Add-Member -NotePropertyName Zacht -NotePropertyValue @() -Force
+    $plan | Add-Member -NotePropertyName Pop -NotePropertyValue @() -Force
+    $bevriesExtra = 0.0
+    if ($pro) {
+        $pp = Pro-Plan $plan $woorden $kern $pieken $teaserLen $nieuweDuur
+        $plan.Bevries = $pp.Bevries; $plan.Zacht = $pp.Zacht; $plan.Pop = $pp.Pop
+        if (@($pp.Woesj).Count) { $plan.Woesj = @(@($plan.Woesj) + @($pp.Woesj) | Sort-Object -Unique) }
+        if ($plan.Bevries) { $bevriesExtra = [double]$plan.Bevries[1] }
+    }
     $planTekst = (T $plan.Start) + ' tot ' + (T $plan.Eind) + ' s'
     if ($plan.Teaser) { $planTekst = 'eerst het hoogtepunt (' + (T $plan.Teaser[0]) + ' tot ' + (T $plan.Teaser[1]) + ' s), dan ' + $planTekst }
     $doel = Join-Path $socials ($n + ' - staand.mp4')
     $txt  = Join-Path $socials ($n + ' - tekst.txt')
     $infoPad = Join-Path $socials ($n + ' - info.json')
     if ($Proef) {
-        Zeg ('  Zou ' + $(if ($clip.Opnieuw) { 'opnieuw ' } else { '' }) + 'maken: ' + $doel + ' (' + $planTekst + ', ' + [Math]::Round($nieuweDuur) + ' s, ' + $camTekst + ', viraal-score ' + $score + ', stijl ' + $stijlNaam + ', ' + $woorden.Count + ' woorden ondertitel' + $(if ($plan.Slowmo) { ', slow motion op ' + (T $plan.Slowmo[0]) + ' s' } else { '' }) + $(if (@($plan.Bas).Count) { ', bas op ' + ((@($plan.Bas) | ForEach-Object { T $_ }) -join ' en ') + ' s' } else { '' }) + $(if ($loopEinde) { ', loop-einde' } else { '' }) + $(if ($geknipt -gt 0) { ', ' + @($plan.Knip).Count + ' dode stukken eruit (' + (T ([Math]::Round($geknipt, 1))) + ' s)' } else { '' }) + $(if ($kern.Count) { ', kernwoorden: ' + ($kern -join ' ') } else { '' }) + $(if ($hook) { ', hook (' + $hookSoort + '): ' + $hook } else { '' }) + $(if (@($plan.Zoom).Count) { ', zoom op ' + ((@($plan.Zoom) | ForEach-Object { (T $_[0]) + '-' + (T $_[1]) + ' s' }) -join ' en ') } else { '' }) + ')')
+        Zeg ('  Zou ' + $(if ($clip.Opnieuw) { 'opnieuw ' } else { '' }) + 'maken: ' + $doel + ' (' + $planTekst + ', ' + [Math]::Round($nieuweDuur) + ' s, ' + $camTekst + ', viraal-score ' + $score + ', stijl ' + $stijlNaam + ', ' + $woorden.Count + ' woorden ondertitel' + $(if ($plan.Slowmo) { ', slow motion op ' + (T $plan.Slowmo[0]) + ' s' } else { '' }) + $(if (@($plan.Bas).Count) { ', bas op ' + ((@($plan.Bas) | ForEach-Object { T $_ }) -join ' en ') + ' s' } else { '' }) + $(if ($loopEinde) { ', loop-einde' } else { '' }) + $(if ($geknipt -gt 0) { ', ' + @($plan.Knip).Count + ' dode stukken eruit (' + (T ([Math]::Round($geknipt, 1))) + ' s)' } else { '' }) + $(if ($kern.Count) { ', kernwoorden: ' + ($kern -join ' ') } else { '' }) + $(if ($hook) { ', hook (' + $hookSoort + '): ' + $hook } else { '' }) + $(if (@($plan.Zoom).Count) { ', zoom op ' + ((@($plan.Zoom) | ForEach-Object { (T $_[0]) + '-' + (T $_[1]) + ' s' }) -join ' en ') } else { '' }) + $(if ($pro) { ', pro: ' + (Pro-Tekst $plan) } else { '' }) + ')')
         continue
     }
     # Hooktekst en ondertitels (alleen als ffmpeg ze kan tekenen).
@@ -1264,7 +1447,7 @@ foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $M
     if (($hook -or $woorden.Count) -and (Heeft-Libass)) {
         if (-not $script:fontNaam) { $script:fontNaam = Zet-Lettertype }
         $hookTot = [Math]::Min(4.0, [Math]::Max(3.0, $teaserLen + 1.5))
-        $ass = Maak-Ass $woorden $hook $hookTot (Bepaal-Layout $cam) $script:fontNaam $stijl $eerder $kern
+        $ass = Maak-Ass $woorden $hook $hookTot (Bepaal-Layout $cam) $script:fontNaam $stijl $eerder $kern $pro $nieuweDuur
         [IO.File]::WriteAllText((Join-Path $werk 'onder.ass'), $ass, (New-Object System.Text.UTF8Encoding($false)))
         $assNaam = 'onder.ass'
     } elseif ($hook -or $woorden.Count) { Zeg '  Deze ffmpeg kan geen tekst in beeld zetten (libass ontbreekt): de clip komt er zonder hooktekst en ondertitels.' }
@@ -1272,12 +1455,12 @@ foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $M
     if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -ErrorAction SilentlyContinue }
     $r = Maak-Video $clip.Pad $plan $cam $tmp $assNaam $stijl
     $ok = Test-Gemaakt $r $tmp
-    if (-not $ok -and ($assNaam -or $plan.Teaser -or @($plan.Zoom).Count -or @($plan.Knip).Count -or $stijlNaam -ne 'klassiek')) {
+    if (-not $ok -and ($assNaam -or $plan.Teaser -or @($plan.Zoom).Count -or @($plan.Knip).Count -or $stijlNaam -ne 'klassiek' -or $pro)) {
         # Ging het mis met de tekst, de teaser, de zoom of de clipstijl? Dan nog een keer op de oude manier, zodat er wel een clip komt.
         Zeg ('  Maken met hooktekst/ondertitels/teaser/zoom/stijl ' + $stijlNaam + ' lukte niet (' + (Korte-Fout $r) + '). Ik maak hem zonder.')
         if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -ErrorAction SilentlyContinue }
-        $plan = [pscustomobject]@{ Start = $plan.Start; Eind = $plan.Eind; Teaser = $null; Zoom = @(); Bas = @(); Woesj = @(); Slowmo = $null; Knip = @() }
-        $assNaam = ''; $teaserLen = 0.0; $nieuweDuur = $plan.Eind - $plan.Start; $slowExtra = 0.0; $geknipt = 0.0; $kern = @(); $stijlNaam = ''; $stijl = $null; $loopEinde = $false; $eerder = $null
+        $plan = [pscustomobject]@{ Start = $plan.Start; Eind = $plan.Eind; Teaser = $null; Zoom = @(); Bas = @(); Woesj = @(); Slowmo = $null; Knip = @(); Bevries = $null; Zacht = @(); Pop = @() }
+        $assNaam = ''; $teaserLen = 0.0; $nieuweDuur = $plan.Eind - $plan.Start; $slowExtra = 0.0; $bevriesExtra = 0.0; $pro = $false; $geknipt = 0.0; $kern = @(); $stijlNaam = ''; $stijl = $null; $loopEinde = $false; $eerder = $null
         $r = Maak-Video $clip.Pad $plan $cam $tmp ''
         $ok = Test-Gemaakt $r $tmp
     }
@@ -1328,10 +1511,18 @@ foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $M
     if ($eerder -and $assNaam) { $edits += 'eerder' }
     if ($geknipt -gt 0) { $edits += 'stiltes geknipt' }
     if ($assNaam -and $stijl -and $stijl.Kern -and $kern.Count) { $edits += 'kernwoorden' }
-    $nieuweDuur += $slowExtra
+    if ($pro) {
+        $edits += 'pro'
+        if ($plan.Bevries) { $edits += 'freeze' }
+        if (@($plan.Zacht).Count) { $edits += 'zoom-wissel' }
+        if (@($plan.Pop).Count) { $edits += 'pops' }
+        if ($assNaam) { $edits += 'voortgangsbalk' }
+        if ($hook -and $assNaam) { $edits += 'hook blijft' }
+    }
+    $nieuweDuur += $slowExtra + $bevriesExtra
     $info = [ordered]@{
         versie = 2; naam = $n; soort = $soort; score = $score; label = $label; hook = $hook
-        hooksoort = $(if ($hook -and $assNaam) { $hookSoort } else { '' }); zoom = @($plan.Zoom).Count; edits = @($edits); game = $game; stijl = $stijlNaam; geknipt = [Math]::Round($geknipt, 1)
+        hooksoort = $(if ($hook -and $assNaam) { $hookSoort } else { '' }); zoom = @($plan.Zoom).Count; edits = @($edits); game = $game; stijl = $stijlNaam; pro = $pro; freeze = $(if ($plan.Bevries) { [double]$plan.Bevries[0] } else { $null }); geknipt = [Math]::Round($geknipt, 1)
         teaser = [bool]$plan.Teaser; ondertitels = ([bool]$assNaam -and $woorden.Count -gt 0); duur = [Math]::Round($nieuweDuur, 1)
         claude = $(if ($oordeel -and $null -ne $oordeel.viraal) { [string]$oordeel.viraal } else { '' })
         grappig = $(if ($oordeel -and $oordeel.PSObject.Properties.Name -contains 'grappig') { [string]$oordeel.grappig } else { '' })
@@ -1369,12 +1560,13 @@ foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $M
 
     $extra = @()
     if ($clip.Opnieuw) { $extra += 'opnieuw gemaakt' }
-    if ($geknipt) { $extra += $geknipt }
+    if ($geknipt) { $extra += 'dode stukken eruit' }
     if ($plan.Teaser) { $extra += 'hoogtepunt eerst' } elseif ($vi -and $sterkeStart) { $extra += 'sterke start' }
     if ($info.ondertitels) { $extra += 'ondertitels' }
     if ($score -ge 0) { $extra += ('viraal-score ' + $score) }
     if ($stijlNaam) { $extra += ('stijl ' + $stijlNaam) }
+    if ($pro) { $extra += 'pro-bewerking' }
     $regel = $n; if ($extra.Count) { $regel += ' (' + ($extra -join ', ') + ')' }
     Op-Lijst $regel
-    Zeg ('  Klaar: ' + $n + ' - staand.mp4 (' + $clip.Soort + ', ' + [Math]::Round($nieuweDuur) + ' s, ' + $planTekst + ', ' + $camTekst + $(if ($score -ge 0) { ', viraal-score ' + $score + ' ' + $label } else { '' }) + ')')
+    Zeg ('  Klaar: ' + $n + ' - staand.mp4 (' + $clip.Soort + $(if ($pro) { ', pro-bewerking' } else { '' }) + ', ' + [Math]::Round($nieuweDuur) + ' s, ' + $planTekst + ', ' + $camTekst + $(if ($score -ge 0) { ', viraal-score ' + $score + ' ' + $label } else { '' }) + ')')
 }
