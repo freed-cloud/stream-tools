@@ -9,6 +9,7 @@
 . (Join-Path $PSScriptRoot 'onderdelen.ps1')
 . (Join-Path $PSScriptRoot 'kliplab-namen.ps1')     # clips heten "Kliplab ..." (oude kniplijsten: "Replay ...")
 . (Join-Path $PSScriptRoot 'game-herkenning.ps1')   # game per stream aanvullen bij clips zonder game
+. (Join-Path $PSScriptRoot 'game-tekst.ps1')        # game herkennen aan de tekst in beeld (zonder Claude)
 $std = Kliplab-Standaardmappen
 $cfg = $null
 try { $cfg = Get-Content -LiteralPath (Join-Path $env:APPDATA 'Kliplab\instellingen.json') -Raw -Encoding UTF8 | ConvertFrom-Json } catch { }
@@ -337,6 +338,18 @@ function Herken-Games {
     # (game-herkenning.ps1). Weet hij de game van een stream niet, dan een keer een melding op de telefoon.
     if ((Get-Date) -lt $script:gameVolgende) { return }
     $script:gameVolgende = (Get-Date).AddMinutes(5)
+    # Eerst zelf kijken: de tekst in beeld lezen. Niet tijdens een opname, dan heeft de stream voorrang.
+    $bezig = @(Get-ChildItem -LiteralPath $videos -File -ErrorAction SilentlyContinue | Where-Object { $_.Extension -match '^\.(mp4|mkv|mov|flv|ts)$' } |
+        Sort-Object LastWriteTime -Descending | Select-Object -First 3 | Where-Object { Wordt-Opgenomen $_ }).Count
+    while (-not $bezig) {
+        $k = $null
+        try { $k = Kliplab-LeesVolgendeGame -Socials $socialsMap -Hulp $hulpData -OpnameMap $videos -ClipMappen @($aiMap, $f9Map) -Ffmpeg $ffmpeg -Ffprobe $ffprobe }
+        catch { Zeg ('Game herkennen lukte niet: ' + $_.Exception.Message); break }
+        if (-not $k) { break }
+        if ($k.Game) { Zeg ('Game herkend aan de tekst in beeld: ' + $k.Stream + ' is ' + $k.Game + ' (' + $k.Tel[$k.Game] + ' van ' + $k.Beelden + ' beelden).') }
+        else { Zeg ('Game niet duidelijk aan de tekst in beeld: ' + $k.Stream + ' (' + $k.Beelden + ' beelden bekeken).') }
+        $bezig = @(Get-ChildItem -LiteralPath $videos -File -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1 | Where-Object { Wordt-Opgenomen $_ }).Count
+    }
     $r = Kliplab-HerkenGames -Socials $socialsMap -Hulp $hulpData
     if (-not $r) { return }
     if ($r.Gezet) {
