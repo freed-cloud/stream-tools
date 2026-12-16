@@ -411,6 +411,28 @@ try {
     $kOpslag.GetType().GetMethod('OnClick', [Reflection.BindingFlags]'NonPublic,Instance').Invoke($kOpslag, @([EventArgs]::Empty)); [System.Windows.Forms.Application]::DoEvents()
     if ($paginas['Opslag'].Visible) { $script:klikRegels.Add('KLIK ok    Overzicht > tegel Opslag vrij: opent pagina Opslag') } else { $script:klikFouten.Add('Overzicht: de tegel Opslag opent Opslag niet') }
 } catch { $script:klikFouten.Add('Overzicht: tegel Opslag: ' + $_.Exception.Message) }
+# Posten > Pro-bewerking: de knop vraagt eerst (die vraag sluit de test met Nee). Hier wat er bij Ja gebeurt: een
+# briefje met "pro" voor de gekozen clip in Hulp\opnieuw, en de regel onder de knoppen meldt dat. Daarna weer weg.
+# (In een eigen blok waarin de clip-hulp niet echt start: die zou het briefje anders meteen gaan verwerken.)
+& { function Start-ClipHulp { }
+try {
+    Toon-Pagina 'Posten'; Refresh-List; [System.Windows.Forms.Application]::DoEvents()
+    if (-not $knopPro.Visible -or $knopPro.Parent -ne $rijClip) { $script:klikFouten.Add('Posten: de knop Pro-bewerking staat niet naast de postknoppen') }
+    if ($lvPost.Items.Count) {
+        $lvPost.SelectedIndices.Clear(); $lvPost.Items[0].Selected = $true; [System.Windows.Forms.Application]::DoEvents()
+        $pc = Get-Selected
+        $pBase = Get-OriginalName $pc.Key
+        $pBriefje = Join-Path $opnieuwMap ($pBase + '.txt')
+        $hadBriefje = Test-Path -LiteralPath $pBriefje
+        $pn = Zet-Opnieuw @($pc) $true
+        $pInhoud = ''; try { $pInhoud = [IO.File]::ReadAllText($pBriefje) } catch { }
+        $pStand = Pro-Stand $pc
+        if (-not $hadBriefje) { Remove-Item -LiteralPath $pBriefje -Force -ErrorAction SilentlyContinue }
+        if ($pn -ne 1 -or $pInhoud -notmatch '(?m)^pro\s*$' -or $pStand -ne 'Pro-bewerking: wordt nu gemaakt') { $script:klikFouten.Add(('Posten: Pro-bewerking zet geen goed briefje ({0} briefje(s), inhoud "{1}", melding "{2}")' -f $pn, ($pInhoud -replace '\s+', ' ').Trim(), $pStand)) }
+        else { $script:klikRegels.Add(('KLIK ok    Posten > Pro-bewerking (Ja): briefje met "pro" voor {0}, melding "{1}"' -f $pBase, $pStand)) }
+    } else { $script:klikRegels.Add('NIET       Posten > Pro-bewerking (Ja): geen clips in de lijst') }
+} catch { $script:klikFouten.Add('Posten: Pro-bewerking: ' + $_.Exception.Message) }
+}
 # Instellingen > Viraal: de keuzelijst Clipstijl en het vinkje "Dode stukken eruit" volgen de instellingen. Daarna
 # kiest de test een andere stijl en zet het vinkje uit: Opslaan (de allerlaatste klik, na deze test) moet dat
 # bewaren. De rooktest leest het na in instellingen.json.
@@ -426,6 +448,13 @@ try {
     if (-not $gelezen -or -not $terug) { $script:klikFouten.Add('Instellingen: de keuzelijst Clipstijl of het vinkje "Dode stukken eruit" volgt de instellingen niet') }
     else { $script:klikRegels.Add(('INSTELLING Clipstijl ({0} keuzes) en het vinkje "Dode stukken eruit" volgen de instellingen' -f $cmbStijl.Items.Count)) }
     $cmbStijl.SelectedIndex = [array]::IndexOf($stijlSleutels, 'chaos'); $chkStiltes.Checked = $false
+    # Pro-bewerking: het vinkje volgt de instelling, en Opslaan moet "aan" bewaren (de rooktest leest het na).
+    $wasPro = [bool]$Inst.ProBewerking
+    $Inst.ProBewerking = $true; Vul-Velden; $proGelezen = [bool]$chkPro.Checked
+    $Inst.ProBewerking = $wasPro; Vul-Velden; $proTerug = ([bool]$chkPro.Checked -eq $wasPro)
+    if (-not $proGelezen -or -not $proTerug) { $script:klikFouten.Add('Instellingen: het vinkje Pro-bewerking volgt de instellingen niet') }
+    else { $script:klikRegels.Add('INSTELLING het vinkje Pro-bewerking volgt de instellingen') }
+    $cmbStijl.SelectedIndex = [array]::IndexOf($stijlSleutels, 'chaos'); $chkStiltes.Checked = $false; $chkPro.Checked = $true
     [System.Windows.Forms.Application]::DoEvents()
     $rolInst = @(Scroll-Panelen $paginas['Instellingen']) | Select-Object -First 1
     if ($rolInst) {

@@ -2,7 +2,12 @@
 
 **Installeren:** download `Kliplab-Setup.exe` hieronder en dubbelklik. Geen beheerdersrechten nodig. Een eerdere versie van Kliplab wordt netjes bijgewerkt; je instellingen en koppelingen blijven staan.
 
-**Nieuw in 1.15.1: clips op Overzicht gaan open met een klik**
+**Nieuw in 1.16.0: knop Pro-bewerking**
+- *Pro-bewerking:* bij *Posten* staat een nieuwe knop **Pro-bewerking**. Die maakt de gekozen clip opnieuw, zoals een professionele clipper hem zou bewerken: het beeld staat even stil vlak voor de clou (met een witte flits en een "bandstop"-geluid), het spelbeeld zoomt licht in en uit bij elke knip en kort op de belangrijkste woorden, die woorden krijgen een "plop", de hooktekst blijft klein in beeld staan en onderin het spelbeeld loopt een voortgangsbalk mee. Alles van *Viraal* staat daarbij aan (sterke start, hooktekst, ondertitels, zoom, dode stukken eruit, clipstijl). De oude versie gaat naar *_Oude versies*.
+- *Alle clips tegelijk:* *Posten > Meer > Alle clips in de wachtrij: Pro-bewerking*. Wil je het voor elke nieuwe clip, zet dan het vinkje *Pro-bewerking bij elke nieuwe clip* aan bij *Instellingen > Viraal*.
+- Gemaakt op verzoek van kijkers (meer clipbait, geluidseffecten en echt grappige clips). Alle geluiden maakt Kliplab zelf, dus geen rechtenproblemen.
+
+**Ook in 1.15.1: clips op Overzicht gaan open met een klik**
 - *Klik = afspelen:* klik je op een clip op Overzicht, dan speelt hij af in je eigen videospeler, ook clips uit de wachtrij (eerst ging je dan naar Posten en speelde er niets). Met de rechtermuisknop open je Posten met die clip gekozen.
 - *Duidelijke melding:* lukt afspelen niet (de clip is verplaatst of er is geen videospeler voor .mp4), dan zegt Kliplab dat en opent hij de map met de clip.
 
