@@ -30,9 +30,13 @@ $logboek = Join-Path $hulpData 'clip-hulp-logboek.txt'
 $script:laatsteFout = ''
 $kortLijst = Join-Path $hulpData 'korte-opnames.txt'   # opnames die te kort zijn (zodat ze niet steeds opnieuw gemeld worden)
 $script:laatsteStatus = ''
+$script:laatsteTwitch = ''
 $zoekScript = Join-Path $PSScriptRoot 'zoek_momenten.py'
 $staandScript = Join-Path $PSScriptRoot 'maak-staand.ps1'          # staande 9:16-clips voor socials
 $script:gameVolgende = Get-Date
+$script:twitchVolgende = Get-Date
+$twitchKanaal = Uit-Cfg 'Kanaal' ''
+$kliplabServer = $(if ($env:KLIPLAB_SERVER) { $env:KLIPLAB_SERVER.TrimEnd('/') } else { 'https://kliplab.freddy-fdh.workers.dev' })
 $script:python = $null
 $script:pyKlaar = $false
 $script:pyVolgende = Get-Date
@@ -332,6 +336,18 @@ function Zoek-Momenten {
     }
 }
 
+function Volg-Twitch {
+    # Tijdens het opnemen: elke 5 minuten de Twitch-categorie bewaren, zodat clips vanzelf de juiste game krijgen.
+    if ((Get-Date) -lt $script:twitchVolgende -or -not $twitchKanaal) { return }
+    $bezig = @(Get-ChildItem -LiteralPath $videos -File -ErrorAction SilentlyContinue |
+        Where-Object { $_.Name -match '^\d{4}-\d{2}-\d{2} \d{2}-\d{2}-\d{2}\.(mp4|mkv|mov|flv|ts)$' -and $_.LastWriteTime -gt (Get-Date).AddMinutes(-3) })
+    if (-not $bezig.Count) { $script:twitchVolgende = (Get-Date).AddMinutes(1); return }
+    $script:twitchVolgende = (Get-Date).AddMinutes(5)
+    $g = Kliplab-VolgTwitch $hulpData $kliplabServer $twitchKanaal
+    $s = $(if ($null -eq $g) { 'Twitch: game ophalen lukt nu niet.' } elseif (-not $g) { 'Twitch: je bent niet live.' } else { 'Twitch: je speelt ' + $g + '.' })
+    if ($s -ne $script:laatsteTwitch) { $script:laatsteTwitch = $s; Zeg $s }
+}
+
 function Herken-Games {
     # Clips zonder game (geen #gta6 enz. in de tekst) worden niet gepost. Kliplab vult de game per stream aan
     # (game-herkenning.ps1). Weet hij de game van een stream niet, dan een keer een melding op de telefoon.
@@ -397,6 +413,7 @@ while ($true) {
             & $staandScript -Ffmpeg $ffmpeg -Ffprobe $ffprobe -Python $py
         }
     } catch { Zeg ('Fout bij staande clips: ' + $_.Exception.Message) }
+    try { Volg-Twitch } catch { Zeg ('Fout bij Twitch: ' + $_.Exception.Message) }
     try { Herken-Games } catch { Zeg ('Fout bij game herkennen: ' + $_.Exception.Message) }
     Start-Sleep -Seconds 60
 }

@@ -2,7 +2,11 @@
 
 **Installeren:** download `Kliplab-Setup.exe` hieronder en dubbelklik. Geen beheerdersrechten nodig. Een eerdere versie van Kliplab wordt netjes bijgewerkt; je instellingen en koppelingen blijven staan.
 
-**Nieuw in 1.15.0: Kliplab knipt als een professionele clipper**
+**Nieuw in 1.17.0: Kliplab weet zelf welke game je speelt**
+- *Game via Twitch:* tijdens het opnemen kijkt Kliplab elke 5 minuten welke categorie er op je Twitch-stream staat. Elke clip krijgt de game die op dat moment live stond, ook als je halverwege de stream van game wisselt. Zo gaan nieuwe clips meteen mee in de wachtrij, zonder Claude en zonder dat je iets hoeft te kiezen.
+- *Je Twitch-naam* staat bij *Instellingen > Kanaalnaam* (bij de meeste mensen al ingevuld). Weet Kliplab het toch niet (bijvoorbeeld bij een oude stream), dan vraagt hij het nog zoals voorheen.
+
+**Ook in 1.15.0: Kliplab knipt als een professionele clipper**
 - *Dode stukken eruit (jump cuts):* een stilte van 1,5 seconde of langer waarin ook het beeld stilstaat (wachten, niets te zien) wordt uit de clip geknipt. Aan beide kanten blijft 0,4 seconde staan, zodat het natuurlijk blijft. De stilte vlak voor het hoogtepunt blijft heel, want die spanning hoort bij de grap. Een achtervolging of schietpartij zonder praten wordt nooit geknipt. Ondertitels, zoom en geluidseffecten schuiven mee. Uitzetten kan met het vinkje *Dode stukken eruit* bij *Instellingen > Viraal*.
 - *Kernwoorden groot en in kleur:* de belangrijkste of grappigste woorden (Claude kiest ze uit wat er gezegd wordt; zonder Claude de uitroepen) staan in een eigen kleur in de ondertitels en springen extra groot op als ze gezegd worden.
 - *Strengere keuze van momenten:* Claude slaat nu ook clips over die een onbekende kijker zonder uitleg niet snapt, en clips zonder duidelijke clou (aanleiding, oplopen, hoogtepunt, klaar).
