@@ -466,5 +466,46 @@ try {
     if ($rolInst) { $rolInst.AutoScrollPosition = New-Object System.Drawing.Point(0, 0) }
     $script:klikRegels.Add('INSTELLING Clipstijl op Chaos gezet en "Dode stukken eruit" uitgezet: Opslaan moet dat bewaren')
 } catch { $script:klikFouten.Add('Instellingen: clipstijl en dode stukken: ' + $_.Exception.Message + ' (regel ' + $_.InvocationInfo.ScriptLineNumber + ')') }
+# Sneltoetsen (1.18.0): Ctrl+1 t/m Ctrl+4 openen Overzicht, Clips, Posten en Instellingen; F5 ververst de open pagina.
+try {
+    $toets = $form.GetType().GetMethod('OnKeyDown', [Reflection.BindingFlags]'NonPublic,Instance')
+    $goed = 0
+    foreach ($paar in @(@('D2', 'Clips'), @('D3', 'Posten'), @('D4', 'Instellingen'), @('NumPad1', 'Overzicht'), @('D1', 'Overzicht'))) {
+        $ka = New-Object System.Windows.Forms.KeyEventArgs(([System.Windows.Forms.Keys]::Control -bor [System.Windows.Forms.Keys]$paar[0]))
+        [void]$toets.Invoke($form, @($ka)); [System.Windows.Forms.Application]::DoEvents()
+        if ($paginas[$paar[1]].Visible -and $script:huidigePagina -eq $paar[1]) { $goed++ } else { $script:klikFouten.Add(('Sneltoets Ctrl+{0} opent {1} niet (open: {2})' -f $paar[0], $paar[1], $script:huidigePagina)) }
+    }
+    $ka = New-Object System.Windows.Forms.KeyEventArgs([System.Windows.Forms.Keys]::F5)
+    [void]$toets.Invoke($form, @($ka)); [System.Windows.Forms.Application]::DoEvents()
+    if ($script:huidigePagina -ne 'Overzicht' -or -not $ka.Handled) { $script:klikFouten.Add('Sneltoets F5 ververst de open pagina niet') } else { $goed++ }
+    if ($goed -eq 6) { $script:klikRegels.Add('SNELTOETS  Ctrl+1/2/3/4 (ook op het numerieke deel) openen de juiste pagina, F5 ververst') }
+} catch { $script:klikFouten.Add('Sneltoetsen: ' + $_.Exception.Message + ' (regel ' + $_.InvocationInfo.ScriptLineNumber + ')') }
+# Venster onthouden (1.18.0): een plek op het scherm wordt teruggelezen, een plek buiten alle schermen of rommel niet.
+try {
+    $wa = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+    $p1 = Lees-VensterPlek ('{0},{1},1100,700,1' -f ($wa.X + 10), ($wa.Y + 10))
+    $p2 = Lees-VensterPlek ('{0},{1},1100,700,0' -f ($wa.Right + 5000), ($wa.Y + 10))
+    $p3 = Lees-VensterPlek 'onzin'
+    $p4 = Lees-VensterPlek ('{0},{1},300,200,0' -f ($wa.X + 10), ($wa.Y + 10))
+    if ($p1 -and $p1.Max -and $p1.Vak.Width -eq 1100 -and -not $p2 -and -not $p3 -and -not $p4) { $script:klikRegels.Add('VENSTER    plek en maat worden onthouden; buiten beeld, te klein of onleesbaar: gewoon in het midden') }
+    else { $script:klikFouten.Add(('Venster onthouden: plek verkeerd gelezen (op scherm {0}, buiten beeld {1}, onzin {2}, te klein {3})' -f [bool]$p1, [bool]$p2, [bool]$p3, [bool]$p4)) }
+} catch { $script:klikFouten.Add('Venster onthouden: ' + $_.Exception.Message) }
+# Rust (1.18.0): na het openen van een pagina staat alles stil. Geen lichtje over de lijnen, geen glans over knoppen,
+# geen scanlijn bij de clip-hulp en geen bewegende aurora: een stap van de klok zonder muis tekent niets opnieuw.
+try {
+    $bw = $script:Bw; $wasT = $bw.TestTijd; $wasStil = $bw.Stil; $wasHulp = $script:hulpAan
+    $bw.Stil = $true; $bw.Aan = $true; $script:hulpAan = $true
+    Toon-Pagina 'Overzicht'; Bw-AllesKlaar; [System.Windows.Forms.Application]::DoEvents()
+    $tekent = 0
+    foreach ($d in 1..40) {
+        $bw.TestTijd = 500.0 + $d * 0.45     # 18 seconden: twee keer de oude golf van 9 seconden
+        $bw.Actief = $true
+        [void](Bw-Stap 0.45)
+        if ($bw.Teken) { $tekent++ }
+    }
+    $bw.TestTijd = $wasT; $bw.Stil = $wasStil; $script:hulpAan = $wasHulp; Bw-AllesKlaar
+    if ($tekent -eq 0) { $script:klikRegels.Add('RUST       18 seconden zonder muis (clip-hulp aan): niets beweegt en niets wordt opnieuw getekend') }
+    else { $script:klikFouten.Add(('Rust: zonder muis wordt in {0} van de 40 stappen toch iets opnieuw getekend' -f $tekent)) }
+} catch { $script:klikFouten.Add('Rust: ' + $_.Exception.Message + ' (regel ' + $_.InvocationInfo.ScriptLineNumber + ')') }
 Toon-Pagina 'Overzicht'
 $script:klikSluiter.Stop()

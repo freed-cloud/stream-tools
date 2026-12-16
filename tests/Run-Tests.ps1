@@ -1673,6 +1673,15 @@ $bron = Get-Content -Raw -LiteralPath $sa
 Check ($bron -match 'Animaties\s+=\s+\$true' -and $bron -match "'HookSoort', 'Animaties'") 'instelling Animaties: standaard aan en blijft bewaard bij Opslaan'
 Check ($bron -match 'StiltesKnippen = \$true' -and $bron -match '\$n\.StiltesKnippen = \[bool\]\$chkStiltes\.Checked' -and $bron -match '\$chkStiltes\.Checked = \[bool\]\$Inst\.StiltesKnippen') 'instelling "Dode stukken eruit": standaard aan, met een vinkje bij Instellingen > Viraal dat Opslaan bewaart (de kliktest op Windows klikt het echt)'
 Check ($bron -match 'catch \{\s*# Gaat er iets mis in de beweging[\s\S]{0,200}\$form\.Opacity = 1\.0') 'fout in de beweging: venster wordt altijd zichtbaar (geen onzichtbaar venster)'
+# 1.18.0: rust in het venster. Niets beweegt vanzelf (geen lichtje over de lijnen, glans over knoppen, scanlijn,
+# ademend logo of bewegende aurora) en een andere pagina wordt in een keer getekend.
+$bwStap = [regex]::Match($bron, '(?s)function Bw-Stap\(.*?\n\}').Value
+Check ($bwStap -and $bwStap -notmatch '% 9\.0' -and $bwStap -notmatch 'Aurora\.Vlakken' -and $bwStap -notmatch 'zijKop\.Invalidate' -and $bwStap -notmatch 'zijStatus\.Invalidate') 'rust: de klok laat niets vanzelf bewegen (geen golf van 9 seconden, geen aurora, logo of scanlijn)'
+Check ($bron -notmatch 'Een lichtje: bij het oplichten' -and $bron -notmatch 'Glans: elke 9 seconden' -and $bron -notmatch 'scanlijn heen en weer') 'rust: geen wit lichtje over de kaarten, geen glans over de knoppen, geen scanlijn bij de clip-hulp'
+Check ($bron -match '\$t = 0\.0\s+# de aurora staat stil') 'rust: de aurora-achtergrond staat stil'
+Check ($bron -match '(?s)function Toon-Pagina\(.*?SendMessage\(\$inhoud\.Handle, 0x000B, \[IntPtr\]::Zero.*?finally.*?0x000B, \[IntPtr\]1') 'pagina wisselen: eerst klaarzetten zonder tekenen (WM_SETREDRAW), daarna in een keer tekenen'
+Check ($bron -notmatch '\$form\.Opacity = 0\.0') 'opstarten zonder doorzichtig invloeien (geen zwarte flits)'
+Check ($bron -match "'Animaties', 'NamenOmgezet', 'Venster', 'UpdateOvergeslagen'") 'Opslaan bij Instellingen bewaart ook NamenOmgezet, Venster en UpdateOvergeslagen'
 
 ""
 if ($script:fails) { "MISLUKT: $script:fails test(s)"; exit 1 } else { 'ALLE TESTS GESLAAGD'; exit 0 }
