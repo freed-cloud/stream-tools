@@ -1478,6 +1478,21 @@ Check ($tg -eq "Weer een moment uit de stream! x`r`n`r`n#playingparentsnl #gamen
 Check ((GameHerkenning-TekstMetTag 'Alleen tekst' '#arma') -eq "Alleen tekst`r`n`r`n#arma`r`n") 'tekst zonder hashtags: nieuwe regel'
 Check ((GameHerkenning-Stream 'Kliplab 2026-12-07 17-38-02 moment 04 - staand') -eq '2026-12-07 17-38-02') 'stream uit de clipnaam'
 
+# Game herkennen aan de tekst in beeld (game-tekst.ps1): alleen het oordeel, het lezen zelf kan alleen op Windows.
+$gtSrc = Join-Path (Join-Path (Join-Path $repo 'Kliplab') 'app') 'game-tekst.ps1'
+$t=$null;$e=$null; [void][System.Management.Automation.Language.Parser]::ParseFile($gtSrc,[ref]$t,[ref]$e)
+Check ($e.Count -eq 0) "game-tekst.ps1 syntax ($($e.Count) fouten)"
+. $gtSrc
+$gtGames = @([pscustomobject]@{ Naam = 'GTA 6'; Tags = @('gta6', 'gtavi') }, [pscustomobject]@{ Naam = 'Arma Reforger'; Tags = @('armareforger', 'arma') }, [pscustomobject]@{ Naam = 'Fall Guys'; Tags = @('fallguys') })
+$gtGta = 'JASON & LUCIA  MAP  BRIEF  PROGRESS'; $gtArma = '[F] Toggle object ownership info'
+Check ((GameTekst-Oordeel @($gtGta, $gtGta, $gtGta, 'Follow 12') $gtGames).Game -eq 'GTA 6') 'tekst in beeld: GTA 6 herkend'
+Check ((GameTekst-Oordeel @($gtArma, 'YOU ARE CAPTURING THIS BASE', 'BASE UNDER ATTACK') $gtGames).Game -eq 'Arma Reforger') 'tekst in beeld: Arma Reforger herkend'
+Check ((GameTekst-Oordeel @($gtGta, $gtGta) $gtGames).Game -eq '') 'te weinig beelden: niet gokken'
+Check ((GameTekst-Oordeel @($gtGta, $gtGta, $gtGta, $gtArma, $gtArma, $gtArma) $gtGames).Game -eq '') 'twee games in een stream: niet gokken'
+Check ((GameTekst-Oordeel @('Restart mission', 'Restart mission', 'Retry checkpoint', 'Photo Studio') $gtGames).Game -eq '') 'alleen algemene woorden: niet gokken'
+Check ((GameTekst-Oordeel @('Party Grand Theft Auto VI', 'Party Grand Theft Auto VI', 'Party Grand Theft Auto VI', $gtArma, $gtArma, $gtArma) $gtGames).Game -eq 'Arma Reforger') 'gamenaam in het PS5-menu telt niet'
+Check ((GameTekst-Oordeel @() $gtGames).Game -eq '') 'geen tekst: niet gokken'
+
 $gr = Join-Path ([IO.Path]::GetTempPath()) 'kliplab-game-test'
 Remove-Item -Recurse -Force $gr -ErrorAction SilentlyContinue
 $soc = Join-Path $gr 'Socials'; $hulpT = Join-Path $gr 'Hulp'
