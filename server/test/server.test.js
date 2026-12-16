@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { route } from '../src/index.js';
+import { route, resetTwitchToken } from '../src/index.js';
 
 const env = {
   GOOGLE_CLIENT_ID: 'g-id', GOOGLE_CLIENT_SECRET: 'g-geheim',
@@ -98,4 +98,45 @@ test('instagram token: fout van Meta gaat door', async () => {
 test('onbekende route en GET op een POST-route geven 404', async () => {
   assert.equal((await route(new Request(base + '/google/token'), env)).status, 404);
   assert.equal((await route(post('/iets', {}), env, nepFetch([]))).status, 404);
+});
+
+// Twitch-categorie: welke game wordt er nu gestreamd?
+const twitchEnv = { ...env, TWITCH_CLIENT_ID: 'tw-id', TWITCH_CLIENT_SECRET: 'tw-geheim' };
+function nepTwitch(antwoorden) {
+  const calls = [];
+  const f = async (url, init = {}) => {
+    calls.push({ url: String(url), headers: init.headers || {}, body: init.body ? Object.fromEntries(new URLSearchParams(String(init.body))) : null });
+    const a = antwoorden.shift();
+    return new Response(JSON.stringify(a.body), { status: a.status || 200 });
+  };
+  f.calls = calls;
+  return f;
+}
+test('twitch: live game wordt gegeven, geheim blijft op de server', async () => {
+  resetTwitchToken();
+  const f = nepTwitch([{ body: { access_token: 'app', expires_in: 5000000 } }, { body: { data: [{ game_name: 'Grand Theft Auto VI', game_id: '1', started_at: '2026-12-16T20:00:00Z' }] } }]);
+  const r = await route(new Request(base + '/twitch/game?login=PlayingParentsNL'), twitchEnv, f);
+  const j = await r.json();
+  assert.equal(r.status, 200);
+  assert.deepEqual([j.live, j.game], [true, 'Grand Theft Auto VI']);
+  assert.equal(f.calls[0].body.client_secret, 'tw-geheim');
+  assert.equal(f.calls[1].url, 'https://api.twitch.tv/helix/streams?user_login=playingparentsnl');
+  assert.equal(f.calls[1].headers.Authorization, 'Bearer app');
+  assert.ok(!JSON.stringify(j).includes('geheim'));
+  // Token wordt hergebruikt.
+  const f2 = nepTwitch([{ body: { data: [] } }]);
+  const j2 = await (await route(new Request(base + '/twitch/game?login=playingparentsnl'), twitchEnv, f2)).json();
+  assert.deepEqual([j2.live, j2.game, f2.calls.length], [false, '', 1]);
+});
+test('twitch: verlopen token wordt een keer vernieuwd', async () => {
+  const f = nepTwitch([{ status: 401, body: {} }, { body: { access_token: 'nieuw', expires_in: 3600 } }, { body: { data: [{ game_name: 'Arma Reforger' }] } }]);
+  const j = await (await route(new Request(base + '/twitch/game?login=playingparentsnl'), twitchEnv, f)).json();
+  assert.equal(j.game, 'Arma Reforger');
+  assert.equal(f.calls[2].headers.Authorization, 'Bearer nieuw');
+});
+test('twitch: niet ingesteld en foute naam', async () => {
+  const f = nepTwitch([]);
+  assert.equal((await route(new Request(base + '/twitch/game?login=playingparentsnl'), env, f)).status, 503);
+  assert.equal((await route(new Request(base + '/twitch/game?login=x%20y'), twitchEnv, f)).status, 400);
+  assert.equal(f.calls.length, 0);
 });

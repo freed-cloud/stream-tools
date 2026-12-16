@@ -31,6 +31,7 @@ export async function route(request, env, doFetch = fetch) {
   if (request.method === 'GET' && p === '/') return new Response('Kliplab-server', { headers: { 'content-type': 'text/plain; charset=utf-8' } });
   if (request.method === 'GET' && p === '/config') return json(publicConfig(env));
   if (request.method === 'GET' && p === '/terug/instagram') return instagramTerug(url);
+  if (request.method === 'GET' && p === '/twitch/game') return twitchGame(url, env, doFetch);
   if (request.method !== 'POST') return json({ error: 'not_found' }, 404);
 
   const body = await readBody(request);
@@ -109,6 +110,41 @@ async function instagramToken(doFetch, env, url, body) {
   const t = await r.json().catch(() => ({}));
   if (!r.ok || !t.access_token) return json(t, r.ok ? 400 : r.status);
   return json({ access_token: t.access_token, token_type: t.token_type || '', expires_in: t.expires_in || 0 });
+}
+
+// Welke game speelt een kanaal nu op Twitch (de categorie van de stream)? Kliplab vraagt dit tijdens het opnemen,
+// zodat clips vanzelf de juiste game krijgen. Alleen openbare gegevens; er wordt niets opgeslagen.
+// Instellen: TWITCH_CLIENT_ID in [vars] en wrangler secret put TWITCH_CLIENT_SECRET (app op dev.twitch.tv).
+let twitchToken = { token: '', tot: 0 };
+export function resetTwitchToken() { twitchToken = { token: '', tot: 0 }; }
+async function twitchAppToken(env, doFetch, opnieuw = false) {
+  if (!opnieuw && twitchToken.token && Date.now() < twitchToken.tot) return twitchToken.token;
+  const r = await doFetch('https://id.twitch.tv/oauth2/token', {
+    method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ client_id: env.TWITCH_CLIENT_ID, client_secret: env.TWITCH_CLIENT_SECRET, grant_type: 'client_credentials' }),
+  });
+  const t = await r.json().catch(() => ({}));
+  if (!r.ok || !t.access_token) return '';
+  twitchToken = { token: t.access_token, tot: Date.now() + Math.max(60, (t.expires_in || 3600) - 300) * 1000 };
+  return twitchToken.token;
+}
+async function twitchGame(url, env, doFetch) {
+  const login = String(url.searchParams.get('login') || '').trim().toLowerCase().replace(/^[@#]/, '');
+  if (!/^[a-z0-9_]{3,25}$/.test(login)) return fout('invalid_request', 'login (Twitch-kanaalnaam) klopt niet.');
+  if (!env.TWITCH_CLIENT_ID || !env.TWITCH_CLIENT_SECRET) return json({ error: 'niet_ingesteld', error_description: 'Twitch is nog niet ingesteld op de Kliplab-server.' }, 503);
+  for (let poging = 0; poging < 2; poging++) {
+    const token = await twitchAppToken(env, doFetch, poging > 0);
+    if (!token) return json({ error: 'twitch_fout', error_description: 'Twitch gaf geen toegang (controleer TWITCH_CLIENT_ID en TWITCH_CLIENT_SECRET).' }, 502);
+    const r = await doFetch(`https://api.twitch.tv/helix/streams?user_login=${encodeURIComponent(login)}`, {
+      headers: { 'Client-Id': env.TWITCH_CLIENT_ID, Authorization: `Bearer ${token}` },
+    });
+    if (r.status === 401 && poging === 0) continue;          // token verlopen: een keer een nieuwe halen
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) return json({ error: 'twitch_fout', error_description: `Twitch gaf code ${r.status}.` }, 502);
+    const s = Array.isArray(j.data) && j.data.length ? j.data[0] : null;
+    return json({ live: !!s, game: s ? String(s.game_name || '') : '', game_id: s ? String(s.game_id || '') : '', started_at: s ? String(s.started_at || '') : '' });
+  }
+  return json({ error: 'twitch_fout', error_description: 'Twitch gaf geen toegang.' }, 502);
 }
 
 async function proxyForm(doFetch, target, fields) {

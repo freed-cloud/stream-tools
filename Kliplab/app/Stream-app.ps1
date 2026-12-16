@@ -25,11 +25,7 @@ try {
 } catch { }
 
 # ---------- paden ----------
-<<<<<<< HEAD
-$KliplabVersie = '1.15.1'
-=======
-$KliplabVersie = '1.16.0'
->>>>>>> origin/t-m95b50
+$KliplabVersie = '1.17.0'
 $app     = $PSScriptRoot                                           # programmabestanden
 . (Join-Path $app 'onderdelen.ps1')                                # standaardmappen, ffmpeg en Python zoeken
 . (Join-Path $app 'kliplab-namen.ps1')                             # alles heet Kliplab (clips, gegevens, taak)

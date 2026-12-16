@@ -2,7 +2,12 @@
 
 **Installeren:** download `Kliplab-Setup.exe` hieronder en dubbelklik. Geen beheerdersrechten nodig. Een eerdere versie van Kliplab wordt netjes bijgewerkt; je instellingen en koppelingen blijven staan.
 
-**Nieuw in 1.16.0: knop Pro-bewerking**
+**Nieuw in 1.17.0: Kliplab weet zelf welke game je speelt**
+- *Game via Twitch:* tijdens het opnemen kijkt Kliplab elke 5 minuten welke categorie er op je Twitch-stream staat. Elke clip krijgt de game die op dat moment live stond, ook als je halverwege de stream van game wisselt. Zo gaan nieuwe clips meteen mee in de wachtrij, zonder Claude en zonder dat je iets hoeft te kiezen.
+- *Game aan de tekst in beeld:* na een opname leest Kliplab met de tekstlezer van Windows wat de game in beeld zet (bijvoorbeeld "Jason & Lucia" in GTA 6, "Capturing this base" in Arma Reforger). Zo herkent hij ook streams zonder Twitch-gegevens. Gratis, zonder internet en zonder Claude. Nu voor GTA 6 en Arma Reforger.
+- *Je Twitch-naam* staat bij *Instellingen > Kanaalnaam* (bij de meeste mensen al ingevuld). Weet Kliplab het toch niet, dan vraagt hij het nog zoals voorheen.
+
+**Ook in 1.16.0: knop Pro-bewerking**
 - *Pro-bewerking:* bij *Posten* staat een nieuwe knop **Pro-bewerking**. Die maakt de gekozen clip opnieuw, zoals een professionele clipper hem zou bewerken: het beeld staat even stil vlak voor de clou (met een witte flits en een "bandstop"-geluid), het spelbeeld zoomt licht in en uit bij elke knip en kort op de belangrijkste woorden, die woorden krijgen een "plop", de hooktekst blijft klein in beeld staan en onderin het spelbeeld loopt een voortgangsbalk mee. Alles van *Viraal* staat daarbij aan (sterke start, hooktekst, ondertitels, zoom, dode stukken eruit, clipstijl). De oude versie gaat naar *_Oude versies*.
 - *Alle clips tegelijk:* *Posten > Meer > Alle clips in de wachtrij: Pro-bewerking*. Wil je het voor elke nieuwe clip, zet dan het vinkje *Pro-bewerking bij elke nieuwe clip* aan bij *Instellingen > Viraal*.
 - Gemaakt op verzoek van kijkers (meer clipbait, geluidseffecten en echt grappige clips). Alle geluiden maakt Kliplab zelf, dus geen rechtenproblemen.

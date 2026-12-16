@@ -1539,6 +1539,21 @@ Check ($tg -eq "Weer een moment uit de stream! x`r`n`r`n#playingparentsnl #gamen
 Check ((GameHerkenning-TekstMetTag 'Alleen tekst' '#arma') -eq "Alleen tekst`r`n`r`n#arma`r`n") 'tekst zonder hashtags: nieuwe regel'
 Check ((GameHerkenning-Stream 'Kliplab 2026-12-07 17-38-02 moment 04 - staand') -eq '2026-12-07 17-38-02') 'stream uit de clipnaam'
 
+# Game herkennen aan de tekst in beeld (game-tekst.ps1): alleen het oordeel, het lezen zelf kan alleen op Windows.
+$gtSrc = Join-Path (Join-Path (Join-Path $repo 'Kliplab') 'app') 'game-tekst.ps1'
+$t=$null;$e=$null; [void][System.Management.Automation.Language.Parser]::ParseFile($gtSrc,[ref]$t,[ref]$e)
+Check ($e.Count -eq 0) "game-tekst.ps1 syntax ($($e.Count) fouten)"
+. $gtSrc
+$gtGames = @([pscustomobject]@{ Naam = 'GTA 6'; Tags = @('gta6', 'gtavi') }, [pscustomobject]@{ Naam = 'Arma Reforger'; Tags = @('armareforger', 'arma') }, [pscustomobject]@{ Naam = 'Fall Guys'; Tags = @('fallguys') })
+$gtGta = 'JASON & LUCIA  MAP  BRIEF  PROGRESS'; $gtArma = '[F] Toggle object ownership info'
+Check ((GameTekst-Oordeel @($gtGta, $gtGta, $gtGta, 'Follow 12') $gtGames).Game -eq 'GTA 6') 'tekst in beeld: GTA 6 herkend'
+Check ((GameTekst-Oordeel @($gtArma, 'YOU ARE CAPTURING THIS BASE', 'BASE UNDER ATTACK') $gtGames).Game -eq 'Arma Reforger') 'tekst in beeld: Arma Reforger herkend'
+Check ((GameTekst-Oordeel @($gtGta, $gtGta) $gtGames).Game -eq '') 'te weinig beelden: niet gokken'
+Check ((GameTekst-Oordeel @($gtGta, $gtGta, $gtGta, $gtArma, $gtArma, $gtArma) $gtGames).Game -eq '') 'twee games in een stream: niet gokken'
+Check ((GameTekst-Oordeel @('Restart mission', 'Restart mission', 'Retry checkpoint', 'Photo Studio') $gtGames).Game -eq '') 'alleen algemene woorden: niet gokken'
+Check ((GameTekst-Oordeel @('Party Grand Theft Auto VI', 'Party Grand Theft Auto VI', 'Party Grand Theft Auto VI', $gtArma, $gtArma, $gtArma) $gtGames).Game -eq 'Arma Reforger') 'gamenaam in het PS5-menu telt niet'
+Check ((GameTekst-Oordeel @() $gtGames).Game -eq '') 'geen tekst: niet gokken'
+
 $gr = Join-Path ([IO.Path]::GetTempPath()) 'kliplab-game-test'
 Remove-Item -Recurse -Force $gr -ErrorAction SilentlyContinue
 $soc = Join-Path $gr 'Socials'; $hulpT = Join-Path $gr 'Hulp'
@@ -1578,6 +1593,37 @@ $n = Kliplab-ZetGame -Socials $soc -Hulp $hulpT -Games $gamesT -Game 'Arma Refor
 Check ($n -eq 1 -and [IO.File]::ReadAllText((Join-Path $soc 'Kliplab 2026-11-18 22-05-45 moment 01 - tekst.txt')) -match '#armareforger' -and
     [IO.File]::ReadAllText((Join-Path $soc 'Kliplab 2026-11-18 22-05-45 moment 02 - tekst.txt')) -notmatch '#arma') 'game voor alleen een clip'
 Check ((Get-GameFromText ([IO.File]::ReadAllText((Join-Path $soc 'Kliplab 2026-12-07 17-38-02 moment 01 - tekst.txt')))) -eq 'GTA 6') 'Clip-poster herkent de game in de aangevulde tekst'
+
+"== Twitch-categorie (welke game stond er live tijdens de clip)"
+$gamesTw = @(GameHerkenning-GamesUit @([ordered]@{ Naam = 'GTA 6'; Tags = @('gta6', 'gtavi') }, [ordered]@{ Naam = 'Arma Reforger'; Tags = @('armareforger', 'arma') }, [ordered]@{ Naam = 'Fall Guys'; Tags = @('fallguys') }))
+Check ((GameHerkenning-TwitchNaarGame 'Grand Theft Auto VI' $gamesTw) -eq 'GTA 6') 'Twitch "Grand Theft Auto VI" = GTA 6 (beginletters gtavi)'
+Check ((GameHerkenning-TwitchNaarGame 'Arma Reforger' $gamesTw) -eq 'Arma Reforger') 'Twitch "Arma Reforger"'
+Check ((GameHerkenning-TwitchNaarGame 'Fall Guys' $gamesTw) -eq 'Fall Guys') 'Twitch "Fall Guys"'
+Check ((GameHerkenning-TwitchNaarGame 'Just Chatting' $gamesTw) -eq '') 'Twitch "Just Chatting" is geen game'
+# Stream 16-12 om 20:00. Om 20:00 en 20:05 GTA, om 21:30 Arma. Moment 01 begint na 5 min, moment 02 na 95 min.
+$knip = Join-Path $gr 'Knippen'; New-Item -ItemType Directory -Force $knip | Out-Null
+[IO.File]::WriteAllLines((Join-Path $knip '2026-12-16 20-00-00.gedaan.txt'), [string[]]@('300.0;30.0;Kliplab 2026-12-16 20-00-00 moment 01.mp4;actie;1;2;0.9', '5700.0;30.0;Kliplab 2026-12-16 20-00-00 moment 02.mp4;actie;1;2;0.8'))
+[IO.File]::WriteAllLines((Join-Path $hulpT 'twitch-games.txt'), [string[]]@('2026-12-16 20:00:30;Grand Theft Auto VI', '2026-12-16 20:05:30;Grand Theft Auto VI', '2026-12-16 21:30:10;Arma Reforger'))
+Check ((GameHerkenning-ClipTijd $hulpT 'Kliplab 2026-12-16 20-00-00 moment 02') -eq [datetime]'2026-12-16 21:35:00') 'tijd van de clip uit de kniplijst'
+Check ((Kliplab-TwitchGame $hulpT 'Kliplab 2026-12-16 20-00-00 moment 01' $gamesTw) -eq 'GTA 6') 'clip aan het begin: GTA 6'
+Check ((Kliplab-TwitchGame $hulpT 'Kliplab 2026-12-16 20-00-00 moment 02' $gamesTw) -eq 'Arma Reforger') 'clip na de wissel: Arma Reforger'
+Check ((Kliplab-StreamGame $hulpT 'Kliplab 2026-12-16 20-00-00 moment 02' $gamesTw) -eq 'Arma Reforger') 'maak-staand krijgt de Twitch-game'
+Check ((Kliplab-TwitchGame $hulpT 'Kliplab 2026-12-20 20-00-00 moment 01' $gamesTw) -eq '') 'andere dag: geen Twitch-game'
+Maak-Clip '2026-12-16 20-00-00' 1 ''; Maak-Clip '2026-12-16 20-00-00' 2 ''
+$r = Kliplab-HerkenGames -Socials $soc -Hulp $hulpT -ConfigPad $cfgT -StatusPad $stT
+Check ($r.Gezet -eq 2 -and @($r.Vragen | Where-Object { $_.Stream -eq '2026-12-16 20-00-00' }).Count -eq 0) "clips via Twitch aangevuld zonder te vragen (gezet $($r.Gezet))"
+Check ([IO.File]::ReadAllText((Join-Path $soc 'Kliplab 2026-12-16 20-00-00 moment 02 - tekst.txt')) -match '#armareforger') 'clip na de wissel krijgt #armareforger'
+Check ((Get-Content -Raw -LiteralPath (Join-Path $soc 'Kliplab 2026-12-16 20-00-00 moment 01 - info.json') | ConvertFrom-Json).gamebron -eq 'twitch') 'bron is twitch'
+# Ophalen bij de server (nagebootst).
+function Invoke-RestMethod { param($Uri, $TimeoutSec) $script:twUri = $Uri; [pscustomobject]@{ live = $true; game = 'Fall Guys' } }
+$g = Kliplab-VolgTwitch $hulpT 'https://kliplab.example/' '@PlayingParentsNL'
+Check ($g -eq 'Fall Guys' -and $script:twUri -eq 'https://kliplab.example/twitch/game?login=playingparentsnl') "game opgehaald bij de server ($script:twUri)"
+Check (@(Lees-TwitchGames $hulpT)[-1].Game -eq 'Fall Guys') 'meting bewaard'
+function Invoke-RestMethod { param($Uri, $TimeoutSec) [pscustomobject]@{ live = $false; game = '' } }
+Check ((Kliplab-VolgTwitch $hulpT 'https://kliplab.example' 'playingparentsnl') -eq '') 'niet live: niets bewaard'
+function Invoke-RestMethod { param($Uri, $TimeoutSec) throw 'geen internet' }
+Check ($null -eq (Kliplab-VolgTwitch $hulpT 'https://kliplab.example' 'playingparentsnl')) 'geen internet: geen fout, wel $null'
+Remove-Item function:Invoke-RestMethod
 Remove-Item -Recurse -Force $gr -ErrorAction SilentlyContinue
 # De Clip-poster hierboven zette $KliplabServer op de echte server; de accounttest hieronder moet een onbereikbare server gebruiken.
 $KliplabServer = ''
