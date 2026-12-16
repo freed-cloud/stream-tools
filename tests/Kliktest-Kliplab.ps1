@@ -471,12 +471,12 @@ try {
     $toets = $form.GetType().GetMethod('OnKeyDown', [Reflection.BindingFlags]'NonPublic,Instance')
     $goed = 0
     foreach ($paar in @(@('D2', 'Clips'), @('D3', 'Posten'), @('D4', 'Instellingen'), @('NumPad1', 'Overzicht'), @('D1', 'Overzicht'))) {
-        $ka = New-Object System.Windows.Forms.KeyEventArgs(([System.Windows.Forms.Keys]::Control -bor [System.Windows.Forms.Keys]$paar[0]))
-        [void]$toets.Invoke($form, @($ka)); [System.Windows.Forms.Application]::DoEvents()
+        $ka = [System.Windows.Forms.KeyEventArgs]::new(([System.Windows.Forms.Keys]::Control -bor [System.Windows.Forms.Keys]$paar[0]))
+        [void]$toets.Invoke($form, [object[]]@($ka)); [System.Windows.Forms.Application]::DoEvents()
         if ($paginas[$paar[1]].Visible -and $script:huidigePagina -eq $paar[1]) { $goed++ } else { $script:klikFouten.Add(('Sneltoets Ctrl+{0} opent {1} niet (open: {2})' -f $paar[0], $paar[1], $script:huidigePagina)) }
     }
-    $ka = New-Object System.Windows.Forms.KeyEventArgs([System.Windows.Forms.Keys]::F5)
-    [void]$toets.Invoke($form, @($ka)); [System.Windows.Forms.Application]::DoEvents()
+    $ka = [System.Windows.Forms.KeyEventArgs]::new([System.Windows.Forms.Keys]::F5)
+    [void]$toets.Invoke($form, [object[]]@($ka)); [System.Windows.Forms.Application]::DoEvents()
     if ($script:huidigePagina -ne 'Overzicht' -or -not $ka.Handled) { $script:klikFouten.Add('Sneltoets F5 ververst de open pagina niet') } else { $goed++ }
     if ($goed -eq 6) { $script:klikRegels.Add('SNELTOETS  Ctrl+1/2/3/4 (ook op het numerieke deel) openen de juiste pagina, F5 ververst') }
 } catch { $script:klikFouten.Add('Sneltoetsen: ' + $_.Exception.Message + ' (regel ' + $_.InvocationInfo.ScriptLineNumber + ')') }

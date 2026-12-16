@@ -2791,8 +2791,14 @@ function Refresh-List {
         } else { $txtPLog.Text = 'Nog niets gepost.' }
     } catch { Set-Status ('Lijst bijwerken mislukt: ' + $_.Exception.Message) }
 }
+# De Windows-taak voor automatisch posten nakijken (en zo nodig herstellen) kost een paar honderd ms per taak;
+# dat hoeft niet bij elke klik op Posten: hooguit 1 keer per 10 minuten (ook bij het opstarten).
+$script:postTaakLaatst = [datetime]::MinValue
 function Ververs-Posten {
-    try { [void](Controleer-PostTaak) } catch { }
+    if (((Get-Date) - $script:postTaakLaatst).TotalMinutes -ge 10) {
+        $script:postTaakLaatst = Get-Date
+        try { [void](Controleer-PostTaak) } catch { }
+    }
     if (-not $script:ytJob) { Refresh-List }
 }
 $lvPost.Add_SelectedIndexChanged({
@@ -3690,6 +3696,12 @@ if ($env:KLIPLAB_ROOKTEST) {
             $tijdVerslag += ('TIJD Overzicht verversen: {0:N0} ms (3 keer: {1})' -f (($ms | Measure-Object -Average).Average), (($ms | ForEach-Object { '{0:N0}' -f $_ }) -join ', '))
             $ms = @(); foreach ($p in @('Clips', 'Posten', 'Instellingen', 'Overzicht')) { $sw = [Diagnostics.Stopwatch]::StartNew(); Toon-Pagina $p; [System.Windows.Forms.Application]::DoEvents(); $ms += ('{0} {1:N0} ms' -f $p, $sw.Elapsed.TotalMilliseconds) }
             $tijdVerslag += ('TIJD pagina openen: ' + ($ms -join ', '))
+            $sw = [Diagnostics.Stopwatch]::StartNew(); try { [void](Controleer-PostTaak) } catch { }; $a = $sw.Elapsed.TotalMilliseconds
+            $sw = [Diagnostics.Stopwatch]::StartNew(); try { Refresh-List } catch { }; $b = $sw.Elapsed.TotalMilliseconds
+            $sw = [Diagnostics.Stopwatch]::StartNew(); try { Ververs-Koppelingen } catch { }; $c = $sw.Elapsed.TotalMilliseconds
+            $sw = [Diagnostics.Stopwatch]::StartNew(); try { [void](Zoeker-Installatie-Status) } catch { }; $d = $sw.Elapsed.TotalMilliseconds
+            $sw = [Diagnostics.Stopwatch]::StartNew(); try { [void](Zoeker-Klaar) } catch { }; $e2 = $sw.Elapsed.TotalMilliseconds
+            $tijdVerslag += ('TIJD onderdelen: posttaak nakijken {0:N0} ms, lijst posten {1:N0} ms, koppelingen {2:N0} ms, zoeker-status {3:N0} ms, zoeker-klaar {4:N0} ms' -f $a, $b, $c, $d, $e2)
         } catch { $fouten += ('tijd meten: ' + $_.Exception.Message + ' (regel ' + $_.InvocationInfo.ScriptLineNumber + ')') }
         # Beweging: beeldjes voor een filmpje en meten hoeveel rekenkracht het kost (alleen in de test met schermafbeeldingen).
         $bwVerslag = @()
@@ -3794,7 +3806,7 @@ $form.Add_Shown({
             elseif ($oud.TargetPath -like '*.bat') { Zet-Opstarten $true }
         }
     } catch { }
-    try { [void](Controleer-PostTaak) } catch { }
+    try { [void](Controleer-PostTaak); $script:postTaakLaatst = Get-Date } catch { }
     $klaarVoorStart = $false; try { $klaarVoorStart = Ververs-AanDeSlag } catch { }
     if ($eersteKeer -or -not $klaarVoorStart) { Toon-Pagina 'Aan de slag' } else { Toon-Pagina 'Overzicht' }
     # Een keer na de update naar 1.6: aanbieden om de clips in de wachtrij opnieuw te maken
