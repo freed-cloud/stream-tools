@@ -306,9 +306,11 @@ try {
         $script:klikRegels.Add('TWITCH     nog een keer Nu clips maken: geen dubbele Twitch-clips')
         $vk = Zoek-Ctl $f 'Vanzelf Twitch-clips maken'
         if (-not $vk.Checked) { throw 'vinkje "Vanzelf Twitch-clips maken" staat niet aan na koppelen' }
-        $vk.PerformClick(); [System.Windows.Forms.Application]::DoEvents()
-        if ((Get-Koppeling $TwitchFile).Auto) { throw 'vinkje uitzetten werd niet bewaard' }
-        $vk.PerformClick(); [System.Windows.Forms.Application]::DoEvents()
+        # Een echte muisklik op het vinkje (Windows-berichten), zoals de gebruiker klikt.
+        $vkPunt = [IntPtr]((([int]($vk.Height / 2)) -shl 16) -bor 8)
+        [void][KliplabTest.Muis]::Klik($vk.Handle, $vkPunt, $false); [System.Windows.Forms.Application]::DoEvents()
+        if ($vk.Checked -or (Get-Koppeling $TwitchFile).Auto) { throw 'vinkje uitzetten werd niet bewaard' }
+        [void][KliplabTest.Muis]::Klik($vk.Handle, $vkPunt, $false); [System.Windows.Forms.Application]::DoEvents()
         if (-not (Get-Koppeling $TwitchFile).Auto) { throw 'vinkje weer aanzetten werd niet bewaard' }
         $script:klikRegels.Add('TWITCH     vinkje Vanzelf uit en weer aan: bewaard')
         # Ontkoppelen vraagt eerst; de test antwoordt Nee, dan blijft de koppeling.
