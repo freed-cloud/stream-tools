@@ -240,6 +240,96 @@ try {
     else { $script:klikRegels.Add('SOORT      venster "Wat ga je posten?" geopend, ingevuld en vastgelegd') }
 } catch { $script:klikFouten.Add('Wat ga je posten: ' + $_.Exception.Message) }
 finally { $env:KLIPLAB_SOORT_SCHERM = ''; $script:klikSluiter.Start() }
+# Twitch-clips: het venster eerst zonder koppeling, daarna met een nep-koppeling en een nep-Twitch (er gaat niets naar
+# het echte Twitch). Elke knop behalve "Twitch koppelen" (opent de browser om in te loggen) wordt aangeklikt.
+function Zoek-Ctl($c, [string]$tekst) {
+    foreach ($k in $c.Controls) {
+        if ($k.Text -eq $tekst) { return $k }
+        if ($k.HasChildren) { $r = Zoek-Ctl $k $tekst; if ($r) { return $r } }
+    }
+    return $null
+}
+function Test-TwitchVenster([string]$naam, [scriptblock]$doe) {
+    $script:twFout = ''; $script:twGedaan = $false; $script:twDoe = $doe; $script:twNaam = $naam
+    $tm = New-Object System.Windows.Forms.Timer; $tm.Interval = 300
+    $tm.Add_Tick({
+        $f = @([System.Windows.Forms.Application]::OpenForms | Where-Object { $_.Text -like 'Twitch-clips*' -and $_.Visible }) | Select-Object -First 1
+        if (-not $f) { return }
+        $this.Stop()
+        try { & $script:twDoe $f; Save-Shot $f (Join-Path $schermMap ('kliplab-twitch-' + $script:twNaam + '.png')) } catch { $script:twFout = $_.Exception.Message + ' (regel ' + $_.InvocationInfo.ScriptLineNumber + ')' }
+        $script:twGedaan = $true; $f.Close()
+    })
+    $tm.Start()
+    try { Show-Twitch } finally { $tm.Stop(); $tm.Dispose() }
+    if (-not $script:twGedaan) { $script:klikFouten.Add('Twitch-clips (' + $naam + '): venster ging niet open') }
+    if ($script:twFout) { $script:klikFouten.Add('Twitch-clips (' + $naam + '): ' + $script:twFout) }
+}
+$script:klikSluiter.Stop()
+$twApiOud = ${function:script:Invoke-TwitchApi}
+try {
+    Remove-Item -LiteralPath $TwitchFile -ErrorAction SilentlyContinue
+    Test-TwitchVenster 'niet-gekoppeld' {
+        param($f)
+        if ((Zoek-Ctl $f 'Nu clips maken').Enabled) { throw '"Nu clips maken" hoort grijs te zijn zonder koppeling' }
+        if ((Zoek-Ctl $f 'Ontkoppelen').Enabled) { throw '"Ontkoppelen" hoort grijs te zijn zonder koppeling' }
+        if (-not (Zoek-Ctl $f 'Niet gekoppeld.')) { throw 'tekst "Niet gekoppeld." ontbreekt' }
+        if (-not (Zoek-Ctl $f 'Twitch koppelen')) { throw 'knop "Twitch koppelen" ontbreekt' }
+        $script:klikRegels.Add('TWITCH     venster zonder koppeling: Nu clips maken en Ontkoppelen grijs, knop Twitch koppelen (niet aangeklikt: opent de browser)')
+    }
+    # Nep-koppeling (sleutels versleuteld zoals echt) en nep-Twitch: een opgeslagen uitzending die de testclips van november bevat.
+    [pscustomobject]@{ ClientId = 'nep-client'; UserId = '4242'; Login = 'playingparentsnl'; Naam = 'playingparentsnl'; Auto = $true
+        Access = (Protect-Text 'nep-toegang'); AccessTot = (Get-Date).ToUniversalTime().AddHours(3).ToString('o'); Refresh = (Protect-Text 'nep-ververs') } | ConvertTo-Json | Set-Content -LiteralPath $TwitchFile -Encoding UTF8
+    $script:twClips = New-Object System.Collections.Generic.List[object]
+    ${function:script:Invoke-TwitchApi} = {
+        param([string]$methode, [string]$pad, $query)
+        if ($pad -eq '/videos') { return [pscustomobject]@{ data = @([pscustomobject]@{ id = '777'; type = 'archive'; created_at = '2026-11-01T00:00:00Z'; duration = '1000h0m0s' }) } }
+        if ($pad -eq '/videos/clips' -and $methode -eq 'Post') { $script:twClips.Add($query); return [pscustomobject]@{ data = @([pscustomobject]@{ id = ('NepClip' + $script:twClips.Count); edit_url = 'https://www.twitch.tv/x/clip/x' }) } }
+        throw ('onverwachte Twitch-aanroep ' + $methode + ' ' + $pad)
+    }
+    Test-TwitchVenster 'gekoppeld' {
+        param($f)
+        if (-not (Zoek-Ctl $f 'Gekoppeld: playingparentsnl')) { throw 'naam van het gekoppelde account staat er niet' }
+        $nu = Zoek-Ctl $f 'Nu clips maken'
+        if (-not $nu.Enabled) { throw '"Nu clips maken" staat grijs terwijl Twitch gekoppeld is' }
+        $nu.PerformClick(); [System.Windows.Forms.Application]::DoEvents()
+        $st = @($f.Controls | Where-Object { $_ -is [System.Windows.Forms.Label] -and $_.Text -like '*Twitch-clip*' }) | Select-Object -First 1
+        if ($script:twClips.Count -lt 1) { throw ('"Nu clips maken" maakte geen enkele Twitch-clip (melding: ' + $(if ($st) { $st.Text } else { 'geen' }) + ')') }
+        foreach ($q in $script:twClips) {
+            if ($q.broadcaster_id -ne '4242' -or $q.editor_id -ne '4242' -or $q.vod_id -ne '777') { throw 'verkeerd kanaal of verkeerde uitzending in de aanvraag' }
+            if ([double]$q.duration -lt 5 -or [double]$q.duration -gt 60 -or [int]$q.vod_offset -lt [double]$q.duration) { throw ('lengte of tijd klopt niet: ' + $q.duration + ' s tot ' + $q.vod_offset) }
+            if (-not $q.title -or $q.title -match '#') { throw ('titel klopt niet: ' + $q.title) }
+        }
+        $script:klikRegels.Add(('TWITCH     Nu clips maken: {0} Twitch-clip(s) aangevraagd bij de nep-Twitch, bijv. "{1}" ({2} s); melding: {3}' -f $script:twClips.Count, $script:twClips[0].title, $script:twClips[0].duration, $(if ($st) { $st.Text } else { '' })))
+        $n1 = $script:twClips.Count
+        $nu.PerformClick(); [System.Windows.Forms.Application]::DoEvents()
+        if ($script:twClips.Count -ne $n1) { throw 'nog een keer klikken maakte dezelfde momenten opnieuw' }
+        $script:klikRegels.Add('TWITCH     nog een keer Nu clips maken: geen dubbele Twitch-clips')
+        $vk = Zoek-Ctl $f 'Vanzelf Twitch-clips maken'
+        if (-not $vk.Checked) { throw 'vinkje "Vanzelf Twitch-clips maken" staat niet aan na koppelen' }
+        $vk.PerformClick(); [System.Windows.Forms.Application]::DoEvents()
+        if ((Get-Koppeling $TwitchFile).Auto) { throw 'vinkje uitzetten werd niet bewaard' }
+        $vk.PerformClick(); [System.Windows.Forms.Application]::DoEvents()
+        if (-not (Get-Koppeling $TwitchFile).Auto) { throw 'vinkje weer aanzetten werd niet bewaard' }
+        $script:klikRegels.Add('TWITCH     vinkje Vanzelf uit en weer aan: bewaard')
+        # Ontkoppelen vraagt eerst; de test antwoordt Nee, dan blijft de koppeling.
+        $nee = New-Object System.Windows.Forms.Timer; $nee.Interval = 300
+        $nee.Add_Tick({ try { foreach ($t in [KliplabTest.Dialogen]::Sluit()) { $script:twVraag = $t } } catch { } })
+        $script:twVraag = ''; $nee.Start()
+        try { (Zoek-Ctl $f 'Ontkoppelen').PerformClick() } finally { $nee.Stop(); $nee.Dispose() }
+        if (-not (Test-TwitchGekoppeld)) { throw 'Ontkoppelen met Nee haalde de koppeling toch weg' }
+        $script:klikRegels.Add('TWITCH     Ontkoppelen met Nee: koppeling blijft (vraag: ' + ($script:twVraag -replace '\s+', ' ') + ')')
+    }
+    Toon-Pagina 'Instellingen'; Ververs-Koppelingen; [System.Windows.Forms.Application]::DoEvents()
+    if ($lKoppel.Text -notlike '*Twitch-clips: gekoppeld, clips gaan vanzelf*') { $script:klikFouten.Add('Instellingen: koppelingen tonen Twitch niet als gekoppeld') }
+    else { $script:klikRegels.Add('TWITCH     Instellingen > Koppelingen toont: Twitch-clips gekoppeld') }
+    Bewaar-Scherm 'kliplab-instellingen-koppelingen-twitch'
+} catch { $script:klikFouten.Add('Twitch-clips: ' + $_.Exception.Message + ' (regel ' + $_.InvocationInfo.ScriptLineNumber + ')') }
+finally {
+    ${function:script:Invoke-TwitchApi} = $twApiOud
+    Remove-Item -LiteralPath $TwitchFile -ErrorAction SilentlyContinue
+    try { Ververs-Koppelingen } catch { }
+    $script:klikSluiter.Start()
+}
 # Wacht tot een kanaalwissel (kleurovergang en kaartje) klaar is.
 function Wacht-Overgang {
     for ($i = 0; $i -lt 60 -and $script:Overgang; $i++) { [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 50 }

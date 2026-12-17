@@ -959,6 +959,11 @@ if (-not $ffmpegCmd -or -not $ffprobeCmd -or -not $pyNumpy) {
     Check ([math]::Abs([double]$info.duur - $duur) -lt 0.6) 'lengte in info.json klopt met de video'
     Check ($info -and [int]$info.versie -eq 2 -and ([int]$info.zoom -ge 1) -eq $script:zoomVoorClip01 -and (@($info.edits) -contains 'zoom') -eq $script:zoomVoorClip01 -and @($info.edits) -contains 'teaser' -and @($info.edits) -contains 'hooktekst') "info.json: wat er gedaan is ($(@($info.edits) -join ', '))"
     Check ($info -and $info.hooksoort -eq 'titel' -and $info.game -eq 'GTA 6') 'info.json: hooksoort en game (om later te leren wat werkt)'
+    # Twitch: wanneer gebeurde het stuk in echte tijd? Opname begon 2026-12-01 20:00:00, de clip zit op 100 s in de opname.
+    $twBegin = [datetime]::new(2026, 12, 1, 20, 0, 0, [DateTimeKind]::Local).ToUniversalTime().AddSeconds(100)
+    $twVan = $null; $twTot = $null
+    if ($info -and $info.twitch) { $twVan = [datetime]::Parse([string]$info.twitch.van, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::AdjustToUniversal); $twTot = [datetime]::Parse([string]$info.twitch.tot, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::AdjustToUniversal) }
+    Check ($twVan -and $twVan -ge $twBegin -and $twTot -le $twBegin.AddSeconds(30.5) -and ($twTot - $twVan).TotalSeconds -ge 5 -and ($twTot - $twVan).TotalSeconds -le 60) "info.json: moment in echte tijd voor de Twitch-clip ($(if ($info) { [string]$info.twitch.van + ' tot ' + [string]$info.twitch.tot }))"
     Check ((Get-Content -LiteralPath (Join-Path $kSoc 'verwerkt.txt') -Raw) -match 'moment 01 \(hoogtepunt eerst, ondertitels, viraal-score \d+, stijl [a-z]+\)') 'verwerkt.txt'
     Check (Test-Path -LiteralPath (Join-Path $kSoc 'Kliplab 2026-12-01 20-00-00 moment 01 - tekst.txt')) 'tekst.txt'
     # Ondertitels op de goede tijd: "Kijk" op 11,0 s in het origineel = 2 s teaser + (11,0 - 9,8) = 3,2 s (niet afgerond op hele seconden).
@@ -1492,9 +1497,155 @@ Check $geweigerd 'andere sleutel (andere pc of account): geweigerd'
 Remove-Item -Recurse -Force $kd -ErrorAction SilentlyContinue
 Remove-Item Env:CLIPPOSTER_TESTROOT
 
+"== Twitch-clips (rekenwerk: tijden, uitzending, titel)"
+$twSrc = Join-Path (Join-Path (Join-Path $repo 'Kliplab') 'app') 'twitch-clips.ps1'
+$t=$null;$e=$null; [void][System.Management.Automation.Language.Parser]::ParseFile($twSrc,[ref]$t,[ref]$e)
+Check ($e.Count -eq 0) "twitch-clips.ps1 syntax ($($e.Count) fouten)"
+. $twSrc
+Check ((Twitch-DuurSec '3h2m1s') -eq 10921 -and (Twitch-DuurSec '59s') -eq 59 -and (Twitch-DuurSec '45m') -eq 2700) 'duur van Twitch lezen (3h2m1s)'
+$st = Twitch-Stuk 10 20; Check ($st[0] -eq 10 -and $st[1] -eq 20) 'kort stuk blijft zoals het is'
+$st = Twitch-Stuk 0 2 ([double]::NaN) 30; Check ($st[0] -eq 0 -and $st[1] -eq 5) 'te kort: aangevuld tot 5 seconden'
+$st = Twitch-Stuk 27 28 ([double]::NaN) 30; Check ($st[0] -eq 25 -and $st[1] -eq 30) 'te kort aan het eind van de bron: 5 seconden ervoor'
+$st = Twitch-Stuk 0 100 80; Check ($st[0] -eq 35 -and $st[1] -eq 95) 'langer dan 60 s: rond het hoogtepunt, 15 s erna'
+$st = Twitch-Stuk 0 100 5; Check ($st[0] -eq 0 -and $st[1] -eq 60) 'hoogtepunt vroeg: de eerste 60 seconden'
+$st = Twitch-Stuk 0 100; Check ($st[0] -eq 5 -and $st[1] -eq 65) 'langer dan 60 s zonder hoogtepunt: rond het midden'
+$tn = Twitch-TijdUitNaam 'Kliplab 2026-12-13 20-01-02 moment 03'
+Check ($tn -eq [datetime]::new(2026, 12, 13, 20, 1, 2, [DateTimeKind]::Local).ToUniversalTime() -and $tn.Kind -eq 'Utc') 'tijd uit de naam (pc-tijd naar UTC)'
+Check ($null -eq (Twitch-TijdUitNaam 'mijn video')) 'geen tijd in de naam: niets'
+$w = Twitch-Venster ([datetime]::new(2026, 12, 13, 19, 0, 0, [DateTimeKind]::Utc)) 600 625
+Check ($w.van -eq '2026-12-13T19:10:00.0Z' -and $w.tot -eq '2026-12-13T19:10:25.0Z') "moment in echte tijd ($($w.van) - $($w.tot))"
+$vods = @([pscustomobject]@{ id = 'v13'; type = 'archive'; created_at = '2026-12-13T19:00:00Z'; duration = '3h0m0s' },
+          [pscustomobject]@{ id = 'v10'; type = 'archive'; created_at = '2026-12-10T19:00:00Z'; duration = '2h0m0s' },
+          [pscustomobject]@{ id = 'h1'; type = 'highlight'; created_at = '2026-12-11T19:00:00Z'; duration = '9h0m0s' })
+function U([string]$s) { return (Twitch-IsoTijd $s) }
+$r = Twitch-KiesVod $vods (U '2026-12-13T19:30:00Z') (U '2026-12-13T19:30:30Z')
+Check ($r.Uitkomst -eq 'ok' -and $r.VodId -eq 'v13' -and $r.Offset -eq 1830 -and $r.Duur -eq 30) "moment in de uitzending: offset $($r.Offset) (eind van de clip), $($r.Duur) s"
+$r = Twitch-KiesVod $vods (U '2026-12-13T18:59:50Z') (U '2026-12-13T19:00:20Z')
+Check ($r.Uitkomst -eq 'ok' -and $r.Offset -eq 20 -and $r.Duur -eq 20) 'opname begon voor de stream: alleen het deel in de uitzending'
+$r = Twitch-KiesVod $vods (U '2026-12-13T19:00:00Z') (U '2026-12-13T19:00:03Z')
+Check ($r.Uitkomst -ne 'ok') 'minder dan 5 seconden in de uitzending: geen clip'
+Check ((Twitch-KiesVod $vods (U '2026-12-01T20:00:00Z') (U '2026-12-01T20:00:30Z')).Uitkomst -eq 'verlopen') 'ouder dan de oudste uitzending: verlopen'
+Check ((Twitch-KiesVod $vods (U '2026-12-13T22:30:00Z') (U '2026-12-13T22:30:30Z')).Uitkomst -eq 'later') 'na de laatste uitzending: later nog een keer kijken'
+Check ((Twitch-KiesVod $vods (U '2026-12-11T20:00:00Z') (U '2026-12-11T20:00:30Z')).Uitkomst -eq 'geen') 'tussen twee uitzendingen (highlight telt niet): niet gestreamd'
+Check ((Twitch-KiesVod $vods (U '2026-12-13T21:59:50Z') (U '2026-12-13T22:00:20Z')).Uitkomst -eq 'ok') 'moment net aan het eind van de uitzending: het deel dat erin zit'
+Check ((Twitch-KiesVod @() (U '2026-12-13T19:30:00Z') (U '2026-12-13T19:30:30Z')).Uitkomst -eq 'later') 'nog geen enkele uitzending: later'
+$emo = [char]::ConvertFromUtf32(0x1F602)
+Check ((Twitch-Titel ("Papa neemt de trap $emo #gta6 #gaming`n`n#playingparentsnl")) -eq "Papa neemt de trap $emo") 'titel zonder hashtags'
+Check ((Twitch-Titel "#gta6 #gaming") -eq 'Moment uit de stream') 'alleen hashtags: neutrale titel'
+Check ((Twitch-Titel "Kijk https://twitch.tv/x nu | GTA 6") -eq 'Kijk nu | GTA 6') 'links eruit'
+$lang = Twitch-Titel (('woord ' * 30) + $emo)
+Check ($lang.Length -le 100 -and $lang.Length -ge 60 -and -not [char]::IsHighSurrogate($lang[$lang.Length - 1])) "lange titel ingekort tot hooguit 100 tekens ($($lang.Length))"
+
+"== Twitch-clips maken (nep-Twitch, er gaat niets naar het echte Twitch)"
+$env:CLIPPOSTER_TESTROOT = New-TestRoot 'clipposter-test-twitch'
+. $src -GeenVenster
+Check (-not (Test-TwitchGekoppeld) -and (Invoke-TwitchClips) -eq 0) 'niet gekoppeld: niets gedaan'
+$script:CentraalCfg = [pscustomobject]@{ versie = 1; twitch_client_id = '' }
+$f = ''; $script:HasGui = $true; try { [void](Connect-Twitch) } catch { $f = $_.Exception.Message }; $script:HasGui = $false
+Check ($f -match 'Twitch koppelen kan nu niet') 'koppelen zonder Twitch op de server: duidelijke melding'
+Save-Koppeling $TwitchFile ([pscustomobject]@{ ClientId = 'tw-id'; UserId = '4242'; Login = 'playingparentsnl'; Naam = 'playingparentsnl'; Auto = $true
+    Access = (Protect-Text 'oud-token'); AccessTot = (Get-Date).ToUniversalTime().AddMinutes(-1).ToString('o'); Refresh = (Protect-Text 'ververs-1') })
+Check ((Test-TwitchGekoppeld) -and (Test-TwitchAuto)) 'gekoppeld en vanzelf aan'
+# Token verlopen: vernieuwen via de Kliplab-server.
+function Invoke-KliplabServer([string]$pad, $body, [string]$token = '') { $script:twServer = @($pad, $body.refresh_token); return [pscustomobject]@{ access_token = 'nieuw-token'; refresh_token = 'ververs-2'; expires_in = 14000 } }
+Check ((Get-TwitchToken) -eq 'nieuw-token' -and $script:twServer[0] -eq '/twitch/refresh' -and $script:twServer[1] -eq 'ververs-1') 'verlopen token vernieuwd via de Kliplab-server'
+Check ((Get-Geheim (Get-Koppeling $TwitchFile) 'Refresh') -eq 'ververs-2' -and (Get-TwitchToken) -eq 'nieuw-token') 'nieuw token bewaard (versleuteld), daarna geen nieuwe vraag'
+# Aanroepen naar Twitch: Client-Id en Bearer gaan mee, bij 401 een keer met een vers token.
+$script:twIrm = New-Object System.Collections.Generic.List[object]
+function Invoke-RestMethod { param($Uri, $Headers, $Method, $TimeoutSec)
+    $script:twIrm.Add(@{ Uri = $Uri; Auth = $Headers.Authorization; Id = $Headers['Client-Id']; Method = $Method })
+    if ($script:twIrm.Count -eq 1) { $e = New-Object Exception 'Unauthorized'; $e.Data['Code'] = 401; throw $e }
+    return [pscustomobject]@{ data = @() } }
+$tv = Invoke-TwitchApi 'Get' '/videos' ([ordered]@{ user_id = '4242'; type = 'archive'; first = 100 })
+Check ($script:twIrm.Count -eq 2 -and $script:twIrm[1].Uri -eq 'https://api.twitch.tv/helix/videos?user_id=4242&type=archive&first=100' -and $script:twIrm[1].Id -eq 'tw-id' -and $script:twIrm[1].Auth -eq 'Bearer nieuw-token') 'Helix-aanroep met Client-Id en token; na 401 een keer opnieuw'
+Remove-Item Function:Invoke-RestMethod
+# Vernieuwen geweigerd (koppeling ingetrokken): opnieuw koppelen.
+Save-Koppeling $TwitchFile ([pscustomobject]@{ ClientId = 'tw-id'; UserId = '4242'; Naam = 'playingparentsnl'; Auto = $true; Access = ''; AccessTot = ''; Refresh = (Protect-Text 'ingetrokken') })
+function Invoke-KliplabServer([string]$pad, $body, [string]$token = '') { $e = New-Object Exception 'Invalid refresh token'; $e.Data['Code'] = 400; throw $e }
+$f = ''; try { [void](Get-TwitchToken) } catch { $f = $_.Exception.Message }
+Check ($f -match 'opnieuw gekoppeld' -and -not (Test-TwitchGekoppeld)) 'ingetrokken koppeling: melding opnieuw koppelen, telt niet meer als gekoppeld'
+# Clips maken. Een opgeslagen uitzending die alle testclips van november bevat.
+Save-Koppeling $TwitchFile ([pscustomobject]@{ ClientId = 'tw-id'; UserId = '4242'; Naam = 'playingparentsnl'; Auto = $true
+    Access = (Protect-Text 'tok'); AccessTot = (Get-Date).ToUniversalTime().AddHours(3).ToString('o'); Refresh = (Protect-Text 'r') })
+# Een AI-clip zonder info.json: tijd uit de kniplijst van de clip-hulp.
+$knT = Get-KnipMap; New-Item -ItemType Directory -Force $knT | Out-Null
+[IO.File]::WriteAllText((Join-Path $knT '2026-11-19 16-47-23.gedaan.txt'), "# lijst`n120.0;45.0;Kliplab 2026-11-19 16-47-23 moment 07.mp4;dood met reactie;10.0;20.0;0.800`n")
+$cl7 = [pscustomobject]@{ Key = '2026-11-19 16-47-23 m07' }
+$m7 = Get-TwitchMoment $cl7
+$b7 = [datetime]::new(2026, 11, 19, 16, 47, 23, [DateTimeKind]::Local).ToUniversalTime().AddSeconds(120)
+Check ($m7 -and $m7.Van -eq $b7.AddSeconds(3) -and $m7.Tot -eq $b7.AddSeconds(23)) "oudere AI-clip: moment uit de kniplijst ($($m7.Van) - $($m7.Tot))"
+$mF9 = Get-TwitchMoment ([pscustomobject]@{ Key = '2026-11-08 20-14-16' })
+$bF9 = [datetime]::new(2026, 11, 8, 20, 14, 16, [DateTimeKind]::Local).ToUniversalTime()
+Check ($mF9 -and $mF9.Tot -eq $bF9 -and $mF9.Van -eq $bF9.AddSeconds(-30)) 'oudere F9-clip: de laatste 30 seconden voor het opslaan'
+Check ($null -eq (Get-TwitchMoment ([pscustomobject]@{ Key = '2026-11-19 16-47-23 m99' }))) 'moment niet in de kniplijst: tijd onbekend'
+$script:twPosts = New-Object System.Collections.Generic.List[object]
+$script:twVids = @([pscustomobject]@{ id = '777'; type = 'archive'; created_at = '2026-11-01T00:00:00Z'; duration = '1000h0m0s' })
+$script:twAntwoord = { param($q) [pscustomobject]@{ data = @([pscustomobject]@{ id = ('Clip' + $script:twPosts.Count); edit_url = 'x' }) } }
+function Invoke-TwitchApi([string]$methode, [string]$pad, $query) {
+    if ($pad -eq '/videos') { return [pscustomobject]@{ data = $script:twVids } }
+    if ($pad -eq '/videos/clips' -and $methode -eq 'Post') { $script:twPosts.Add([ordered]@{} + $query); return (& $script:twAntwoord $query) }
+    throw ('onverwacht: ' + $pad)
+}
+$proefOud = $Proef; $Proef = $true
+$np = Invoke-TwitchClips 3
+Check ($np -eq 3 -and $script:twPosts.Count -eq 0) 'proef: zegt wat er zou gebeuren, maakt geen Twitch-clips'
+$Proef = $proefOud
+$kand = @(Get-AllClips | Where-Object { -not $_.Zwak })
+$n1 = Invoke-TwitchClips 100
+Reload-State
+$metClip = @($script:Done.Keys | Where-Object { [string]$script:Done[$_].twitch -like 'Clip*' })
+Check ($n1 -ge 3 -and $n1 -eq $script:twPosts.Count -and $metClip.Count -eq $n1) "$n1 Twitch-clips gemaakt en per moment bewaard ($($kand.Count) clips in de lijst)"
+$fout = @($script:twPosts | Where-Object { $_.broadcaster_id -ne '4242' -or $_.editor_id -ne '4242' -or $_.vod_id -ne '777' -or [double]$_.duration -lt 5 -or [double]$_.duration -gt 60 -or [int]$_.vod_offset -lt [double]$_.duration -or -not $_.title -or $_.title -match '#' -or $_.title.Length -gt 100 })
+Check ($fout.Count -eq 0) 'elke aanvraag: eigen kanaal, juiste uitzending, 5-60 s, titel zonder hashtags'
+$s7 = Get-State '2026-11-19 16-47-23 m07'
+Check (-not $s7.twitch) 'moment zonder staande clip krijgt geen Twitch-clip'
+$zw = @(Get-AllClips | Where-Object { $_.Zwak })
+Check (@($zw | Where-Object { [string](Get-State $_.Key).twitch -like 'Clip*' }).Count -eq 0) 'zwakke clips (onder de viraal-score) niet naar Twitch'
+Check ((Invoke-TwitchClips 100) -eq 0 -and $script:twPosts.Count -eq $n1) 'nog een keer: geen dubbele Twitch-clips'
+# Uitzending al weg (alleen een nieuwere): verlopen, en niet steeds opnieuw proberen.
+$sleutelX = '2026-11-08 22-14-12'
+Reload-State; (Get-State $sleutelX).twitch = ''; Save-Status
+$script:twVids = @([pscustomobject]@{ id = '888'; type = 'archive'; created_at = '2026-12-01T00:00:00Z'; duration = '2h0m0s' })
+[void](Invoke-TwitchClips 100); Reload-State
+Check ((Get-State $sleutelX).twitch -eq 'verlopen' -or -not (@(Get-AllClips | Where-Object { $_.Key -eq $sleutelX })).Count) 'uitzending niet meer op Twitch: verlopen'
+# AutoMod keurt de titel af: een keer met een neutrale titel.
+$script:twVids = @([pscustomobject]@{ id = '777'; type = 'archive'; created_at = '2026-11-01T00:00:00Z'; duration = '1000h0m0s' })
+$sleutelY = $metClip[0]; Reload-State; (Get-State $sleutelY).twitch = ''; Save-Status
+$script:twAntwoord = { param($q) if ($script:twPosts.Count -eq $n1 + 1) { $e = New-Object Exception 'Twitch: title failed AutoMod checks'; $e.Data['Code'] = 400; throw $e }; [pscustomobject]@{ data = @([pscustomobject]@{ id = 'ClipNeutraal' }) } }
+[void](Invoke-TwitchClips 1); Reload-State
+Check ((Get-State $sleutelY).twitch -eq 'ClipNeutraal' -and $script:twPosts[-1].title -eq 'Moment uit de stream') 'titel afgekeurd door AutoMod: nog een keer met een neutrale titel'
+# Andere fout: geteld, na 3 keer niet meer proberen.
+Reload-State; (Get-State $sleutelY).twitch = ''; Save-Status
+$script:twAntwoord = { param($q) $e = New-Object Exception 'Twitch: Internal Server Error'; $e.Data['Code'] = 500; throw $e }
+foreach ($i in 1..4) { [void](Invoke-TwitchClips 1) }
+Reload-State
+Check ([int](Get-State $sleutelY).twitchFouten -eq 3 -and -not (Get-State $sleutelY).twitch) 'fout van Twitch: geteld, na 3 keer niet meer geprobeerd'
+# Clips staan uit op het kanaal (403): stoppen, in het logboek met uitleg.
+Reload-State; foreach ($k in @($script:Done.Keys)) { $sk = Get-State $k; $sk.twitch = ''; $sk.twitchFouten = 0 }; Save-Status
+$voor = $script:twPosts.Count
+$script:twAntwoord = { param($q) $e = New-Object Exception 'Twitch: clips are disabled'; $e.Data['Code'] = 403; throw $e }
+Check ((Invoke-TwitchClips 100) -eq 0 -and $script:twPosts.Count -eq $voor + 1) 'clips uit op Twitch (403): na de eerste stoppen'
+Check ((Get-Content -Raw -LiteralPath $LogFile) -match 'Uitzendingen opslaan') 'logboek zegt wat je op Twitch moet aanzetten'
+# Automatisch posten doet Twitch eerst, ook als posten op pauze staat.
+$script:twAntwoord = { param($q) [pscustomobject]@{ data = @([pscustomobject]@{ id = 'ClipAuto' }) } }
+Set-Prop $script:Cfg 'AutoGepauzeerd' $true; Set-Prop $script:Cfg 'AutoReden' 'test'; Save-Cfg
+$voor = $script:twPosts.Count
+Invoke-AutoPost
+Check ($script:twPosts.Count -gt $voor) 'Automatisch posten maakt Twitch-clips, ook als posten op pauze staat'
+Set-TwitchAuto $false; $voor = $script:twPosts.Count
+Reload-State; foreach ($k in @($script:Done.Keys)) { (Get-State $k).twitch = '' }; Save-Status
+Invoke-AutoPost
+Check ($script:twPosts.Count -eq $voor) 'vinkje Vanzelf uit: Automatisch posten maakt geen Twitch-clips'
+# Slot: niet twee rondes tegelijk.
+Set-Content -LiteralPath (Join-Path $AppDir 'twitch.lock') -Value '1'
+Check ((Invoke-TwitchClips 100) -eq 0 -and $script:twPosts.Count -eq $voor) 'er loopt al een ronde: niets dubbel'
+Remove-Item -LiteralPath (Join-Path $AppDir 'twitch.lock')
+Remove-Item Function:Invoke-TwitchApi, Function:Invoke-KliplabServer
+Remove-Item Env:CLIPPOSTER_TESTROOT
+
 "== Netwerkvragen hebben een time-out (anders bevriest het venster als een server niet antwoordt)"
 $cpAst = [System.Management.Automation.Language.Parser]::ParseFile($src, [ref]$null, [ref]$null)
-foreach ($fn in 'Invoke-TikTokApi', 'Get-TikTokToken', 'Get-YouTubeKanaal', 'Invoke-KliplabServer') {
+foreach ($fn in 'Invoke-TikTokApi', 'Get-TikTokToken', 'Get-YouTubeKanaal', 'Invoke-KliplabServer', 'Invoke-TwitchApi', 'Connect-Twitch') {
     $def = $cpAst.Find({ param($a) $a -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $a.Name -eq $fn }, $true)
     Check ($def -and $def.Extent.Text -match 'TimeoutSec') ("time-out in " + $fn)
 }

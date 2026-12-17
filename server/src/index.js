@@ -1,4 +1,4 @@
-// Kliplab-server: houdt de app-geheimen van Google, Instagram en TikTok buiten de app.
+// Kliplab-server: houdt de app-geheimen van Google, Instagram, TikTok en Twitch buiten de app.
 // De app op de pc doet het inloggen zelf (browser + 127.0.0.1); deze server ruilt alleen de
 // inlogcode om voor tokens en ververst ze. Er wordt niets opgeslagen of gelogd.
 //
@@ -9,6 +9,8 @@ import { account } from './account.js';
 import { abonnement } from './abonnement.js';
 
 const TIKTOK_REDIRECT = 'http://127.0.0.1:53682/tiktok/';
+// Twitch staat voor een app op de pc alleen http://localhost toe; dit adres staat zo in de Twitch-app (dev.twitch.tv).
+const TWITCH_REDIRECT = 'http://localhost:53682/twitch/';
 const GOOGLE_REDIRECT = /^http:\/\/127\.0\.0\.1:\d{2,5}\/?$/;
 
 export default {
@@ -60,6 +62,21 @@ export async function route(request, env, doFetch = fetch) {
       return proxyForm(doFetch, 'https://open.tiktokapis.com/v2/oauth/token/', {
         client_key: env.TIKTOK_CLIENT_KEY, client_secret: env.TIKTOK_CLIENT_SECRET, grant_type: 'refresh_token', refresh_token: body.refresh_token,
       });
+    case '/twitch/token':
+      // Twitch koppelen: Kliplab maakt daarna zelf Twitch-clips uit je opgeslagen uitzendingen (Create Clip From VOD).
+      if (body.redirect_uri !== TWITCH_REDIRECT) return fout('invalid_request', 'redirect_uri klopt niet.');
+      if (!body.code) return fout('invalid_request', 'code is nodig.');
+      if (!env.TWITCH_CLIENT_ID || !env.TWITCH_CLIENT_SECRET) return json({ error: 'niet_ingesteld', error_description: 'Twitch is nog niet ingesteld op de Kliplab-server.' }, 503);
+      return proxyForm(doFetch, 'https://id.twitch.tv/oauth2/token', {
+        client_id: env.TWITCH_CLIENT_ID, client_secret: env.TWITCH_CLIENT_SECRET, grant_type: 'authorization_code',
+        code: body.code, redirect_uri: TWITCH_REDIRECT,
+      });
+    case '/twitch/refresh':
+      if (!body.refresh_token) return fout('invalid_request', 'refresh_token is nodig.');
+      if (!env.TWITCH_CLIENT_ID || !env.TWITCH_CLIENT_SECRET) return json({ error: 'niet_ingesteld', error_description: 'Twitch is nog niet ingesteld op de Kliplab-server.' }, 503);
+      return proxyForm(doFetch, 'https://id.twitch.tv/oauth2/token', {
+        client_id: env.TWITCH_CLIENT_ID, client_secret: env.TWITCH_CLIENT_SECRET, grant_type: 'refresh_token', refresh_token: body.refresh_token,
+      });
     case '/instagram/token':
       return instagramToken(doFetch, env, url, body);
     default:
@@ -77,6 +94,8 @@ export function publicConfig(env) {
     tiktok_client_key: env.TIKTOK_CLIENT_KEY || '',
     // true zodra TikTok de Direct Post-audit heeft goedgekeurd; tot dan gaat TikTok via de inbox.
     tiktok_direct_post: env.TIKTOK_DIRECT_POST === 'true',
+    // Twitch: alleen als ook het geheim op de server staat (anders kan koppelen niet).
+    twitch_client_id: env.TWITCH_CLIENT_ID && env.TWITCH_CLIENT_SECRET ? env.TWITCH_CLIENT_ID : '',
   };
 }
 

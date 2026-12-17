@@ -140,3 +140,45 @@ test('twitch: niet ingesteld en foute naam', async () => {
   assert.equal((await route(new Request(base + '/twitch/game?login=x%20y'), twitchEnv, f)).status, 400);
   assert.equal(f.calls.length, 0);
 });
+
+const twEnv = { ...env, TWITCH_CLIENT_ID: 'tw-id', TWITCH_CLIENT_SECRET: 'tw-geheim' };
+
+test('twitch token: vaste redirect, geheim gaat mee naar Twitch', async () => {
+  const f = nepFetch([{ body: { access_token: 'a', refresh_token: 'r', scope: ['channel:manage:clips'] } }]);
+  const r = await route(post('/twitch/token', { code: 'c', redirect_uri: 'http://localhost:53682/twitch/' }), twEnv, f);
+  assert.equal(r.status, 200);
+  assert.equal(f.calls[0].url, 'https://id.twitch.tv/oauth2/token');
+  assert.equal(f.calls[0].body.client_secret, 'tw-geheim');
+  assert.equal(f.calls[0].body.client_id, 'tw-id');
+  assert.equal(f.calls[0].body.grant_type, 'authorization_code');
+  assert.equal(f.calls[0].body.redirect_uri, 'http://localhost:53682/twitch/');
+  assert.equal((await r.json()).refresh_token, 'r');
+});
+
+test('twitch token: andere redirect of geen code wordt geweigerd', async () => {
+  const f = nepFetch([]);
+  assert.equal((await route(post('/twitch/token', { code: 'c', redirect_uri: 'https://boef.example/' }), twEnv, f)).status, 400);
+  assert.equal((await route(post('/twitch/token', { redirect_uri: 'http://localhost:53682/twitch/' }), twEnv, f)).status, 400);
+  assert.equal(f.calls.length, 0);
+});
+
+test('twitch refresh: geheim mee, fout van Twitch gaat ongewijzigd door', async () => {
+  const f = nepFetch([{ status: 400, body: { status: 400, message: 'Invalid refresh token' } }]);
+  const r = await route(post('/twitch/refresh', { refresh_token: 'r' }), twEnv, f);
+  assert.equal(r.status, 400);
+  assert.equal(f.calls[0].body.grant_type, 'refresh_token');
+  assert.equal(f.calls[0].body.client_secret, 'tw-geheim');
+  assert.equal((await r.json()).message, 'Invalid refresh token');
+});
+
+test('twitch: zonder geheim op de server 503 en geen client-id in config', async () => {
+  const f = nepFetch([]);
+  const r = await route(post('/twitch/token', { code: 'c', redirect_uri: 'http://localhost:53682/twitch/' }), { ...env, TWITCH_CLIENT_ID: 'tw-id' }, f);
+  assert.equal(r.status, 503);
+  assert.equal(f.calls.length, 0);
+  const c1 = await (await route(new Request(base + '/config'), { ...env, TWITCH_CLIENT_ID: 'tw-id' })).json();
+  assert.equal(c1.twitch_client_id, '');
+  const c2 = await (await route(new Request(base + '/config'), twEnv)).json();
+  assert.equal(c2.twitch_client_id, 'tw-id');
+  assert.ok(!JSON.stringify(c2).includes('geheim'));
+});

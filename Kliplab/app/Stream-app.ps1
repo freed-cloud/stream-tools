@@ -25,7 +25,7 @@ try {
 } catch { }
 
 # ---------- paden ----------
-$KliplabVersie = '1.18.0'
+$KliplabVersie = '1.19.0'
 $app     = $PSScriptRoot                                           # programmabestanden
 . (Join-Path $app 'onderdelen.ps1')                                # standaardmappen, ffmpeg en Python zoeken
 . (Join-Path $app 'kliplab-namen.ps1')                             # alles heet Kliplab (clips, gegevens, taak)
@@ -3217,6 +3217,7 @@ $script:lKoppel = Regel $kInstKoppel (Label-Maak '' $fBasis $cZacht)
 $script:menuKoppel = Nieuw-Menu
 [void](Menu-Item $menuKoppel 'YouTube koppelen' { Poster-Doe { Connect-YouTube; Refresh-List }; Ververs-Koppelingen })
 [void](Menu-Item $menuKoppel 'Instagram en TikTok koppelen' { Poster-Doe { Invoke-Socials }; Ververs-Koppelingen })
+[void](Menu-Item $menuKoppel 'Twitch-clips' { Poster-Doe { Show-Twitch }; Ververs-Koppelingen })
 [void](Menu-Item $menuKoppel 'Meldingen op je telefoon' { Poster-Doe { Show-Telefoon }; Ververs-Koppelingen })
 [void](Menu-Item $menuKoppel 'Posttijden en regels' { Poster-Doe { Invoke-InstellingenKnop }; Ververs-KanaalKleur })
 [void](Regel $kInstKoppel (Knoppenrij @((Menu-Knop 'Koppelingen' $menuKoppel))))
@@ -3227,11 +3228,12 @@ function Ververs-Koppelingen {
         $ig = $(if (Test-InstaGekoppeld) { 'gekoppeld' } else { 'nog niet gekoppeld' })
         $tt = $(if (Test-TikTokGekoppeld) { 'gekoppeld' } else { 'nog niet gekoppeld (clips zelf uploaden)' })
         $tel = $(if ($script:Cfg.TelefoonIngesteld) { 'aan' } else { 'nog niet ingesteld' })
+        $tw = $(if (Test-TwitchAuto) { 'gekoppeld, clips gaan vanzelf' } elseif (Test-TwitchGekoppeld) { 'gekoppeld, vanzelf staat uit' } else { 'nog niet gekoppeld' })
         $tijden = (@($script:Cfg.Tijden) -join ', ')
         # Meerdere kanalen: laten zien voor welk kanaal deze koppelingen zijn (wisselen kan bij Posten).
         $kop = ''
         if (@(Get-Kanalen).Count -gt 1) { $kop = ('Kanaal: {0}  (ander kanaal kiezen kan bij Posten)' -f (Get-KanaalTekst)) + "`r`n" }
-        $lKoppel.Text = $kop + ('YouTube: {0}' -f $yt) + "`r`n" + ('Instagram: {0}' -f $ig) + "`r`n" + ('TikTok: {0}' -f $tt) + "`r`n" +
+        $lKoppel.Text = $kop + ('YouTube: {0}' -f $yt) + "`r`n" + ('Instagram: {0}' -f $ig) + "`r`n" + ('TikTok: {0}' -f $tt) + "`r`n" + ('Twitch-clips: {0}' -f $tw) + "`r`n" +
             ('Meldingen op je telefoon: {0}' -f $tel) + "`r`n" + ('Posttijden: {0}' -f $tijden)
     } catch { $lKoppel.Text = '' }
 }

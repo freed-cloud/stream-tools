@@ -105,6 +105,7 @@ function Set-KanaalPaden([string]$slug) {
     $script:MusicLockFile = Join-Path $script:AppDir 'muziek.lock'
     $script:TikTokFile = Join-Path $script:AppDir 'tiktok.json'
     $script:InstaFile  = Join-Path $script:AppDir 'instagram.json'
+    $script:TwitchFile = Join-Path $script:AppDir 'twitch.json'
     # Wat Kliplab uit de cijfers geleerd heeft. Bij het hoofdkanaal staat dat bij de Kliplab-instellingen, want
     # het maken van clips leest het. Een extra kanaal leert apart, zodat het de clips van de stream niet beïnvloedt.
     if ($slug) { $script:GeleerdFile = Join-Path $script:AppDir 'geleerd.json' }
@@ -119,6 +120,8 @@ $Merk = 'Clip-poster'; $MerkDe = 'de Clip-poster'; $MerkDeH = 'De Clip-poster'
 if ($AlsModule -or (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'Stream-app.ps1'))) { $Merk = 'Kliplab'; $MerkDe = 'Kliplab'; $MerkDeH = 'Kliplab' }
 # Kluis: geposte clips worden versleuteld bewaard (alleen via Kliplab te openen).
 if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'kluis.ps1')) { . (Join-Path $PSScriptRoot 'kluis.ps1') }
+# Twitch-clips: wanneer gebeurde een moment, en in welke opgeslagen uitzending zit het.
+. (Join-Path $PSScriptRoot 'twitch-clips.ps1')
 
 function Write-Log([string]$t) {
     $line = '{0}  {1}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $t
@@ -528,7 +531,7 @@ function Save-Status {
 function Get-State([string]$key) {
     if (-not $script:Done.ContainsKey($key)) { $script:Done[$key] = [pscustomobject]@{ youtube = ''; kanaal = ''; tiktok = $false; datum = ''; verkeerd = ''; fouten = 0 } }
     $s = $script:Done[$key]
-    foreach ($n in 'youtube', 'kanaal', 'tiktok', 'datum', 'verkeerd', 'fouten', 'muziekFouten', 'instagram') {
+    foreach ($n in 'youtube', 'kanaal', 'tiktok', 'datum', 'verkeerd', 'fouten', 'muziekFouten', 'instagram', 'twitch', 'twitchFouten') {
         if (-not ($s.PSObject.Properties.Name -contains $n)) { Set-Prop $s $n $(if ($n -eq 'tiktok') { $false } elseif ($n -like '*outen') { 0 } else { '' }) }
     }
     return $s
@@ -1916,6 +1919,210 @@ function Complete-Upload([string]$key, [string]$game, [string]$out, [string]$wan
 
 # ---------------------------------------------------------------- automatisch posten (Windows-taak)
 # Is het bestand klaar (niet net neergezet en niet meer in gebruik door bijv. kopiëren)?
+# ---------------------------------------------------------------- Twitch (clips uit de opgeslagen uitzending)
+# Twitch laat apps geen video's uploaden. Wel kan Kliplab een Twitch-clip maken uit je opgeslagen uitzending
+# (Create Clip From VOD, 5 tot 60 seconden). Dat doet hij voor elk moment dat een staande clip werd, met dezelfde
+# titel als op YouTube. Opgeslagen uitzendingen blijven meestal 7 dagen staan: daarom gebeurt dit zo snel mogelijk,
+# los van de wachtrij. Koppelen gaat altijd via de Kliplab-server (daar staat het Twitch-geheim).
+# Elk kanaal heeft een eigen twitch.json ($TwitchFile, zie Set-KanaalPaden).
+$TwitchRedirect = 'http://localhost:53682/twitch/'
+$TwitchScopes = 'channel:manage:clips'
+$TwitchHelix = 'https://api.twitch.tv/helix'
+$TwitchClipsUitleg = 'Op Twitch: Instellingen > Stream > Uitzendingen opslaan aan, en bij Clips: clips aan voor iedereen.'
+
+function Test-TwitchGekoppeld { $k = Get-Koppeling $TwitchFile; return [bool]($k -and $k.UserId -and (Get-Geheim $k 'Refresh')) }
+# Maakt Kliplab vanzelf Twitch-clips (bij elke beurt van Automatisch posten)?
+function Test-TwitchAuto { $k = Get-Koppeling $TwitchFile; return [bool]($k -and $k.Auto -and (Test-TwitchGekoppeld)) }
+function Set-TwitchAuto([bool]$aan) {
+    $k = Get-Koppeling $TwitchFile
+    if (-not $k) { return }
+    Set-Prop $k 'Auto' $aan; Save-Koppeling $TwitchFile $k
+    Write-Log ('Twitch-clips vanzelf maken: ' + $(if ($aan) { 'aan' } else { 'uit' }))
+}
+function Get-HttpCode($err) {
+    try { if ($err.Exception.Data.Contains('Code')) { return [int]$err.Exception.Data['Code'] } } catch { }
+    try { return [int]$err.Exception.Response.StatusCode } catch { return 0 }
+}
+function Save-TwitchToken($k, $tok) {
+    Set-Prop $k 'Access' (Protect-Text ([string]$tok.access_token))
+    $sec = 3600; if ($tok.expires_in) { $sec = [int]$tok.expires_in }
+    Set-Prop $k 'AccessTot' ((Get-Date).ToUniversalTime().AddSeconds($sec).ToString('o'))
+    if ($tok.refresh_token) { Set-Prop $k 'Refresh' (Protect-Text ([string]$tok.refresh_token)) }
+    Save-Koppeling $TwitchFile $k
+}
+function Format-TwitchQuery($q) {
+    if (-not $q -or -not $q.Count) { return '' }
+    $inv = [Globalization.CultureInfo]::InvariantCulture
+    return ('?' + (($q.GetEnumerator() | ForEach-Object {
+        $v = $_.Value
+        $t = $(if ($v -is [double] -or $v -is [single] -or $v -is [decimal]) { ([double]$v).ToString('0.0', $inv) } else { [string]$v })
+        $_.Key + '=' + [Uri]::EscapeDataString($t)
+    }) -join '&'))
+}
+function Connect-Twitch {
+    if (-not $script:HasGui) { throw 'Twitch koppelen kan alleen vanuit het venster.' }
+    $cfg = Get-CentraleConfig
+    if (-not ($cfg -and [string]$cfg.twitch_client_id)) { throw 'Twitch koppelen kan nu niet: de Kliplab-server is niet bereikbaar, of Twitch is daar nog niet ingesteld.' }
+    $clientId = [string]$cfg.twitch_client_id
+    $state = New-RandomString 16
+    $q = [ordered]@{ client_id = $clientId; redirect_uri = $TwitchRedirect; response_type = 'code'; scope = $TwitchScopes; state = $state; force_verify = 'true' }
+    $koppel = New-KoppelListener $true
+    Start-Process ('https://id.twitch.tv/oauth2/authorize' + (Format-TwitchQuery $q))
+    $query = Receive-OAuthCode 'Twitch' $koppel
+    if ($query['error']) { throw ('Twitch gaf geen toestemming: ' + $query['error'] + ' ' + $query['error_description']) }
+    if ($query['state'] -ne $state) { throw 'Onverwacht antwoord van Twitch (state klopt niet).' }
+    try { $tok = Invoke-KliplabServer '/twitch/token' @{ code = $query['code']; redirect_uri = $TwitchRedirect } }
+    catch { throw ('Twitch-inlog mislukt: ' + (Get-ApiFout $_)) }
+    if (-not $tok.access_token) { throw ('Twitch-inlog mislukt: ' + [string]$tok.message) }
+    if ((@($tok.scope) -join ' ') -notmatch 'channel:manage:clips') { throw 'Je hebt bij Twitch geen toestemming gegeven om clips te maken. Koppel opnieuw en klik op Toestaan.' }
+    try { $u = Invoke-RestMethod -TimeoutSec 30 -Uri ($TwitchHelix + '/users') -Headers @{ Authorization = ('Bearer ' + [string]$tok.access_token); 'Client-Id' = $clientId } }
+    catch { throw ('Je Twitch-account ophalen lukte niet: ' + (Get-ApiFout $_)) }
+    $user = @($u.data) | Select-Object -First 1
+    if (-not $user -or -not [string]$user.id) { throw 'Twitch gaf geen account terug. Probeer het opnieuw.' }
+    $oud = Get-Koppeling $TwitchFile
+    $auto = $true; if ($oud -and ($oud.PSObject.Properties.Name -contains 'Auto')) { $auto = [bool]$oud.Auto }
+    $k = [pscustomobject]@{ ClientId = $clientId; UserId = [string]$user.id; Login = [string]$user.login; Naam = [string]$user.display_name; Auto = $auto }
+    Save-TwitchToken $k $tok
+    Write-Log ('Twitch gekoppeld: ' + $k.Naam)
+    return $k
+}
+function Get-TwitchToken([switch]$Vers) {
+    $k = Get-Koppeling $TwitchFile
+    if (-not $k) { throw 'Twitch is nog niet gekoppeld (Instellingen > Koppelingen > Twitch-clips).' }
+    $tot = [datetime]::MinValue
+    if ($k.AccessTot) { [void][datetime]::TryParse([string]$k.AccessTot, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::RoundtripKind, [ref]$tot) }
+    $acc = Get-Geheim $k 'Access'
+    if (-not $Vers -and $acc -and $tot.ToUniversalTime() -gt (Get-Date).ToUniversalTime().AddMinutes(5)) { return $acc }
+    $refresh = Get-Geheim $k 'Refresh'
+    if (-not $refresh) { throw 'Twitch moet opnieuw gekoppeld worden (Instellingen > Koppelingen > Twitch-clips).' }
+    try { $tok = Invoke-KliplabServer '/twitch/refresh' @{ refresh_token = $refresh } }
+    catch {
+        $code = Get-HttpCode $_
+        if ($code -eq 400 -or $code -eq 401) { Set-Prop $k 'Refresh' ''; Save-Koppeling $TwitchFile $k; throw 'Twitch moet opnieuw gekoppeld worden (Instellingen > Koppelingen > Twitch-clips).' }
+        throw ('Geen verbinding met Twitch: ' + (Get-ApiFout $_))
+    }
+    if (-not $tok.access_token) { throw ('Geen verbinding met Twitch: ' + [string]$tok.message) }
+    Save-TwitchToken $k $tok
+    return [string]$tok.access_token
+}
+# Een aanroep naar Twitch (Helix). Bij 401 een keer met een vers token. Fouten: 'Twitch: ...', met de HTTP-code erbij.
+function Invoke-TwitchApi([string]$methode, [string]$pad, $query) {
+    $k = Get-Koppeling $TwitchFile
+    for ($poging = 0; $poging -lt 2; $poging++) {
+        $tok = Get-TwitchToken -Vers:($poging -gt 0)
+        try { return (Invoke-RestMethod -TimeoutSec 30 -Method $methode -Uri ($TwitchHelix + $pad + (Format-TwitchQuery $query)) -Headers @{ Authorization = ('Bearer ' + $tok); 'Client-Id' = [string]$k.ClientId }) }
+        catch {
+            $code = Get-HttpCode $_
+            if ($code -eq 401 -and $poging -eq 0) { continue }
+            $e = New-Object Exception ('Twitch: ' + (Get-ApiFout $_)); $e.Data['Code'] = $code
+            throw $e
+        }
+    }
+}
+# Map met de kniplijsten van de clip-hulp (Werkbestanden\Knippen): waar elke AI-clip in de opname begint.
+function Get-KnipMap {
+    if ($env:CLIPPOSTER_TESTROOT) { return (Join-Path (Join-Path $VideosDir 'Hele streams') 'Knippen') }
+    $d = Get-KliplabMap 'DataMap'
+    if (-not $d) { $d = $(if (Test-Path -LiteralPath (Join-Path $VideosDir 'Hele streams')) { Join-Path $VideosDir 'Hele streams' } else { Join-Path (Join-Path $VideosDir 'Kliplab') 'Werkbestanden' }) }
+    return (Join-Path $d 'Knippen')
+}
+# Wanneer gebeurde het moment van deze clip (UTC)? @{ Van; Tot } of $null.
+# Nieuwe clips: uit info.json (maak-staand bewaart het stuk dat in de staande clip zit). Oudere clips: uit de naam
+# en de kniplijst (AI-clip: het moment met 3 seconden reactie erna; F9-clip: de laatste 30 seconden voor het opslaan).
+function Get-TwitchMoment($c) {
+    $info = Get-ClipInfo $c.Key
+    if ($info -and ($info.PSObject.Properties.Name -contains 'twitch') -and $info.twitch -and [string]$info.twitch.van) {
+        $a = Twitch-IsoTijd $info.twitch.van; $b = Twitch-IsoTijd $info.twitch.tot
+        if ($a -and $b -and $b -gt $a) { return @{ Van = $a; Tot = $b } }
+    }
+    $t = Twitch-TijdUitNaam $c.Key
+    if (-not $t) { return $null }
+    if ($c.Key -match '^(\d{4}-\d{2}-\d{2} \d{2}-\d{2}-\d{2}) m(\d+)$') {
+        $stream = $Matches[1]; $nr = [int]$Matches[2]; $knip = $null
+        $inv = [Globalization.CultureInfo]::InvariantCulture
+        foreach ($f in @(($stream + '.gedaan.txt'), ($stream + '.txt'))) {
+            $p = Join-Path (Get-KnipMap) $f
+            if (-not (Test-Path -LiteralPath $p)) { continue }
+            foreach ($r in [IO.File]::ReadAllLines($p)) {
+                $d = $r.Split(';')
+                if ($r.StartsWith('#') -or $d.Count -lt 6 -or $d[2] -notmatch (' moment 0*' + $nr + '\.mp4$')) { continue }
+                $knip = @{ Start = [double]::Parse($d[0], $inv); Duur = [double]::Parse($d[1], $inv); Van = [double]::Parse($d[4], $inv); Tot = [double]::Parse($d[5], $inv) }
+                break
+            }
+            if ($knip) { break }
+        }
+        if (-not $knip) { return $null }
+        $e = [Math]::Min($knip.Duur, $knip.Tot + 3.0)
+        $s = [Math]::Max(0.0, [Math]::Min($knip.Van - 2.0, $e - 20.0))
+        $w = Twitch-Venster ($t.AddSeconds($knip.Start)) $s $e ([double]::NaN) $knip.Duur
+    } else { $w = Twitch-Venster ($t.AddSeconds(-30)) 0 30 }
+    return @{ Van = (Twitch-IsoTijd $w.van); Tot = (Twitch-IsoTijd $w.tot) }
+}
+function Set-TwitchStand([string]$key, [string]$stand, [switch]$Fout) {
+    Reload-State
+    $s = Get-State $key
+    if ($Fout) { $s.twitchFouten = [int]$s.twitchFouten + 1 } else { $s.twitch = $stand }
+    Save-Status
+}
+# Maakt Twitch-clips van de momenten die nog geen Twitch-clip hebben (hooguit $max per keer). Geeft het aantal.
+# Een moment krijgt een vaste stand: het clip-ID, 'verlopen' (uitzending al weg), 'niet gestreamd' of 'tijd onbekend'.
+# Staat het moment nog niet op Twitch (stream bezig of net klaar), dan de volgende keer opnieuw.
+function Invoke-TwitchClips([int]$max = 10) {
+    if (-not (Test-TwitchGekoppeld)) { return 0 }
+    # Maar een tegelijk (venster en automatische taak), anders kan hetzelfde moment twee Twitch-clips krijgen.
+    $slot = Join-Path $AppDir 'twitch.lock'
+    if ((Test-Path -LiteralPath $slot) -and ((Get-Date) - (Get-Item -LiteralPath $slot).LastWriteTime).TotalMinutes -lt 30) { Write-Log 'Twitch-clips: er is al een ronde bezig.'; return 0 }
+    try { [IO.File]::WriteAllText($slot, [string]$PID) } catch { }
+    try { return (Invoke-TwitchClipsRonde $max) } finally { Remove-Item -LiteralPath $slot -Force -ErrorAction SilentlyContinue }
+}
+function Invoke-TwitchClipsRonde([int]$max) {
+    $k = Get-Koppeling $TwitchFile
+    try { $vids = @((Invoke-TwitchApi 'Get' '/videos' ([ordered]@{ user_id = [string]$k.UserId; type = 'archive'; first = 100 })).data) }
+    catch { Write-Log ('Twitch: opgeslagen uitzendingen ophalen lukte niet: ' + $_.Exception.Message); return 0 }
+    # Oudste eerst: die uitzending verdwijnt het eerst. (Get-AllClips geeft elk moment maar een keer.)
+    $kand = @(Get-AllClips | Where-Object { $_.Key -match '^\d{4}-\d{2}-\d{2} \d{2}-\d{2}-\d{2}( m\d+)?$' -and -not $_.Zwak } | Sort-Object Key)
+    $gemaakt = 0
+    foreach ($c in $kand) {
+        if ($gemaakt -ge $max) { break }
+        Reload-State
+        $st = Get-State $c.Key
+        if ([string]$st.twitch -or [int]$st.twitchFouten -ge 3) { continue }
+        $m = $null; try { $m = Get-TwitchMoment $c } catch { }
+        if (-not $m) { Set-TwitchStand $c.Key 'tijd onbekend'; continue }
+        $r = Twitch-KiesVod $vids $m.Van $m.Tot
+        if ($r.Uitkomst -eq 'later') { continue }
+        if ($r.Uitkomst -eq 'verlopen') { Set-TwitchStand $c.Key 'verlopen'; Write-Log ('Twitch: de uitzending van ' + $c.Key + ' staat niet meer op Twitch; geen Twitch-clip.'); continue }
+        if ($r.Uitkomst -eq 'geen') { Set-TwitchStand $c.Key 'niet gestreamd'; continue }
+        $titel = Twitch-Titel $c.Title
+        if ($Proef) { Write-Log ('PROEF: zou Twitch-clip maken: {0} (uitzending {1}, tot {2} s, {3} s lang)' -f $titel, $r.VodId, $r.Offset, $r.Duur); $gemaakt++; continue }
+        $q = [ordered]@{ editor_id = [string]$k.UserId; broadcaster_id = [string]$k.UserId; vod_id = $r.VodId; vod_offset = [int]$r.Offset; duration = [double]$r.Duur; title = $titel }
+        $res = $null
+        for ($poging = 0; $poging -lt 2 -and -not $res; $poging++) {
+            try { $res = Invoke-TwitchApi 'Post' '/videos/clips' $q }
+            catch {
+                $code = Get-HttpCode $_; $f = $_.Exception.Message
+                if ($code -eq 400 -and $f -match 'AutoMod' -and $poging -eq 0) { $q.title = 'Moment uit de stream'; continue }   # titel afgekeurd: neutrale titel
+                if ($code -eq 403) {
+                    Write-Log ('Twitch-clips maken mag nu niet op dit kanaal (' + $f + '). ' + $TwitchClipsUitleg)
+                    $vandaag = Get-Date -Format 'yyyy-MM-dd'
+                    if ([string]$k.Gemeld -ne $vandaag) { Send-Phone ($Merk + ': Twitch-clips lukken niet') ('Twitch staat geen clips toe. ' + $TwitchClipsUitleg); Set-Prop $k 'Gemeld' $vandaag; Save-Koppeling $TwitchFile $k }
+                    return $gemaakt
+                }
+                Set-TwitchStand $c.Key '' -Fout
+                Write-Log ('Twitch-clip maken mislukt voor ' + $c.Key + ': ' + $f)
+                break
+            }
+        }
+        if (-not $res) { continue }
+        $id = [string](@($res.data) | Select-Object -First 1).id
+        if (-not $id) { Set-TwitchStand $c.Key '' -Fout; Write-Log ('Twitch gaf geen clip terug voor ' + $c.Key + '.'); continue }
+        Set-TwitchStand $c.Key $id
+        Write-Log ('Twitch-clip gemaakt: ' + [string]$q.title + ' (https://clips.twitch.tv/' + $id + ')')
+        $gemaakt++
+    }
+    return $gemaakt
+}
+
 function Test-FileReady([string]$path) {
     try {
         $fi = Get-Item -LiteralPath $path
@@ -1949,6 +2156,11 @@ function Send-VoorraadLaag($all, $q) {
 
 function Invoke-AutoPost {
     Reload-Cfg
+    # Twitch-clips eerst, ook als posten op pauze staat of de wachtrij leeg is: opgeslagen uitzendingen zijn
+    # maar een paar dagen te gebruiken.
+    if (Test-TwitchAuto) {
+        try { $nt = Invoke-TwitchClips 10; if ($nt) { Write-Log ('{0} Twitch-clip(s) gemaakt.' -f $nt) } } catch { Write-Log ('Twitch-clips: ' + $_.Exception.Message) }
+    }
     if ($script:Cfg.AutoGepauzeerd) { Write-Log ('Automatisch posten staat op pauze: ' + $script:Cfg.AutoReden); return }
     # Bijna geen clips van de muziek-game meer klaar? Dan eerst twee clips van muziek voorzien.
     try {
@@ -4080,6 +4292,65 @@ function Show-Cijfers {
     }
     catch { Set-Status ('Cijfers ophalen mislukt: ' + $_.Exception.Message + ' (log eventueel opnieuw in via Instellingen > Koppelingen > YouTube koppelen.)') }
 }
+# Venster "Twitch-clips": koppelen, ontkoppelen, vanzelf aan/uit en nu meteen clips maken.
+function Show-Twitch {
+    $d = New-Object System.Windows.Forms.Form
+    if (Get-Command Kliplab-DonkereTitel -ErrorAction SilentlyContinue) { Kliplab-DonkereTitel $d }
+    $d.Text = 'Twitch-clips - Kliplab'
+    if ($script:KanaalSlug) { $d.Text = 'Twitch-clips voor ' + (Get-KanaalTekst) + ' - Kliplab' }
+    $d.ClientSize = New-Object System.Drawing.Size(620, 420)
+    $d.StartPosition = 'CenterParent'; $d.FormBorderStyle = 'FixedDialog'; $d.MaximizeBox = $false; $d.MinimizeBox = $false
+    $d.BackColor = $Kleur.Bg; $d.ForeColor = $Kleur.Text; $d.Font = $Letter.Body
+    $cd = New-Card $d 16 16 588 330
+    $null = New-Lbl $cd 'Twitch-clips' 20 14 $Letter.Big $Kleur.Text
+    $uitleg = New-Lbl $cd ('Twitch laat apps geen video''s uploaden. Kliplab maakt daarom van elk moment een Twitch-clip uit je ' +
+        'opgeslagen uitzending (tot 60 seconden), met dezelfde titel als op YouTube. Dat gebeurt bij elke beurt van ' +
+        'Automatisch posten, zolang de uitzending nog op Twitch staat (meestal 7 dagen).') 20 52 $Letter.Body $Kleur.Muted
+    $uitleg.AutoSize = $false; $uitleg.Size = New-Object System.Drawing.Size(548, 66)
+    $lblTw = New-Lbl $cd '' 20 126 $Letter.Body $Kleur.Muted
+    $chkTw = New-Vink $cd 'Vanzelf Twitch-clips maken' 20 160
+    $btnK = New-Btn $cd 'Twitch koppelen' 20 200 190 40 $Kleur.Accent $null
+    $btnU = New-Btn $cd 'Ontkoppelen' 218 200 140 40 $Kleur.Input $null
+    $btnNu = New-Btn $cd 'Nu clips maken' 366 200 190 40 $Kleur.Input $null
+    $tip = New-Lbl $cd $TwitchClipsUitleg 20 256 $Letter.Small $Kleur.Muted
+    $tip.AutoSize = $false; $tip.Size = New-Object System.Drawing.Size(548, 40)
+    $lblSt = New-Lbl $d '' 16 360 $Letter.Small $Kleur.Text
+    $lblSt.AutoSize = $false; $lblSt.Size = New-Object System.Drawing.Size(430, 48)
+    $btnKlaar = New-Btn $d 'Klaar' 464 364 140 40 $Kleur.Card $null
+    $btnKlaar.Add_Click({ $d.Close() })
+    $ververs = {
+        $k = Get-Koppeling $TwitchFile
+        if (Test-TwitchGekoppeld) {
+            $lblTw.Text = 'Gekoppeld: ' + [string]$k.Naam; $lblTw.ForeColor = $Kleur.Green
+            $btnK.Text = 'Opnieuw koppelen'
+        } elseif ($k) { $lblTw.Text = 'Koppeling verlopen. Klik op Opnieuw koppelen.'; $lblTw.ForeColor = $Kleur.Amber; $btnK.Text = 'Opnieuw koppelen' }
+        else { $lblTw.Text = 'Niet gekoppeld.'; $lblTw.ForeColor = $Kleur.Muted; $btnK.Text = 'Twitch koppelen' }
+        $btnU.Enabled = [bool]$k; $btnNu.Enabled = (Test-TwitchGekoppeld)
+        $chkTw.Enabled = (Test-TwitchGekoppeld); $chkTw.Checked = [bool]($k -and $k.Auto)
+    }
+    $btnK.Add_Click({
+        $lblSt.ForeColor = $Kleur.Text
+        try { $lblSt.Text = 'Log in bij Twitch in je browser en klik op Toestaan...'; [void](Connect-Twitch); $lblSt.Text = 'Twitch is gekoppeld.' }
+        catch { $lblSt.ForeColor = $Kleur.Amber; $lblSt.Text = $_.Exception.Message }
+        & $ververs
+    })
+    $btnU.Add_Click({
+        if ([System.Windows.Forms.MessageBox]::Show('Twitch ontkoppelen? De sleutels worden van deze pc verwijderd. Toegang intrekken doe je op Twitch bij Instellingen > Connecties.', 'Twitch', 'YesNo') -ne 'Yes') { return }
+        Remove-Item -LiteralPath $TwitchFile -ErrorAction SilentlyContinue; Write-Log 'Twitch ontkoppeld.'; $lblSt.Text = 'Twitch is ontkoppeld.'; & $ververs
+    })
+    $chkTw.Add_Click({ Set-TwitchAuto ([bool]$chkTw.Checked) })
+    $btnNu.Add_Click({
+        $lblSt.ForeColor = $Kleur.Text; $lblSt.Text = 'Bezig met Twitch-clips maken...'; $d.Refresh()
+        try {
+            $n = Invoke-TwitchClips 10
+            $lblSt.Text = $(if ($n) { '{0} Twitch-clip(s) gemaakt. Ze staan op Twitch bij je kanaal onder Clips.' -f $n } else { 'Geen nieuwe Twitch-clips: alle momenten hebben er al een, of hun uitzending staat (nog) niet op Twitch. Zie het logboek.' })
+        } catch { $lblSt.ForeColor = $Kleur.Amber; $lblSt.Text = $_.Exception.Message }
+        & $ververs
+    })
+    & $ververs
+    [void]$d.ShowDialog($form)
+}
+
 function Show-Telefoon {
     $topic = [string]$script:Cfg.NtfyTopic
     $msg = "Meldingen op je telefoon:`n`n1. Installeer de gratis app 'ntfy' (Play Store / App Store).`n2. Tik op + en abonneer je op dit onderwerp:`n`n      $topic`n`n3. Klik hierna op OK: dan stuurt $($MerkDe) een testmelding.`n`nJe krijgt een melding bij elke post, als iets mislukt, als posten op pauze gaat en als de wachtrij leeg is.`n(Het onderwerp staat ook op je klembord. Houd het geheim: iedereen die het kent kan je meldingen lezen.)"

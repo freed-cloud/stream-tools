@@ -42,6 +42,7 @@ try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::
 . (Join-Path $PSScriptRoot 'onderdelen.ps1')
 . (Join-Path $PSScriptRoot 'kliplab-namen.ps1')     # clips heten "Kliplab ..." (oudere: "Replay ...")
 . (Join-Path $PSScriptRoot 'game-herkenning.ps1')   # game per stream (Kliplab-StreamGame)
+. (Join-Path $PSScriptRoot 'twitch-clips.ps1')      # wanneer gebeurde het moment (voor de Twitch-clip)
 # (KLIPLAB_TESTROOT is alleen voor testen: dan staan alle mappen daaronder.)
 if ($env:KLIPLAB_TESTROOT) {
     $v = Join-Path $env:KLIPLAB_TESTROOT 'Videos'
@@ -1034,10 +1035,27 @@ function Lees-Momentinfo {
             $d = $r.Split(';')
             if ($d.Count -lt 7) { continue }
             $naam = Kliplab-Clipnaam ($d[2].Trim() -replace '\.mp4$', '')
-            $info[$naam] = [pscustomobject]@{ Soort = $d[3].Trim(); Van = (Getal $d[4]); Tot = (Getal $d[5]); Score = (Getal $d[6]) }
+            # Start = waar de clip in de hele opname begint (seconden), voor de Twitch-clip van hetzelfde moment.
+            $info[$naam] = [pscustomobject]@{ Soort = $d[3].Trim(); Van = (Getal $d[4]); Tot = (Getal $d[5]); Score = (Getal $d[6]); Start = (Getal $d[0]) }
         }
     }
     return $info
+}
+# Wanneer gebeurde het stuk dat in de staande clip zit, in echte tijd (UTC)? Daarmee maakt Kliplab er ook een
+# Twitch-clip van, uit de opgeslagen uitzending (twitch-clips.ps1). $null = onbekend.
+#  - AI-clip: begin van de opname (de naam) + waar de clip in de opname begint (kniplijst) + het stuk.
+#  - F9-clip: OBS geeft een replay de tijd van het opslaan; de replay eindigt dus op die tijd.
+function Twitch-MomentTijd($clip, $mi, $plan, $piek, [double]$bronDuur) {
+    try {
+        $t = Twitch-TijdUitNaam ([string]$clip.Naam)
+        if (-not $t -or $bronDuur -le 0) { return $null }
+        if ([string]$clip.Naam -match ' moment \d+$') {
+            if (-not $mi -or $null -eq $mi.Start -or [double]$mi.Start -lt 0) { return $null }
+            $bronStart = $t.AddSeconds([double]$mi.Start)
+        } else { $bronStart = $t.AddSeconds(-$bronDuur) }
+        $p = [double]::NaN; if ($null -ne $piek -and [string]$piek -ne '') { $p = [double]$piek }
+        return (Twitch-Venster $bronStart ([double]$plan.Start) ([double]$plan.Eind) $p $bronDuur)
+    } catch { return $null }
 }
 function Zoek-Python {
     if ($Python -and (Test-Path -LiteralPath $Python)) { return $Python }
@@ -1520,6 +1538,7 @@ foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $M
         if ($hook -and $assNaam) { $edits += 'hook blijft' }
     }
     $nieuweDuur += $slowExtra + $bevriesExtra
+    $twitch = Twitch-MomentTijd $clip $mi $plan $piekOrig ([double]$a.Duur)
     $info = [ordered]@{
         versie = 2; naam = $n; soort = $soort; score = $score; label = $label; hook = $hook
         hooksoort = $(if ($hook -and $assNaam) { $hookSoort } else { '' }); zoom = @($plan.Zoom).Count; edits = @($edits); game = $game; stijl = $stijlNaam; pro = $pro; freeze = $(if ($plan.Bevries) { [double]$plan.Bevries[0] } else { $null }); geknipt = [Math]::Round($geknipt, 1)
@@ -1528,6 +1547,7 @@ foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $M
         grappig = $(if ($oordeel -and $oordeel.PSObject.Properties.Name -contains 'grappig') { [string]$oordeel.grappig } else { '' })
         waarom = $(if ($oordeel) { [string]$oordeel.waarom } else { '' })
         keuze = $(if ($vi) { [string]$vi.keuze } else { '' }); gemaakt = (Get-Date).ToString('yyyy-MM-dd HH:mm', $inv)
+        twitch = $twitch
     }
     try { [IO.File]::WriteAllText($infoPad, (([pscustomobject]$info) | ConvertTo-Json -Depth 3), (New-Object System.Text.UTF8Encoding($false))) } catch { Zeg ('  Score bewaren lukte niet: ' + $_.Exception.Message) }
 
