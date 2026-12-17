@@ -1,0 +1,229 @@
+﻿# Kliplab: een eigen titel voor elke clip, zonder Claude of andere AI.
+# Gebruikt door maak-staand.ps1 (nieuwe clips) en voor clips die nog de oude vaste titel hebben
+# ("Weer een moment uit de stream!").
+#
+# Zo komt de titel tot stand:
+#  1. Een zin die in de clip gezegd wordt (uit de ondertitels), zoals clipkanalen dat doen: "Nee, niet SCHIETEN!".
+#     Alleen zinnen die Whisper zeker verstond, zonder scheldwoorden, niet te lang en niet alleen "uh ja".
+#     Het belangrijkste woord (kernwoord of uitroep) in hoofdletters.
+#  2. Geen bruikbare zin: een titel die past bij wat er gebeurt (de soort moment uit de momentzoeker: dood met
+#     reactie, lachen of gillen, praten met andere spelers, druk gesprek), soms met de game erin.
+# Elke titel is anders dan de titels die al in de clipsmap staan; per clip ligt de keuze vast (zelfde clip =
+# zelfde titel), zodat opnieuw maken niet steeds iets anders geeft.
+
+$script:OudeVasteTitel = 'Weer een moment uit de stream!'
+
+# Vulwoorden: een zin met alleen deze woorden zegt niets.
+$script:TitelVul = @('uh', 'uhm', 'eh', 'ehm', 'ehh', 'hm', 'hmm', 'mm', 'mmm', 'ah', 'oh', 'o', 'ja', 'jaa', 'ok', 'oke', 'okay',
+    'oké', 'nou', 'dus', 'zo', 'en', 'maar', 'of', 'de', 'het', 'een', 'is', 'ik', 'je', 'jij', 'we', 'wij', 'hij', 'ze', 'die', 'dat',
+    'dit', 'er', 'in', 'op', 'te', 'van', 'met', 'om', 'aan', 'ook', 'wel', 'nog', 'al', 'toch', 'even', 'gewoon', 'he', 'hè', 'hé')
+# Woorden waar een clipper op let (uitroepen, schrik).
+$script:TitelSterk = @('help', 'dood', 'wow', 'omg', 'boem', 'nooit', 'kapot', 'rennen', 'ren', 'schiet', 'schieten', 'nee', 'neee',
+    'nooo', 'jaaa', 'wat', 'waarom', 'hoe', 'wie', 'stop', 'wacht', 'weg', 'snel', 'auto', 'gek', 'serieus', 'echt')
+
+# Vaste keuze per tekst (zelfde clip = zelfde keuze).
+function ClipTitel-Getal([string]$tekst) {
+    $som = 0; foreach ($ch in $tekst.ToCharArray()) { $som = ($som * 31 + [int]$ch) % 1000003 }
+    return $som
+}
+# Sleutel om titels te vergelijken: kleine letters, alleen letters en cijfers.
+function ClipTitel-Sleutel([string]$titel) {
+    return ((([string]$titel).ToLower()) -replace '[^\p{L}\p{Nd}]', '')
+}
+function ClipTitel-Vorm([string]$w) { return ((([string]$w).ToLower()) -replace '[^\p{L}\p{Nd}*]', '') }
+
+# Titels per soort moment. {game} wordt de game; staat er geen game, dan worden die titels overgeslagen.
+# Alleen beloftes die bij die soort echt kloppen (bij "dood met reactie" gaat er echt iets mis).
+$script:TitelSjablonen = [ordered]@{
+    'dood met reactie' = @(
+        'Dit liep NIET goed af', 'Eén seconde niet opletten...', 'Hoe ging dit zo snel mis?!', 'De reactie zegt genoeg',
+        'Daar ging het helemaal mis', 'Wie zag dit aankomen?', 'Dit had niemand verwacht', 'Zo snel kan het gaan in {game}',
+        '{game} kent geen genade', 'Van rustig naar game over in seconden', 'Even niet opgelet en BAM',
+        'Dit ging net iets te snel', 'Welke fout zie jij?', 'Zo wil je {game} niet spelen')
+    'lachen of gillen' = @(
+        'Hier kwam niemand meer bij', 'Probeer niet te lachen', 'Wie gilt hier zo hard?!', 'Dit gelach is besmettelijk',
+        'Waarom was dit ZO grappig?', 'Niet normaal hoe hard hier gelachen werd', 'Het geluid van pure paniek',
+        'Lachen, gillen en {game}', 'Deze lachbui in {game}...', 'Dit klinkt als pure chaos', 'Volume omlaag voor deze',
+        'Gillen tot het niet meer kan', 'Hier ging iedereen stuk')
+    'praten met anderen' = @(
+        'Wat zei die speler nou?!', 'Toen een vreemde ons aansprak...', 'Praten met onbekenden in {game}',
+        'Deze medespeler had iets te zeggen', 'Wie is deze speler?!', 'Een random speler komt erbij',
+        'Dit gesprek had niemand verwacht', 'Spelers ontmoeten in {game}', 'Zo reageer je op een vreemde',
+        'Onverwacht bezoek in {game}', 'Wat moet je hier nou op zeggen?')
+    'druk gesprek met elkaar' = @(
+        'Overleggen? Nou, zo dus', 'Teamwork op z''n best... of niet', 'Wie heeft er hier gelijk?',
+        'Dit gesprek ging alle kanten op', 'Ruzie of teamwork? Zeg het maar', 'Zo maak je een plan in {game}',
+        'Samen {game} spelen, zo gaat dat', 'Iedereen praat, niemand luistert', 'Het plan was zo goed...',
+        'Dit was niet de afspraak', 'Eerlijk, wie heeft hier gelijk?')
+    'algemeen' = @(
+        'Dit moment wil je niet missen', 'Wacht tot je dit ziet', 'Hier ging het helemaal los', 'Kijk tot het einde...',
+        'Dit gebeurt er als wij {game} spelen', 'Een typisch {game}-moment', 'Zo gaat het er hier aan toe',
+        'Dit verwacht je niet in {game}', 'Gewoon weer een normale dag in {game}', 'Dit moest gedeeld worden',
+        'Had jij dit zien aankomen?', 'Dit moet je gezien hebben', 'Dit was niet de bedoeling')
+}
+$script:TitelEmoji = @{
+    'dood met reactie' = 0x1F480; 'lachen of gillen' = 0x1F602; 'praten met anderen' = 0x1F4AC; 'druk gesprek met elkaar' = 0x1F4AC
+}
+function ClipTitel-Emoji([string]$soort) {
+    $code = 0x1F3AE
+    if ($script:TitelEmoji.ContainsKey($soort)) { $code = $script:TitelEmoji[$soort] }
+    return [char]::ConvertFromUtf32($code)
+}
+
+# Zinnen uit de ondertitels: een zin stopt bij . ! ? of bij een pauze van 0,8 s of meer.
+function ClipTitel-Zinnen($woorden) {
+    $uit = New-Object System.Collections.ArrayList
+    $huidig = New-Object System.Collections.ArrayList
+    $vorige = $null
+    foreach ($w in @($woorden)) {
+        if ($null -eq $w) { continue }
+        $t = ([string]$w.w).Trim(); if (-not $t) { continue }
+        if ($vorige -and $huidig.Count -and ([double]$w.s - [double]$vorige.e) -ge 0.8) { [void]$uit.Add(@($huidig.ToArray())); $huidig.Clear() }
+        [void]$huidig.Add($w); $vorige = $w
+        if ($t -match '[.!?' + [char]0x2026 + ']$') { [void]$uit.Add(@($huidig.ToArray())); $huidig.Clear() }
+    }
+    if ($huidig.Count) { [void]$uit.Add(@($huidig.ToArray())) }
+    return , @($uit.ToArray())
+}
+
+# De beste zinnen om als titel te gebruiken, de beste eerst. Elke zin: Tekst (al opgemaakt) en Score.
+function ClipTitel-Citaten($woorden, $kern) {
+    $kl = @(@($kern) | ForEach-Object { ClipTitel-Vorm ([string]$_) } | Where-Object { $_ })
+    $kand = @()
+    foreach ($zin in (ClipTitel-Zinnen $woorden)) {
+        $zin = @($zin)
+        $ruw = @($zin | ForEach-Object { ([string]$_.w).Trim() })
+        $tekst = ($ruw -join ' ').Trim()
+        $vormen = @($ruw | ForEach-Object { ClipTitel-Vorm $_ } | Where-Object { $_ })
+        if ($vormen.Count -lt 2 -or $vormen.Count -gt 9) { continue }
+        if ($tekst.Length -lt 8 -or $tekst.Length -gt 60) { continue }
+        if ($tekst -match '\*') { continue }                       # afgeplakt scheldwoord: niet in de titel
+        # Twijfelt Whisper, dan liever geen citaat (een verkeerd verstane zin als titel is gênant).
+        $ps = @($zin | Where-Object { $_.PSObject.Properties.Name -contains 'p' -and $null -ne $_.p } | ForEach-Object { [double]$_.p })
+        $zeker = 1.0; if ($ps.Count) { $zeker = ($ps | Measure-Object -Average).Average }
+        if ($zeker -lt 0.55) { continue }
+        $inhoud = @($vormen | Where-Object { $script:TitelVul -notcontains $_ -and $_.Length -ge 2 } | Select-Object -Unique)
+        $sterk = @($vormen | Where-Object { $script:TitelSterk -contains $_ -or $kl -contains $_ })
+        $uitroep = $tekst -match '!$'; $vraag = $tekst -match '\?$'
+        # Een zin moet iets zeggen: twee eigen woorden, of een uitroep met een sterk woord ("Nee nee NEE!").
+        if ($inhoud.Count -lt 2 -and -not ($uitroep -and $sterk.Count)) { continue }
+        $score = 0.0
+        if ($uitroep) { $score += 3 } elseif ($vraag) { $score += 2 }
+        $score += 2 * @($vormen | Where-Object { $kl -contains $_ } | Select-Object -Unique).Count
+        $score += @($vormen | Where-Object { $script:TitelSterk -contains $_ } | Select-Object -Unique).Count
+        if ($vormen.Count -ge 3 -and $vormen.Count -le 7) { $score += 1 }
+        $score += 2 * ($zeker - 0.55)
+        # Opmaak: hoofdletter vooraan, een woord in hoofdletters (eerst een kernwoord, anders een sterk woord).
+        $groot = ''
+        foreach ($v in $vormen) { if ($kl -contains $v -and $v.Length -ge 3) { $groot = $v; break } }
+        if (-not $groot) { foreach ($v in $vormen) { if ($script:TitelSterk -contains $v -and $v.Length -ge 3) { $groot = $v; break } } }
+        $delen = @()
+        $gedaan = $false
+        foreach ($r in $ruw) {
+            if (-not $gedaan -and $groot -and (ClipTitel-Vorm $r) -eq $groot) { $delen += $r.ToUpper(); $gedaan = $true }
+            else { $delen += $r }
+        }
+        $op = ($delen -join ' ').Trim()
+        $op = $op.Substring(0, 1).ToUpper() + $op.Substring(1)
+        $op = $op.TrimEnd(',', ';', ':', '-', ' ')
+        $kand += [pscustomobject]@{ Tekst = $op; Score = [Math]::Round($score, 3) }
+    }
+    return , @($kand | Sort-Object -Property @{ Expression = 'Score'; Descending = $true }, @{ Expression = 'Tekst'; Descending = $false })
+}
+
+# Titels die al in de clipsmap staan (eerste regel van elke "- tekst.txt", ook in Gepost en de andere submappen,
+# behalve _Oude versies), als sleutels.
+# $behalve: de naam van de clip zelf (bij opnieuw maken telt zijn eigen oude titel niet mee).
+function Kliplab-GebruikteTitels([string]$map, [string]$behalve = '') {
+    $set = @{}
+    if (-not $map -or -not (Test-Path -LiteralPath $map)) { return $set }
+    foreach ($f in (Get-ChildItem -LiteralPath $map -Filter '* - tekst.txt' -File -Recurse -ErrorAction SilentlyContinue)) {
+        if ($behalve -and $f.Name -like ($behalve + ' - tekst.txt')) { continue }
+        try {
+            foreach ($l in [IO.File]::ReadAllLines($f.FullName, [Text.Encoding]::UTF8)) {
+                $l = ($l.Trim([char]0xFEFF) -replace '#\S+', '').Trim()
+                if (-not $l -or $l -match '^YOUTUBE-TITEL') { continue }
+                $k = ClipTitel-Sleutel $l
+                if ($k) { $set[$k] = $true }
+                break
+            }
+        } catch { }
+    }
+    return $set
+}
+
+# De titel voor een clip. Geeft Titel (met emoji), Bron ('citaat' of 'soort') en Sleutel.
+# $gebruikt: hashtable met sleutels van titels die al bestaan (Kliplab-GebruikteTitels); de nieuwe titel komt
+# er meteen bij, zodat de volgende clip in dezelfde ronde weer iets anders krijgt.
+function Kliplab-ClipTitel {
+    param($Woorden, $Kern, [string]$Game = '', [string]$Soort = '', [string]$Naam = '', $Gebruikt = $null)
+    if ($null -eq $Gebruikt) { $Gebruikt = @{} }
+    $emoji = ClipTitel-Emoji $Soort
+    $kies = $null; $bron = ''
+    foreach ($c in (ClipTitel-Citaten $Woorden $Kern)) {
+        $t = '"' + $c.Tekst + '"'
+        if (-not $Gebruikt.ContainsKey((ClipTitel-Sleutel $t))) { $kies = $t; $bron = 'citaat'; break }
+    }
+    if (-not $kies) {
+        $g = ($Game -replace '\s+', ' ').Trim()
+        $eigen = @(); if ($Soort -and $script:TitelSjablonen.Contains($Soort)) { $eigen = @($script:TitelSjablonen[$Soort]) }
+        $eigen = @($eigen | Where-Object { $g -or $_ -notmatch '\{game\}' } | ForEach-Object { $_.Replace('{game}', $g) })
+        $alg = @($script:TitelSjablonen['algemeen'] | Where-Object { $g -or $_ -notmatch '\{game\}' } | ForEach-Object { $_.Replace('{game}', $g) })
+        # Eerst de titels die bij deze soort horen, dan de algemene; elk vanaf een vaste plek per clip.
+        $start = ClipTitel-Getal ($Naam + ' titel')
+        $volgorde = @()
+        foreach ($l in @(, $eigen) + @(, $alg)) {
+            $l = @($l); if (-not $l.Count) { continue }
+            for ($i = 0; $i -lt $l.Count; $i++) { $volgorde += $l[($start + $i) % $l.Count] }
+        }
+        foreach ($t in $volgorde) {
+            if (-not $Gebruikt.ContainsKey((ClipTitel-Sleutel $t))) { $kies = $t; break }
+        }
+        # Alles al gebruikt: dezelfde titel met een volgnummer ("(deel 2)").
+        if (-not $kies) {
+            $basis = $volgorde[0]; $nr = 2
+            while ($Gebruikt.ContainsKey((ClipTitel-Sleutel ($basis + ' (deel ' + $nr + ')')))) { $nr++ }
+            $kies = $basis + ' (deel ' + $nr + ')'
+        }
+        $bron = 'soort'
+    }
+    $sleutel = ClipTitel-Sleutel $kies
+    $Gebruikt[$sleutel] = $true
+    return [pscustomobject]@{ Titel = ($kies + ' ' + $emoji); Bron = $bron; Sleutel = $sleutel }
+}
+
+# Clips die nog de oude vaste titel hebben ("Weer een moment uit de stream!"): de eerste regel van hun tekst
+# vervangen door een eigen titel (op basis van de soort moment en de game uit info.json). Alleen clips die nog in
+# de clipsmap zelf staan (niet in Gepost); de rest van de tekst (hashtags, regels als RECLAME) blijft zoals hij was.
+# Geeft het aantal vervangen titels.
+function Kliplab-VervangOudeTitels([string]$map) {
+    if (-not $map -or -not (Test-Path -LiteralPath $map)) { return 0 }
+    $oud = @(Get-ChildItem -LiteralPath $map -Filter '* - tekst.txt' -File -ErrorAction SilentlyContinue | Sort-Object Name)
+    $oud = @($oud | Where-Object {
+        try { ([IO.File]::ReadAllText($_.FullName, [Text.Encoding]::UTF8)).Trim([char]0xFEFF).TrimStart().StartsWith($script:OudeVasteTitel) } catch { $false }
+    })
+    if (-not $oud.Count) { return 0 }
+    $gebruikt = Kliplab-GebruikteTitels $map
+    $aantal = 0
+    foreach ($f in $oud) {
+        $naam = $f.Name -replace '\s-\stekst\.txt$', ''
+        $info = $null
+        $ip = Join-Path $f.DirectoryName ($naam + ' - info.json')
+        try { if (Test-Path -LiteralPath $ip) { $info = Get-Content -LiteralPath $ip -Raw -Encoding UTF8 | ConvertFrom-Json } } catch { }
+        $soort = ''; $game = ''
+        if ($info) { $soort = [string]$info.soort; $game = [string]$info.game }
+        $r = Kliplab-ClipTitel -Woorden @() -Kern @() -Game $game -Soort $soort -Naam $naam -Gebruikt $gebruikt
+        try {
+            $tekst = ([IO.File]::ReadAllText($f.FullName, [Text.Encoding]::UTF8)).Trim([char]0xFEFF)
+            $regels = $tekst -split "`r?`n"
+            $i = 0; while ($i -lt $regels.Count -and -not $regels[$i].Trim()) { $i++ }
+            if ($i -ge $regels.Count) { continue }
+            # Alleen de oude titel en de emoji erachter; hashtags op dezelfde regel blijven staan.
+            $rest = ($regels[$i].Trim().Substring($script:OudeVasteTitel.Length) -replace '^[^#]*', '').Trim()
+            $regels[$i] = ($r.Titel + $(if ($rest) { ' ' + $rest } else { '' }))
+            [IO.File]::WriteAllText($f.FullName, ($regels -join "`r`n"), (New-Object System.Text.UTF8Encoding($false)))
+            $aantal++
+        } catch { }
+    }
+    return $aantal
+}

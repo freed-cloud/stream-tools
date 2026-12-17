@@ -658,7 +658,8 @@ function Get-TitleFromText([string]$text, [string]$game) {
     if ($t -match '[^.]\.$') { $t = $t.Substring(0, $t.Length - 1) }
     $t = $t.Trim((' -,:;' + [char]0x2013 + $q).ToCharArray())
     if (-not $t) { $t = 'Clip' }
-    if ($game) { $t = '{0} | {1}' -f $t, $game }
+    # De game erachter, behalve als hij al in de titel staat ("Zo snel kan het gaan in Arma Reforger").
+    if ($game -and $t.IndexOf($game, [StringComparison]::OrdinalIgnoreCase) -lt 0) { $t = '{0} | {1}' -f $t, $game }
     return $t
 }
 
