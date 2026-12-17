@@ -1187,6 +1187,9 @@ if (-not $ffmpegCmd -or -not $ffprobeCmd -or -not $pyNumpy) {
     $pInfo = $null; try { $pInfo = Get-Content -LiteralPath (Join-Path $pSoc ($pNaam + ' - info.json')) -Raw -Encoding UTF8 | ConvertFrom-Json } catch { }
     Check ((Test-Path -LiteralPath $pMp4) -and $pInfo) 'clip met een dode stilte: gemaakt, met info'
     $pTekst = ''; try { $pTekst = [IO.File]::ReadAllText((Join-Path $pSoc ($pNaam + ' - tekst.txt'))) } catch { }
+    # Zonder Claude en zonder titel in AI-clips: een zin uit de clip als titel (was: "Weer een moment uit de stream!").
+    $pRegel = (@($pTekst -split "`r?`n"))[0]
+    Check ($pRegel -match '^"Wat HELP!" ' -and $pRegel -notmatch 'Weer een moment') "eigen titel uit wat er gezegd wordt: $pRegel"
     # Zelfde regel als de Clip-poster: de game staat als hashtag in de tekst (anders blijft de clip bij Overgeslagen).
     Check ($pInfo -and [string]$pInfo.game -eq 'GTA 6' -and $pTekst -match '(?i)#gta6\b') "game van de stream staat in info.json en als hashtag in de tekst ($((@($pTekst.Trim() -split "`r?`n"))[-1]))"
     # Het geluid in blokjes van een halve seconde: de langste reeks blokjes achter elkaar die stil zijn (onder de
@@ -1553,6 +1556,55 @@ Check ((GameTekst-Oordeel @($gtGta, $gtGta, $gtGta, $gtArma, $gtArma, $gtArma) $
 Check ((GameTekst-Oordeel @('Restart mission', 'Restart mission', 'Retry checkpoint', 'Photo Studio') $gtGames).Game -eq '') 'alleen algemene woorden: niet gokken'
 Check ((GameTekst-Oordeel @('Party Grand Theft Auto VI', 'Party Grand Theft Auto VI', 'Party Grand Theft Auto VI', $gtArma, $gtArma, $gtArma) $gtGames).Game -eq 'Arma Reforger') 'gamenaam in het PS5-menu telt niet'
 Check ((GameTekst-Oordeel @() $gtGames).Game -eq '') 'geen tekst: niet gokken'
+
+# Een eigen titel per clip (clip-titel.ps1), zonder Claude. Eerst kregen alle clips "Weer een moment uit de stream!".
+"== Titels per clip"
+$ctSrc = Join-Path (Join-Path (Join-Path $repo 'Kliplab') 'app') 'clip-titel.ps1'
+$t=$null;$e=$null; [void][System.Management.Automation.Language.Parser]::ParseFile($ctSrc,[ref]$t,[ref]$e)
+Check ($e.Count -eq 0) "clip-titel.ps1 syntax ($($e.Count) fouten)"
+. $ctSrc
+function Ct-Woorden([string]$zin, [double]$t0, [double]$p = 0.9) { $i = 0; foreach ($w in ($zin -split ' ')) { [pscustomobject]@{ w = $w; s = $t0 + $i * 0.3; e = $t0 + $i * 0.3 + 0.25; p = $p }; $i++ } }
+$ctW = @(Ct-Woorden 'uh ja oke' 0) + @(Ct-Woorden 'Nee nee niet schieten!' 2) + @(Ct-Woorden 'Waar ging hij nou heen?' 5) + @(Ct-Woorden 'wat een k***zooi!' 8) + @(Ct-Woorden 'Daar komt de grote tank aan!' 11 0.3)
+$ctG = @{}
+$ct1 = Kliplab-ClipTitel -Woorden $ctW -Kern @('schieten') -Game 'Arma Reforger' -Soort 'dood met reactie' -Naam 'Kliplab 2026-12-16 23-31-19 moment 01' -Gebruikt $ctG
+Check ($ct1.Bron -eq 'citaat' -and $ct1.Titel -match '^"Nee nee niet SCHIETEN!" ') "citaat uit de clip, kernwoord in hoofdletters: $($ct1.Titel)"
+$ct2 = Kliplab-ClipTitel -Woorden $ctW -Kern @('schieten') -Game 'Arma Reforger' -Soort 'dood met reactie' -Naam 'Kliplab 2026-12-16 23-31-19 moment 02' -Gebruikt $ctG
+Check ($ct2.Bron -eq 'citaat' -and $ct2.Titel -match '^"Waar ging hij nou heen\?"') "citaat al gebruikt: de volgende zin ($($ct2.Titel))"
+$ct3 = Kliplab-ClipTitel -Woorden $ctW -Kern @('schieten') -Game 'Arma Reforger' -Soort 'dood met reactie' -Naam 'Kliplab 2026-12-16 23-31-19 moment 03' -Gebruikt $ctG
+Check ($ct3.Bron -eq 'soort' -and $ct3.Titel -notmatch '\*|zooi|tank|uh ja') "geen scheldwoord, geen twijfelachtige zin, geen vulwoorden: $($ct3.Titel)"
+# 25 clips van dezelfde soort zonder woorden: allemaal een andere titel, nooit de oude vaste titel.
+$ctG = @{}
+$ctAlle = @(1..25 | ForEach-Object { (Kliplab-ClipTitel -Woorden @() -Kern @() -Game 'Arma Reforger' -Soort 'praten met anderen' -Naam ('Kliplab 2026-12-16 23-31-19 moment {0:D2}' -f $_) -Gebruikt $ctG).Titel })
+Check (@($ctAlle | Select-Object -Unique).Count -eq 25) "25 clips, 25 verschillende titels ($(@($ctAlle | Select-Object -Unique).Count))"
+Check (-not @($ctAlle | Where-Object { $_ -match 'Weer een moment uit de stream|\{game\}' }).Count) 'nooit de oude vaste titel of een lege {game}'
+# Zelfde clip = zelfde titel (ook bij opnieuw maken); losse clips beginnen op een andere plek in de lijst.
+$ctA = (Kliplab-ClipTitel -Woorden @() -Kern @() -Game '' -Soort 'lachen of gillen' -Naam 'clip A' -Gebruikt @{}).Titel
+Check ($ctA -eq (Kliplab-ClipTitel -Woorden @() -Kern @() -Game '' -Soort 'lachen of gillen' -Naam 'clip A' -Gebruikt @{}).Titel) "vaste titel per clip ($ctA)"
+$ctVerschil = @(1..6 | ForEach-Object { (Kliplab-ClipTitel -Woorden @() -Kern @() -Game '' -Soort 'lachen of gillen' -Naam "clip $_" -Gebruikt @{}).Titel } | Select-Object -Unique).Count
+Check ($ctVerschil -ge 3) "ook los van elkaar gemaakt krijgen clips verschillende titels ($ctVerschil van 6)"
+Check ((Kliplab-ClipTitel -Woorden @() -Kern @() -Game '' -Soort 'onbekend' -Naam 'x' -Gebruikt @{}).Titel -notmatch '\{game\}|  ') 'zonder game en zonder bekende soort: een algemene titel'
+# De wachtrij: clips met de oude vaste titel krijgen elk een eigen titel; hashtags en de rest blijven staan.
+$ctMap = Join-Path ([IO.Path]::GetTempPath()) 'kliplab-titel-test'
+Remove-Item -Recurse -Force $ctMap -ErrorAction SilentlyContinue
+New-Item -ItemType Directory -Force (Join-Path $ctMap 'Gepost'), (Join-Path $ctMap '_Oude versies') | Out-Null
+$ctOud = 'Weer een moment uit de stream! ' + [char]::ConvertFromUtf32(0x1F3AE)
+foreach ($i in 1..8) {
+    $b = 'Kliplab 2026-12-16 23-31-19 moment {0:D2}' -f $i
+    [IO.File]::WriteAllText((Join-Path $ctMap ($b + ' - tekst.txt')), ($ctOud + "`r`n`r`n#playingparentsnl #gamendeouders #armareforger`r`nRECLAME: nee`r`n"))
+    [IO.File]::WriteAllText((Join-Path $ctMap ($b + ' - info.json')), ('{"versie":2,"soort":"' + $(if ($i -le 4) { 'dood met reactie' } else { 'praten met anderen' }) + '","game":"Arma Reforger"}'))
+}
+[IO.File]::WriteAllText((Join-Path (Join-Path $ctMap 'Gepost') 'Kliplab 2026-12-01 20-00-00 moment 01 - tekst.txt'), ($ctOud + "`r`n`r`n#gta6`r`n"))
+# Een titel die al gepost is, en een oude versie (die telt niet mee).
+[IO.File]::WriteAllText((Join-Path (Join-Path $ctMap 'Gepost') 'Kliplab 2026-12-01 20-00-00 moment 02 - tekst.txt'), ("Dit liep NIET goed af`r`n`r`n#arma`r`n"))
+$ctN = Kliplab-VervangOudeTitels $ctMap
+$ctTeksten = @(Get-ChildItem -LiteralPath $ctMap -Filter '* - tekst.txt' -File | ForEach-Object { [IO.File]::ReadAllText($_.FullName) })
+$ctEerste = @($ctTeksten | ForEach-Object { ($_ -split "`r?`n")[0] })
+Check ($ctN -eq 8 -and @($ctEerste | Select-Object -Unique).Count -eq 8 -and -not @($ctEerste | Where-Object { $_ -match 'Weer een moment' }).Count) "wachtrij: 8 clips, 8 eigen titels ($($ctEerste -join ' / '))"
+Check (-not @($ctEerste | Where-Object { $_ -match '^Dit liep NIET goed af' }).Count) 'een titel die al in Gepost staat wordt niet nog eens gebruikt'
+Check (-not @($ctTeksten | Where-Object { $_ -notmatch "`r`n`r`n#playingparentsnl #gamendeouders #armareforger`r`nRECLAME: nee`r`n$" }).Count) 'hashtags en andere regels blijven staan'
+Check ([IO.File]::ReadAllText((Join-Path (Join-Path $ctMap 'Gepost') 'Kliplab 2026-12-01 20-00-00 moment 01 - tekst.txt')).StartsWith('Weer een moment')) 'geposte clips blijven zoals ze zijn'
+Check ((Kliplab-VervangOudeTitels $ctMap) -eq 0) 'tweede keer: niets meer te doen'
+Remove-Item -Recurse -Force $ctMap -ErrorAction SilentlyContinue
 
 $gr = Join-Path ([IO.Path]::GetTempPath()) 'kliplab-game-test'
 Remove-Item -Recurse -Force $gr -ErrorAction SilentlyContinue
