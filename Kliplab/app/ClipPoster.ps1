@@ -4303,20 +4303,26 @@ function Show-Twitch {
     $d.BackColor = $Kleur.Bg; $d.ForeColor = $Kleur.Text; $d.Font = $Letter.Body
     $cd = New-Card $d 16 16 588 330
     $null = New-Lbl $cd 'Twitch-clips' 20 14 $Letter.Big $Kleur.Text
+    # Teksten zo hoog als ze nodig hebben (ook met grotere letters in Windows); alles eronder schuift mee.
     $uitleg = New-Lbl $cd ('Twitch laat apps geen video''s uploaden. Kliplab maakt daarom van elk moment een Twitch-clip uit je ' +
         'opgeslagen uitzending (tot 60 seconden), met dezelfde titel als op YouTube. Dat gebeurt bij elke beurt van ' +
         'Automatisch posten, zolang de uitzending nog op Twitch staat (meestal 7 dagen).') 20 52 $Letter.Body $Kleur.Muted
-    $uitleg.AutoSize = $false; $uitleg.Size = New-Object System.Drawing.Size(548, 66)
-    $lblTw = New-Lbl $cd '' 20 126 $Letter.Body $Kleur.Muted
-    $chkTw = New-Vink $cd 'Vanzelf Twitch-clips maken' 20 160
-    $btnK = New-Btn $cd 'Twitch koppelen' 20 200 190 40 $Kleur.Accent $null
-    $btnU = New-Btn $cd 'Ontkoppelen' 218 200 140 40 $Kleur.Input $null
-    $btnNu = New-Btn $cd 'Nu clips maken' 366 200 190 40 $Kleur.Input $null
-    $tip = New-Lbl $cd $TwitchClipsUitleg 20 256 $Letter.Small $Kleur.Muted
-    $tip.AutoSize = $false; $tip.Size = New-Object System.Drawing.Size(548, 40)
-    $lblSt = New-Lbl $d '' 16 360 $Letter.Small $Kleur.Text
+    $uitleg.MaximumSize = New-Object System.Drawing.Size(548, 0); $uitleg.AutoSize = $true
+    $y = $uitleg.Bottom + 14
+    $lblTw = New-Lbl $cd '' 20 $y $Letter.Body $Kleur.Muted
+    $y += $lblTw.Height + 12
+    $chkTw = New-Vink $cd 'Vanzelf Twitch-clips maken' 20 $y
+    $y += $chkTw.Height + 14
+    $btnK = New-Btn $cd 'Twitch koppelen' 20 $y 190 40 $Kleur.Accent $null
+    $btnU = New-Btn $cd 'Ontkoppelen' 218 $y 140 40 $Kleur.Input $null
+    $btnNu = New-Btn $cd 'Nu clips maken' 366 $y 190 40 $Kleur.Input $null
+    $tip = New-Lbl $cd $TwitchClipsUitleg 20 ($y + 56) $Letter.Small $Kleur.Muted
+    $tip.MaximumSize = New-Object System.Drawing.Size(548, 0); $tip.AutoSize = $true
+    $cd.Height = $tip.Bottom + 20
+    $lblSt = New-Lbl $d '' 16 ($cd.Bottom + 14) $Letter.Small $Kleur.Text
     $lblSt.AutoSize = $false; $lblSt.Size = New-Object System.Drawing.Size(430, 48)
-    $btnKlaar = New-Btn $d 'Klaar' 464 364 140 40 $Kleur.Card $null
+    $btnKlaar = New-Btn $d 'Klaar' 464 ($cd.Bottom + 18) 140 40 $Kleur.Card $null
+    $d.ClientSize = New-Object System.Drawing.Size(620, ($cd.Bottom + 76))
     $btnKlaar.Add_Click({ $d.Close() })
     $ververs = {
         $k = Get-Koppeling $TwitchFile

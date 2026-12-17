@@ -325,7 +325,10 @@ try {
     Toon-Pagina 'Instellingen'; Ververs-Koppelingen; [System.Windows.Forms.Application]::DoEvents()
     if ($lKoppel.Text -notlike '*Twitch-clips: gekoppeld, clips gaan vanzelf*') { $script:klikFouten.Add('Instellingen: koppelingen tonen Twitch niet als gekoppeld') }
     else { $script:klikRegels.Add('TWITCH     Instellingen > Koppelingen toont: Twitch-clips gekoppeld') }
+    $spK = @(Scroll-Panelen $paginas['Instellingen']) | Select-Object -First 1
+    if ($spK) { $spK.ScrollControlIntoView($kInstKoppel); [System.Windows.Forms.Application]::DoEvents() }
     Bewaar-Scherm 'kliplab-instellingen-koppelingen-twitch'
+    if ($spK) { $spK.AutoScrollPosition = New-Object System.Drawing.Point(0, 0) }
 } catch { $script:klikFouten.Add('Twitch-clips: ' + $_.Exception.Message + ' (regel ' + $_.InvocationInfo.ScriptLineNumber + ')') }
 finally {
     ${function:script:Invoke-TwitchApi} = $twApiOud
