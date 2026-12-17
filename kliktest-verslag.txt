@@ -1,0 +1,126 @@
+﻿Paginas: Overzicht, Clips, Aan de slag, Logboek, Opslag, Posten, Instellingen
+TIJD Overzicht verversen: 25 ms (3 keer: 28, 26, 22)
+TIJD pagina openen: Clips 135 ms, Posten 833 ms, Instellingen 839 ms, Overzicht 601 ms
+TIJD onderdelen: posttaak nakijken 604 ms, lijst posten 704 ms, koppelingen 5 ms, zoeker-status 0 ms, zoeker-klaar 0 ms
+BEWEGING 95 beeldjes vastgelegd, gemiddeld 10.5 ms rekenen en tekenen per beeldje (budget 33 ms)
+BEWEGING tekenwerk per beeldje: aurora 112.6, aurora (keer) 31.2, hoeken 27.9, hoeken (keer) 17.1, knoppen 10.0, knoppen (keer) 7.1, menu 3.2, menu (keer) 5.1, wachttegels 13.1, wachttegels (keer) 6.0
+BEWEGING aan, opstart: 31.1% van een processorkern, 20 beeldjes per seconde, gemiddeld 0.92 ms per tik
+BEWEGING aan, opstart: 165 tekenbeurten in 1 s
+BEWEGING aan, rustig: 2.3% van een processorkern, 11 beeldjes per seconde, gemiddeld 0.71 ms per tik
+BEWEGING aan, rustig: 0 tekenbeurten in 9 s
+BEWEGING uit, opstart: 0.0% van een processorkern, 4 beeldjes per seconde, gemiddeld 0.62 ms per tik
+BEWEGING uit, opstart: 5 tekenbeurten in 1 s
+BEWEGING uit, rustig: 1.7% van een processorkern, 4 beeldjes per seconde, gemiddeld 0.66 ms per tik
+BEWEGING uit, rustig: 2 tekenbeurten in 9 s
+BEWEGING vinkje uit en weer aan: werkt meteen en wordt bewaard
+MENU ok    Clips
+MENU ok    Instellingen
+MENU ok    Aan de slag
+MENU ok    Posten
+MENU ok    Overzicht
+MENU       zichtbaar: Aan de slag, Clips, Instellingen, Overzicht, Posten
+KNOPPEN    Overzicht: 7 zichtbaar: Bekijk de clips | Clip-hulp starten | Check alles | OBS koppelen | Kliplab-map openen | Opslag bekijken | Alles naar de Kliplab-map
+KLIK ok    Overzicht > Bekijk de clips [status Posten: Bestand: C:\Users\runneradmin\AppData\Local\Temp\kliplab-rooktest\mappen\Desktop\Clips voor socials\Kliplab 2026-11-08 22-14-12 - staand.mp4]  [intern: No MSFT_ScheduledTask objects found with property 'TaskName' equal to 'Kliplab automatisch posten'.  Verify the value of the property and retry. | Cannot find path 'C:\Users\runneradmin\AppData\Local\Temp\kliplab-rooktest\data\Hulp\opnieuw' because it does not exist. | Cannot find path 'C:\Users\runneradmin\AppData\Local\Temp\kliplab-rooktest\mappen\Videos\AI-clips\_Originelen' because it does not exist.]
+NA KLIK    Overzicht > Bekijk de clips: opent pagina Posten
+KLIK ok    Overzicht > Clip-hulp starten  [intern: Cannot find a process with the name "obs64". Verify the process name and call the cmdlet again.]
+NA KLIK    Overzicht > Clip-hulp starten: knop heet nu "Clip-hulp stoppen"
+KLIK ok    Overzicht > Check alles
+KLIK ok    Overzicht > OBS koppelen  -> Kliplab: OBS staat niet op deze pc. Installeer OBS Studio (gratis, obsproject.com) en klik daarna opnieuw op OBS koppelen.  [intern: Cannot find path 'C:\Users\runneradmin\AppData\Local\Temp\kliplab-rooktest\appdata2\obs-studio\basic\profiles' because it does not exist. | Cannot find a process with the name "obs64". Verify the process name and call the cmdlet again. | Cannot find path 'HKCU:\SOFTWARE\OBS Studio' because it does not exist. | Cannot find path 'HKLM:\SOFTWARE\WOW6432Node\OBS Studio' because it does not exist. | Cannot find path 'HKLM:\SOFTWARE\OBS Studio' because it does not exist.]
+KLIK ok    Overzicht > Kliplab-map openen
+KLIK ok    Overzicht > Opslag bekijken
+NA KLIK    Overzicht > Opslag bekijken: opent pagina Opslag
+KLIK ok    Overzicht > Alles naar de Kliplab-map  -> Kliplab: Deze mappen gaan naar C:\Users\runneradmin\Videos\Kliplab: - C:\Users\runneradmin\AppData\Local\Temp\kliplab-rooktest\mappen\Videos\AI-clips wordt C:\Users\runneradmin\Videos\Kliplab\AI-clips - C:\Users\runneradmin\AppData\Local\Temp\kliplab-rooktest\mappen\Desktop\Clips voor socials wordt C:\Users\runneradmin\Videos\Kliplab\Socials - C:\Users\runneradmin\AppData\Local\Temp\kliplab-rookte...
+CLIPS      73 clips in de lijst, de eerste is gekozen
+KNOPPEN    Clips: 4 zichtbaar: Afspelen | Klaarzetten om te posten | Naar prullenbak | Meer  ▾
+KLIK ok    Clips > Afspelen
+KLIK ok    Clips > Klaarzetten om te posten  -> Kliplab: 1 clip(s) als kopie in Vandaag posten gezet. Ze komen vanzelf in de wachtrij bij Posten.
+KLIK ok    Clips > Naar prullenbak  -> Kliplab: 1 clip(s) naar de prullenbak? Je kunt ze daar nog terughalen.
+KLIK ok    Clips > Meer (menu openen)
+KLIK ok    Clips > Meer > Verplaatsen naar spelmap > Arma Reforger
+KLIK ok    Clips > Meer > Verplaatsen naar spelmap > Fall Guys
+KLIK ok    Clips > Meer > Verplaatsen naar spelmap > GTA 6
+KLIK ok    Clips > Meer > Verplaatsen naar spelmap > Nieuwe spelmap...  -> Venster "Nieuwe spelmap"
+KLIK ok    Clips > Meer > Andere naam geven  -> Venster "Andere naam"
+KLIK ok    Clips > Meer > Markeren: muziek eronder
+KLIK ok    Clips > Meer > Laat zien in map
+KLIK ok    Clips > Meer > Terugzetten uit kluis  -> Kliplab: Kies eerst een clip uit de kluis (keuzelijst bovenaan: Kluis).
+KNOPPEN    Posten: 6 zichtbaar: Post volgende clip | Automatisch posten: uit | Meer  ▾ | Post op alle socials | Alleen op  ▾ | Pro-bewerking
+NIET       Posten > Post volgende clip: zou echt naar YouTube uploaden (inloggen in de browser)
+KLIK ok    Posten > Automatisch posten: uit [status Posten: Bestand: C:\Users\runneradmin\AppData\Local\Temp\kliplab-rooktest\mappen\Desktop\Clips voor socials\Kliplab 2026-11-08 22-14-12 - staand.mp4]  [intern: No MSFT_ScheduledTask objects found with property 'TaskName' equal to 'Kliplab automatisch posten'.  Verify the value of the property and retry.]
+KLIK ok    Posten > Meer (menu openen)
+KLIK ok    Posten > Meer > TikTok-ronde (alle clips die nog naar TikTok moeten) [status Posten: Er hoeft niets naar TikTok.]  [intern: No MSFT_ScheduledTask objects found with property 'TaskName' equal to 'Kliplab automatisch posten'.  Verify the value of the property and retry. | Cannot find path 'C:\Users\runneradmin\AppData\Local\Temp\kliplab-rooktest\data\Hulp\opnieuw' because it does not exist. | Cannot find path 'C:\Users\runneradmin\AppData\Local\Temp\kliplab-rooktest\mappen\Videos\AI-clips\_Originelen' because it does not exist.]
+KLIK ok    Posten > Meer > Gekozen clip opnieuw maken  -> Kliplab: Het origineel van deze clip staat niet meer in de map met AI-clips, F9-clips of opnames. Opnieuw maken kan dan niet.
+KLIK ok    Posten > Meer > Alle clips in de wachtrij: Pro-bewerking  -> Kliplab: 36 clips in de wachtrij opnieuw maken met de Pro-bewerking? Dat is: freeze met een flits en geluid vlak voor de clou, een zoom-wissel bij elke knip en een korte zoom op de belangrijkste woorden, een plop als die woorden in beeld springen, de hooktekst blijft klein in beeld staan en een voortgangsbalk loopt mee. Ook alles van Viraal staat dan aan (sterke start, hooktekst, ondertitels, zoom... [status Posten: Bestand: C:\Users\runneradmin\AppData\Local\Temp\kliplab-rooktest\mappen\Desktop\Clips voor socials\Kliplab 2026-11-08 22-14-12 - staand.mp4]  [intern: No MSFT_ScheduledTask objects found with property 'TaskName' equal to 'Kliplab automatisch posten'.  Verify the value of the property and retry. | Cannot find path 'C:\Users\runneradmin\AppData\Local\Temp\kliplab-rooktest\data\Hulp\opnieuw' because it does not exist. | Cannot find path 'C:\Users\runneradmin\AppData\Local\Temp\kliplab-rooktest\mappen\Videos\AI-clips\_Originelen' because it does not exist.]
+KLIK ok    Posten > Meer > Alle oude clips opnieuw maken (sterke start, hooktekst, ondertitels)  -> Kliplab: Er staan 36 clips klaar die nog zonder sterke start, hooktekst en ondertitels zijn gemaakt. Zal Kliplab ze opnieuw maken? Dat gebeurt op de achtergrond (ongeveer 1 minuut per clip, niet tijdens het streamen). De wachtrij en het automatisch posten gaan gewoon door: een clip wordt pas gewisseld als de nieuwe versie klaar is. De oude versies (met hun tekst en eventuele muziekversie) gaan naa... [status Posten: Bestand: C:\Users\runneradmin\AppData\Local\Temp\kliplab-rooktest\mappen\Desktop\Clips voor socials\Kliplab 2026-11-08 22-14-12 - staand.mp4]  [intern: No MSFT_ScheduledTask objects found with property 'TaskName' equal to 'Kliplab automatisch posten'.  Verify the value of the property and retry. | Cannot find path 'C:\Users\runneradmin\AppData\Local\Temp\kliplab-rooktest\data\Hulp\opnieuw' because it does not exist. | Cannot find path 'C:\Users\runneradmin\AppData\Local\Temp\kliplab-rooktest\mappen\Videos\AI-clips\_Originelen' because it does not exist.]
+KLIK ok    Posten > Meer > Muziek onder clips zetten [status Posten: Er zijn geen clips die nog muziek nodig hebben. (Dat stel je per stream in met EchoDatums in config.json.)]
+KLIK ok    Posten > Meer > Game kiezen (gekozen clip of zijn hele stream)  -> Kliplab: Er zijn nog geen games ingesteld (Instellingen > Posten > Games).
+NIET       Posten > Meer > Cijfers van YouTube: haalt cijfers op bij YouTube (inloggen in de browser)
+KLIK ok    Posten > Meer > Controle van de wachtrij  -> Controle: Overgeslagen: 02 - Uitgeschakeld in Frantic Factory.mp4 (geen .txt met tekst) Overgeslagen: Kliplab 2026-11-23 20-00-00 moment 01 - staand.mp4 (geen tekst.txt)
+KLIK ok    Posten > Meer > Opruimen (geposte clips naar Gepost) [status Posten: Bestand: C:\Users\runneradmin\AppData\Local\Temp\kliplab-rooktest\mappen\Desktop\Clips voor socials\Kliplab 2026-11-08 22-14-12 - staand.mp4]  [intern: No MSFT_ScheduledTask objects found with property 'TaskName' equal to 'Kliplab automatisch posten'.  Verify the value of the property and retry. | Cannot find path 'C:\Users\runneradmin\AppData\Local\Temp\kliplab-rooktest\data\Hulp\opnieuw' because it does not exist. | Cannot find path 'C:\Users\runneradmin\AppData\Local\Temp\kliplab-rooktest\mappen\Videos\AI-clips\_Originelen' because it does not exist.]
+NIET       Posten > Post op alle socials: zou echt naar YouTube uploaden (inloggen in de browser)
+KLIK ok    Posten > Alleen op (menu openen)
+NIET       Posten > Alleen op > YouTube: zou echt naar YouTube uploaden (inloggen in de browser)
+UIT        Posten > Alleen op > Instagram (eerst koppelen bij Instellingen): staat uit (grijs)
+KLIK ok    Posten > Alleen op > TikTok klaarzetten (zelf uploaden) [status Posten: Tekst staat op je klembord en de video is geselecteerd in Verkenner. Sleep de video naar TikTok en plak de tekst (Ctrl+V).]
+KLIK ok    Posten > Alleen op > Staat al op TikTok (zelf geplaatst) [status Posten: Bestand: C:\Users\runneradmin\AppData\Local\Temp\kliplab-rooktest\mappen\Desktop\Clips voor socials\Kliplab 2026-11-08 22-14-12 - staand.mp4]  [intern: No MSFT_ScheduledTask objects found with property 'TaskName' equal to 'Kliplab automatisch posten'.  Verify the value of the property and retry. | Cannot find path 'C:\Users\runneradmin\AppData\Local\Temp\kliplab-rooktest\data\Hulp\opnieuw' because it does not exist. | Cannot find path 'C:\Users\runneradmin\AppData\Local\Temp\kliplab-rooktest\mappen\Videos\AI-clips\_Originelen' because it does not exist.]
+KLIK ok    Posten > Pro-bewerking  -> Kliplab: Het origineel van deze clip staat niet meer in de map met AI-clips, F9-clips of opnames. Pro-bewerking kan dan niet.
+KNOPPEN    Instellingen: 10 zichtbaar: Koppelingen  ▾ | Bladeren | Bladeren | Bladeren | Bladeren | Bladeren | Opslag | Logboek | Installeren | Opslaan
+KLIK ok    Instellingen > Koppelingen (menu openen)
+KLIK ok    Instellingen > Koppelingen > YouTube koppelen  -> YouTube koppelen: Je browser opent zo. Log in bij Google, kies je eigen kanaal en laat alle vinkjes aan staan. [status Posten: Bestand: C:\Users\runneradmin\AppData\Local\Temp\kliplab-rooktest\mappen\Desktop\Clips voor socials\Kliplab 2026-11-08 22-14-12 - staand.mp4]  [intern: Cannot find path 'C:\Users\runneradmin\AppData\Local\Temp\kliplab-rooktest\mappen\AppData\Kliplab\Posten\Kanalen' because it does not exist. | No MSFT_ScheduledTask objects found with property 'TaskName' equal to 'Kliplab automatisch posten'.  Verify the value of the property and retry. | Cannot find path 'C:\Users\runneradmin\AppData\Local\Temp\kliplab-rooktest\data\Hulp\opnieuw' because it does not exist. | Cannot find path 'C:\Users\runneradmin\AppData\Local\Temp\kliplab-rooktest\mappen\Videos\AI-clips\_Originelen' because it does not exist.]
+KLIK ok    Instellingen > Koppelingen > Instagram en TikTok koppelen  -> Venster "Socials koppelen - Kliplab" [status Posten: Bestand: C:\Users\runneradmin\AppData\Local\Temp\kliplab-rooktest\mappen\Desktop\Clips voor socials\Kliplab 2026-11-08 22-14-12 - staand.mp4]  [intern: Cannot find path 'C:\Users\runneradmin\AppData\Local\Temp\kliplab-rooktest\mappen\AppData\Kliplab\Posten\Kanalen' because it does not exist. | No MSFT_ScheduledTask objects found with property 'TaskName' equal to 'Kliplab automatisch posten'.  Verify the value of the property and retry. | Cannot find path 'C:\Users\runneradmin\AppData\Local\Temp\kliplab-rooktest\data\Hulp\opnieuw' because it does not exist. | Cannot find path 'C:\Users\runneradmin\AppData\Local\Temp\kliplab-rooktest\mappen\Videos\AI-clips\_Originelen' because it does not exist.]
+KLIK ok    Instellingen > Koppelingen > Meldingen op je telefoon  -> Telefoon: Meldingen op je telefoon: 1. Installeer de gratis app 'ntfy' (Play Store / App Store). 2. Tik op + en abonneer je op dit onderwerp: clipposter-dtq9857mghhs 3. Klik hierna op OK: dan stuurt Kliplab een testmelding. Je krijgt een melding bij elke post, als iets mislukt, als posten op pauze gaat en als de wachtrij leeg is. (Het onderwerp staat ook op je klembord. Houd het geheim: iedereen d... [status Posten: Testmelding verstuurd naar onderwerp clipposter-dtq9857mghhs]  [intern: Cannot find path 'C:\Users\runneradmin\AppData\Local\Temp\kliplab-rooktest\mappen\AppData\Kliplab\Posten\Kanalen' because it does not exist.]
+KLIK ok    Instellingen > Koppelingen > Posttijden en regels  -> Venster "Instellingen - Kliplab"  [intern: No MSFT_ScheduledTask objects found with property 'TaskName' equal to 'Kliplab automatisch posten'.  Verify the value of the property and retry. | Cannot find path 'C:\Users\runneradmin\AppData\Local\Temp\kliplab-rooktest\mappen\AppData\Kliplab\Posten\Kanalen' because it does not exist.]
+KLIK ok    Instellingen > Bladeren  -> Browse For Folder: (venster)
+KLIK ok    Instellingen > Bladeren  -> Browse For Folder: (venster)
+KLIK ok    Instellingen > Bladeren  -> Browse For Folder: (venster)
+KLIK ok    Instellingen > Bladeren  -> Browse For Folder: (venster)
+KLIK ok    Instellingen > Bladeren  -> Browse For Folder: (venster)
+KLIK ok    Instellingen > Opslag
+NA KLIK    Instellingen > Opslag: opent pagina Opslag
+KLIK ok    Instellingen > Logboek
+NA KLIK    Instellingen > Logboek: opent pagina Logboek
+NIET       Instellingen > Installeren: downloadt ongeveer 300 MB
+NIET       Instellingen > Opslaan: sluit Kliplab; wordt als allerlaatste aangeklikt
+KNOPPEN    Opslag: 2 zichtbaar: Kies alle geknipte | Gekozen naar prullenbak
+KLIK ok    Opslag > Kies alle geknipte
+KLIK ok    Opslag > Gekozen naar prullenbak
+KNOPPEN    Logboek: 1 zichtbaar: Hele logboek openen
+KLIK ok    Logboek > Hele logboek openen
+KNOPPEN    Aan de slag: 9 zichtbaar: Kiezen | Opnieuw | Koppelen | Installeren | Aanzetten | Koppelen | Koppelen | Aanzetten | Opnieuw
+KLIK ok    Aan de slag > Kiezen  -> Venster "Wat ga je posten? - Kliplab"  [intern: No MSFT_ScheduledTask objects found with property 'TaskName' equal to 'Kliplab automatisch posten'.  Verify the value of the property and retry. | Cannot find path 'C:\Users\runneradmin\AppData\Local\Temp\kliplab-rooktest\mappen\AppData\Kliplab\Posten\Kanalen' because it does not exist.]
+KLIK ok    Aan de slag > Opnieuw  [intern: Cannot find path 'C:\Users\runneradmin\AppData\Local\Temp\kliplab-rooktest\mappen\AppData\Kliplab\Posten\Kanalen' because it does not exist.]
+NA KLIK    Aan de slag > Opnieuw: opent pagina Instellingen
+KLIK ok    Aan de slag > Koppelen  -> Kliplab: OBS staat niet op deze pc. Installeer OBS Studio (gratis, obsproject.com) en klik daarna opnieuw op OBS koppelen.  [intern: Cannot find path 'C:\Users\runneradmin\AppData\Local\Temp\kliplab-rooktest\appdata2\obs-studio\basic\profiles' because it does not exist. | Cannot find a process with the name "obs64". Verify the process name and call the cmdlet again. | Cannot find path 'HKCU:\SOFTWARE\OBS Studio' because it does not exist. | Cannot find path 'HKLM:\SOFTWARE\WOW6432Node\OBS Studio' because it does not exist. | Cannot find path 'HKLM:\SOFTWARE\OBS Studio' because it does not exist.]
+NIET       Aan de slag > Installeren: downloadt ongeveer 300 MB
+KLIK ok    Aan de slag > Aanzetten  [intern: No MSFT_ScheduledTask objects found with property 'TaskName' equal to 'Kliplab automatisch posten'.  Verify the value of the property and retry. | Cannot find path 'C:\Users\runneradmin\AppData\Local\Temp\kliplab-rooktest\mappen\AppData\Kliplab\Posten\Kanalen' because it does not exist.]
+NA KLIK    Aan de slag > Aanzetten: knop heet nu "Opnieuw"
+KLIK ok    Aan de slag > Koppelen  -> YouTube koppelen: Je browser opent zo. Log in bij Google, kies je eigen kanaal en laat alle vinkjes aan staan.  [intern: No MSFT_ScheduledTask objects found with property 'TaskName' equal to 'Kliplab automatisch posten'.  Verify the value of the property and retry. | Cannot find path 'C:\Users\runneradmin\AppData\Local\Temp\kliplab-rooktest\mappen\AppData\Kliplab\Posten\Kanalen' because it does not exist.]
+KLIK ok    Aan de slag > Koppelen  -> Venster "Socials koppelen - Kliplab" [status Posten: Bestand: C:\Users\runneradmin\AppData\Local\Temp\kliplab-rooktest\mappen\Desktop\Clips voor socials\Kliplab 2026-11-08 22-14-12 - staand.mp4]  [intern: No MSFT_ScheduledTask objects found with property 'TaskName' equal to 'Kliplab automatisch posten'.  Verify the value of the property and retry. | Cannot find path 'C:\Users\runneradmin\AppData\Local\Temp\kliplab-rooktest\mappen\AppData\Kliplab\Posten\Kanalen' because it does not exist. | Cannot find path 'C:\Users\runneradmin\AppData\Local\Temp\kliplab-rooktest\data\Hulp\opnieuw' because it does not exist. | Cannot find path 'C:\Users\runneradmin\AppData\Local\Temp\kliplab-rooktest\mappen\Videos\AI-clips\_Originelen' because it does not exist.]
+KLIK ok    Aan de slag > Aanzetten [status Posten: Koppel eerst YouTube (Instellingen > Koppelingen > YouTube koppelen).]  [intern: No MSFT_ScheduledTask objects found with property 'TaskName' equal to 'Kliplab automatisch posten'.  Verify the value of the property and retry. | Cannot find path 'C:\Users\runneradmin\AppData\Local\Temp\kliplab-rooktest\mappen\AppData\Kliplab\Posten\Kanalen' because it does not exist.]
+KLIK ok    Aan de slag > Opnieuw  -> Telefoon: Meldingen op je telefoon: 1. Installeer de gratis app 'ntfy' (Play Store / App Store). 2. Tik op + en abonneer je op dit onderwerp: clipposter-dtq9857mghhs 3. Klik hierna op OK: dan stuurt Kliplab een testmelding. Je krijgt een melding bij elke post, als iets mislukt, als posten op pauze gaat en als de wachtrij leeg is. (Het onderwerp staat ook op je klembord. Houd het geheim: iedereen d... [status Posten: Testmelding verstuurd naar onderwerp clipposter-dtq9857mghhs]
+KNOPPEN    Instellingen, andere mappen dicht: 7 zichtbaar
+KNOPPEN    Instellingen, andere mappen open: 10 zichtbaar
+SOORT      venster "Wat ga je posten?" geopend, ingevuld en vastgelegd
+KANAAL     gewisseld naar "kliktest-kanaal": 0 clips in de lijst, keuze toont "Kanaal: Kliktest kanaal", soort "Nieuws en uitleg  ·  AI of animatie     wijzigen"
+KLEUR      nieuwskanaal: oranje, ook de hoofdknop
+TITELBALK  donker gezet (Windows gaf 0 terug)
+KANAAL     terug naar het hoofdkanaal: 86 clips in de lijst
+WACHTRIJ   6 clips op Overzicht: Papa verdedigt het veldhospitaal alsof het de laatste koekjestrommel... (Geen voorbeeld) | Radio op de rug, ontploffing op de achtergrond... (Geen voorbeeld) | Papa ligt muisstil in het gras als een echte sluipschutter... (Geen voorbeeld) | Professioneel struikgewas-inspecteur (Geen voorbeeld) | Nachtkijker aan, hart in de keel, en dan... een stapel boomstammen (Geen voorbeeld) | Nog 9 seconden op de klok en papa ligt nog steeds verstopt (Geen voorbeeld)
+WACHTRIJ   stilstaand beeld na 1.5 s (200x356)
+WACHTRIJ   voorbeeld gemaakt in 2.0 s: 50 beeldjes, 200x356, 449 kB
+WACHTRIJ   muis erop: tegel van 100x178 naar 112x199, beeldje 15 na 1,5 s
+WACHTRIJ   let op: hetzelfde beeldpunt na 0,5 en 1,5 s
+WACHTRIJ   muis eraf: weer klein en stil
+WACHTRIJ   zonder wachtrij: 6 nieuwste clips getoond, losse clip met label Nieuw en beeld: True
+WACHTRIJ   klik op een clip (label ""): speelt Kliplab 2026-11-08 23-27-16 - staand.mp4 af
+WACHTRIJ   verdwenen clip: melding "Deze clip staat niet meer op zijn plek: C:\bestaat-niet\weg.mp4"
+WACHTRIJ   rechtsklik op een clip: Posten opent met die clip gekozen
+KLIK ok    Overzicht > tegel Opslag vrij: opent pagina Opslag
+KLIK ok    Posten > Pro-bewerking (Ja): briefje met "pro" voor Kliplab 2026-11-08 22-14-12, melding "Pro-bewerking: wordt nu gemaakt"
+INSTELLING Clipstijl (5 keuzes) en het vinkje "Dode stukken eruit" volgen de instellingen
+INSTELLING het vinkje Pro-bewerking volgt de instellingen
+INSTELLING Clipstijl op Chaos gezet en "Dode stukken eruit" uitgezet: Opslaan moet dat bewaren
+SNELTOETS  Ctrl+1/2/3/4 (ook op het numerieke deel) openen de juiste pagina, F5 ververst
+VENSTER    plek en maat worden onthouden; buiten beeld, te klein of onleesbaar: gewoon in het midden
+RUST       18 seconden zonder muis (clip-hulp aan): niets beweegt en niets wordt opnieuw getekend
+OK
