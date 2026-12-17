@@ -14,6 +14,16 @@ using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Text;
 namespace KliplabTest {
+    // Een muisklik als echte Windows-berichten naar een venster (zoals Windows hem stuurt bij een klik).
+    public static class Muis {
+        [DllImport("user32.dll")] static extern IntPtr SendMessageW(IntPtr h, uint m, IntPtr w, IntPtr l);
+        public static bool Klik(IntPtr h, IntPtr punt, bool rechts) {
+            SendMessageW(h, 0x0200, IntPtr.Zero, punt);                                   // WM_MOUSEMOVE
+            SendMessageW(h, rechts ? 0x0204u : 0x0201u, (IntPtr)(rechts ? 2 : 1), punt); // knop omlaag
+            SendMessageW(h, rechts ? 0x0205u : 0x0202u, IntPtr.Zero, punt);               // knop omhoog
+            return true;
+        }
+    }
     public static class Dialogen {
         delegate bool EnumProc(IntPtr h, IntPtr l);
         [DllImport("user32.dll")] static extern bool EnumThreadWindows(uint t, EnumProc f, IntPtr l);
@@ -359,15 +369,40 @@ try {
             }
         } else { $script:klikRegels.Add('WACHTRIJ   geen AI-clipsmap: test zonder wachtrij overgeslagen') }
         Remove-Item -LiteralPath $mp4 -Force -ErrorAction SilentlyContinue
-        # Klikken op een tegel opent Posten met die clip gekozen.
+        # Klikken op een tegel speelt de clip af (elke tegel, met en zonder label); rechtsklik opent Posten met die clip.
+        # De klik gaat als echte muisberichten naar de tegel (WM_LBUTTONDOWN/UP via Windows), niet via de functie zelf.
         Ververs-Wachtrij -Nu; [System.Windows.Forms.Application]::DoEvents()
-        $t1 = @($script:Wacht.Tegels | Where-Object { $_.Visible -and -not $_.Tag.Label }) | Select-Object -Skip 1 -First 1
+        $tegelsNu = @($script:Wacht.Tegels | Where-Object { $_.Visible -and $_.Tag.Clip })
+        $t1 = @($tegelsNu | Where-Object { -not $_.Tag.Label }) | Select-Object -Skip 1 -First 1
+        if (-not $t1) { $t1 = $tegelsNu | Select-Object -First 1 }
         if ($t1) {
-            Open-WachtClip $t1; [System.Windows.Forms.Application]::DoEvents()
-            $gekozen = $(if ($lvPost.SelectedIndices.Count) { [string]@($script:Shown)[$lvPost.SelectedIndices[0]].Key } else { '' })
-            if (-not $paginas['Posten'].Visible -or $gekozen -ne [string]$t1.Tag.Clip.Key) { $script:klikFouten.Add('Overzicht: klikken op een clip in de wachtrij opent Posten niet met die clip') }
-            else { $script:klikRegels.Add('WACHTRIJ   klik op de tweede clip: Posten opent met die clip gekozen') }
-        }
+            $midden = [IntPtr]((($t1.Height / 2) -shl 16) -bor ($t1.Width / 2))
+            $script:Afgespeeld = ''
+            Wacht-Muis $t1 $true; for ($i = 0; $i -lt 10; $i++) { Bw-Tik; [System.Windows.Forms.Application]::DoEvents() }   # tegel is gegroeid, zoals onder de muis
+            [void][KliplabTest.Muis]::Klik($t1.Handle, $midden, $false); [System.Windows.Forms.Application]::DoEvents()
+            if ($script:Afgespeeld -ne [string]$t1.Tag.Clip.Mp4) { $script:klikFouten.Add(('Overzicht: klikken op een clip speelt hem niet af (gekozen: "{0}", fout: {1})' -f $script:Afgespeeld, $script:AfspeelFout)) }
+            else { $script:klikRegels.Add(('WACHTRIJ   klik op een clip (label "{0}"): speelt {1} af' -f $t1.Tag.Label, (Split-Path -Leaf $script:Afgespeeld))) }
+            Wacht-Muis $t1 $false; [System.Windows.Forms.Application]::DoEvents()
+            # Een clip met label (gepost, nieuw...) ook.
+            $tl = @($tegelsNu | Where-Object { $_.Tag.Label }) | Select-Object -First 1
+            if ($tl) {
+                $script:Afgespeeld = ''
+                [void][KliplabTest.Muis]::Klik($tl.Handle, [IntPtr]((($tl.Height / 2) -shl 16) -bor ($tl.Width / 2)), $false); [System.Windows.Forms.Application]::DoEvents()
+                if ($script:Afgespeeld -ne [string]$tl.Tag.Clip.Mp4) { $script:klikFouten.Add('Overzicht: klikken op een clip met label "' + $tl.Tag.Label + '" speelt hem niet af') }
+                else { $script:klikRegels.Add(('WACHTRIJ   klik op een clip met label "{0}": speelt hem af' -f $tl.Tag.Label)) }
+            }
+            # Bestaat de clip niet meer, dan zegt Kliplab dat (en gaat er niets stuk).
+            $script:AfspeelFout = ''
+            if ((Speel-Clip 'C:\bestaat-niet\weg.mp4') -or -not $script:AfspeelFout) { $script:klikFouten.Add('Overzicht: een verdwenen clip geeft geen duidelijke melding') }
+            else { $script:klikRegels.Add('WACHTRIJ   verdwenen clip: melding "' + $script:AfspeelFout + '"') }
+            # Rechtsklik: Posten met die clip gekozen (alleen voor een clip uit de wachtrij).
+            if (-not $t1.Tag.Label) {
+                [void][KliplabTest.Muis]::Klik($t1.Handle, $midden, $true); [System.Windows.Forms.Application]::DoEvents()
+                $gekozen = $(if ($lvPost.SelectedIndices.Count) { [string]@($script:Shown)[$lvPost.SelectedIndices[0]].Key } else { '' })
+                if (-not $paginas['Posten'].Visible -or $gekozen -ne [string]$t1.Tag.Clip.Key) { $script:klikFouten.Add('Overzicht: rechtsklikken op een clip in de wachtrij opent Posten niet met die clip') }
+                else { $script:klikRegels.Add('WACHTRIJ   rechtsklik op een clip: Posten opent met die clip gekozen') }
+            }
+        } else { $script:klikFouten.Add('Overzicht: geen clip op Overzicht om op te klikken') }
     }
 } catch { $script:klikFouten.Add('Overzicht: wachtrij: ' + $_.Exception.Message + ' (regel ' + $_.InvocationInfo.ScriptLineNumber + ')') }
 # De tegel Opslag op Overzicht is zelf een knop (opent Opslag).
@@ -376,6 +411,28 @@ try {
     $kOpslag.GetType().GetMethod('OnClick', [Reflection.BindingFlags]'NonPublic,Instance').Invoke($kOpslag, @([EventArgs]::Empty)); [System.Windows.Forms.Application]::DoEvents()
     if ($paginas['Opslag'].Visible) { $script:klikRegels.Add('KLIK ok    Overzicht > tegel Opslag vrij: opent pagina Opslag') } else { $script:klikFouten.Add('Overzicht: de tegel Opslag opent Opslag niet') }
 } catch { $script:klikFouten.Add('Overzicht: tegel Opslag: ' + $_.Exception.Message) }
+# Posten > Pro-bewerking: de knop vraagt eerst (die vraag sluit de test met Nee). Hier wat er bij Ja gebeurt: een
+# briefje met "pro" voor de gekozen clip in Hulp\opnieuw, en de regel onder de knoppen meldt dat. Daarna weer weg.
+# (In een eigen blok waarin de clip-hulp niet echt start: die zou het briefje anders meteen gaan verwerken.)
+& { function Start-ClipHulp { }
+try {
+    Toon-Pagina 'Posten'; Refresh-List; [System.Windows.Forms.Application]::DoEvents()
+    if (-not $knopPro.Visible -or $knopPro.Parent -ne $rijClip) { $script:klikFouten.Add('Posten: de knop Pro-bewerking staat niet naast de postknoppen') }
+    if ($lvPost.Items.Count) {
+        $lvPost.SelectedIndices.Clear(); $lvPost.Items[0].Selected = $true; [System.Windows.Forms.Application]::DoEvents()
+        $pc = Get-Selected
+        $pBase = Get-OriginalName $pc.Key
+        $pBriefje = Join-Path $opnieuwMap ($pBase + '.txt')
+        $hadBriefje = Test-Path -LiteralPath $pBriefje
+        $pn = Zet-Opnieuw @($pc) $true
+        $pInhoud = ''; try { $pInhoud = [IO.File]::ReadAllText($pBriefje) } catch { }
+        $pStand = Pro-Stand $pc
+        if (-not $hadBriefje) { Remove-Item -LiteralPath $pBriefje -Force -ErrorAction SilentlyContinue }
+        if ($pn -ne 1 -or $pInhoud -notmatch '(?m)^pro\s*$' -or $pStand -ne 'Pro-bewerking: wordt nu gemaakt') { $script:klikFouten.Add(('Posten: Pro-bewerking zet geen goed briefje ({0} briefje(s), inhoud "{1}", melding "{2}")' -f $pn, ($pInhoud -replace '\s+', ' ').Trim(), $pStand)) }
+        else { $script:klikRegels.Add(('KLIK ok    Posten > Pro-bewerking (Ja): briefje met "pro" voor {0}, melding "{1}"' -f $pBase, $pStand)) }
+    } else { $script:klikRegels.Add('NIET       Posten > Pro-bewerking (Ja): geen clips in de lijst') }
+} catch { $script:klikFouten.Add('Posten: Pro-bewerking: ' + $_.Exception.Message) }
+}
 # Instellingen > Viraal: de keuzelijst Clipstijl en het vinkje "Dode stukken eruit" volgen de instellingen. Daarna
 # kiest de test een andere stijl en zet het vinkje uit: Opslaan (de allerlaatste klik, na deze test) moet dat
 # bewaren. De rooktest leest het na in instellingen.json.
@@ -391,6 +448,13 @@ try {
     if (-not $gelezen -or -not $terug) { $script:klikFouten.Add('Instellingen: de keuzelijst Clipstijl of het vinkje "Dode stukken eruit" volgt de instellingen niet') }
     else { $script:klikRegels.Add(('INSTELLING Clipstijl ({0} keuzes) en het vinkje "Dode stukken eruit" volgen de instellingen' -f $cmbStijl.Items.Count)) }
     $cmbStijl.SelectedIndex = [array]::IndexOf($stijlSleutels, 'chaos'); $chkStiltes.Checked = $false
+    # Pro-bewerking: het vinkje volgt de instelling, en Opslaan moet "aan" bewaren (de rooktest leest het na).
+    $wasPro = [bool]$Inst.ProBewerking
+    $Inst.ProBewerking = $true; Vul-Velden; $proGelezen = [bool]$chkPro.Checked
+    $Inst.ProBewerking = $wasPro; Vul-Velden; $proTerug = ([bool]$chkPro.Checked -eq $wasPro)
+    if (-not $proGelezen -or -not $proTerug) { $script:klikFouten.Add('Instellingen: het vinkje Pro-bewerking volgt de instellingen niet') }
+    else { $script:klikRegels.Add('INSTELLING het vinkje Pro-bewerking volgt de instellingen') }
+    $cmbStijl.SelectedIndex = [array]::IndexOf($stijlSleutels, 'chaos'); $chkStiltes.Checked = $false; $chkPro.Checked = $true
     [System.Windows.Forms.Application]::DoEvents()
     $rolInst = @(Scroll-Panelen $paginas['Instellingen']) | Select-Object -First 1
     if ($rolInst) {
@@ -402,5 +466,46 @@ try {
     if ($rolInst) { $rolInst.AutoScrollPosition = New-Object System.Drawing.Point(0, 0) }
     $script:klikRegels.Add('INSTELLING Clipstijl op Chaos gezet en "Dode stukken eruit" uitgezet: Opslaan moet dat bewaren')
 } catch { $script:klikFouten.Add('Instellingen: clipstijl en dode stukken: ' + $_.Exception.Message + ' (regel ' + $_.InvocationInfo.ScriptLineNumber + ')') }
+# Sneltoetsen (1.18.0): Ctrl+1 t/m Ctrl+4 openen Overzicht, Clips, Posten en Instellingen; F5 ververst de open pagina.
+try {
+    $toets = $form.GetType().GetMethod('OnKeyDown', [Reflection.BindingFlags]'NonPublic,Instance')
+    $goed = 0
+    foreach ($paar in @(@('D2', 'Clips'), @('D3', 'Posten'), @('D4', 'Instellingen'), @('NumPad1', 'Overzicht'), @('D1', 'Overzicht'))) {
+        $ka = [System.Windows.Forms.KeyEventArgs]::new(([System.Windows.Forms.Keys]::Control -bor [System.Windows.Forms.Keys]$paar[0]))
+        [void]$toets.Invoke($form, [object[]]@($ka)); [System.Windows.Forms.Application]::DoEvents()
+        if ($paginas[$paar[1]].Visible -and $script:huidigePagina -eq $paar[1]) { $goed++ } else { $script:klikFouten.Add(('Sneltoets Ctrl+{0} opent {1} niet (open: {2})' -f $paar[0], $paar[1], $script:huidigePagina)) }
+    }
+    $ka = [System.Windows.Forms.KeyEventArgs]::new([System.Windows.Forms.Keys]::F5)
+    [void]$toets.Invoke($form, [object[]]@($ka)); [System.Windows.Forms.Application]::DoEvents()
+    if ($script:huidigePagina -ne 'Overzicht' -or -not $ka.Handled) { $script:klikFouten.Add('Sneltoets F5 ververst de open pagina niet') } else { $goed++ }
+    if ($goed -eq 6) { $script:klikRegels.Add('SNELTOETS  Ctrl+1/2/3/4 (ook op het numerieke deel) openen de juiste pagina, F5 ververst') }
+} catch { $script:klikFouten.Add('Sneltoetsen: ' + $_.Exception.Message + ' (regel ' + $_.InvocationInfo.ScriptLineNumber + ')') }
+# Venster onthouden (1.18.0): een plek op het scherm wordt teruggelezen, een plek buiten alle schermen of rommel niet.
+try {
+    $wa = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+    $p1 = Lees-VensterPlek ('{0},{1},1100,700,1' -f ($wa.X + 10), ($wa.Y + 10))
+    $p2 = Lees-VensterPlek ('{0},{1},1100,700,0' -f ($wa.Right + 5000), ($wa.Y + 10))
+    $p3 = Lees-VensterPlek 'onzin'
+    $p4 = Lees-VensterPlek ('{0},{1},300,200,0' -f ($wa.X + 10), ($wa.Y + 10))
+    if ($p1 -and $p1.Max -and $p1.Vak.Width -eq 1100 -and -not $p2 -and -not $p3 -and -not $p4) { $script:klikRegels.Add('VENSTER    plek en maat worden onthouden; buiten beeld, te klein of onleesbaar: gewoon in het midden') }
+    else { $script:klikFouten.Add(('Venster onthouden: plek verkeerd gelezen (op scherm {0}, buiten beeld {1}, onzin {2}, te klein {3})' -f [bool]$p1, [bool]$p2, [bool]$p3, [bool]$p4)) }
+} catch { $script:klikFouten.Add('Venster onthouden: ' + $_.Exception.Message) }
+# Rust (1.18.0): na het openen van een pagina staat alles stil. Geen lichtje over de lijnen, geen glans over knoppen,
+# geen scanlijn bij de clip-hulp en geen bewegende aurora: een stap van de klok zonder muis tekent niets opnieuw.
+try {
+    $bw = $script:Bw; $wasT = $bw.TestTijd; $wasStil = $bw.Stil; $wasHulp = $script:hulpAan
+    $bw.Stil = $true; $bw.Aan = $true; $script:hulpAan = $true
+    Toon-Pagina 'Overzicht'; Bw-AllesKlaar; [System.Windows.Forms.Application]::DoEvents()
+    $tekent = 0
+    foreach ($d in 1..40) {
+        $bw.TestTijd = 500.0 + $d * 0.45     # 18 seconden: twee keer de oude golf van 9 seconden
+        $bw.Actief = $true
+        [void](Bw-Stap 0.45)
+        if ($bw.Teken) { $tekent++ }
+    }
+    $bw.TestTijd = $wasT; $bw.Stil = $wasStil; $script:hulpAan = $wasHulp; Bw-AllesKlaar
+    if ($tekent -eq 0) { $script:klikRegels.Add('RUST       18 seconden zonder muis (clip-hulp aan): niets beweegt en niets wordt opnieuw getekend') }
+    else { $script:klikFouten.Add(('Rust: zonder muis wordt in {0} van de 40 stappen toch iets opnieuw getekend' -f $tekent)) }
+} catch { $script:klikFouten.Add('Rust: ' + $_.Exception.Message + ' (regel ' + $_.InvocationInfo.ScriptLineNumber + ')') }
 Toon-Pagina 'Overzicht'
 $script:klikSluiter.Stop()

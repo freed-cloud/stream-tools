@@ -2,7 +2,28 @@
 
 **Installeren:** download `Kliplab-Setup.exe` hieronder en dubbelklik. Geen beheerdersrechten nodig. Een eerdere versie van Kliplab wordt netjes bijgewerkt; je instellingen en koppelingen blijven staan.
 
-**Nieuw in 1.15.0: Kliplab knipt als een professionele clipper**
+**Nieuw in 1.18.0: rustig en vloeiend**
+- *Niets beweegt meer vanzelf:* het witte lichtje dat over de lijnen van de kaarten gleed, de glans over de knoppen, het lijntje bij de clip-hulp, het ademende logo en de bewegende kleurvlekken op de achtergrond zijn weg. Alleen waar je met de muis bent licht iets op (en de clip-voorbeelden spelen af).
+- *Geen haperen en flikkeren:* het venster tekende zichzelf vier keer per seconde helemaal opnieuw; dat is voorbij. Een andere pagina kiezen gaat in een keer, zonder geflikker. Het verversen van Overzicht (elke 15 seconden) doet het zware zoekwerk niet meer elke keer, zodat het venster niet meer even stilvalt.
+- *Venster onthouden:* Kliplab opent op dezelfde plek en in dezelfde maat als je hem sloot (ook gemaximaliseerd). Staat die plek op een scherm dat er niet meer is, dan gewoon in het midden.
+- *Sneltoetsen:* Ctrl+1 Overzicht, Ctrl+2 Clips, Ctrl+3 Posten, Ctrl+4 Instellingen, F5 ververst de pagina.
+- *Opgelost:* na Opslaan bij Instellingen vroeg Kliplab opnieuw om een update waar je al Nee op had gezegd.
+
+**Ook in 1.17.0: Kliplab weet zelf welke game je speelt**
+- *Game via Twitch:* tijdens het opnemen kijkt Kliplab elke 5 minuten welke categorie er op je Twitch-stream staat. Elke clip krijgt de game die op dat moment live stond, ook als je halverwege de stream van game wisselt. Zo gaan nieuwe clips meteen mee in de wachtrij, zonder Claude en zonder dat je iets hoeft te kiezen.
+- *Game aan de tekst in beeld:* na een opname leest Kliplab met de tekstlezer van Windows wat de game in beeld zet (bijvoorbeeld "Jason & Lucia" in GTA 6, "Capturing this base" in Arma Reforger). Zo herkent hij ook streams zonder Twitch-gegevens. Gratis, zonder internet en zonder Claude. Nu voor GTA 6 en Arma Reforger.
+- *Je Twitch-naam* staat bij *Instellingen > Kanaalnaam* (bij de meeste mensen al ingevuld). Weet Kliplab het toch niet, dan vraagt hij het nog zoals voorheen.
+
+**Ook in 1.16.0: knop Pro-bewerking**
+- *Pro-bewerking:* bij *Posten* staat een nieuwe knop **Pro-bewerking**. Die maakt de gekozen clip opnieuw, zoals een professionele clipper hem zou bewerken: het beeld staat even stil vlak voor de clou (met een witte flits en een "bandstop"-geluid), het spelbeeld zoomt licht in en uit bij elke knip en kort op de belangrijkste woorden, die woorden krijgen een "plop", de hooktekst blijft klein in beeld staan en onderin het spelbeeld loopt een voortgangsbalk mee. Alles van *Viraal* staat daarbij aan (sterke start, hooktekst, ondertitels, zoom, dode stukken eruit, clipstijl). De oude versie gaat naar *_Oude versies*.
+- *Alle clips tegelijk:* *Posten > Meer > Alle clips in de wachtrij: Pro-bewerking*. Wil je het voor elke nieuwe clip, zet dan het vinkje *Pro-bewerking bij elke nieuwe clip* aan bij *Instellingen > Viraal*.
+- Gemaakt op verzoek van kijkers (meer clipbait, geluidseffecten en echt grappige clips). Alle geluiden maakt Kliplab zelf, dus geen rechtenproblemen.
+
+**Ook in 1.15.1: clips op Overzicht gaan open met een klik**
+- *Klik = afspelen:* klik je op een clip op Overzicht, dan speelt hij af in je eigen videospeler, ook clips uit de wachtrij (eerst ging je dan naar Posten en speelde er niets). Met de rechtermuisknop open je Posten met die clip gekozen.
+- *Duidelijke melding:* lukt afspelen niet (de clip is verplaatst of er is geen videospeler voor .mp4), dan zegt Kliplab dat en opent hij de map met de clip.
+
+**Ook in 1.15.0: Kliplab knipt als een professionele clipper**
 - *Dode stukken eruit (jump cuts):* een stilte van 1,5 seconde of langer waarin ook het beeld stilstaat (wachten, niets te zien) wordt uit de clip geknipt. Aan beide kanten blijft 0,4 seconde staan, zodat het natuurlijk blijft. De stilte vlak voor het hoogtepunt blijft heel, want die spanning hoort bij de grap. Een achtervolging of schietpartij zonder praten wordt nooit geknipt. Ondertitels, zoom en geluidseffecten schuiven mee. Uitzetten kan met het vinkje *Dode stukken eruit* bij *Instellingen > Viraal*.
 - *Kernwoorden groot en in kleur:* de belangrijkste of grappigste woorden (Claude kiest ze uit wat er gezegd wordt; zonder Claude de uitroepen) staan in een eigen kleur in de ondertitels en springen extra groot op als ze gezegd worden.
 - *Strengere keuze van momenten:* Claude slaat nu ook clips over die een onbekende kijker zonder uitleg niet snapt, en clips zonder duidelijke clou (aanleiding, oplopen, hoogtepunt, klaar).
