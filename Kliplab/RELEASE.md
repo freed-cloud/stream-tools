@@ -2,7 +2,12 @@
 
 **Installeren:** download `Kliplab-Setup.exe` hieronder en dubbelklik. Geen beheerdersrechten nodig. Een eerdere versie van Kliplab wordt netjes bijgewerkt; je instellingen en koppelingen blijven staan.
 
-**Nieuw in 1.18.1: elke clip een eigen titel**
+**Nieuw in 1.19.0: Twitch-clips, vanzelf**
+- *Elk moment ook op Twitch:* Kliplab maakt van elk moment dat een clip werd ook een Twitch-clip, uit je opgeslagen uitzending, met dezelfde titel als op YouTube (tot 60 seconden). Ze staan op Twitch bij je kanaal onder *Clips*. Twitch laat geen eigen video's uploaden; dit is de manier die Twitch wel toestaat.
+- *Gaat vanzelf* bij elke beurt van Automatisch posten, ook als posten op pauze staat, zolang de uitzending nog op Twitch staat (meestal 7 dagen). Elk moment krijgt maar een Twitch-clip.
+- *Aanzetten:* *Instellingen > Koppelingen > Twitch-clips > Twitch koppelen* (alleen inloggen bij Twitch). Zet op Twitch *Uitzendingen opslaan* aan en clips aan voor iedereen. Met *Nu clips maken* doe je het meteen. Werkt zonder Claude.
+
+**Ook in 1.18.1: elke clip een eigen titel**
 - *Geen "Weer een moment uit de stream!" meer:* zonder Claude kreeg elke clip dezelfde titel. Nu kiest Kliplab zelf een titel bij wat er in de clip gebeurt: een zin die in de clip gezegd wordt (zoals clipkanalen doen, bijvoorbeeld *"Nee nee niet SCHIETEN!"*), of anders een titel die past bij het soort moment (doodgaan, lachen of gillen, praten met andere spelers, een druk gesprek), soms met de game erin. Werkt zonder Claude en zonder internet.
 - *Altijd anders:* een titel die al bij een andere clip staat (ook bij clips die al gepost zijn) wordt niet nog eens gebruikt. Zinnen met een scheldwoord of die Kliplab niet goed verstond worden nooit een titel.
 - *Ook de wachtrij:* clips die nog met de oude vaste titel klaarstaan krijgen vanzelf een eigen titel. Hashtags en de rest van de tekst blijven zoals ze waren; geposte clips blijven zoals ze zijn.

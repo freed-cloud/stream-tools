@@ -41,9 +41,11 @@ Nog niet gebouwd (heeft e-mail versturen nodig): e-mailadres bevestigen en wacht
      redirect `https://kliplab.freddy-fdh.workers.dev/terug/instagram`, token dat niet verloopt, rechten om content te publiceren.
      Zet de configuratie-ID in `INSTAGRAM_CONFIG_ID` (wrangler.toml). Nieuwe Meta-apps kunnen de oudere Instagram Login niet meer instellen.
    - TikTok (Login Kit > Desktop): `http://127.0.0.1:53682/tiktok/`
-6. Twitch (welke game er live staat, voor `GET /twitch/game?login=<kanaal>`): maak op https://dev.twitch.tv/console een app
-   (categorie *Application Integration*, redirect `http://localhost`, type *Confidential*). Zet de Client ID in `TWITCH_CLIENT_ID`
-   (wrangler.toml of Variables) en `wrangler secret put TWITCH_CLIENT_SECRET`. Zonder deze twee geeft de route 503 en werkt de rest gewoon.
+6. Twitch (welke game er live staat, voor `GET /twitch/game?login=<kanaal>`, en Twitch-clips maken uit opgeslagen
+   uitzendingen via `POST /twitch/token` en `/twitch/refresh`): maak op https://dev.twitch.tv/console een app
+   (categorie *Application Integration*, type *Confidential*, OAuth Redirect URL precies `http://localhost:53682/twitch/`).
+   Zet de Client ID in `TWITCH_CLIENT_ID` (wrangler.toml of Variables) en `wrangler secret put TWITCH_CLIENT_SECRET`.
+   Zonder deze twee geven de Twitch-routes 503, toont `/config` geen `twitch_client_id` en werkt de rest gewoon.
 7. Na de TikTok Direct Post-audit: `TIKTOK_DIRECT_POST = "true"` en opnieuw `wrangler deploy`.
 
 Tests: `npm test` (Node 22.5 of nieuwer, geen pakketten nodig). De QR-code komt van `src/vendor/uqr.js` (MIT, ongewijzigd overgenomen).
