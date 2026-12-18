@@ -476,7 +476,7 @@ try {
     function Get-AllClips { return $proefClips }
     Ververs-ViraalClips; [System.Windows.Forms.Application]::DoEvents()
     $volg = @($lvViraal.Items | ForEach-Object { $_.Text }) -join ','
-    $groen = ($lvViraal.Items[0].ForeColor.ToArgb() -eq $cAccent.ToArgb() -and $lvViraal.Items[5].ForeColor.ToArgb() -ne $cAccent.ToArgb())
+    $groen = (@($lvViraal.Items | Where-Object { $_.ForeColor.ToArgb() -eq $cAccent.ToArgb() }).Count -ge 1 -and $lvViraal.Items[5].ForeColor.ToArgb() -eq $cZacht.ToArgb() -and @($lvViraal.Items | Where-Object { $_.SubItems[3].Text -like 'Overgeslagen*' -and $_.ForeColor.ToArgb() -ne $cZacht.ToArgb() }).Count -eq 0)
     $regel = ($lViraalClips.Text -replace '\s+', ' ')
     $zwakStand = [string]$lvViraal.Items[5].SubItems[3].Text
     if ($volg -ne '91,85,73,64,40,12' -or -not $groen -or $regel -notmatch 'Gemiddelde viraal-score 61; 3 sterk' -or $regel -notmatch '1 onder je minimum' -or $zwakStand -notlike 'Te lage score*') {

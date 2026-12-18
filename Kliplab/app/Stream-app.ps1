@@ -3383,7 +3383,7 @@ $kViraalClips = Kaart 'Je clips op viraal-score'
 $script:lViraalClips = Regel $kViraalClips (Label-Maak '' $fKlein $cZacht)
 $script:lvViraal = Lijst 1
 $lvViraal.MultiSelect = $false; $lvViraal.Dock = 'None'; $lvViraal.Anchor = 'Top,Left,Right'; $lvViraal.Height = 300; $lvViraal.Margin = '0,6,0,6'
-foreach ($kol in @(@('Score', 70), @('Clip', 360), @('Game', 140), @('Stand', 190))) { [void]$lvViraal.Columns.Add($kol[0], $kol[1]) }
+foreach ($kol in @(@('Score', 70), @('Clip', 360), @('Game', 130), @('Stand', 250))) { [void]$lvViraal.Columns.Add($kol[0], $kol[1]) }
 [void](Regel $kViraalClips $lvViraal)
 $script:ViraalRijen = @()
 function Viraal-Gekozen {
@@ -3424,7 +3424,7 @@ function Ververs-ViraalClips {
         [void]$it.SubItems.Add([string]$c.Title)
         [void]$it.SubItems.Add($(if ($c.Game) { [string]$c.Game } else { 'Overig' }))
         [void]$it.SubItems.Add((Viraal-Stand $c))
-        if ($c.Score -ge 70) { $it.ForeColor = $cAccent } elseif ($c.Zwak -or $c.MuziekNodig -or $c.Probleem) { $it.ForeColor = $cZacht } else { $it.ForeColor = $cTekst }
+        if ($c.Zwak -or $c.MuziekNodig -or $c.Probleem) { $it.ForeColor = $cZacht } elseif ($c.Score -ge 70) { $it.ForeColor = $cAccent } else { $it.ForeColor = $cTekst }   # overgeslagen altijd grijs
         [void]$lvViraal.Items.Add($it)
         if ($sleutel -and [string]$c.Key -eq $sleutel) { $kies = $nr }
         $nr++
