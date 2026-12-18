@@ -7,6 +7,12 @@
 - *Gaat vanzelf* bij elke beurt van Automatisch posten, ook als posten op pauze staat, zolang de uitzending nog op Twitch staat (meestal 7 dagen). Elk moment krijgt maar een Twitch-clip.
 - *Aanzetten:* *Instellingen > Koppelingen > Twitch-clips > Twitch koppelen* (alleen inloggen bij Twitch). Zet op Twitch *Uitzendingen opslaan* aan en clips aan voor iedereen. Met *Nu clips maken* doe je het meteen. Werkt zonder Claude.
 
+**Ook in 1.18.1: elke clip een eigen titel**
+- *Geen "Weer een moment uit de stream!" meer:* zonder Claude kreeg elke clip dezelfde titel. Nu kiest Kliplab zelf een titel bij wat er in de clip gebeurt: een zin die in de clip gezegd wordt (zoals clipkanalen doen, bijvoorbeeld *"Nee nee niet SCHIETEN!"*), of anders een titel die past bij het soort moment (doodgaan, lachen of gillen, praten met andere spelers, een druk gesprek), soms met de game erin. Werkt zonder Claude en zonder internet.
+- *Altijd anders:* een titel die al bij een andere clip staat (ook bij clips die al gepost zijn) wordt niet nog eens gebruikt. Zinnen met een scheldwoord of die Kliplab niet goed verstond worden nooit een titel.
+- *Ook de wachtrij:* clips die nog met de oude vaste titel klaarstaan krijgen vanzelf een eigen titel. Hashtags en de rest van de tekst blijven zoals ze waren; geposte clips blijven zoals ze zijn.
+- Staat de game al in de titel, dan zet Kliplab hem er op YouTube niet nog eens achter.
+
 **Ook in 1.18.0: rustig en vloeiend**
 - *Niets beweegt meer vanzelf:* het witte lichtje dat over de lijnen van de kaarten gleed, de glans over de knoppen, het lijntje bij de clip-hulp, het ademende logo en de bewegende kleurvlekken op de achtergrond zijn weg. Alleen waar je met de muis bent licht iets op (en de clip-voorbeelden spelen af).
 - *Geen haperen en flikkeren:* het venster tekende zichzelf vier keer per seconde helemaal opnieuw; dat is voorbij. Een andere pagina kiezen gaat in een keer, zonder geflikker. Het verversen van Overzicht (elke 15 seconden) doet het zware zoekwerk niet meer elke keer, zodat het venster niet meer even stilvalt.

@@ -42,6 +42,7 @@ try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::
 . (Join-Path $PSScriptRoot 'onderdelen.ps1')
 . (Join-Path $PSScriptRoot 'kliplab-namen.ps1')     # clips heten "Kliplab ..." (oudere: "Replay ...")
 . (Join-Path $PSScriptRoot 'game-herkenning.ps1')   # game per stream (Kliplab-StreamGame)
+. (Join-Path $PSScriptRoot 'clip-titel.ps1')        # een eigen titel per clip (zonder Claude)
 . (Join-Path $PSScriptRoot 'twitch-clips.ps1')      # wanneer gebeurde het moment (voor de Twitch-clip)
 # (KLIPLAB_TESTROOT is alleen voor testen: dan staan alle mappen daaronder.)
 if ($env:KLIPLAB_TESTROOT) {
@@ -1174,6 +1175,11 @@ function Korte-Fout($r) { $f = ([string]$r.Fout).Trim(); if ($f.Length -gt 300) 
 
 if ($AlleenFuncties) { return }   # alleen de functies laden (voor de tests)
 
+# Clips in de wachtrij die nog de oude vaste titel hebben ("Weer een moment uit de stream!") krijgen een eigen titel.
+if (-not $Proef) {
+    try { $vt = Kliplab-VervangOudeTitels $socials; if ($vt) { Zeg ('Titels: ' + $vt + ' clip(s) in de wachtrij hadden nog de vaste titel en kregen een eigen titel.') } } catch { }
+}
+
 # =====================================================================================
 # Start
 # =====================================================================================
@@ -1557,7 +1563,12 @@ foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $M
         $onder = [string]$oordeel.tekst
         $tags = [string]$oordeel.hashtags
     } else {
-        if ($titelInfo) { $onder = $titelInfo.Titel + ' ' + $emoji } else { $onder = 'Weer een moment uit de stream! ' + $emoji }
+        if ($titelInfo) { $onder = $titelInfo.Titel + ' ' + $emoji }
+        else {
+            # Een eigen titel: een zin uit de clip, anders een titel die past bij wat er gebeurt (zonder Claude).
+            $ct = Kliplab-ClipTitel -Woorden $woorden -Kern $kern -Game $game -Soort $soort -Naam $n -Gebruikt (Kliplab-GebruikteTitels $socials $n)
+            $onder = $ct.Titel
+        }
         $tags = $kanaalTag
         $gt = Game-Hashtag $game; if ($gt) { $tags += ' ' + $gt }
         if ($vasteTags) { $tags += ' ' + $vasteTags }
