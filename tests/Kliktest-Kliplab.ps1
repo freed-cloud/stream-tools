@@ -113,6 +113,7 @@ function Klik([string]$pagina, [string]$wat, [scriptblock]$actie) {
     # Op Clips en Opslag voor elke klik weer de eerste regel kiezen (een vorige klik kan de clip verplaatst hebben).
     if ($pagina -eq 'Clips' -and $lvClips.Items.Count) { $lvClips.SelectedItems.Clear(); $lvClips.Items[0].Selected = $true }
     if ($pagina -eq 'Opslag' -and $lvOpn.Items.Count -and -not $lvOpn.SelectedItems.Count) { $lvOpn.Items[0].Selected = $true }
+    if ($pagina -eq 'Viraal' -and $lvViraal.Items.Count) { $lvViraal.SelectedIndices.Clear(); $lvViraal.Items[0].Selected = $true }
     $voor = $global:Error.Count
     $fout = ''
     try { & $actie } catch { $fout = $_.Exception.Message }
@@ -210,7 +211,7 @@ foreach ($naam in @($navKnoppen.Keys)) {
 $script:klikRegels.Add('MENU       zichtbaar: ' + ((@($navKnoppen.Keys | Where-Object { $navKnoppen[$_].Visible } | Sort-Object)) -join ', '))
 
 # Clips: eerst een clip kiezen, dan doen de knoppen echt iets.
-$volgorde = @('Overzicht', 'Clips', 'Posten', 'Instellingen', 'Opslag', 'Logboek', 'Aan de slag')
+$volgorde = @('Overzicht', 'Clips', 'Posten', 'Viraal', 'Instellingen', 'Opslag', 'Logboek', 'Aan de slag')
 foreach ($pagina in $volgorde) {
     if (-not $paginas.Contains($pagina)) { $script:klikFouten.Add('pagina ontbreekt: ' + $pagina); continue }
     if ($pagina -eq 'Clips') {
@@ -529,11 +530,70 @@ try {
     } else { $script:klikRegels.Add('NIET       Posten > Pro-bewerking (Ja): geen clips in de lijst') }
 } catch { $script:klikFouten.Add('Posten: Pro-bewerking: ' + $_.Exception.Message) }
 }
-# Instellingen > Viraal: de keuzelijst Clipstijl en het vinkje "Dode stukken eruit" volgen de instellingen. Daarna
+# Viraal (1.20.0): de lijst toont alle clips die nog niet gepost zijn, de hoogste viraal-score bovenaan, en de knoppen
+# werken op de gekozen clip van die lijst (Pro-bewerking zet een briefje met "pro" voor precies die clip).
+try {
+    Toon-Pagina 'Viraal'; [System.Windows.Forms.Application]::DoEvents()
+    $nietGepost = @(@(Get-AllClips) | Where-Object { -not $_.Gepost }).Count
+    $scores = @($script:ViraalRijen | ForEach-Object { [int]$_.Score })
+    $gesorteerd = $true; for ($i = 1; $i -lt $scores.Count; $i++) { if ($scores[$i] -gt $scores[$i - 1]) { $gesorteerd = $false } }
+    if ($lvViraal.Items.Count -ne $nietGepost -or -not $gesorteerd) { $script:klikFouten.Add(('Viraal: de lijst klopt niet ({0} regels, {1} clips niet gepost, hoogste score bovenaan: {2})' -f $lvViraal.Items.Count, $nietGepost, $gesorteerd)) }
+    else { $script:klikRegels.Add(('VIRAAL     {0} clips op viraal-score, hoogste bovenaan ({1})' -f $lvViraal.Items.Count, (@($scores | Select-Object -First 5) -join ', '))) }
+    if (-not $lRecept.Text -or $lRecept.Text -notmatch 'van de 6 viraal-functies staan aan') { $script:klikFouten.Add('Viraal: de regel bovenaan het clip-recept ontbreekt ("' + $lRecept.Text + '")') }
+    if (-not $lViraalLeer.Text -or -not $lViraalTrend.Text) { $script:klikFouten.Add('Viraal: Wat werkt of Populaire Shorts is leeg') }
+    else { $script:klikRegels.Add('VIRAAL     recept: ' + $lRecept.Text + ' | geleerd: ' + (($lViraalLeer.Text -replace '\s+', ' ').Trim()) + ' | ' + (($lViraalTijd.Text -replace '\s+', ' ').Trim())) }
+    if ($lvViraal.Items.Count -gt 1) {
+        $lvViraal.SelectedIndices.Clear(); $lvViraal.Items[1].Selected = $true; [System.Windows.Forms.Application]::DoEvents()
+        $vc = Viraal-Gekozen
+        $vBase = Get-OriginalName $vc.Key
+        $vBriefje = Join-Path $opnieuwMap ($vBase + '.txt')
+        $hadV = Test-Path -LiteralPath $vBriefje
+        $vn = Zet-Opnieuw @($vc) $true
+        $vInhoud = ''; try { $vInhoud = [IO.File]::ReadAllText($vBriefje) } catch { }
+        Ververs-ViraalClips
+        $vStand = Viraal-Stand $vc
+        if (-not $hadV) { Remove-Item -LiteralPath $vBriefje -Force -ErrorAction SilentlyContinue }
+        if ($vc -ne @($script:ViraalRijen)[1] -and [string]$vc.Key -ne [string]@($script:ViraalRijen)[1].Key) { $script:klikFouten.Add('Viraal: de gekozen clip is niet de tweede regel van de lijst') }
+        if ($vn -ne 1 -or $vInhoud -notmatch '(?m)^pro\s*$' -or $vStand -ne 'Pro-bewerking wordt gemaakt') { $script:klikFouten.Add(('Viraal: Pro-bewerking voor de gekozen clip werkt niet ({0} briefje(s), stand "{1}")' -f $vn, $vStand)) }
+        else { $script:klikRegels.Add(('KLIK ok    Viraal > Pro-bewerking (Ja) voor de tweede clip: briefje met "pro" voor {0}, stand "{1}"' -f $vBase, $vStand)) }
+        Ververs-ViraalClips
+    } else { $script:klikRegels.Add('NIET       Viraal > Pro-bewerking (Ja): te weinig clips in de lijst') }
+    $lvViraal.SelectedIndices.Clear(); $lvViraal.Items[0].Selected = $true; $script:Afgespeeld = ''
+    [void](Speel-Clip ([string](Viraal-Gekozen).Mp4))
+    if ([string]$script:Afgespeeld -ne [string]@($script:ViraalRijen)[0].Mp4) { $script:klikFouten.Add('Viraal: Afspelen speelt niet de gekozen clip af') }
+    else { $script:klikRegels.Add('KLIK ok    Viraal > Afspelen: de gekozen clip (' + (Split-Path -Leaf $script:Afgespeeld) + ')') }
+} catch { $script:klikFouten.Add('Viraal: ' + $_.Exception.Message + ' (regel ' + $_.InvocationInfo.ScriptLineNumber + ')') }
+# Viraal met echte scores (de testclips hebben er geen): 6 clips krijgen een score. De lijst moet op score staan
+# (hoogste eerst), 70 of hoger in groen, en de regel erboven moet het gemiddelde en de tellers goed hebben.
+try {
+    $proefScores = @(85, 12, 64, 91, 40, 73); $pi = 0
+    $proefClips = @(@(Get-AllClips) | Where-Object { -not $_.Gepost } | Select-Object -First 6 | ForEach-Object {
+        $k = $_.PSObject.Copy(); $k.Score = $proefScores[$pi]; $k.Zwak = ($proefScores[$pi] -lt [int]$Inst.MinScore); $pi++; $k })
+    function Get-AllClips { return $proefClips }
+    Ververs-ViraalClips; [System.Windows.Forms.Application]::DoEvents()
+    $volg = @($lvViraal.Items | ForEach-Object { $_.Text }) -join ','
+    $groen = (@($lvViraal.Items | Where-Object { $_.ForeColor.ToArgb() -eq $cAccent.ToArgb() }).Count -ge 1 -and $lvViraal.Items[5].ForeColor.ToArgb() -eq $cZacht.ToArgb() -and @($lvViraal.Items | Where-Object { $_.SubItems[3].Text -like 'Overgeslagen*' -and $_.ForeColor.ToArgb() -ne $cZacht.ToArgb() }).Count -eq 0)
+    $regel = ($lViraalClips.Text -replace '\s+', ' ')
+    $zwakStand = [string]$lvViraal.Items[5].SubItems[3].Text
+    if ($volg -ne '91,85,73,64,40,12' -or -not $groen -or $regel -notmatch 'Gemiddelde viraal-score 61; 3 sterk' -or $regel -notmatch '1 onder je minimum' -or $zwakStand -notlike 'Te lage score*') {
+        $script:klikFouten.Add(('Viraal met scores: volgorde {0}, groen {1}, regel "{2}", stand laagste "{3}"' -f $volg, $groen, $regel, $zwakStand))
+    } else { $script:klikRegels.Add('VIRAAL     met scores: volgorde 91,85,73,64,40,12, sterk in groen, "' + $regel.Trim() + '", laagste: ' + $zwakStand) }
+    $rolV = @(Scroll-Panelen $paginas['Viraal']) | Select-Object -First 1
+    if ($rolV) {
+        $yC = $rolV.PointToClient($kViraalClips.PointToScreen([System.Drawing.Point]::Empty)).Y
+        $rolV.AutoScrollPosition = New-Object System.Drawing.Point(0, [Math]::Max(0, ($rolV.VerticalScroll.Value + $yC - 8)))
+        [System.Windows.Forms.Application]::DoEvents()
+    }
+    Bewaar-Scherm 'kliplab-viraal-scores'
+    if ($rolV) { $rolV.AutoScrollPosition = New-Object System.Drawing.Point(0, 0) }
+} catch { $script:klikFouten.Add('Viraal met scores: ' + $_.Exception.Message + ' (regel ' + $_.InvocationInfo.ScriptLineNumber + ')') }
+finally { Remove-Item -Path function:Get-AllClips -ErrorAction SilentlyContinue; try { Ververs-ViraalClips } catch { } }
+if (-not (Get-Command Get-AllClips -ErrorAction SilentlyContinue)) { $script:klikFouten.Add('Viraal met scores: Get-AllClips is weg na de proef') }
+# Viraal > Clip-recept: de keuzelijst Clipstijl en het vinkje "Dode stukken eruit" volgen de instellingen. Daarna
 # kiest de test een andere stijl en zet het vinkje uit: Opslaan (de allerlaatste klik, na deze test) moet dat
 # bewaren. De rooktest leest het na in instellingen.json.
 try {
-    Toon-Pagina 'Instellingen'; [System.Windows.Forms.Application]::DoEvents()
+    Toon-Pagina 'Viraal'; [System.Windows.Forms.Application]::DoEvents()
     $stijlSleutels = @($StijlKeuzes.Keys)
     $wasStijl = [string]$Inst.ClipStijl; $wasStiltes = [bool]$Inst.StiltesKnippen; $wasMappen = [bool]$chkMappen.Checked
     $Inst.ClipStijl = 'filmisch'; $Inst.StiltesKnippen = $false; Vul-Velden
@@ -552,21 +612,33 @@ try {
     else { $script:klikRegels.Add('INSTELLING het vinkje Pro-bewerking volgt de instellingen') }
     $cmbStijl.SelectedIndex = [array]::IndexOf($stijlSleutels, 'chaos'); $chkStiltes.Checked = $false; $chkPro.Checked = $true
     [System.Windows.Forms.Application]::DoEvents()
-    $rolInst = @(Scroll-Panelen $paginas['Instellingen']) | Select-Object -First 1
+    $rolInst = @(Scroll-Panelen $paginas['Viraal']) | Select-Object -First 1
     if ($rolInst) {
         $yViraal = $rolInst.PointToClient($kInstViraal.PointToScreen([System.Drawing.Point]::Empty)).Y
         $rolInst.AutoScrollPosition = New-Object System.Drawing.Point(0, [Math]::Max(0, ($rolInst.VerticalScroll.Value + $yViraal - 8)))
         [System.Windows.Forms.Application]::DoEvents()
     }
-    Bewaar-Scherm 'kliplab-instellingen-viraal'
+    Bewaar-Scherm 'kliplab-viraal-recept'
+    # Recept opslaan: bewaart meteen (zonder herstart) in instellingen.json en in $Inst; Opslaan bij Instellingen
+    # (de allerlaatste klik) bewaart het daarna nog eens, wat de rooktest naleest.
+    $wasHerstart = $script:herstart
+    $rOk = Bewaar-Recept
+    $rJ = Get-Content -LiteralPath $cfgPad -Raw -Encoding UTF8 | ConvertFrom-Json
+    if (-not $rOk -or [string]$rJ.ClipStijl -ne 'chaos' -or $rJ.StiltesKnippen -ne $false -or $rJ.ProBewerking -ne $true -or [string]$Inst.ClipStijl -ne 'chaos' -or $script:herstart -ne $wasHerstart -or -not $form.Visible) {
+        $script:klikFouten.Add(('Viraal: Recept opslaan bewaart het recept niet goed (ClipStijl={0}, StiltesKnippen={1}, ProBewerking={2}, herstart={3})' -f $rJ.ClipStijl, $rJ.StiltesKnippen, $rJ.ProBewerking, $script:herstart))
+    } else { $script:klikRegels.Add('KLIK ok    Viraal > Recept opslaan: chaos, dode stukken uit en Pro-bewerking aan staan in instellingen.json, Kliplab blijft open') }
+    $mWas = $velden['MinScore'].Text; $velden['MinScore'].Text = 'veel'
+    $rFout = Bewaar-Recept; $velden['MinScore'].Text = $mWas
+    if ($rFout) { $script:klikFouten.Add('Viraal: Recept opslaan bewaart een minimale viraal-score die geen getal is') }
     if ($rolInst) { $rolInst.AutoScrollPosition = New-Object System.Drawing.Point(0, 0) }
+    if ($kInstViraal.Parent -ne $viraalRol) { $script:klikFouten.Add('Viraal: het clip-recept staat niet op de pagina Viraal') }
     $script:klikRegels.Add('INSTELLING Clipstijl op Chaos gezet en "Dode stukken eruit" uitgezet: Opslaan moet dat bewaren')
 } catch { $script:klikFouten.Add('Instellingen: clipstijl en dode stukken: ' + $_.Exception.Message + ' (regel ' + $_.InvocationInfo.ScriptLineNumber + ')') }
 # Sneltoetsen (1.18.0): Ctrl+1 t/m Ctrl+4 openen Overzicht, Clips, Posten en Instellingen; F5 ververst de open pagina.
 try {
     $toets = $form.GetType().GetMethod('OnKeyDown', [Reflection.BindingFlags]'NonPublic,Instance')
     $goed = 0
-    foreach ($paar in @(@('D2', 'Clips'), @('D3', 'Posten'), @('D4', 'Instellingen'), @('NumPad1', 'Overzicht'), @('D1', 'Overzicht'))) {
+    foreach ($paar in @(@('D2', 'Clips'), @('D3', 'Posten'), @('D4', 'Instellingen'), @('D5', 'Viraal'), @('NumPad5', 'Viraal'), @('NumPad1', 'Overzicht'), @('D1', 'Overzicht'))) {
         $ka = [System.Windows.Forms.KeyEventArgs]::new(([System.Windows.Forms.Keys]::Control -bor [System.Windows.Forms.Keys]$paar[0]))
         [void]$toets.Invoke($form, [object[]]@($ka)); [System.Windows.Forms.Application]::DoEvents()
         if ($paginas[$paar[1]].Visible -and $script:huidigePagina -eq $paar[1]) { $goed++ } else { $script:klikFouten.Add(('Sneltoets Ctrl+{0} opent {1} niet (open: {2})' -f $paar[0], $paar[1], $script:huidigePagina)) }
@@ -574,7 +646,7 @@ try {
     $ka = [System.Windows.Forms.KeyEventArgs]::new([System.Windows.Forms.Keys]::F5)
     [void]$toets.Invoke($form, [object[]]@($ka)); [System.Windows.Forms.Application]::DoEvents()
     if ($script:huidigePagina -ne 'Overzicht' -or -not $ka.Handled) { $script:klikFouten.Add('Sneltoets F5 ververst de open pagina niet') } else { $goed++ }
-    if ($goed -eq 6) { $script:klikRegels.Add('SNELTOETS  Ctrl+1/2/3/4 (ook op het numerieke deel) openen de juiste pagina, F5 ververst') }
+    if ($goed -eq 8) { $script:klikRegels.Add('SNELTOETS  Ctrl+1/2/3/4/5 (ook op het numerieke deel) openen de juiste pagina, F5 ververst') }
 } catch { $script:klikFouten.Add('Sneltoetsen: ' + $_.Exception.Message + ' (regel ' + $_.InvocationInfo.ScriptLineNumber + ')') }
 # Venster onthouden (1.18.0): een plek op het scherm wordt teruggelezen, een plek buiten alle schermen of rommel niet.
 try {

@@ -25,7 +25,7 @@ try {
 } catch { }
 
 # ---------- paden ----------
-$KliplabVersie = '1.19.0'
+$KliplabVersie = '1.20.0'
 $app     = $PSScriptRoot                                           # programmabestanden
 . (Join-Path $app 'onderdelen.ps1')                                # standaardmappen, ffmpeg en Python zoeken
 . (Join-Path $app 'kliplab-namen.ps1')                             # alles heet Kliplab (clips, gegevens, taak)
@@ -58,7 +58,7 @@ function Standaard-Instellingen {
         Ondertitels = $true
         AutoZoom   = $true        # op het hoogtepunt even inzoomen op het spelbeeld
         HookSoort  = 'wissel'     # soort hooktekst: wissel (om en om, om te leren wat werkt) of vraag/schok/uitspraak/herkenning
-        StiltesKnippen = $true    # dode stukken (lang stil en het beeld staat stil) uit de clip knippen; vinkje bij Instellingen > Viraal
+        StiltesKnippen = $true    # dode stukken (lang stil en het beeld staat stil) uit de clip knippen; vinkje bij Viraal > Clip-recept
         ProBewerking = $false     # elke nieuwe clip met de Pro-bewerking (anders alleen met de knop Pro-bewerking bij Posten)
         ClipStijl  = 'automatisch' # stijl van de staande clips: automatisch (per game, leert wat werkt), reactie, chaos, filmisch of klassiek
         MinScore   = 30
@@ -1380,11 +1380,11 @@ function Toon-PaginaZelf([string]$naam) {
         $navKnoppen[$k].Invalidate()
     }
     try { Start-PaginaIntro $paginas[$naam] } catch { }
-    switch ($naam) { 'Aan de slag' { [void](Ververs-AanDeSlag) } 'Overzicht' { $script:wachtNu = $true; Ververs-Start } 'Clips' { Ververs-Clips } 'Posten' { Ververs-Posten } 'Opslag' { Ververs-Opslag } 'Logboek' { Ververs-Log } 'Instellingen' { Ververs-Instellingen } }
+    switch ($naam) { 'Aan de slag' { [void](Ververs-AanDeSlag) } 'Overzicht' { $script:wachtNu = $true; Ververs-Start } 'Clips' { Ververs-Clips } 'Posten' { Ververs-Posten } 'Viraal' { Ververs-Viraal } 'Opslag' { Ververs-Opslag } 'Logboek' { Ververs-Log } 'Instellingen' { Ververs-Instellingen } }
 }
 # Opslag en Logboek staan niet in het menu (knoppen op Overzicht en Instellingen); Aan de slag verdwijnt als alles klaar is.
 # De Live-check staat als tegel op Overzicht.
-foreach ($naam in 'Aan de slag', 'Overzicht', 'Clips', 'Posten', 'Instellingen') {
+foreach ($naam in 'Aan de slag', 'Overzicht', 'Clips', 'Posten', 'Viraal', 'Instellingen') {
     $b = New-Object System.Windows.Forms.Button
     $b.Text = $naam; $b.TextAlign = 'MiddleCenter'; $b.FlatStyle = 'Flat'; $b.FlatAppearance.BorderSize = 0
     $b.FlatAppearance.MouseOverBackColor = $cDok; $b.FlatAppearance.BorderColor = $cDok; $b.TabStop = $false
@@ -2376,8 +2376,8 @@ function Zet-GameKeuze([string]$game) {
     Set-Status ([string]$n + ' clip(s) hebben nu de game ' + $game + ' en gaan mee in de wachtrij.')
     Refresh-List
 }
-function Invoke-OpnieuwKnop {
-    $c = Get-Selected
+function Invoke-OpnieuwKnop($c = $null) {
+    if (-not $c) { $c = Get-Selected }
     if (-not $c) { return }
     if ($c.Gepost) { Meld 'Deze clip staat al op YouTube. Opnieuw maken heeft dan geen zin meer.'; return }
     $base = Get-OriginalName $c.Key
@@ -2396,8 +2396,8 @@ function Invoke-OpnieuwKnop {
 $script:ProUitleg = 'freeze met een flits en geluid vlak voor de clou, een zoom-wissel bij elke knip en een korte zoom op de belangrijkste woorden, ' +
     'een plop als die woorden in beeld springen, de hooktekst blijft klein in beeld staan en een voortgangsbalk loopt mee. ' +
     'Ook alles van Viraal staat dan aan (sterke start, hooktekst, ondertitels, zoom, dode stukken eruit, clipstijl).'
-function Invoke-ProKnop {
-    $c = Get-Selected
+function Invoke-ProKnop($c = $null) {
+    if (-not $c) { $c = Get-Selected }
     if (-not $c) { return }
     if ($c.Gepost) { Meld 'Deze clip staat al op YouTube. Opnieuw bewerken heeft dan geen zin meer.'; return }
     $base = Get-OriginalName $c.Key
@@ -3117,7 +3117,7 @@ $instRol = Scroll-Vlak $pInst 1
 $instRol.Padding = '0,0,8,16'
 $kInstKanaal = Kaart 'Jullie kanaal' -Kolommen 2
 $kInstMappen = Kaart 'Mappen en programma''s' -Kolommen 2
-$kInstViraal = Kaart 'Viraal' -Kolommen 2
+$kInstViraal = Kaart 'Clip-recept: zo maakt Kliplab elke nieuwe clip' -Kolommen 2   # staat op de pagina Viraal
 $kInstZoeker = Kaart 'Onderdelen (ffmpeg en momenten-zoeker)'
 $script:velden = @{}
 $script:veldDelen = @{}   # label, uitleg, invoervak en knop per veld (om velden te kunnen verbergen)
@@ -3162,6 +3162,8 @@ function Toon-AndereMappen([bool]$aan) {
 }
 $chkMappen.Add_CheckedChanged({ Toon-AndereMappen $chkMappen.Checked })
 Toon-AndereMappen $false
+$script:lRecept = Label-Maak '' $fVet $cAccent; $lRecept.Margin = '0,0,0,6'
+[void](Regel $kInstViraal $lRecept)
 $lVU = Label-Maak 'TikTok, Shorts en Reels laten een clip vooral zien als kijkers in de eerste seconden blijven en hem afkijken.' $fKlein $cZacht
 [void](Regel $kInstViraal $lVU)
 $script:chkSterk = Nieuw-Vinkje 'Sterke start: de clip begint bij de actie (bij een laat hoogtepunt eerst 2 seconden daarvan), maximaal 35 seconden' $cTekst
@@ -3189,9 +3191,7 @@ $script:cmbStijl = Nieuwe-Keuze
 $cmbStijl.Font = $fBasis; $cmbStijl.Width = 520; $cmbStijl.Margin = '0,0,0,8'
 [void]$cmbStijl.Items.AddRange(@($StijlKeuzes.Values))
 [void](Regel $kInstViraal $cmbStijl)
-[void](Regel $kInstViraal (Label-Maak (Geleerd-Tekst) $fKlein $cZacht))
 Veld $kInstViraal 'MinScore' 'Minimale viraal-score' 'Elke clip krijgt een score van 0 tot 100. Lager dan dit gaat niet vanzelf online (wel met de hand). 0 = alles posten.' $false
-[void](Regel $kInstViraal (Label-Maak 'Clips die al klaarstaan opnieuw laten maken met deze instellingen: Posten > Meer > Alle oude clips opnieuw maken.' $fKlein $cZacht))
 
 $script:lZoeker = Regel $kInstZoeker (Label-Maak '' $fBasis $cZacht)
 $script:balkZoeker = Regel $kInstZoeker (Bezig-Balk)   # beweegt tijdens het installeren
@@ -3251,7 +3251,7 @@ $chkBeweging.Add_Click({ try { Zet-Beweging $chkBeweging.Checked } catch { Meld 
     (Knop 'Opslag' 'gewoon' { Toon-Pagina 'Opslag' }),
     (Knop 'Logboek' 'gewoon' { Toon-Pagina 'Logboek' })
 )))
-foreach ($k in $kInstKanaal, $kInstKoppel, $kInstViraal, $kInstMappen, $kInstPc, $kInstZoeker, $kInstAccount) { [void](Regel $instRol $k) }
+foreach ($k in $kInstKanaal, $kInstKoppel, $kInstMappen, $kInstPc, $kInstZoeker, $kInstAccount) { [void](Regel $instRol $k) }
 
 $kOpslaan = Knop 'Opslaan' 'hoofd' {
     $n = Standaard-Instellingen
@@ -3326,6 +3326,148 @@ function Ververs-Instellingen {
         $lZoeker.Text = $tekst; $lZoeker.ForeColor = $cRood; $kZoeker.Text = 'Installeren'
     }
 }
+
+# ===== Viraal =====
+# Alles om clips viraal te laten gaan op een plek (1.20.0): het clip-recept (hoe Kliplab elke nieuwe clip maakt),
+# wat Kliplab uit je cijfers geleerd heeft, de populaire Shorts van je games en je clips op viraal-score.
+# Werkt zonder Claude: alles hier komt uit Kliplab zelf (viraal.py, geleerd.json, de wachtrij).
+$pViraal = Nieuwe-Pagina 'Viraal'
+[void](Kopregel $pViraal 'Alles om je clips viraal te laten gaan, op een plek' 'Viraal')
+$script:viraalRol = Scroll-Vlak $pViraal 1
+$viraalRol.Padding = '0,0,8,16'
+# 1. Clip-recept: de kaart met de viraal-instellingen (gemaakt bij Instellingen hierboven) staat hier.
+$script:ViraalVinkjes = @($chkSterk, $chkHook, $chkOnder, $chkZoom, $chkStiltes, $chkPro)
+function Ververs-Recept {
+    $aan = @($ViraalVinkjes | Where-Object { $_.Checked }).Count
+    $si = [Math]::Max(0, $cmbStijl.SelectedIndex)
+    $stijl = (([string]@($StijlKeuzes.Values)[$si]) -split ':')[0]
+    $lRecept.Text = ('{0} van de {1} viraal-functies staan aan. Clipstijl: {2}. Minimale viraal-score: {3}.' -f $aan, $ViraalVinkjes.Count, $stijl, $velden['MinScore'].Text.Trim())
+}
+foreach ($v in $ViraalVinkjes) { $v.Add_CheckedChanged({ Ververs-Recept }) }
+$cmbStijl.Add_SelectedIndexChanged({ Ververs-Recept })
+$velden['MinScore'].Add_TextChanged({ Ververs-Recept })
+# Alleen het recept bewaren (de rest van Instellingen blijft zoals hij in het bestand staat). Kliplab hoeft
+# niet opnieuw te starten: de clip-hulp leest de instellingen bij elke nieuwe clip, de wachtrij via Zet-MinScore.
+$script:ReceptSleutels = @('SterkeStart', 'Hooktekst', 'Ondertitels', 'AutoZoom', 'ClipStijl', 'StiltesKnippen', 'ProBewerking', 'MinScore')
+function Bewaar-Recept {
+    $ms = 0
+    if (-not [int]::TryParse(([string]$velden['MinScore'].Text).Trim(), [ref]$ms) -or $ms -lt 0 -or $ms -gt 100) { Meld 'Vul bij Minimale viraal-score een getal van 0 tot 100 in.'; return $false }
+    $n = Lees-Instellingen
+    $n.SterkeStart = [bool]$chkSterk.Checked; $n.Hooktekst = [bool]$chkHook.Checked; $n.Ondertitels = [bool]$chkOnder.Checked; $n.AutoZoom = [bool]$chkZoom.Checked
+    $n.ClipStijl = $(if ($cmbStijl.SelectedIndex -ge 0) { @($StijlKeuzes.Keys)[$cmbStijl.SelectedIndex] } else { 'automatisch' })
+    $n.StiltesKnippen = [bool]$chkStiltes.Checked; $n.ProBewerking = [bool]$chkPro.Checked; $n.MinScore = $ms
+    try { Bewaar-Instellingen $n } catch { Meld ('Opslaan lukte niet: ' + $_.Exception.Message); return $false }
+    foreach ($k in $ReceptSleutels) { $Inst[$k] = $n[$k] }
+    Zet-MinScore $ms
+    Ververs-Recept
+    try { Ververs-ViraalClips } catch { }
+    return $true
+}
+$script:kRecept = Knop 'Recept opslaan' 'hoofd' { if (Bewaar-Recept) { $lReceptKlaar.Text = 'Opgeslagen om ' + (Get-Date -Format 'HH:mm') + '. Elke nieuwe clip krijgt dit recept.' } }
+$script:kReceptOud = Knop 'Oude clips opnieuw maken' 'gewoon' { Poster-Doe { Vraag-WachtrijOpnieuw $false }; try { Ververs-ViraalClips } catch { } }
+[void](Regel $kInstViraal (Knoppenrij @($kRecept, $kReceptOud)))
+$script:lReceptKlaar = Regel $kInstViraal (Label-Maak 'Opslaan geldt voor nieuwe clips. Clips die al klaarstaan krijgen het recept met "Oude clips opnieuw maken".' $fKlein $cZacht)
+
+# 2. Wat werkt bij jouw kijkers (uit je YouTube- en Instagram-cijfers, een keer per week).
+$kViraalLeer = Kaart 'Wat werkt bij jouw kijkers'
+$script:lViraalLeer = Regel $kViraalLeer (Label-Maak '' $fBasis $cTekst)
+$script:lViraalTijd = Regel $kViraalLeer (Label-Maak '' $fBasis $cZacht)
+[void](Regel $kViraalLeer (Knoppenrij @(
+    (Knop 'Cijfers van YouTube' 'gewoon' { Poster-Doe { Show-Cijfers }; try { Ververs-Viraal } catch { } }),
+    (Knop 'Posttijden' 'gewoon' { Poster-Doe { Invoke-InstellingenKnop }; try { Ververs-Viraal } catch { } })
+)))
+# 3. Populaire Shorts van jouw games (titels en lengte; Kliplab gebruikt ze als voorbeeld voor de hooktekst).
+$kViraalTrend = Kaart 'Populaire Shorts van jouw games'
+$script:lViraalTrend = Regel $kViraalTrend (Label-Maak '' $fBasis $cTekst)
+
+# 4. Je clips op viraal-score: de sterkste eerst, met wat je ermee kunt doen.
+$kViraalClips = Kaart 'Je clips op viraal-score'
+$script:lViraalClips = Regel $kViraalClips (Label-Maak '' $fKlein $cZacht)
+$script:lvViraal = Lijst 1
+$lvViraal.MultiSelect = $false; $lvViraal.Dock = 'None'; $lvViraal.Anchor = 'Top,Left,Right'; $lvViraal.Height = 300; $lvViraal.Margin = '0,6,0,6'
+foreach ($kol in @(@('Score', 70), @('Clip', 360), @('Game', 130), @('Stand', 250))) { [void]$lvViraal.Columns.Add($kol[0], $kol[1]) }
+[void](Regel $kViraalClips $lvViraal)
+$script:ViraalRijen = @()
+function Viraal-Gekozen {
+    if ($lvViraal.SelectedIndices.Count -eq 0 -or $lvViraal.SelectedIndices[0] -ge @($script:ViraalRijen).Count) { Meld 'Kies eerst een clip in de lijst.'; return $null }
+    return @($script:ViraalRijen)[$lvViraal.SelectedIndices[0]]
+}
+$lvViraal.Add_DoubleClick({ $c = Viraal-Gekozen; if ($c) { [void](Speel-Clip ([string]$c.Mp4)) } })
+[void](Regel $kViraalClips (Knoppenrij @(
+    (Knop 'Afspelen' 'hoofd' { $c = Viraal-Gekozen; if ($c) { [void](Speel-Clip ([string]$c.Mp4)) } }),
+    (Knop 'Pro-bewerking' 'gewoon' { $c = Viraal-Gekozen; if ($c) { Poster-Doe { Invoke-ProKnop $c } }; try { Ververs-ViraalClips } catch { } }),
+    (Knop 'Opnieuw maken' 'gewoon' { $c = Viraal-Gekozen; if ($c) { Poster-Doe { Invoke-OpnieuwKnop $c } }; try { Ververs-ViraalClips } catch { } }),
+    (Knop 'Hele wachtrij: Pro-bewerking' 'gewoon' { Poster-Doe { Invoke-ProAlles }; try { Ververs-ViraalClips } catch { } })
+)))
+$script:lViraalStand = Regel $kViraalClips (Label-Maak '' $fKlein $cZacht)
+foreach ($k in $kInstViraal, $kViraalClips, $kViraalLeer, $kViraalTrend) { [void](Regel $viraalRol $k) }
+
+# Wat er met een clip aan de hand is, in een paar woorden.
+function Viraal-Stand($c) {
+    $p = ''; try { $p = Pro-Stand $c } catch { }
+    if ($p -eq 'Pro-bewerking: wordt nu gemaakt') { return 'Pro-bewerking wordt gemaakt' }
+    if ($c.MuziekNodig) { return 'Overgeslagen: muziek nodig' }
+    if ($c.Probleem) { return 'Overgeslagen: ' + [string]$c.Probleem }
+    if ($c.Zwak) { return 'Te lage score (met de hand posten kan)' }
+    if ($p) { return 'In de wachtrij, met Pro-bewerking' }
+    return 'In de wachtrij'
+}
+function Ververs-ViraalClips {
+    if (-not $script:posterGeladen) { $lViraalClips.Text = 'Posten werkt nu niet: ' + $script:posterFout; $lvViraal.Items.Clear(); $script:ViraalRijen = @(); return }
+    $sleutel = ''
+    if ($lvViraal.SelectedIndices.Count -and $lvViraal.SelectedIndices[0] -lt @($script:ViraalRijen).Count) { $sleutel = [string]@($script:ViraalRijen)[$lvViraal.SelectedIndices[0]].Key }
+    $alle = @(Get-AllClips)
+    $script:ViraalRijen = @($alle | Where-Object { -not $_.Gepost } | Sort-Object @{ Expression = { [int]$_.Score }; Descending = $true }, @{ Expression = { Get-SortKey $_ } })
+    $min = [int]$Inst.MinScore
+    $lvViraal.BeginUpdate(); $lvViraal.Items.Clear()
+    $kies = -1; $nr = 0
+    foreach ($c in $script:ViraalRijen) {
+        $it = New-Object System.Windows.Forms.ListViewItem($(if ($c.Score -ge 0) { [string]$c.Score } else { '-' }))
+        [void]$it.SubItems.Add([string]$c.Title)
+        [void]$it.SubItems.Add($(if ($c.Game) { [string]$c.Game } else { 'Overig' }))
+        [void]$it.SubItems.Add((Viraal-Stand $c))
+        if ($c.Zwak -or $c.MuziekNodig -or $c.Probleem) { $it.ForeColor = $cZacht } elseif ($c.Score -ge 70) { $it.ForeColor = $cAccent } else { $it.ForeColor = $cTekst }   # overgeslagen altijd grijs
+        [void]$lvViraal.Items.Add($it)
+        if ($sleutel -and [string]$c.Key -eq $sleutel) { $kies = $nr }
+        $nr++
+    }
+    $lvViraal.EndUpdate(); Rek-Kolom $lvViraal
+    if ($kies -lt 0 -and $lvViraal.Items.Count) { $kies = 0 }
+    if ($kies -ge 0) { $lvViraal.Items[$kies].Selected = $true }
+    $met = @($script:ViraalRijen | Where-Object { $_.Score -ge 0 })
+    $gem = $(if ($met.Count) { [int][Math]::Round((($met | Measure-Object Score -Average).Average), 0) } else { 0 })
+    $sterk = @($met | Where-Object { $_.Score -ge 70 }).Count
+    $zwak = @($script:ViraalRijen | Where-Object { $_.Zwak }).Count
+    if (-not $script:ViraalRijen.Count) { $lViraalClips.Text = 'Er staan nog geen clips klaar. Na je volgende stream verschijnen ze hier, de sterkste bovenaan.' }
+    else {
+        $scoreTekst = $(if ($met.Count) { ('Gemiddelde viraal-score {0}; {1} sterk (70 of hoger, groen), {2} onder je minimum van {3}.' -f $gem, $sterk, $zwak, $min) } else { 'Nog geen viraal-scores: die krijgt elke clip die Kliplab vanaf nu maakt.' })
+        $lViraalClips.Text = ('{0} clips nog niet gepost. ' -f $script:ViraalRijen.Count) + $scoreTekst + "`r`n" +
+            'De score (0 tot 100) zegt hoe sterk de start, het hoogtepunt en jullie reactie zijn. Dubbelklik om een clip af te spelen.'
+    }
+    $opn = 0; try { $opn = Opnieuw-Aantal } catch { }
+    $lViraalStand.Text = $(if ($opn) { ('{0} clips worden nu opnieuw gemaakt (op de achtergrond, ongeveer 1 minuut per clip).' -f $opn) } else { '' })
+    $lViraalStand.Visible = [bool]$opn
+}
+function Ververs-Viraal {
+    Ververs-Recept
+    $lViraalLeer.Text = (Geleerd-Tekst) -replace '\s*Meer bij Posten > Meer > Cijfers van YouTube\.$', ''
+    $tijd = ''
+    if ($script:posterGeladen) {
+        try {
+            $bt = Get-BesteTijd
+            if ($bt -and [string]$script:Cfg.BesteTijd -eq $bt) { $tijd = 'Beste posttijd uit je cijfers: ' + $bt + '. De clip met de hoogste viraal-score gaat dan online.' }
+            elseif ($bt) { $tijd = 'Beste posttijd: nog geen cijfers, dus ' + $bt + ' (je posttijd het dichtst bij 19:00). De clip met de hoogste viraal-score gaat dan online.' }
+            else { $tijd = 'Nog geen posttijden ingesteld (knop Posttijden).' }
+        } catch { }
+    }
+    $lViraalTijd.Text = $tijd; $lViraalTijd.Visible = [bool]$tijd
+    $tr = ''
+    if ($script:posterGeladen) { try { $g = Lees-GeleerdBestand; if ($g -and $g.trends) { $tr = (@(Format-Trends $g.trends) -join "`r`n") } } catch { } }
+    if (-not $tr) { $tr = 'Nog niets bekeken. Kliplab kijkt een keer per week (bij Cijfers van YouTube) naar de best bekeken Shorts van de games waar je het meest van post: hoe lang ze zijn en welke titels werken. Daarvoor moet YouTube gekoppeld zijn.' }
+    $lViraalTrend.Text = $tr
+    try { Ververs-ViraalClips } catch { $lViraalClips.Text = 'Clips bijwerken lukte niet: ' + $_.Exception.Message }
+}
+Ververs-Recept
 
 # ===== Clips =====
 $pClips = Nieuwe-Pagina 'Clips'
@@ -3696,7 +3838,7 @@ if ($env:KLIPLAB_ROOKTEST) {
             Toon-Pagina 'Overzicht'; [System.Windows.Forms.Application]::DoEvents()
             $ms = @(); foreach ($i in 1..3) { $sw = [Diagnostics.Stopwatch]::StartNew(); Ververs-Start; $ms += $sw.Elapsed.TotalMilliseconds }
             $tijdVerslag += ('TIJD Overzicht verversen: {0:N0} ms (3 keer: {1})' -f (($ms | Measure-Object -Average).Average), (($ms | ForEach-Object { '{0:N0}' -f $_ }) -join ', '))
-            $ms = @(); foreach ($p in @('Clips', 'Posten', 'Instellingen', 'Overzicht')) { $sw = [Diagnostics.Stopwatch]::StartNew(); Toon-Pagina $p; [System.Windows.Forms.Application]::DoEvents(); $ms += ('{0} {1:N0} ms' -f $p, $sw.Elapsed.TotalMilliseconds) }
+            $ms = @(); foreach ($p in @('Clips', 'Posten', 'Viraal', 'Instellingen', 'Overzicht')) { $sw = [Diagnostics.Stopwatch]::StartNew(); Toon-Pagina $p; [System.Windows.Forms.Application]::DoEvents(); $ms += ('{0} {1:N0} ms' -f $p, $sw.Elapsed.TotalMilliseconds) }
             $tijdVerslag += ('TIJD pagina openen: ' + ($ms -join ', '))
             $sw = [Diagnostics.Stopwatch]::StartNew(); try { [void](Controleer-PostTaak) } catch { }; $a = $sw.Elapsed.TotalMilliseconds
             $sw = [Diagnostics.Stopwatch]::StartNew(); try { Refresh-List } catch { }; $b = $sw.Elapsed.TotalMilliseconds
@@ -3859,8 +4001,8 @@ if (-not $env:KLIPLAB_ROOKTEST) {
         } catch { }
     })
 }
-# Sneltoetsen: Ctrl+1 t/m Ctrl+4 voor Overzicht, Clips, Posten en Instellingen; F5 ververst de pagina die open is.
-$script:Sneltoetsen = @{ 'D1' = 'Overzicht'; 'D2' = 'Clips'; 'D3' = 'Posten'; 'D4' = 'Instellingen'; 'NumPad1' = 'Overzicht'; 'NumPad2' = 'Clips'; 'NumPad3' = 'Posten'; 'NumPad4' = 'Instellingen' }
+# Sneltoetsen: Ctrl+1 t/m Ctrl+4 voor Overzicht, Clips, Posten en Instellingen, Ctrl+5 voor Viraal; F5 ververst de pagina die open is.
+$script:Sneltoetsen = @{ 'D1' = 'Overzicht'; 'D2' = 'Clips'; 'D3' = 'Posten'; 'D4' = 'Instellingen'; 'NumPad1' = 'Overzicht'; 'NumPad2' = 'Clips'; 'NumPad3' = 'Posten'; 'NumPad4' = 'Instellingen'; 'D5' = 'Viraal'; 'NumPad5' = 'Viraal' }
 $form.KeyPreview = $true
 $form.Add_KeyDown({
     param($s, $e)
