@@ -3438,7 +3438,8 @@ function Ververs-ViraalClips {
     $zwak = @($script:ViraalRijen | Where-Object { $_.Zwak }).Count
     if (-not $script:ViraalRijen.Count) { $lViraalClips.Text = 'Er staan nog geen clips klaar. Na je volgende stream verschijnen ze hier, de sterkste bovenaan.' }
     else {
-        $lViraalClips.Text = ('{0} clips nog niet gepost. Gemiddelde viraal-score {1}; {2} sterk (70 of hoger, groen), {3} onder je minimum van {4}.' -f $script:ViraalRijen.Count, $gem, $sterk, $zwak, $min) + "`r`n" +
+        $scoreTekst = $(if ($met.Count) { ('Gemiddelde viraal-score {0}; {1} sterk (70 of hoger, groen), {2} onder je minimum van {3}.' -f $gem, $sterk, $zwak, $min) } else { 'Nog geen viraal-scores: die krijgt elke clip die Kliplab vanaf nu maakt.' })
+        $lViraalClips.Text = ('{0} clips nog niet gepost. ' -f $script:ViraalRijen.Count) + $scoreTekst + "`r`n" +
             'De score (0 tot 100) zegt hoe sterk de start, het hoogtepunt en jullie reactie zijn. Dubbelklik om een clip af te spelen.'
     }
     $opn = 0; try { $opn = Opnieuw-Aantal } catch { }
@@ -3835,7 +3836,7 @@ if ($env:KLIPLAB_ROOKTEST) {
             Toon-Pagina 'Overzicht'; [System.Windows.Forms.Application]::DoEvents()
             $ms = @(); foreach ($i in 1..3) { $sw = [Diagnostics.Stopwatch]::StartNew(); Ververs-Start; $ms += $sw.Elapsed.TotalMilliseconds }
             $tijdVerslag += ('TIJD Overzicht verversen: {0:N0} ms (3 keer: {1})' -f (($ms | Measure-Object -Average).Average), (($ms | ForEach-Object { '{0:N0}' -f $_ }) -join ', '))
-            $ms = @(); foreach ($p in @('Clips', 'Posten', 'Instellingen', 'Overzicht')) { $sw = [Diagnostics.Stopwatch]::StartNew(); Toon-Pagina $p; [System.Windows.Forms.Application]::DoEvents(); $ms += ('{0} {1:N0} ms' -f $p, $sw.Elapsed.TotalMilliseconds) }
+            $ms = @(); foreach ($p in @('Clips', 'Posten', 'Viraal', 'Instellingen', 'Overzicht')) { $sw = [Diagnostics.Stopwatch]::StartNew(); Toon-Pagina $p; [System.Windows.Forms.Application]::DoEvents(); $ms += ('{0} {1:N0} ms' -f $p, $sw.Elapsed.TotalMilliseconds) }
             $tijdVerslag += ('TIJD pagina openen: ' + ($ms -join ', '))
             $sw = [Diagnostics.Stopwatch]::StartNew(); try { [void](Controleer-PostTaak) } catch { }; $a = $sw.Elapsed.TotalMilliseconds
             $sw = [Diagnostics.Stopwatch]::StartNew(); try { Refresh-List } catch { }; $b = $sw.Elapsed.TotalMilliseconds

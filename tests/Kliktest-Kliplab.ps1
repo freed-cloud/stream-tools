@@ -467,6 +467,32 @@ try {
     if ([string]$script:Afgespeeld -ne [string]@($script:ViraalRijen)[0].Mp4) { $script:klikFouten.Add('Viraal: Afspelen speelt niet de gekozen clip af') }
     else { $script:klikRegels.Add('KLIK ok    Viraal > Afspelen: de gekozen clip (' + (Split-Path -Leaf $script:Afgespeeld) + ')') }
 } catch { $script:klikFouten.Add('Viraal: ' + $_.Exception.Message + ' (regel ' + $_.InvocationInfo.ScriptLineNumber + ')') }
+# Viraal met echte scores (de testclips hebben er geen): 6 clips krijgen een score. De lijst moet op score staan
+# (hoogste eerst), 70 of hoger in groen, en de regel erboven moet het gemiddelde en de tellers goed hebben.
+try {
+    $proefScores = @(85, 12, 64, 91, 40, 73); $pi = 0
+    $proefClips = @(@(Get-AllClips) | Where-Object { -not $_.Gepost } | Select-Object -First 6 | ForEach-Object {
+        $k = $_.PSObject.Copy(); $k.Score = $proefScores[$pi]; $k.Zwak = ($proefScores[$pi] -lt [int]$Inst.MinScore); $pi++; $k })
+    function Get-AllClips { return $proefClips }
+    Ververs-ViraalClips; [System.Windows.Forms.Application]::DoEvents()
+    $volg = @($lvViraal.Items | ForEach-Object { $_.Text }) -join ','
+    $groen = ($lvViraal.Items[0].ForeColor.ToArgb() -eq $cAccent.ToArgb() -and $lvViraal.Items[5].ForeColor.ToArgb() -ne $cAccent.ToArgb())
+    $regel = ($lViraalClips.Text -replace '\s+', ' ')
+    $zwakStand = [string]$lvViraal.Items[5].SubItems[3].Text
+    if ($volg -ne '91,85,73,64,40,12' -or -not $groen -or $regel -notmatch 'Gemiddelde viraal-score 61; 3 sterk' -or $regel -notmatch '1 onder je minimum' -or $zwakStand -notlike 'Te lage score*') {
+        $script:klikFouten.Add(('Viraal met scores: volgorde {0}, groen {1}, regel "{2}", stand laagste "{3}"' -f $volg, $groen, $regel, $zwakStand))
+    } else { $script:klikRegels.Add('VIRAAL     met scores: volgorde 91,85,73,64,40,12, sterk in groen, "' + $regel.Trim() + '", laagste: ' + $zwakStand) }
+    $rolV = @(Scroll-Panelen $paginas['Viraal']) | Select-Object -First 1
+    if ($rolV) {
+        $yC = $rolV.PointToClient($kViraalClips.PointToScreen([System.Drawing.Point]::Empty)).Y
+        $rolV.AutoScrollPosition = New-Object System.Drawing.Point(0, [Math]::Max(0, ($rolV.VerticalScroll.Value + $yC - 8)))
+        [System.Windows.Forms.Application]::DoEvents()
+    }
+    Bewaar-Scherm 'kliplab-viraal-scores'
+    if ($rolV) { $rolV.AutoScrollPosition = New-Object System.Drawing.Point(0, 0) }
+} catch { $script:klikFouten.Add('Viraal met scores: ' + $_.Exception.Message + ' (regel ' + $_.InvocationInfo.ScriptLineNumber + ')') }
+finally { Remove-Item -Path function:Get-AllClips -ErrorAction SilentlyContinue; try { Ververs-ViraalClips } catch { } }
+if (-not (Get-Command Get-AllClips -ErrorAction SilentlyContinue)) { $script:klikFouten.Add('Viraal met scores: Get-AllClips is weg na de proef') }
 # Viraal > Clip-recept: de keuzelijst Clipstijl en het vinkje "Dode stukken eruit" volgen de instellingen. Daarna
 # kiest de test een andere stijl en zet het vinkje uit: Opslaan (de allerlaatste klik, na deze test) moet dat
 # bewaren. De rooktest leest het na in instellingen.json.
