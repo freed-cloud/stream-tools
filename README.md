@@ -4,6 +4,14 @@
 
 ![Kliplab](Kliplab/app/Kliplab-logo.png)
 
+## Zo werkt het in het kort
+
+![Zo werkt Kliplab: streamen, momenten zoeken, clip maken, viraal-score, wachtrij en posten, en Kliplab leert van je kijkcijfers](docs/img/hoe-het-werkt.png)
+
+## Zo ziet een clip eruit
+
+![Opbouw van een Kliplab-clip: webcam boven, hooktekst op de naad, game eronder met ondertitels per woord en een voortgangsbalk, plus de drie clipstijlen Reactie, Chaos en Filmisch](docs/img/clip-opbouw.png)
+
 ## Wat Kliplab voor je doet
 
 | | |
@@ -39,9 +47,13 @@ Daarna hoef je niets meer te doen: streamen, en Kliplab doet de rest. Je clips s
 Er zijn geen beheerdersrechten nodig. Een nieuwe versie installeer je over de oude heen; je instellingen en koppelingen blijven staan.
 
 ## Privacy en veiligheid
+
+![Wat blijft op je pc en wat gaat online: opnames, spraakherkenning, clips maken en sleutels blijven op je pc; geposte clips, kijkcijfers, inloggen, meldingen en updates gaan online; Claude is optioneel](docs/img/wat-blijft-waar.png)
+
 - Je opnames en clips blijven op je eigen pc. Alleen de clips die je post gaan naar YouTube, Instagram of TikTok.
 - Inlogsleutels worden versleuteld opgeslagen en zijn alleen leesbaar voor je eigen Windows-account.
 - Kliplab vraagt alleen de rechten die nodig zijn: uploaden en je eigen cijfers lezen. Het kan niets verwijderen.
+- Claude is optioneel. Vul je zelf een Claude-sleutel in, dan gaan per clip een paar beelden en wat er gezegd wordt naar Claude. Zonder sleutel werkt Kliplab ook.
 
 Meer details in [SECURITY.md](SECURITY.md).
 
@@ -93,7 +105,7 @@ flowchart LR
 Gebouwd in november en december 2026 samen met Claude (Anthropic). Ik heb het probleem bepaald, de keuzes gemaakt en alles op de eigen stream-pc getest; de code is mede door AI geschreven en door aparte AI-reviewers nagekeken.
 
 ## Over de maker
-Ik ben Freddy den Haan uit Venlo. Ik zoek een plek om te beginnen in de ICT. Kliplab laat zien hoe ik werk: een echt probleem zien, uitzoeken hoe het op te lossen is, het bouwen en het goed testen. Contact: [freddydenhaan.com](https://freddydenhaan.com/).
+Ik ben Freddy den Haan uit Venlo. Ik zoek een plek in IT-support of AI consulting, met als doel AI Consultant worden. Kliplab laat zien hoe ik werk: een echt probleem zien, uitzoeken waar AI en automatisering tijd besparen, het bouwen en het goed testen. Contact: [freddydenhaan.com](https://freddydenhaan.com/).
 
 ---
 
