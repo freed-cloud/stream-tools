@@ -77,7 +77,7 @@ $hookAan     = Uit-CfgAan 'Hooktekst' $true
 $ondertitelsAan = Uit-CfgAan 'Ondertitels' $true
 $autoZoom    = Uit-CfgAan 'AutoZoom' $true
 $stiltesKnippen = Uit-CfgAan 'StiltesKnippen' $true    # dode stukken (lang stil, niets te beleven) uit de clip knippen
-# Pro-bewerking (knop "Pro-bewerking" bij Posten, of voor elke nieuwe clip met het vinkje bij Instellingen > Viraal):
+# Pro-bewerking (knop "Pro-bewerking" bij Posten, of voor elke nieuwe clip met het vinkje bij Viraal > Clip-recept):
 # alles van een professionele clipper tegelijk. Zie Pro-Plan hieronder.
 $proAltijd = Uit-CfgAan 'ProBewerking' $false
 # Soort hooktekst: 'wissel' = om en om (zo kan Kliplab later meten welke soort het best werkt), of een vaste soort.

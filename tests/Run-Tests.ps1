@@ -1724,6 +1724,15 @@ Check ($sluit.Count -ge 5 -and $mis.Count -eq 0) ("geen eigen functies in tekenc
 $bron = Get-Content -Raw -LiteralPath $sa
 Check ($bron -match 'Animaties\s+=\s+\$true' -and $bron -match "'HookSoort', 'Animaties'") 'instelling Animaties: standaard aan en blijft bewaard bij Opslaan'
 Check ($bron -match 'StiltesKnippen = \$true' -and $bron -match '\$n\.StiltesKnippen = \[bool\]\$chkStiltes\.Checked' -and $bron -match '\$chkStiltes\.Checked = \[bool\]\$Inst\.StiltesKnippen') 'instelling "Dode stukken eruit": standaard aan, met een vinkje bij Instellingen > Viraal dat Opslaan bewaart (de kliktest op Windows klikt het echt)'
+# 1.20.0: tabblad Viraal. Het clip-recept staat daar, Recept opslaan bewaart elk onderdeel van het recept zonder
+# Kliplab opnieuw te starten, en Opslaan bij Instellingen bewaart het recept ook nog (de vinkjes zijn dezelfde).
+$saAst = [System.Management.Automation.Language.Parser]::ParseFile($sa, [ref]$null, [ref]$null)
+$recept = $saAst.Find({ param($x) $x -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $x.Name -eq 'Bewaar-Recept' }, $true)
+$receptTekst = $(if ($recept) { $recept.Body.Extent.Text } else { '' })
+$receptMis = @('SterkeStart', 'Hooktekst', 'Ondertitels', 'AutoZoom', 'ClipStijl', 'StiltesKnippen', 'ProBewerking', 'MinScore' | Where-Object { $receptTekst -notmatch ('\$n\.' + $_ + '\s*=') })
+Check ($recept -and $receptMis.Count -eq 0 -and $receptTekst -notmatch 'herstart|\.Close\(' -and $receptTekst -match 'Lees-Instellingen' -and $receptTekst -match 'Zet-MinScore') ('Viraal > Recept opslaan bewaart het hele recept (ontbreekt: ' + ($receptMis -join ', ') + ') vanuit het bestand, zonder herstart')
+Check ($bron -match "'Posten', 'Viraal', 'Instellingen'\) \{" -and $bron -match "'Viraal' \{ Ververs-Viraal \}" -and $bron -match "'D5' = 'Viraal'") 'tabblad Viraal staat in het menu (tussen Posten en Instellingen), ververst bij openen en heeft Ctrl+5'
+Check ($bron -notmatch '\$kInstKoppel, \$kInstViraal' -and $bron -match 'foreach \(\$k in \$kInstViraal, \$kViraalClips') 'het clip-recept staat op Viraal en niet meer bij Instellingen'
 Check ($bron -match 'catch \{\s*# Gaat er iets mis in de beweging[\s\S]{0,200}\$form\.Opacity = 1\.0') 'fout in de beweging: venster wordt altijd zichtbaar (geen onzichtbaar venster)'
 # 1.18.0: rust in het venster. Niets beweegt vanzelf (geen lichtje over de lijnen, glans over knoppen, scanlijn,
 # ademend logo of bewegende aurora) en een andere pagina wordt in een keer getekend.

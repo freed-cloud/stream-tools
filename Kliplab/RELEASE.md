@@ -2,7 +2,15 @@
 
 **Installeren:** download `Kliplab-Setup.exe` hieronder en dubbelklik. Geen beheerdersrechten nodig. Een eerdere versie van Kliplab wordt netjes bijgewerkt; je instellingen en koppelingen blijven staan.
 
-**Nieuw in 1.18.1: elke clip een eigen titel**
+**Nieuw in 1.20.0: tabblad Viraal**
+- *Alles om viraal te gaan op een plek:* in het menu staat een nieuw tabblad **Viraal** (sneltoets Ctrl+5). Daar staat alles wat Kliplab doet om je clips viraal te laten gaan, in plaats van verspreid over Instellingen en Posten.
+- *Clip-recept:* sterke start, hooktekst, ondertitels, auto-zoom, dode stukken eruit, Pro-bewerking, clipstijl en minimale viraal-score bij elkaar, met bovenaan hoeveel er aan staat. *Recept opslaan* bewaart het meteen, zonder dat Kliplab opnieuw start; met *Oude clips opnieuw maken* krijgen clips die al klaarstaan het recept ook.
+- *Je clips op viraal-score:* alle clips die nog niet gepost zijn, de sterkste bovenaan (70 of hoger in groen), met de gemiddelde score en waarom een clip wordt overgeslagen. Afspelen, Pro-bewerking of opnieuw maken kan direct vanuit de lijst.
+- *Wat werkt bij jouw kijkers:* wat Kliplab uit je cijfers geleerd heeft (welke hooktekst, zoom en clipstijl kijkers het best vasthouden) en je beste posttijd.
+- *Populaire Shorts van jouw games:* hoe lang de best bekeken Shorts van jouw games zijn en welke titels werken.
+- Werkt zonder Claude, en er beweegt niets vanzelf.
+
+**Ook in 1.18.1: elke clip een eigen titel**
 - *Geen "Weer een moment uit de stream!" meer:* zonder Claude kreeg elke clip dezelfde titel. Nu kiest Kliplab zelf een titel bij wat er in de clip gebeurt: een zin die in de clip gezegd wordt (zoals clipkanalen doen, bijvoorbeeld *"Nee nee niet SCHIETEN!"*), of anders een titel die past bij het soort moment (doodgaan, lachen of gillen, praten met andere spelers, een druk gesprek), soms met de game erin. Werkt zonder Claude en zonder internet.
 - *Altijd anders:* een titel die al bij een andere clip staat (ook bij clips die al gepost zijn) wordt niet nog eens gebruikt. Zinnen met een scheldwoord of die Kliplab niet goed verstond worden nooit een titel.
 - *Ook de wachtrij:* clips die nog met de oude vaste titel klaarstaan krijgen vanzelf een eigen titel. Hashtags en de rest van de tekst blijven zoals ze waren; geposte clips blijven zoals ze zijn.
