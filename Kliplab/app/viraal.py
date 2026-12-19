@@ -262,7 +262,8 @@ def kies_stuk(interesse, sp, moment=None, sterk=True, maxf=350, minf=100):
     if teaser and p - start <= 50:
         teaser = None
         keuze = "direct"
-    return {"start": start, "eind": eind, "teaser": teaser, "piek": p, "begin_moment": o, "keuze": keuze}
+    return {"start": start, "eind": eind, "teaser": teaser, "piek": p, "begin_moment": o, "keuze": keuze,
+            "kracht": round(pv - mediaan, 3)}
 
 
 def _zonder_hoogtepunt(interesse, sp, maxf, minf):
@@ -441,6 +442,9 @@ def main():
         "teaser": [round(S + t / PER_SEC, 2) for t in plan["teaser"]] if plan["teaser"] else None,
         "piek": round(S + plan["piek"] / PER_SEC, 2) if plan["piek"] is not None else None,
         "keuze": plan["keuze"],
+        # Hoe veel het hoogtepunt boven de rest van de clip uitsteekt (lachen/hard ten opzichte van gewoon).
+        # maak-staand gebruikt dit om alleen bij een echte clou slow motion of een freeze te doen.
+        "piekkracht": plan.get("kracht") if plan["piek"] is not None else None,
         "kenmerken": kenmerken_voor_score(an, plan),
         "spraakbron": an["spraakbron"],
         "stiltes": [[round(S + b0 / PER_SEC, 2), round(S + b1 / PER_SEC, 2)] for b0, b1 in dood],

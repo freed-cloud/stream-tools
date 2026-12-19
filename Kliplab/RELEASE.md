@@ -2,7 +2,15 @@
 
 **Installeren:** download `Kliplab-Setup.exe` hieronder en dubbelklik. Geen beheerdersrechten nodig. Een eerdere versie van Kliplab wordt netjes bijgewerkt; je instellingen en koppelingen blijven staan.
 
-**Nieuw in 1.20.0: tabblad Viraal**
+**Nieuw in 1.21.0: Pro-bewerking echt pro (vloeiend)**
+- *Effect waar het bij hoort:* is het hoogtepunt jouw reactie (lachen, gillen), dan zoomt je webcam glijdend in op je gezicht. Het spel staat dan niet meer stil op een moment waar niets gebeurt. Slow motion, een freeze en de dreun komen alleen nog bij een echte clou, en hoogstens een van beide per clip.
+- *Glijdende zooms:* inzoomen gaat vloeiend in en uit in plaats van met een sprong, en het schudden is weg. Een zoom-wissel komt alleen nog op een echte knip.
+- *Vloeiende slow motion:* Kliplab berekent de tussenbeelden, zodat slow motion niet meer schokt, en vertraagt naar 0,6x.
+- *Freeze zonder verspringen:* bij een freeze blijven je webcam, je naam en de balk staan; er komt een korte, zachte flits over het spelbeeld.
+- *Altijd een hooktekst:* ook zonder Claude staat er bovenin een hooktekst (dezelfde eigen titel als bij de post).
+- Werkt zonder Claude.
+
+**Ook in 1.20.0: tabblad Viraal**
 - *Alles om viraal te gaan op een plek:* in het menu staat een nieuw tabblad **Viraal** (sneltoets Ctrl+5). Daar staat alles wat Kliplab doet om je clips viraal te laten gaan, in plaats van verspreid over Instellingen en Posten.
 - *Clip-recept:* sterke start, hooktekst, ondertitels, auto-zoom, dode stukken eruit, Pro-bewerking, clipstijl en minimale viraal-score bij elkaar, met bovenaan hoeveel er aan staat. *Recept opslaan* bewaart het meteen, zonder dat Kliplab opnieuw start; met *Oude clips opnieuw maken* krijgen clips die al klaarstaan het recept ook.
 - *Je clips op viraal-score:* alle clips die nog niet gepost zijn, de sterkste bovenaan (70 of hoger in groen), met de gemiddelde score en waarom een clip wordt overgeslagen. Afspelen, Pro-bewerking of opnieuw maken kan direct vanuit de lijst.
