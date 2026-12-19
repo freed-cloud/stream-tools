@@ -28,6 +28,7 @@ function Get-DefaultConfig {
         CaptureSource = 'PlayStation'
         ObsPath       = 'C:\Program Files\obs-studio\bin\64bit\obs64.exe'
         LastOkBuild   = ''
+        Platforms     = @()    # waar je naartoe streamt (bv. Twitch, Kick); leeg = de eerste check vult het in
     }
 }
 
@@ -66,6 +67,8 @@ $script:Cfg = Load-Config
 # OBS automatisch koppelen (zelfde map als Kliplab); de Live-check werkt ook zonder.
 $obsKoppeling = Join-Path $PSScriptRoot 'obs-koppeling.ps1'
 if (Test-Path -LiteralPath $obsKoppeling) { . $obsKoppeling }
+# Twitch, Kick en andere streambestemmingen (OBS zelf en StreamElements Multistream).
+. (Join-Path $PSScriptRoot 'stream-bestemmingen.ps1')
 
 # ---------------------------------------------------------------- Windows-geluid (standaardapparaten)
 $audioCode = @'
@@ -362,7 +365,11 @@ function Add-Result([string]$level, [string]$name, [string]$detail) {
     $det.Font = New-Object System.Drawing.Font('Segoe UI', 9)
     $det.ForeColor = [System.Drawing.ColorTranslator]::FromHtml('#B4BAD4')
     $det.Location = New-Object System.Drawing.Point(50, 24)
-    $det.Size = New-Object System.Drawing.Size(480, 36)
+    # Lange uitleg (zoals bij Twitch en Kick) krijgt meer regels in plaats van afgekapt te worden.
+    $hoog = [System.Windows.Forms.TextRenderer]::MeasureText($detail, $det.Font, (New-Object System.Drawing.Size(480, 0)), [System.Windows.Forms.TextFormatFlags]::WordBreak).Height
+    $hoog = [math]::Max(36, $hoog + 4)
+    $det.Size = New-Object System.Drawing.Size(480, $hoog)
+    $row.Height = [math]::Max(62, 26 + $hoog)
     $row.Controls.AddRange(@($dot, $txt, $det))
     $list.Controls.Add($row)
     [System.Windows.Forms.Application]::DoEvents()
@@ -401,6 +408,22 @@ function Test-Internet {
     try { $ok = $tcp.ConnectAsync('www.twitch.tv', 443).Wait(5000) -and $tcp.Connected } catch { $ok = $false } finally { $tcp.Close() }
     if ($ok) { Add-Result 'OK' 'Internet' 'Twitch is bereikbaar.' }
     else { Add-Result 'FAIL' 'Internet' 'Twitch is niet bereikbaar. Check je wifi.' }
+}
+
+function Test-Bestemmingen {
+    # Waar gaat je stream heen (Twitch, Kick...)? Ingesteld, sleutel aanwezig, server bereikbaar, en als je live bent: komt hij aan?
+    $obsMap = if (Get-Command Obs-Standaardmap -ErrorAction SilentlyContinue) { Obs-Standaardmap } else { Join-Path $env:APPDATA 'obs-studio' }
+    $lijst = Lees-StreamBestemmingen $obsMap
+    $obsAan = [bool](Get-Process -Name obs64 -ErrorAction SilentlyContinue)
+    $log = if ($obsAan) { Lees-StreamLog (Lees-ObsLogboek $obsMap) } else { $null }
+    $live = [bool]($log -and $log.Live)
+    $verwacht = @($script:Cfg.Platforms | Where-Object { $_ })
+    foreach ($r in (Beoordeel-Bestemmingen $lijst $verwacht -Log $log -Live $live)) { Add-Result $r.Level $r.Name $r.Detail }
+    # De eerste keer onthouden waar je naartoe streamt: valt er later een weg, dan wordt dat rood.
+    if (-not $verwacht.Count) {
+        $gevonden = @($lijst | Where-Object { $_.Aan -and $_.Sleutel } | ForEach-Object { $_.Platform } | Select-Object -Unique)
+        if ($gevonden.Count) { $cfg = Load-Config; $cfg.Platforms = $gevonden; Save-Config $cfg; $script:Cfg.Platforms = $gevonden }
+    }
 }
 
 function Test-Obs {
@@ -491,6 +514,8 @@ function Start-AllChecks {
         Test-WindowsUpdate
         Test-WindowsAudio
         Test-Internet
+        Set-Status 'Twitch, Kick en andere platforms controleren...'
+        Test-Bestemmingen
         Set-Status 'OBS controleren...'
         Test-Obs
     } catch {
@@ -521,14 +546,15 @@ function Start-AllChecks {
 function Show-Settings {
     $cfg = Load-Config
     $f = New-Object System.Windows.Forms.Form
-    $f.Text = 'Instellingen'; $f.Size = New-Object System.Drawing.Size(460, 430); $f.StartPosition = 'CenterParent'
+    $f.Text = 'Instellingen'; $f.Size = New-Object System.Drawing.Size(460, 492); $f.StartPosition = 'CenterParent'
     $f.Font = New-Object System.Drawing.Font('Segoe UI', 10)
     $fields = @(
         @{ Label = 'OBS WebSocket-wachtwoord (leeg laten = niet wijzigen)'; Key = 'pw'; Value = '' },
         @{ Label = 'OBS WebSocket-poort'; Key = 'port'; Value = [string]$cfg.ObsPort },
         @{ Label = 'Naam headset (deel van de naam is genoeg)'; Key = 'hs'; Value = $cfg.HeadsetName },
         @{ Label = 'Geluidsbronnen in OBS (gescheiden door komma)'; Key = 'audio'; Value = ($cfg.AudioInputs -join ', ') },
-        @{ Label = 'Naam van de capture card-bron in OBS'; Key = 'cap'; Value = $cfg.CaptureSource }
+        @{ Label = 'Naam van de capture card-bron in OBS'; Key = 'cap'; Value = $cfg.CaptureSource },
+        @{ Label = 'Platforms waar je naartoe streamt (bv. Twitch, Kick)'; Key = 'plat'; Value = (@($cfg.Platforms) -join ', ') }
     )
     $boxes = @{}; $y = 10
     foreach ($fd in $fields) {
@@ -544,6 +570,7 @@ function Show-Settings {
         $cfg.HeadsetName = $boxes.hs.Text.Trim()
         $cfg.AudioInputs = @($boxes.audio.Text.Split(',') | ForEach-Object { $_.Trim() } | Where-Object { $_ })
         $cfg.CaptureSource = $boxes.cap.Text.Trim()
+        $cfg.Platforms = @($boxes.plat.Text.Split(',') | ForEach-Object { $_.Trim() } | Where-Object { $_ } | ForEach-Object { Bestemming-Platform $_ })
         Save-Config $cfg
         $f.Close()
     })

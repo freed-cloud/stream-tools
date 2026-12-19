@@ -2,7 +2,14 @@
 
 **Installeren:** download `Kliplab-Setup.exe` hieronder en dubbelklik. Geen beheerdersrechten nodig. Een eerdere versie van Kliplab wordt netjes bijgewerkt; je instellingen en koppelingen blijven staan.
 
-**Nieuw in 1.21.0: clips keuren op je telefoon**
+**Nieuw in 1.21.1: Live-check kijkt naar Twitch en Kick**
+- *Gaat je stream echt naar Twitch en Kick?* De Live-check kijkt nu waar OBS je stream heen stuurt: de eigen stream van OBS (Instellingen > Stream) en de extra bestemmingen van StreamElements Multistream. Per platform zie je of het ingesteld en aangezet is, of er een streamsleutel is en of de server van Twitch en Kick bereikbaar is.
+- *Al live?* Draai de Live-check na Start Streaming en je ziet per platform of je stream er aankomt, hapert of niet meegestart is. Gaat Kick niet mee (zoals op 18 december), dan wordt dat rood met wat je moet doen.
+- *Valt er een platform weg*, dan merk je dat: de Live-check onthoudt waar je naartoe streamt. Aanpassen kan bij *Instellingen* in de Live-check.
+- *Twitch dubbel?* Stuurt OBS al naar Twitch en StreamElements ook, dan zegt de Live-check dat je Twitch in StreamElements uit kunt zetten (Twitch weigert die tweede verbinding).
+- Streamsleutels worden alleen gelezen op je eigen pc en nooit getoond of verstuurd. Werkt zonder Claude.
+
+**Ook in 1.21.0: clips keuren op je telefoon**
 - *Kliplab-app op je telefoon (Android en iPhone):* open de link uit *Instellingen > Koppelingen > Clips keuren op je telefoon* (of scan de QR-code), log in met je Kliplab-account en zet de app op je beginscherm. Geen app store nodig.
 - *Elke clip eerst zien:* je pc stuurt elke nieuwe clip uit de wachtrij als kleine voorvertoning naar je telefoon. Daar kies je *Goed, posten*, *Afkeuren*, *Hook wisselen*, *Effecten minder* of *Opnieuw maken*, en geef je een duim omhoog of omlaag.
 - *Opnieuw maken zo vaak als je wilt:* je pc maakt de nieuwe versie en die staat binnen een paar minuten weer op je telefoon. Hook wisselen houdt de stijl en geeft een andere hooktekst (ook zonder Claude); Effecten minder haalt zoom, slow motion en geluidseffecten weg; Opnieuw maken kiest een andere stijl en hook. Elke vorige versie blijft bewaard in *_Oude versies*.
