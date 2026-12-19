@@ -376,7 +376,7 @@ function Rustige-Stijl($stijl) {
 function Andere-Hook($woorden, $kern, [string]$game, [string]$soort, [string]$naam, [string]$oud, [int]$ronde) {
     $gebruikt = @{}
     if ($oud) { $gebruikt[(ClipTitel-Sleutel $oud)] = $true; $gebruikt[(ClipTitel-Sleutel ('"' + $oud + '"'))] = $true }
-    $t = Kliplab-ClipTitel -Woorden $woorden -Kern $kern -Game $game -Soort $soort -Naam ($naam + ' hook ' + $ronde) -Gebruikt $gebruikt
+    $t = Kliplab-ClipTitel -Woorden $woorden -Kern $kern -Game $game -Soort $soort -Naam ($naam + ' hook ' + $ronde) -Gebruikt $gebruikt -GeenCitaat
     return (([string]$t.Titel) -replace '\s*[^\x00-\x7F\p{L}\p{N}\p{P}]+\s*$', '').Trim()
 }
 # Zoom bij deze clip? 4 van de 5 clips wel, 1 niet (om te vergelijken). Houden clips zonder zoom kijkers
@@ -1591,15 +1591,19 @@ foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $M
         if (@($pp.Woesj).Count) { $plan.Woesj = @(@($plan.Woesj) + @($pp.Woesj) | Sort-Object -Unique) }
         if ($plan.Bevries) { $bevriesExtra = [double]$plan.Bevries[1] }
     }
-    # Geen hooktekst van Claude of uit de titel van de clip? Dan een eigen titel als hooktekst (zonder Claude): een
-    # zin die in de clip gezegd wordt, anders een titel die past bij wat er gebeurt. Dezelfde titel komt in de tekst.
+    # Geen hooktekst van Claude of uit de titel van de clip? Dan een eigen hooktekst (zonder Claude): een
+    # zin die past bij wat er gebeurt (soort moment en game). De titel in de tekst mag wel een zin uit de clip zijn.
     $soort = $clip.Soort
     if ($mi -and $mi.Soort) { $soort = $mi.Soort } elseif ($clip.Soort -eq 'F9-clip') { $soort = 'zelf geknipt (F9)' }
     $eigenTitel = $null
     if (-not ($oordeel -and [string]$oordeel.tekst) -and -not $titelInfo) {
         $eigenTitel = Kliplab-ClipTitel -Woorden $woorden -Kern $kern -Game $game -Soort $soort -Naam $n -Gebruikt (Kliplab-GebruikteTitels $socials $n)
     }
-    if ($hookAan -and -not $hook -and $eigenTitel) { $hook = Ass-Tekst $eigenTitel.Titel; $hookSoort = 'titel' }
+    # De hooktekst zelf is nooit een citaat: wat er gezegd wordt staat al in de ondertitels.
+    if ($hookAan -and -not $hook -and $eigenTitel) {
+        $momSoort = $(if ($mi -and $mi.Soort) { [string]$mi.Soort } else { '' })
+        $hook = Andere-Hook $woorden $kern $game $momSoort $n '' 0; $hookSoort = 'titel'
+    }
     $planTekst = (T $plan.Start) + ' tot ' + (T $plan.Eind) + ' s'
     if ($plan.Teaser) { $planTekst = 'eerst het hoogtepunt (' + (T $plan.Teaser[0]) + ' tot ' + (T $plan.Teaser[1]) + ' s), dan ' + $planTekst }
     $doel = Join-Path $socials ($n + ' - staand.mp4')

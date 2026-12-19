@@ -7,7 +7,7 @@
 - *Glijdende zooms:* inzoomen gaat vloeiend in en uit in plaats van met een sprong, en het schudden is weg. Een zoom-wissel komt alleen nog op een echte knip.
 - *Vloeiende slow motion:* Kliplab berekent de tussenbeelden, zodat slow motion niet meer schokt, en vertraagt naar 0,6x.
 - *Freeze zonder verspringen:* bij een freeze blijven je webcam, je naam en de balk staan; er komt een korte, zachte flits over het spelbeeld.
-- *Altijd een hooktekst:* ook zonder Claude staat er bovenin een hooktekst (dezelfde eigen titel als bij de post).
+- *Altijd een hooktekst:* ook zonder Claude staat er bovenin een hooktekst die past bij het soort moment en de game (bijvoorbeeld "Hier kwam niemand meer bij"). De hooktekst herhaalt niet wat er gezegd wordt: dat staat al in de ondertitels, en een verkeerd verstane zin komt zo nooit groot in beeld.
 - Werkt zonder Claude.
 
 **Ook in 1.21.0: clips keuren op je telefoon**

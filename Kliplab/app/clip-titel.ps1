@@ -156,11 +156,13 @@ function Kliplab-GebruikteTitels([string]$map, [string]$behalve = '') {
 # $gebruikt: hashtable met sleutels van titels die al bestaan (Kliplab-GebruikteTitels); de nieuwe titel komt
 # er meteen bij, zodat de volgende clip in dezelfde ronde weer iets anders krijgt.
 function Kliplab-ClipTitel {
-    param($Woorden, $Kern, [string]$Game = '', [string]$Soort = '', [string]$Naam = '', $Gebruikt = $null)
+    param($Woorden, $Kern, [string]$Game = '', [string]$Soort = '', [string]$Naam = '', $Gebruikt = $null, [switch]$GeenCitaat)
     if ($null -eq $Gebruikt) { $Gebruikt = @{} }
     $emoji = ClipTitel-Emoji $Soort
     $kies = $null; $bron = ''
-    foreach ($c in (ClipTitel-Citaten $Woorden $Kern)) {
+    # -GeenCitaat: voor de hooktekst in beeld. Wat er gezegd wordt staat al in de ondertitels, en een zin die
+    # verkeerd verstaan is staat dan groot in beeld.
+    foreach ($c in $(if ($GeenCitaat) { @() } else { ClipTitel-Citaten $Woorden $Kern })) {
         $t = '"' + $c.Tekst + '"'
         if (-not $Gebruikt.ContainsKey((ClipTitel-Sleutel $t))) { $kies = $t; $bron = 'citaat'; break }
     }
