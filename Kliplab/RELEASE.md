@@ -2,13 +2,21 @@
 
 **Installeren:** download `Kliplab-Setup.exe` hieronder en dubbelklik. Geen beheerdersrechten nodig. Een eerdere versie van Kliplab wordt netjes bijgewerkt; je instellingen en koppelingen blijven staan.
 
-**Nieuw in 1.21.0: Pro-bewerking echt pro (vloeiend)**
+**Nieuw in 1.22.0: Pro-bewerking echt pro (vloeiend)**
 - *Effect waar het bij hoort:* is het hoogtepunt jouw reactie (lachen, gillen), dan zoomt je webcam glijdend in op je gezicht. Het spel staat dan niet meer stil op een moment waar niets gebeurt. Slow motion, een freeze en de dreun komen alleen nog bij een echte clou, en hoogstens een van beide per clip.
 - *Glijdende zooms:* inzoomen gaat vloeiend in en uit in plaats van met een sprong, en het schudden is weg. Een zoom-wissel komt alleen nog op een echte knip.
 - *Vloeiende slow motion:* Kliplab berekent de tussenbeelden, zodat slow motion niet meer schokt, en vertraagt naar 0,6x.
 - *Freeze zonder verspringen:* bij een freeze blijven je webcam, je naam en de balk staan; er komt een korte, zachte flits over het spelbeeld.
 - *Altijd een hooktekst:* ook zonder Claude staat er bovenin een hooktekst (dezelfde eigen titel als bij de post).
 - Werkt zonder Claude.
+
+**Ook in 1.21.0: clips keuren op je telefoon**
+- *Kliplab-app op je telefoon (Android en iPhone):* open de link uit *Instellingen > Koppelingen > Clips keuren op je telefoon* (of scan de QR-code), log in met je Kliplab-account en zet de app op je beginscherm. Geen app store nodig.
+- *Elke clip eerst zien:* je pc stuurt elke nieuwe clip uit de wachtrij als kleine voorvertoning naar je telefoon. Daar kies je *Goed, posten*, *Afkeuren*, *Hook wisselen*, *Effecten minder* of *Opnieuw maken*, en geef je een duim omhoog of omlaag.
+- *Opnieuw maken zo vaak als je wilt:* je pc maakt de nieuwe versie en die staat binnen een paar minuten weer op je telefoon. Hook wisselen houdt de stijl en geeft een andere hooktekst (ook zonder Claude); Effecten minder haalt zoom, slow motion en geluidseffecten weg; Opnieuw maken kiest een andere stijl en hook. Elke vorige versie blijft bewaard in *_Oude versies*.
+- *Kliplab onthoudt wat je kiest:* kies je vaak Effecten minder, dan maakt Kliplab nieuwe clips voortaan rustiger. Keur je een stijl of soort hook duidelijk vaker goed, dan krijgen nieuwe clips die vaker.
+- *Pas posten na goedkeuring* (staat aan als je keuren aanzet): alleen clips die je goedkeurde gaan vanzelf online. Een goedgekeurde clip gaat ook met een lage viraal-score. Afgekeurde clips gaan nooit vanzelf.
+- *Melding:* staan Meldingen op je telefoon aan, dan krijg je een melding als er clips klaarstaan; een tik opent de app.
 
 **Ook in 1.20.0: tabblad Viraal**
 - *Alles om viraal te gaan op een plek:* in het menu staat een nieuw tabblad **Viraal** (sneltoets Ctrl+5). Daar staat alles wat Kliplab doet om je clips viraal te laten gaan, in plaats van verspreid over Instellingen en Posten.

@@ -10,6 +10,7 @@
 . (Join-Path $PSScriptRoot 'kliplab-namen.ps1')     # clips heten "Kliplab ..." (oude kniplijsten: "Replay ...")
 . (Join-Path $PSScriptRoot 'game-herkenning.ps1')   # game per stream aanvullen bij clips zonder game
 . (Join-Path $PSScriptRoot 'game-tekst.ps1')        # game herkennen aan de tekst in beeld (zonder Claude)
+. (Join-Path $PSScriptRoot 'telefoon.ps1')          # clips keuren op je telefoon (webapp op de Kliplab-server)
 $std = Kliplab-Standaardmappen
 $cfg = $null
 try { $cfg = Get-Content -LiteralPath (Join-Path $env:APPDATA 'Kliplab\instellingen.json') -Raw -Encoding UTF8 | ConvertFrom-Json } catch { }
@@ -349,6 +350,26 @@ function Volg-Twitch {
     if ($s -ne $script:laatsteTwitch) { $script:laatsteTwitch = $s; Zeg $s }
 }
 
+# Clips keuren op je telefoon: keuzes ophalen, nieuwe clips sturen (zie telefoon.ps1). Alleen als het aan staat.
+$script:laatsteTelefoon = ''
+function Volg-Telefoon {
+    $cfgMap = Join-Path $env:APPDATA 'Kliplab'
+    # Melding op de telefoon (ntfy, als die is ingesteld) met een tik naar de app.
+    $melding = {
+        param([int]$aantal)
+        $pc = Join-Path (Kliplab-Gegevensmap 'Posten' 'ClipPoster') 'config.json'
+        $topic = ''; try { $topic = [string]((Get-Content -LiteralPath $pc -Raw -Encoding UTF8 | ConvertFrom-Json).NtfyTopic) } catch { }
+        if (-not $topic) { return }
+        $tekst = $(if ($aantal -eq 1) { '1 nieuwe clip staat klaar om te keuren.' } else { [string]$aantal + ' nieuwe clips staan klaar om te keuren.' })
+        Invoke-RestMethod -TimeoutSec 15 -Method Post -Uri ('https://ntfy.sh/' + $topic) -Body ([Text.Encoding]::UTF8.GetBytes($tekst)) `
+            -Headers @{ Title = 'Kliplab: clips keuren'; Tags = 'clapper'; Click = ($kliplabServer + '/app') } -ContentType 'text/plain; charset=utf-8' | Out-Null
+    }
+    $s = Telefoon-Sync -CfgMap $cfgMap -SocialsMap $socialsMap -HulpMap $hulpData -Server $kliplabServer -Ffmpeg $ffmpeg -Melding $melding
+    # Dezelfde melding (bijv. "log opnieuw in") niet elke minuut in het logboek.
+    if ($s -and $s -ne $script:laatsteTelefoon) { Zeg $s }
+    $script:laatsteTelefoon = $s
+}
+
 function Herken-Games {
     # Clips zonder game (geen #gta6 enz. in de tekst) worden niet gepost. Kliplab vult de game per stream aan
     # (game-herkenning.ps1). Weet hij de game van een stream niet, dan een keer een melding op de telefoon.
@@ -427,6 +448,7 @@ while ($true) {
         }
     } catch { Zeg ('Fout bij staande clips: ' + $_.Exception.Message) }
     try { Volg-Twitch } catch { Zeg ('Fout bij Twitch: ' + $_.Exception.Message) }
+    try { Volg-Telefoon } catch { Zeg ('Fout bij clips keuren op je telefoon: ' + $_.Exception.Message) }
     try { Herken-Games } catch { Zeg ('Fout bij game herkennen: ' + $_.Exception.Message) }
     Start-Sleep -Seconds 60
 }

@@ -12,6 +12,7 @@ export function nepD1() {
       const st = {
         bind(...a) { args = a; return st; },
         async first() { return db.prepare(sql).get(...args) ?? null; },
+        async all() { return { results: db.prepare(sql).all(...args) }; },
         async run() { const r = db.prepare(sql).run(...args); return { meta: { changes: Number(r.changes), last_row_id: Number(r.lastInsertRowid) } }; },
       };
       return st;

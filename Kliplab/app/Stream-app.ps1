@@ -25,7 +25,7 @@ try {
 } catch { }
 
 # ---------- paden ----------
-$KliplabVersie = '1.21.0'
+$KliplabVersie = '1.22.0'
 $app     = $PSScriptRoot                                           # programmabestanden
 . (Join-Path $app 'onderdelen.ps1')                                # standaardmappen, ffmpeg en Python zoeken
 . (Join-Path $app 'kliplab-namen.ps1')                             # alles heet Kliplab (clips, gegevens, taak)
@@ -2059,7 +2059,7 @@ function Ververs-Wachtrij([switch]$Nu) {
         foreach ($c in @($(if ($script:posterGeladen) { $script:All } else { @() }) | Where-Object { $_.Mp4 -and -not $gezien.ContainsKey([string]$_.Mp4) } | Sort-Object @{ Expression = { [datetime]$_.Toegevoegd }; Descending = $true })) {
             if ($tegels.Count -ge 6) { break }
             if (-not (Test-Path -LiteralPath ([string]$c.Mp4))) { continue }
-            $l = $(if ($c.Gepost) { 'Gepost' } elseif ($c.Zwak) { 'Te lage score' } elseif ($c.MuziekNodig) { 'Muziek nodig' } elseif ($c.Probleem) { 'Mist iets' } else { 'Niet in wachtrij' })
+            $l = $(if ($c.Gepost) { 'Gepost' } elseif ($c.Zwak) { 'Te lage score' } elseif ($c.MuziekNodig) { 'Muziek nodig' } elseif ([string]$c.Probleem -match 'afgekeurd op je telefoon') { 'Afgekeurd' } elseif ([string]$c.Probleem -match 'telefoon') { 'Wacht op keuring' } elseif ($c.Probleem) { 'Mist iets' } else { 'Niet in wachtrij' })
             $tegels.Add(@{ Clip = $c; Label = $l }); $gezien[[string]$c.Mp4] = $true
         }
     }
@@ -3219,6 +3219,7 @@ $script:menuKoppel = Nieuw-Menu
 [void](Menu-Item $menuKoppel 'Instagram en TikTok koppelen' { Poster-Doe { Invoke-Socials }; Ververs-Koppelingen })
 [void](Menu-Item $menuKoppel 'Twitch-clips' { Poster-Doe { Show-Twitch }; Ververs-Koppelingen })
 [void](Menu-Item $menuKoppel 'Meldingen op je telefoon' { Poster-Doe { Show-Telefoon }; Ververs-Koppelingen })
+[void](Menu-Item $menuKoppel 'Clips keuren op je telefoon' { Poster-Doe { Show-TelefoonKeuren }; Ververs-Koppelingen })
 [void](Menu-Item $menuKoppel 'Posttijden en regels' { Poster-Doe { Invoke-InstellingenKnop }; Ververs-KanaalKleur })
 [void](Regel $kInstKoppel (Knoppenrij @((Menu-Knop 'Koppelingen' $menuKoppel))))
 function Ververs-Koppelingen {
@@ -3234,7 +3235,7 @@ function Ververs-Koppelingen {
         $kop = ''
         if (@(Get-Kanalen).Count -gt 1) { $kop = ('Kanaal: {0}  (ander kanaal kiezen kan bij Posten)' -f (Get-KanaalTekst)) + "`r`n" }
         $lKoppel.Text = $kop + ('YouTube: {0}' -f $yt) + "`r`n" + ('Instagram: {0}' -f $ig) + "`r`n" + ('TikTok: {0}' -f $tt) + "`r`n" + ('Twitch-clips: {0}' -f $tw) + "`r`n" +
-            ('Meldingen op je telefoon: {0}' -f $tel) + "`r`n" + ('Posttijden: {0}' -f $tijden)
+            ('Meldingen op je telefoon: {0}' -f $tel) + "`r`n" + ('Clips keuren op je telefoon: {0}' -f (Get-TelefoonTekst)) + "`r`n" + ('Posttijden: {0}' -f $tijden)
     } catch { $lKoppel.Text = '' }
 }
 # Deze pc: clip-hulp met Windows starten, en opslag en logboek bekijken.

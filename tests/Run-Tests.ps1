@@ -825,6 +825,34 @@ $env:KLIPLAB_TESTROOT = $kroot
     Check ($tel.Count -eq 4 -and @($tel.Values | ? { $_ -lt 25 }).Count -eq 0) "hooksoorten wisselen ($(($tel.Keys | Sort-Object | % { $_ + ' ' + $tel[$_] }) -join ', '))"
     Check ((Kies-HookSoort 'a') -eq (Kies-HookSoort 'a')) 'zelfde clip = zelfde hooksoort (ook bij opnieuw maken)'
     Check ((Hook-Opdracht 'vraag') -match 'een vraag die nieuwsgierig maakt' -and (Hook-Opdracht '') -match 'nieuwsgierig') 'opdracht voor Claude per hooksoort'
+    "== Clips keuren op je telefoon: een andere versie bij Hook wisselen, Effecten minder en Opnieuw maken"
+    $bjMap = Join-Path $kroot 'briefjes'; New-Item -ItemType Directory -Force $bjMap | Out-Null
+    [IO.File]::WriteAllLines((Join-Path $bjMap 'a.txt'), [string[]]@('telefoon', 'keuze=hook', 'ronde=3'))
+    $bj = Lees-Briefje (Join-Path $bjMap 'a.txt')
+    Check ($bj.Keuze -eq 'hook' -and $bj.Ronde -eq 3 -and -not $bj.Pro) 'briefje van de telefoon: keuze en ronde gelezen'
+    [IO.File]::WriteAllLines((Join-Path $bjMap 'b.txt'), [string[]]@('pro', '2026-12-16 14:00'))
+    $bj = Lees-Briefje (Join-Path $bjMap 'b.txt')
+    Check ($bj.Pro -and -not $bj.Keuze -and $bj.Ronde -eq 0) 'oud briefje "pro" (knop Pro-bewerking) werkt nog zoals het was'
+    Check ((Volgende-HookSoort 'vraag' 1) -eq 'schok' -and (Volgende-HookSoort 'herkenning' 5) -eq 'vraag' -and $HookSoorten.Contains((Volgende-HookSoort '' 2))) 'hook wisselen: steeds de volgende hooksoort'
+    $as = @(1..6 | % { Andere-Stijl 'chaos' $_ })
+    Check (($as -notcontains 'chaos') -and @($as | Sort-Object -Unique).Count -eq 2 -and $as[0] -ne $as[1]) "opnieuw maken: altijd een andere stijl dan de vorige, elke ronde om en om ($($as -join ', '))"
+    $rs = Rustige-Stijl $ClipStijlen['chaos']
+    Check ($rs.Zoom -eq 0 -and $rs.Slowmo -eq 0 -and $rs.Bas -eq 0 -and $rs.Woesj -eq 0 -and $rs.Schok -eq 0 -and -not $rs.CamZoom -and $rs.Gloed -eq $ClipStijlen['chaos'].Gloed -and $ClipStijlen['chaos'].Zoom -eq 1.3 -and $ClipStijlen['chaos'].Slowmo -eq 1.0) 'effecten minder: geen zoom, schokjes, slow motion of geluidseffecten; ondertitels blijven; de stijl zelf blijft heel'
+    $h1 = Andere-Hook @() @() 'GTA 6' 'dood met reactie' 'Kliplab 2026-12-19 20-00-00 moment 01' '' 1
+    $h2 = Andere-Hook @() @() 'GTA 6' 'dood met reactie' 'Kliplab 2026-12-19 20-00-00 moment 01' $h1 2
+    $h3 = Andere-Hook @() @() 'GTA 6' 'dood met reactie' 'Kliplab 2026-12-19 20-00-00 moment 01' $h2 3
+    Check ($h1 -and $h2 -and $h3 -and $h1 -ne $h2 -and $h2 -ne $h3 -and "$h1$h2$h3" -notmatch '[\uD800-\uDFFF]') "hook wisselen zonder Claude: steeds een andere hooktekst, zonder emoji ($h1 / $h2 / $h3)"
+    "== Leren van je keuzes op de telefoon (telefoon-geleerd.json)"
+    $gtaNamen = 1..200 | % { 'Kliplab 2026-12-0' + ($_ % 9) + ' 21-00-00 moment ' + $_ }
+    $script:telGeleerd = $null
+    $voor = @($gtaNamen | ? { (Kies-ClipStijl $_ 'GTA 6' $true) -eq 'filmisch' }).Count
+    [IO.File]::WriteAllText((Join-Path $kCfg 'telefoon-geleerd.json'), '{"rustiger":true,"beste_stijl":"filmisch","beste_hook":"uitspraak","aantal":12}')
+    $script:telGeleerd = $null
+    $na = @($gtaNamen | ? { (Kies-ClipStijl $_ 'GTA 6' $true) -eq 'filmisch' }).Count
+    $hk = @($gtaNamen | ? { (Kies-HookSoort $_) -eq 'uitspraak' }).Count
+    Check ($voor -lt 50 -and $na -ge 140) "je keurt Filmisch het vaakst goed: GTA-clips krijgen nu meestal Filmisch ($voor -> $na van 200)"
+    Check ($hk -ge 140) "je keurt hooks van de soort 'uitspraak' het vaakst goed: die soort bij ongeveer 3 van de 4 clips ($hk van 200)"
+    Remove-Item -LiteralPath (Join-Path $kCfg 'telefoon-geleerd.json') -Force; $script:telGeleerd = $null
     "== Leren: geleerd.json gebruiken bij het maken"
     $namen = 1..400 | % { 'Kliplab 2026-12-0' + ($_ % 9) + ' 20-00-00 moment ' + $_ }
     $zoomZonder = @($namen | ? { -not (Zoom-Bij $_) }).Count
@@ -1324,6 +1352,28 @@ if (-not $ffmpegCmd -or -not $ffprobeCmd -or -not $pyNumpy) {
         $nBegin = Tel-Pro 0.3 ($by - 1) ($by + 2) $geelP; $nEind = Tel-Pro ($prod - 0.3) ($by - 1) ($by + 2) $geelP
         Check ($nEind -ge 80 -and $nBegin -le 15) "Pro: voortgangsbalk loopt vol (begin $nBegin, eind $nEind gele puntjes)"
     }
+    "== Clips keuren op je telefoon: Effecten minder, Hook wisselen en twee keer Opnieuw maken (echte clipmaker)"
+    function Telefoon-Ronde([string]$keuze, [int]$ronde) {
+        [IO.File]::WriteAllLines((Join-Path $uOpn ($pNaam + '.txt')), [string[]]@('telefoon', ('keuze=' + $keuze), ('ronde=' + $ronde)))
+        $env:KLIPLAB_TESTROOT = $uroot; $env:KLIPLAB_TEST_WOORDEN = $pWoorden
+        try { $uit = (Invoke-Native $shell @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $staand, '-Ffmpeg', $ff, '-Ffprobe', $fp, '-Python', $pyNumpy)).Out }
+        finally { $env:KLIPLAB_TESTROOT = $kroot; Remove-Item Env:KLIPLAB_TEST_WOORDEN -ErrorAction SilentlyContinue }
+        $i = $null; try { $i = Get-Content -LiteralPath (Join-Path $uSoc ($pNaam + ' - info.json')) -Raw -Encoding UTF8 | ConvertFrom-Json } catch { }
+        return [pscustomobject]@{ Uit = $uit; Info = $i; Briefje = (Test-Path -LiteralPath (Join-Path $uOpn ($pNaam + '.txt'))) }
+    }
+    $effect = @('zoom', 'slow motion', 'bas', 'woesj', 'schok', 'pro', 'freeze', 'zoom-wissel')
+    $r1 = Telefoon-Ronde 'rustig' 1
+    $e1 = @($r1.Info.edits)
+    Check ($r1.Info -and -not $r1.Briefje -and $r1.Info.rustig -eq $true -and $r1.Info.pro -eq $false -and $r1.Info.telefoon -eq 'rustig' -and $r1.Info.stijl -eq $proInfo.stijl -and @($e1 | ? { $effect -contains $_ }).Count -eq 0 -and $r1.Uit -match 'Vanaf de telefoon: minder effecten') "Effecten minder: zelfde stijl ($($r1.Info.stijl)), geen effecten meer ($($e1 -join ', '))"
+    $r2 = Telefoon-Ronde 'hook' 2
+    Check ($r2.Info -and -not $r2.Briefje -and $r2.Info.hook -and $r2.Info.hook -ne $r1.Info.hook -and $r2.Info.stijl -eq $r1.Info.stijl -and $r2.Info.rustig -eq $true -and $r2.Info.ronde -eq 2) "Hook wisselen: andere hooktekst ('$($r1.Info.hook)' -> '$($r2.Info.hook)'), zelfde stijl, effecten blijven minder"
+    $r3 = Telefoon-Ronde 'opnieuw' 3
+    Check ($r3.Info -and $r3.Info.stijl -ne $r2.Info.stijl -and $r3.Info.hook -ne $r2.Info.hook -and $r3.Info.rustig -eq $false) "Opnieuw maken: andere stijl ($($r2.Info.stijl) -> $($r3.Info.stijl)) en andere hook"
+    $r4 = Telefoon-Ronde 'opnieuw' 4
+    Check ($r4.Info -and $r4.Info.stijl -ne $r3.Info.stijl -and $r4.Info.hook -ne $r3.Info.hook -and (Test-Path -LiteralPath $uMp4)) "Opnieuw maken kan steeds weer: weer een andere versie ($($r3.Info.stijl) -> $($r4.Info.stijl))"
+    # (Een tweede oude versie met dezelfde naam krijgt de tijd erachter: "... - staand (20261219-193000).mp4".)
+    $oudeVersies = @(Get-ChildItem -LiteralPath (Join-Path $uSoc '_Oude versies') -Recurse -File -Filter ($pNaam + ' - staand*.mp4') -ErrorAction SilentlyContinue).Count
+    Check ($oudeVersies -ge 5) "elke vorige versie blijft bewaard in _Oude versies ($oudeVersies versies van deze clip)"
 }
 Remove-Item Env:KLIPLAB_TESTROOT -ErrorAction SilentlyContinue
 
@@ -1932,6 +1982,137 @@ Check ($bron -match '\$t = 0\.0\s+# de aurora staat stil') 'rust: de aurora-acht
 Check ($bron -match '(?s)function Toon-Pagina\(.*?SendMessage\(\$inhoud\.Handle, 0x000B, \[IntPtr\]::Zero.*?finally.*?0x000B, \[IntPtr\]1') 'pagina wisselen: eerst klaarzetten zonder tekenen (WM_SETREDRAW), daarna in een keer tekenen'
 Check ($bron -notmatch '\$form\.Opacity = 0\.0') 'opstarten zonder doorzichtig invloeien (geen zwarte flits)'
 Check ($bron -match "'Animaties', 'NamenOmgezet', 'Venster', 'UpdateOvergeslagen'") 'Opslaan bij Instellingen bewaart ook NamenOmgezet, Venster en UpdateOvergeslagen'
+
+"=================== Clips keuren op je telefoon (telefoon.ps1 tegen een lokale Kliplab-server) ==================="
+. (Join-Path $repo 'Kliplab/app/telefoon.ps1')
+$tRoot = Join-Path ([IO.Path]::GetTempPath()) 'kliplab-telefoon-test'
+Remove-Item -Recurse -Force $tRoot -ErrorAction SilentlyContinue
+$tCfg = Join-Path $tRoot 'AppData'; $tSoc = Join-Path $tRoot 'Clips voor socials'; $tHulp = Join-Path $tRoot 'Hulp'
+foreach ($d in $tCfg, $tSoc, $tHulp) { New-Item -ItemType Directory -Force $d | Out-Null }
+"== Wat mag gepost worden"
+$tt = Telefoon-Lees $tCfg
+Check (-not $tt.Aan -and $tt.VoorPosten -and (Telefoon-Reden $tt $tSoc 'Kliplab x') -eq '') 'standaard uit: niets verandert aan posten'
+$tt.Aan = $true; $tt.Map = $tSoc
+(Telefoon-Clip $tt 'Kliplab goed').Status = 'goed'; (Telefoon-Clip $tt 'Kliplab af').Status = 'afgekeurd'; (Telefoon-Clip $tt 'Kliplab bezig').Status = 'bezig'
+Check ((Telefoon-Reden $tt $tSoc 'Kliplab goed') -eq '' -and (Telefoon-IsGoed $tt 'Kliplab goed')) 'goedgekeurd: mag gepost worden'
+Check ((Telefoon-Reden $tt $tSoc 'Kliplab af') -match 'afgekeurd' -and (Telefoon-Reden $tt $tSoc 'Kliplab nieuw') -match 'wacht op je goedkeuring' -and (Telefoon-Reden $tt $tSoc 'Kliplab bezig') -match 'opnieuw gemaakt') 'afgekeurd, nog niet gekeurd en in de maak: niet vanzelf posten'
+Check ((Telefoon-Reden $tt (Join-Path $tRoot 'ander kanaal') 'Kliplab nieuw') -eq '') 'een ander kanaal met een eigen clipsmap wacht niet op de telefoon'
+$tt.VoorPosten = $false
+Check ((Telefoon-Reden $tt $tSoc 'Kliplab nieuw') -eq '' -and (Telefoon-Reden $tt $tSoc 'Kliplab af') -match 'afgekeurd') 'zonder "pas posten na goedkeuring": alleen afgekeurde clips wachten'
+Telefoon-Bewaar $tCfg $tt
+$tt2 = Telefoon-Lees $tCfg
+Check ($tt2.Aan -and -not $tt2.VoorPosten -and (Telefoon-IsGoed $tt2 'Kliplab goed') -and [string]$tt2.Clips.'Kliplab af'.Status -eq 'afgekeurd') 'telefoon.json bewaren en teruglezen'
+"== Leren van je keuzes"
+$lt = Telefoon-Lees (Join-Path $tRoot 'leeg')
+$lt.Keuzes = @(
+    1..4 | % { [pscustomobject]@{ Keuze = 'goed'; Duim = 'op'; Stijl = 'filmisch'; Hooksoort = 'vraag' } }
+    1..2 | % { [pscustomobject]@{ Keuze = 'opnieuw'; Duim = ''; Stijl = 'chaos'; Hooksoort = 'schok' } }
+    1..3 | % { [pscustomobject]@{ Keuze = 'rustig'; Duim = ''; Stijl = 'chaos'; Hooksoort = 'schok' } }
+)
+$lg = Telefoon-Leer $tCfg $lt
+Check ($lg.rustiger -and $lg.beste_stijl -eq 'filmisch' -and $lg.beste_hook -eq 'vraag' -and (Test-Path -LiteralPath (Join-Path $tCfg 'telefoon-geleerd.json'))) "vaak Effecten minder en Filmisch goedgekeurd: rustiger, beste stijl $($lg.beste_stijl), beste hook $($lg.beste_hook)"
+$lt.Keuzes = @(1..3 | % { [pscustomobject]@{ Keuze = 'goed'; Duim = ''; Stijl = 'chaos'; Hooksoort = 'vraag' } })
+$lg = Telefoon-Leer $tCfg $lt
+Check (-not $lg.rustiger -and -not $lg.beste_stijl -and -not $lg.beste_hook) 'te weinig keuzes: nog niets geleerd'
+
+"== Sync met de server: clips sturen, keuzes uitvoeren, gepost = weg"
+$nodeCmd = Get-Command node -ErrorAction SilentlyContinue
+$nodeOk = $false
+if ($nodeCmd) { $nv = (& node -v) -replace '^v', ''; $nodeOk = ([version]($nv -replace '-.*$', '')) -ge [version]'22.5' }
+$ffT = $(if (Get-Command ffmpeg -ErrorAction SilentlyContinue) { (Get-Command ffmpeg).Source } else { '' })
+if (-not $nodeOk -or -not $ffT) {
+    if ($env:CI) { Check $false "node 22.5+ en ffmpeg nodig voor de telefoon-sync-test (node: $nodeOk, ffmpeg: $ffT)" }
+    else { "  OVERGESLAGEN: node 22.5+ of ffmpeg ontbreekt" }
+} else {
+    $poortT = 18900 + (Get-Random -Maximum 90)
+    $uitT = Join-Path $tRoot 'server-uit.txt'; $foutT = Join-Path $tRoot 'server-fout.txt'
+    $nodeT = Start-Process $nodeCmd.Source -ArgumentList @((Join-Path (Join-Path (Join-Path $repo 'server') 'test') 'telefoon-testserver.mjs'), $poortT) -PassThru -NoNewWindow -RedirectStandardOutput $uitT -RedirectStandardError $foutT
+    try {
+        $sessieT = ''
+        for ($i = 0; $i -lt 80 -and -not $sessieT; $i++) { Start-Sleep -Milliseconds 250; try { $r = [IO.File]::ReadAllText($uitT); if ($r -match 'KLAAR \d+ (\S+)') { $sessieT = $Matches[1] } } catch { } }
+        Check ([bool]$sessieT) 'lokale Kliplab-server gestart'
+        $srv = "http://127.0.0.1:$poortT"
+        $env:KLIPLAB_TELEFOON_SESSIE = $sessieT
+        $tc = Telefoon-Lees $tCfg; $tc.Aan = $true; $tc.VoorPosten = $true; $tc.Clips = [pscustomobject]@{}; $tc.Keuzes = @(); Telefoon-Bewaar $tCfg $tc
+        # Drie clips in de clipsmap (zoals maak-staand ze maakt)
+        $namenT = @('Kliplab 2026-12-19 20-00-00 moment 01', 'Kliplab 2026-12-19 20-00-00 moment 02', 'Kliplab 2026-12-19 20-00-00 moment 03')
+        foreach ($n in $namenT) {
+            $mp = Join-Path $tSoc ($n + ' - staand.mp4')
+            $null = Invoke-Native $ffT @('-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=1080x1920:rate=30', '-f', 'lavfi', '-i', 'sine=frequency=440', '-t', '3', '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest', $mp)
+            (Get-Item -LiteralPath $mp).LastWriteTime = (Get-Date).AddMinutes(-5); (Get-Item -LiteralPath $mp).CreationTime = (Get-Date).AddMinutes(-5)
+            [IO.File]::WriteAllText((Join-Path $tSoc ($n + ' - tekst.txt')), ("Dit ging NIET goed " + [char]::ConvertFromUtf32(0x1F3AE) + "`r`n`r`n#gaming #gta6`r`n"), (New-Object System.Text.UTF8Encoding($false)))
+            [IO.File]::WriteAllText((Join-Path $tSoc ($n + ' - info.json')), '{"stijl":"chaos","hooksoort":"schok","hook":"Dit ging NIET volgens plan","score":71,"duur":3,"pro":false,"edits":["zoom"],"game":"GTA 6"}')
+        }
+        $melding = 0
+        $s1 = Telefoon-Sync -CfgMap $tCfg -SocialsMap $tSoc -HulpMap $tHulp -Server $srv -Ffmpeg $ffT -Max 2 -Melding { param($n) $script:meldingT = $n }
+        $lijst = (Invoke-RestMethod -Uri "$srv/telefoon/clips" -Headers @{ Authorization = "Bearer $sessieT" })
+        Check (@($lijst.clips).Count -eq 2 -and $s1 -match 'naar de telefoon gestuurd' -and $script:meldingT -eq 2) "eerste beurt: 2 clips gestuurd (max per beurt), melding voor 2 nieuwe clips ($s1)"
+        $c0 = @($lijst.clips)[0]
+        Check ($c0.titel -match '^Dit ging NIET goed' -and $c0.info.stijl -eq 'chaos' -and $c0.info.score -eq 71 -and $c0.info.tekst -match '#gta6' -and $c0.status -eq 'keuren') 'titel (met emoji), tekst, stijl en score komen goed aan op de telefoon'
+        $vid = Invoke-WebRequest -Uri $c0.video -UseBasicParsing
+        $vb = $vid.RawContentStream.ToArray()
+        Check ($vid.StatusCode -eq 200 -and $vb.Length -gt 1000 -and [Text.Encoding]::ASCII.GetString($vb, 4, 4) -eq 'ftyp') "voorvertoning is een afspeelbare mp4 ($($vb.Length) bytes)"
+        $s2 = Telefoon-Sync -CfgMap $tCfg -SocialsMap $tSoc -HulpMap $tHulp -Server $srv -Ffmpeg $ffT -Max 2
+        $lijst = (Invoke-RestMethod -Uri "$srv/telefoon/clips" -Headers @{ Authorization = "Bearer $sessieT" })
+        Check (@($lijst.clips).Count -eq 3) 'tweede beurt: de derde clip ook; al gestuurde clips niet nog eens'
+        $s3 = Telefoon-Sync -CfgMap $tCfg -SocialsMap $tSoc -HulpMap $tHulp -Server $srv -Ffmpeg $ffT
+        Check ($s3 -eq '') 'niets nieuw: niets gestuurd, niets in het logboek'
+        # Keuzes op de telefoon
+        $kies = { param($naam, $keuze, $duim) $b = @{ naam = $naam; keuze = $keuze }; if ($duim) { $b.duim = $duim }; Invoke-RestMethod -Method Post -Uri "$srv/telefoon/keuze" -Headers @{ Authorization = "Bearer $sessieT" } -ContentType 'application/json' -Body ($b | ConvertTo-Json) | Out-Null }
+        & $kies $namenT[0] 'goed' 'op'
+        & $kies $namenT[1] 'hook' ''
+        & $kies $namenT[2] 'afkeuren' 'neer'
+        $s4 = Telefoon-Sync -CfgMap $tCfg -SocialsMap $tSoc -HulpMap $tHulp -Server $srv -Ffmpeg $ffT
+        $tc = Telefoon-Lees $tCfg
+        $brief = Join-Path (Join-Path $tHulp 'opnieuw') ($namenT[1] + '.txt')
+        Check ([string]$tc.Clips.($namenT[0]).Status -eq 'goed' -and [string]$tc.Clips.($namenT[2]).Status -eq 'afgekeurd' -and [string]$tc.Clips.($namenT[1]).Status -eq 'bezig') "keuzes uitgevoerd: goed, afgekeurd, hook in de maak ($s4)"
+        $bt = $(if (Test-Path -LiteralPath $brief) { [IO.File]::ReadAllText($brief) } else { '' })
+        Check ($bt -match 'keuze=hook' -and $bt -match 'ronde=1') 'Hook wisselen: briefje voor maak-staand met keuze en ronde 1'
+        $op = Invoke-RestMethod -Uri "$srv/telefoon/opdrachten" -Headers @{ Authorization = "Bearer $sessieT" }
+        Check (@($op.opdrachten).Count -eq 0) 'alle opdrachten afgevinkt op de server'
+        Check ((Telefoon-Reden $tc $tSoc $namenT[0]) -eq '' -and (Telefoon-Reden $tc $tSoc $namenT[2]) -match 'afgekeurd' -and (Telefoon-Reden $tc $tSoc $namenT[1]) -match 'opnieuw') 'Clip-poster: alleen de goedgekeurde clip mag gepost worden'
+        Check (@($tc.Keuzes).Count -eq 3 -and @($tc.Keuzes)[0].Stijl -eq 'chaos' -and @($tc.Keuzes)[0].Duim -eq 'op') 'keuzes onthouden om van te leren (met stijl en duim)'
+        # maak-staand maakt de nieuwe versie: andere bytes, briefje weg
+        $mp1 = Join-Path $tSoc ($namenT[1] + ' - staand.mp4')
+        $null = Invoke-Native $ffT @('-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc=size=1080x1920:rate=30', '-f', 'lavfi', '-i', 'sine=frequency=660', '-t', '4', '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest', $mp1)
+        (Get-Item -LiteralPath $mp1).LastWriteTime = (Get-Date).AddMinutes(-10)
+        Remove-Item -LiteralPath $brief
+        $s5 = Telefoon-Sync -CfgMap $tCfg -SocialsMap $tSoc -HulpMap $tHulp -Server $srv -Ffmpeg $ffT
+        $lijst = (Invoke-RestMethod -Uri "$srv/telefoon/clips" -Headers @{ Authorization = "Bearer $sessieT" })
+        $c1 = @($lijst.clips | ? { $_.naam -eq $namenT[1] })[0]
+        Check ($c1.versie -eq 2 -and $c1.status -eq 'keuren' -and $c1.info.ronde -eq 1) "nieuwe versie staat weer bij Keuren op de telefoon (versie $($c1.versie))"
+        # Opnieuw maken lukt niet (origineel weg): briefje verdwijnt, clip blijft gelijk -> weer te keuren
+        & $kies $namenT[1] 'opnieuw' ''
+        [void](Telefoon-Sync -CfgMap $tCfg -SocialsMap $tSoc -HulpMap $tHulp -Server $srv -Ffmpeg $ffT)
+        Check ((Test-Path -LiteralPath $brief) -and [IO.File]::ReadAllText($brief) -match 'ronde=2') 'Opnieuw maken: ronde 2 (elke keer een andere versie)'
+        Remove-Item -LiteralPath $brief
+        $s6 = Telefoon-Sync -CfgMap $tCfg -SocialsMap $tSoc -HulpMap $tHulp -Server $srv -Ffmpeg $ffT
+        $lijst = (Invoke-RestMethod -Uri "$srv/telefoon/clips" -Headers @{ Authorization = "Bearer $sessieT" })
+        Check (@($lijst.clips | ? { $_.naam -eq $namenT[1] })[0].status -eq 'keuren' -and $s6 -match 'kon niet opnieuw gemaakt') 'opnieuw maken mislukt (origineel weg): clip staat weer bij Keuren, niet eeuwig in de maak'
+        # Gepost: clip verdwijnt uit de clipsmap -> van de server
+        foreach ($x in ' - staand.mp4', ' - tekst.txt', ' - info.json') { Remove-Item -LiteralPath (Join-Path $tSoc ($namenT[0] + $x)) }
+        [void](Telefoon-Sync -CfgMap $tCfg -SocialsMap $tSoc -HulpMap $tHulp -Server $srv -Ffmpeg $ffT)
+        $lijst = (Invoke-RestMethod -Uri "$srv/telefoon/clips" -Headers @{ Authorization = "Bearer $sessieT" })
+        $r2 = Invoke-RestMethod -Uri "$srv/test/r2"
+        $tc = Telefoon-Lees $tCfg
+        Check (@($lijst.clips).Count -eq 2 -and $r2.aantal -eq 2 -and -not ($tc.Clips.PSObject.Properties.Name -contains $namenT[0])) 'geposte clip is van de server en uit de opslag gehaald'
+        # Uit: niets meer
+        $tc.Aan = $false; Telefoon-Bewaar $tCfg $tc
+        Check ((Telefoon-Sync -CfgMap $tCfg -SocialsMap $tSoc -HulpMap $tHulp -Server $srv -Ffmpeg $ffT) -eq '') 'uitgezet: de sync doet niets'
+        # Verlopen login
+        $tc.Aan = $true; Telefoon-Bewaar $tCfg $tc; $env:KLIPLAB_TELEFOON_SESSIE = 'verlopen-sessie'
+        Check ((Telefoon-Sync -CfgMap $tCfg -SocialsMap $tSoc -HulpMap $tHulp -Server $srv -Ffmpeg $ffT) -match 'opnieuw in') 'verlopen Kliplab-login: duidelijke melding'
+    } finally {
+        Remove-Item Env:KLIPLAB_TELEFOON_SESSIE -ErrorAction SilentlyContinue
+        try { $nodeT.Kill() } catch { }
+    }
+}
+"== Clip-poster en venster"
+$cpBron = Get-Content -Raw -LiteralPath $src
+Check ($cpBron -match "telefoon\.ps1" -and $cpBron -match 'Telefoon-Reden \$tel \$SocialsDir' -and $cpBron -match 'Telefoon-IsGoed \$tel') 'Clip-poster gebruikt de keuring bij de wachtrij'
+Check ($bron -match "'Clips keuren op je telefoon' \{ Poster-Doe \{ Show-TelefoonKeuren \}") 'Instellingen > Koppelingen heeft "Clips keuren op je telefoon"'
+$chBron = Get-Content -Raw -LiteralPath (Join-Path $repo 'Kliplab/app/clip-hulp.ps1')
+Check ($chBron -match "telefoon\.ps1" -and $chBron -match 'try \{ Volg-Telefoon \}') 'de clip-hulp houdt de telefoon elke minuut bij'
 
 ""
 if ($script:fails) { "MISLUKT: $script:fails test(s)"; exit 1 } else { 'ALLE TESTS GESLAAGD'; exit 0 }
