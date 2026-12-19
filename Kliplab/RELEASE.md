@@ -2,7 +2,15 @@
 
 **Installeren:** download `Kliplab-Setup.exe` hieronder en dubbelklik. Geen beheerdersrechten nodig. Een eerdere versie van Kliplab wordt netjes bijgewerkt; je instellingen en koppelingen blijven staan.
 
-**Nieuw in 1.20.0: tabblad Viraal**
+**Nieuw in 1.21.0: clips keuren op je telefoon**
+- *Kliplab-app op je telefoon (Android en iPhone):* open de link uit *Instellingen > Koppelingen > Clips keuren op je telefoon* (of scan de QR-code), log in met je Kliplab-account en zet de app op je beginscherm. Geen app store nodig.
+- *Elke clip eerst zien:* je pc stuurt elke nieuwe clip uit de wachtrij als kleine voorvertoning naar je telefoon. Daar kies je *Goed, posten*, *Afkeuren*, *Hook wisselen*, *Effecten minder* of *Opnieuw maken*, en geef je een duim omhoog of omlaag.
+- *Opnieuw maken zo vaak als je wilt:* je pc maakt de nieuwe versie en die staat binnen een paar minuten weer op je telefoon. Hook wisselen houdt de stijl en geeft een andere hooktekst (ook zonder Claude); Effecten minder haalt zoom, slow motion en geluidseffecten weg; Opnieuw maken kiest een andere stijl en hook. Elke vorige versie blijft bewaard in *_Oude versies*.
+- *Kliplab onthoudt wat je kiest:* kies je vaak Effecten minder, dan maakt Kliplab nieuwe clips voortaan rustiger. Keur je een stijl of soort hook duidelijk vaker goed, dan krijgen nieuwe clips die vaker.
+- *Pas posten na goedkeuring* (staat aan als je keuren aanzet): alleen clips die je goedkeurde gaan vanzelf online. Een goedgekeurde clip gaat ook met een lage viraal-score. Afgekeurde clips gaan nooit vanzelf.
+- *Melding:* staan Meldingen op je telefoon aan, dan krijg je een melding als er clips klaarstaan; een tik opent de app.
+
+**Ook in 1.20.0: tabblad Viraal**
 - *Alles om viraal te gaan op een plek:* in het menu staat een nieuw tabblad **Viraal** (sneltoets Ctrl+5). Daar staat alles wat Kliplab doet om je clips viraal te laten gaan, in plaats van verspreid over Instellingen en Posten.
 - *Clip-recept:* sterke start, hooktekst, ondertitels, auto-zoom, dode stukken eruit, Pro-bewerking, clipstijl en minimale viraal-score bij elkaar, met bovenaan hoeveel er aan staat. *Recept opslaan* bewaart het meteen, zonder dat Kliplab opnieuw start; met *Oude clips opnieuw maken* krijgen clips die al klaarstaan het recept ook.
 - *Je clips op viraal-score:* alle clips die nog niet gepost zijn, de sterkste bovenaan (70 of hoger in groen), met de gemiddelde score en waarom een clip wordt overgeslagen. Afspelen, Pro-bewerking of opnieuw maken kan direct vanuit de lijst.

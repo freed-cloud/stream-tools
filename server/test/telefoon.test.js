@@ -1,0 +1,188 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { nepD1 } from './nep-d1.js';
+import { nepR2 } from './nep-r2.js';
+import { route } from '../src/index.js';
+import { totp } from '../src/account.js';
+import { leesRange, MAX_CLIPS } from '../src/telefoon.js';
+
+const sleutel = Buffer.alloc(32, 9).toString('base64');
+const base = 'https://kliplab.example';
+const post = (pad, body, token) => new Request(base + pad, { method: 'POST', headers: { 'content-type': 'application/json', ...(token ? { authorization: 'Bearer ' + token } : {}) }, body: JSON.stringify(body) });
+const get = (pad, token, extra = {}) => new Request(pad.startsWith('http') ? pad : base + pad, { headers: { ...(token ? { authorization: 'Bearer ' + token } : {}), ...extra } });
+function unbase32(s) {
+  const a = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'; let bits = 0, v = 0; const out = [];
+  for (const c of s) { v = (v << 5) | a.indexOf(c); bits += 5; if (bits >= 8) { out.push((v >>> (bits - 8)) & 255); bits -= 8; } }
+  return new Uint8Array(out);
+}
+async function sessie(env, email = 'streamer@voorbeeld.nl') {
+  const r = await route(post('/account/registreer', { email, wachtwoord: 'GeheimWachtwoord!7' }), env);
+  const j = await r.json();
+  const b = await route(post('/account/registreer/bevestig', { setup_token: j.setup_token, code: await totp(unbase32(j.geheim), Math.floor(Date.now() / 30000)) }), env);
+  return (await b.json()).sessie;
+}
+function mp4(n = 2000, vul = 1) { const d = new Uint8Array(n).fill(vul); d.set([0, 0, 0, 24, 0x66, 0x74, 0x79, 0x70], 0); return d; }
+const info = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+function upload(naam, token, data = mp4(), i = { titel: 'Dit ging NIET goed', stijl: 'chaos', score: 72, hook: 'Wie zag dit aankomen?' }) {
+  return new Request(`${base}/telefoon/clip?naam=${encodeURIComponent(naam)}`, { method: 'PUT', headers: { authorization: 'Bearer ' + token, 'content-type': 'video/mp4', 'x-kliplab-info': info(i) }, body: data });
+}
+const NAAM = 'Kliplab 2026-12-19 20-01-02 moment 03';
+
+test('zonder inloggen: 401; zonder R2: duidelijke 503 bij uploaden', async () => {
+  const env = { DB: nepD1(), ACCOUNT_SLEUTEL: sleutel };
+  assert.equal((await route(get('/telefoon/clips'), env)).status, 401);
+  const s = await sessie(env);
+  const r = await route(upload(NAAM, s), env);
+  assert.equal(r.status, 503);
+  assert.equal((await r.json()).error, 'opslag_niet_ingesteld');
+  const l = await (await route(get('/telefoon/clips', s), env)).json();
+  assert.equal(l.opslag, false);
+});
+
+test('pc stuurt clip, telefoon ziet hem met afspeelbare link (ook in stukjes voor iPhone)', async () => {
+  const env = { DB: nepD1(), ACCOUNT_SLEUTEL: sleutel, CLIPS: nepR2() };
+  const s = await sessie(env);
+  const data = mp4(5000, 7);
+  const r = await route(upload(NAAM, s, data), env);
+  assert.equal(r.status, 200);
+  assert.equal((await r.json()).versie, 1);
+  const l = await (await route(get('/telefoon/clips', s), env)).json();
+  assert.equal(l.clips.length, 1);
+  const c = l.clips[0];
+  assert.equal(c.status, 'keuren');
+  assert.equal(c.titel, 'Dit ging NIET goed');
+  assert.equal(c.info.stijl, 'chaos');
+  assert.equal(c.info.score, 72);
+  assert.ok(c.video.startsWith(base + '/telefoon/video?'));
+  // Hele video zonder sessie (de link is ondertekend)
+  const v = await route(get(c.video), env);
+  assert.equal(v.status, 200);
+  assert.equal(v.headers.get('content-type'), 'video/mp4');
+  assert.equal(v.headers.get('accept-ranges'), 'bytes');
+  assert.deepEqual(new Uint8Array(await v.arrayBuffer()), data);
+  // Range zoals Safari vraagt
+  const d = await route(get(c.video, '', { range: 'bytes=0-1' }), env);
+  assert.equal(d.status, 206);
+  assert.equal(d.headers.get('content-range'), 'bytes 0-1/5000');
+  assert.equal((await d.arrayBuffer()).byteLength, 2);
+  const eind = await route(get(c.video, '', { range: 'bytes=4990-' }), env);
+  assert.equal(eind.status, 206);
+  assert.equal((await eind.arrayBuffer()).byteLength, 10);
+  assert.equal((await route(get(c.video, '', { range: 'bytes=9000-' }), env)).status, 416);
+  // Geknoeide of verlopen link: geweigerd
+  assert.equal((await route(get(c.video.replace(/sig=[^&]+/, 'sig=nep')), env)).status, 403);
+  const u = new URL(c.video); u.searchParams.set('n', 'Kliplab andere clip');
+  assert.equal((await route(get(u.toString()), env)).status, 403);
+  const oud = new URL(c.video); oud.searchParams.set('tot', String(Date.now() - 1000));
+  assert.equal((await route(get(oud.toString()), env)).status, 403);
+});
+
+test('keuzes gaan als opdracht naar de pc; nieuwe versie is weer te keuren', async () => {
+  const env = { DB: nepD1(), ACCOUNT_SLEUTEL: sleutel, CLIPS: nepR2() };
+  const s = await sessie(env);
+  await route(upload(NAAM, s), env);
+  // Hook wisselen
+  let k = await route(post('/telefoon/keuze', { naam: NAAM, keuze: 'hook' }, s), env);
+  assert.equal(k.status, 200);
+  assert.equal((await k.json()).status, 'bezig');
+  let o = await (await route(get('/telefoon/opdrachten', s), env)).json();
+  assert.deepEqual(o.opdrachten, [{ naam: NAAM, opdracht: 'hook', nr: 1, duim: '' }]);
+  // pc heeft het briefje gezet
+  assert.equal((await route(post('/telefoon/klaar', { naam: NAAM, nr: 1 }, s), env)).status, 200);
+  o = await (await route(get('/telefoon/opdrachten', s), env)).json();
+  assert.equal(o.opdrachten.length, 0);
+  let c = (await (await route(get('/telefoon/clips', s), env)).json()).clips[0];
+  assert.equal(c.status, 'bezig');
+  // nieuwe versie komt binnen
+  const r2 = await route(upload(NAAM, s, mp4(3000, 3), { titel: 'Nieuwe hook', ronde: 1 }), env);
+  assert.equal((await r2.json()).versie, 2);
+  c = (await (await route(get('/telefoon/clips', s), env)).json()).clips[0];
+  assert.equal(c.status, 'keuren');
+  assert.equal(c.titel, 'Nieuwe hook');
+  assert.equal(c.info.ronde, 1);
+  // Goedkeuren met duim omhoog
+  k = await route(post('/telefoon/keuze', { naam: NAAM, keuze: 'goed', duim: 'op' }, s), env);
+  assert.equal((await k.json()).status, 'goed');
+  o = await (await route(get('/telefoon/opdrachten', s), env)).json();
+  assert.deepEqual(o.opdrachten, [{ naam: NAAM, opdracht: 'goed', nr: 2, duim: 'op' }]);
+  // Een nieuwere keuze voordat de pc klaar meldt: de oude "klaar" wist hem niet
+  await route(post('/telefoon/keuze', { naam: NAAM, keuze: 'afkeuren' }, s), env);
+  await route(post('/telefoon/klaar', { naam: NAAM, nr: 2 }, s), env);
+  o = await (await route(get('/telefoon/opdrachten', s), env)).json();
+  assert.equal(o.opdrachten[0].opdracht, 'afkeuren');
+  assert.equal(o.opdrachten[0].duim, 'op');   // duim blijft staan als hij niet meegestuurd wordt
+  // Onzin wordt geweigerd
+  assert.equal((await route(post('/telefoon/keuze', { naam: NAAM, keuze: 'verwijder-alles' }, s), env)).status, 400);
+  assert.equal((await route(post('/telefoon/keuze', { naam: 'Bestaat niet', keuze: 'goed' }, s), env)).status, 404);
+  assert.equal((await route(post('/telefoon/keuze', { naam: '../x', keuze: 'goed' }, s), env)).status, 400);
+});
+
+test('een ander account ziet en wijzigt jouw clips niet', async () => {
+  const env = { DB: nepD1(), ACCOUNT_SLEUTEL: sleutel, CLIPS: nepR2() };
+  const a = await sessie(env, 'a@voorbeeld.nl');
+  const b = await sessie(env, 'b@voorbeeld.nl');
+  await route(upload(NAAM, a), env);
+  assert.equal((await (await route(get('/telefoon/clips', b), env)).json()).clips.length, 0);
+  assert.equal((await route(post('/telefoon/keuze', { naam: NAAM, keuze: 'afkeuren' }, b), env)).status, 404);
+  await route(post('/telefoon/weg', { namen: [NAAM] }, b), env);
+  assert.equal((await (await route(get('/telefoon/clips', a), env)).json()).clips.length, 1);
+});
+
+test('gepost of weg: clip en video worden opgeruimd', async () => {
+  const r2 = nepR2();
+  const env = { DB: nepD1(), ACCOUNT_SLEUTEL: sleutel, CLIPS: r2 };
+  const s = await sessie(env);
+  await route(upload(NAAM, s), env);
+  assert.equal(r2.data.size, 1);
+  const w = await route(post('/telefoon/weg', { namen: [NAAM, 'Kliplab bestaat niet'] }, s), env);
+  assert.equal((await w.json()).weg, 1);
+  assert.equal(r2.data.size, 0);
+  assert.equal((await (await route(get('/telefoon/clips', s), env)).json()).clips.length, 0);
+});
+
+test('geen mp4, te veel clips of zonder naam: geweigerd', async () => {
+  const env = { DB: nepD1(), ACCOUNT_SLEUTEL: sleutel, CLIPS: nepR2() };
+  const s = await sessie(env);
+  assert.equal((await route(upload(NAAM, s, new TextEncoder().encode('<html>geen video</html>')), env)).status, 400);
+  assert.equal((await route(upload('', s), env)).status, 400);
+  for (let i = 0; i < MAX_CLIPS; i++) assert.equal((await route(upload('Kliplab clip ' + i, s), env)).status, 200);
+  assert.equal((await route(upload('Kliplab clip extra', s), env)).status, 409);
+  assert.equal((await route(upload('Kliplab clip 3', s), env)).status, 200);   // bestaande clip bijwerken mag wel
+});
+
+test('leesRange', () => {
+  assert.equal(leesRange(null, 100), null);
+  assert.deepEqual(leesRange('bytes=0-9', 100), { van: 0, tot: 9 });
+  assert.deepEqual(leesRange('bytes=90-', 100), { van: 90, tot: 99 });
+  assert.deepEqual(leesRange('bytes=-10', 100), { van: 90, tot: 99 });
+  assert.deepEqual(leesRange('bytes=50-500', 100), { van: 50, tot: 99 });
+  assert.equal(leesRange('bytes=100-', 100), false);
+  assert.equal(leesRange('bytes=9-3', 100), false);
+});
+
+test('de app zelf: pagina, manifest, service worker, pictogrammen en QR', async () => {
+  const env = {};
+  const h = await route(get('/app'), env);
+  assert.equal(h.status, 200);
+  const html = await h.text();
+  assert.match(html, /<link rel="manifest" href="\/app\/manifest.webmanifest">/);
+  assert.match(html, /apple-touch-icon/);
+  assert.equal((await route(get('/app/'), env)).status, 200);
+  const m = await (await route(get('/app/manifest.webmanifest'), env)).json();
+  assert.equal(m.display, 'standalone');
+  assert.equal(m.start_url, '/app');
+  assert.ok(m.icons.some((i) => i.sizes === '512x512'));
+  const sw = await route(get('/app/sw.js'), env);
+  assert.match(sw.headers.get('content-type'), /javascript/);
+  assert.equal(sw.headers.get('service-worker-allowed'), '/app');
+  for (const p of ['/app/icoon-192.png', '/app/icoon-512.png', '/app/apple-touch-icon.png']) {
+    const r = await route(get(p), env);
+    assert.equal(r.status, 200);
+    const b = new Uint8Array(await r.arrayBuffer());
+    assert.deepEqual([...b.slice(1, 4)], [0x50, 0x4e, 0x47]);   // "PNG"
+  }
+  const q = await (await route(get('/app/qr'), env)).json();
+  assert.equal(q.url, base + '/app');
+  assert.ok(q.qr.length >= 21 && /^[01]+$/.test(q.qr[0]));
+  assert.equal((await route(get('/app/bestaat-niet'), env)).status, 404);
+});

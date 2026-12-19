@@ -7,6 +7,8 @@
 
 import { account } from './account.js';
 import { abonnement } from './abonnement.js';
+import { telefoon } from './telefoon.js';
+import { telefoonApp } from './telefoon-app.js';
 
 const TIKTOK_REDIRECT = 'http://127.0.0.1:53682/tiktok/';
 // Twitch staat voor een app op de pc alleen http://localhost toe; dit adres staat zo in de Twitch-app (dev.twitch.tv).
@@ -30,6 +32,8 @@ export async function route(request, env, doFetch = fetch) {
 
   if (p === '/account' || p.startsWith('/account/')) return account(request, env, p);
   if (p === '/abonnement' || p.startsWith('/abonnement/')) return abonnement(request, env, p);
+  if (p.startsWith('/telefoon/')) return telefoon(request, env, p);
+  if (p === '/app' || p.startsWith('/app/')) return telefoonApp(request, p);
   if (request.method === 'GET' && p === '/') return new Response('Kliplab-server', { headers: { 'content-type': 'text/plain; charset=utf-8' } });
   if (request.method === 'GET' && p === '/config') return json(publicConfig(env));
   if (request.method === 'GET' && p === '/terug/instagram') return instagramTerug(url);

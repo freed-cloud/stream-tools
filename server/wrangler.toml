@@ -27,3 +27,11 @@ PADDLE_SANDBOX = "true"
 # binding = "DB"
 # database_name = "kliplab"
 # database_id = ""
+
+# Clips keuren op de telefoon (/app): de voorvertoningen staan in een R2-bucket. Eenmalig:
+#   wrangler r2 bucket create kliplab-clips      (of in het dashboard: R2 > Create bucket)
+# en haal de # weg. In het dashboard: Worker > Settings > Bindings > Add > R2 bucket, naam CLIPS.
+# Zonder deze binding werkt de telefoonapp wel, maar zonder video's (503 opslag_niet_ingesteld).
+# [[r2_buckets]]
+# binding = "CLIPS"
+# bucket_name = "kliplab-clips"

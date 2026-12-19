@@ -338,8 +338,46 @@ function Kies-HookSoort([string]$naam) {
     $som = Clip-Getal $naam
     $g = Lees-Geleerd
     $beste = ''; if ($g -and $g.hooksoort) { $beste = [string]$g.hooksoort.beste }
+    # Nog niets uit de kijkcijfers: dan de soort die jij op de telefoon het vaakst goedkeurt.
+    $tg = Lees-TelefoonGeleerd
+    if (-not $beste -and $tg -and [string]$tg.beste_hook) { $beste = [string]$tg.beste_hook }
     if ($beste -and $HookSoorten.Contains($beste) -and ($som % 10) -lt 7) { return $beste }
     return @($HookSoorten.Keys)[[int][Math]::Floor($som / 10) % $HookSoorten.Count]
+}
+# Wat Kliplab leerde van je keuzes op de telefoon (telefoon-geleerd.json, geschreven door telefoon.ps1). $null = nog niets.
+function Lees-TelefoonGeleerd {
+    if ($null -eq $script:telGeleerd) {
+        $script:telGeleerd = $false
+        try { $p = Join-Path $cfgMap 'telefoon-geleerd.json'; if (Test-Path -LiteralPath $p) { $script:telGeleerd = Get-Content -LiteralPath $p -Raw -Encoding UTF8 | ConvertFrom-Json } } catch { }
+    }
+    if ($script:telGeleerd) { return $script:telGeleerd } else { return $null }
+}
+# Een andere hooksoort dan $oud (bij Hook wisselen en Opnieuw maken vanaf de telefoon), steeds de volgende.
+function Volgende-HookSoort([string]$oud, [int]$ronde) {
+    $lijst = @($HookSoorten.Keys)
+    $i = [Array]::IndexOf($lijst, $oud)
+    if ($i -lt 0) { $i = (Clip-Getal ([string]$ronde)) % $lijst.Count; return $lijst[$i] }
+    return $lijst[($i + 1) % $lijst.Count]
+}
+# Een andere stijl dan $oud (Opnieuw maken vanaf de telefoon). Elke ronde de volgende van reactie, chaos, filmisch.
+function Andere-Stijl([string]$oud, [int]$ronde) {
+    $lijst = @('reactie', 'chaos', 'filmisch')
+    $andere = @($lijst | Where-Object { $_ -ne $oud })
+    return $andere[[Math]::Max(0, $ronde - 1) % $andere.Count]
+}
+# Effecten minder: dezelfde stijl (ondertitels, kleuren) maar zonder zoom, schokjes, slow motion en geluidseffecten.
+function Rustige-Stijl($stijl) {
+    $r = $stijl.PSObject.Copy()
+    $r.Zoom = 0.0; $r.CamZoom = $false; $r.Schok = 0; $r.Slowmo = 0.0; $r.Bas = 0.0; $r.Woesj = 0.0; $r.Eerder = $false
+    return $r
+}
+# Hooktekst zonder Claude bij Hook wisselen: een andere titel dan de oude hook (een zin uit de clip of een titel
+# die past bij wat er gebeurt). Zonder het emoji-teken, dat tekent de ondertitel-letter niet goed.
+function Andere-Hook($woorden, $kern, [string]$game, [string]$soort, [string]$naam, [string]$oud, [int]$ronde) {
+    $gebruikt = @{}
+    if ($oud) { $gebruikt[(ClipTitel-Sleutel $oud)] = $true; $gebruikt[(ClipTitel-Sleutel ('"' + $oud + '"'))] = $true }
+    $t = Kliplab-ClipTitel -Woorden $woorden -Kern $kern -Game $game -Soort $soort -Naam ($naam + ' hook ' + $ronde) -Gebruikt $gebruikt
+    return (([string]$t.Titel) -replace '\s*[^\x00-\x7F\p{L}\p{N}\p{P}]+\s*$', '').Trim()
 }
 # Zoom bij deze clip? 4 van de 5 clips wel, 1 niet (om te vergelijken). Houden clips zonder zoom kijkers
 # beter vast, dan andersom: nog maar 1 van de 5 met zoom.
@@ -394,6 +432,9 @@ function Kies-ClipStijl([string]$naam, [string]$game, [bool]$cam) {
             if ($p -and $ClipStijlen.Contains([string]$p.Value)) { $basis = [string]$p.Value }
         }
     }
+    # Op de telefoon keur je de ene stijl duidelijk vaker goed dan de andere: die stijl als basis (jouw smaak gaat voor).
+    $tg = Lees-TelefoonGeleerd
+    if ($tg -and [string]$tg.beste_stijl -and $ClipStijlen.Contains([string]$tg.beste_stijl) -and [string]$tg.beste_stijl -ne 'klassiek') { $basis = [string]$tg.beste_stijl }
     $som = Clip-Getal ($naam + ' stijl')
     if (($som % 4) -ne 0) { return $basis }
     $andere = @('reactie', 'chaos', 'filmisch') | Where-Object { $_ -ne $basis }
@@ -1132,6 +1173,14 @@ function Op-Lijst([string]$regel) {
 }
 
 # ---------- opnieuw maken ----------
+# Een briefje in Hulp\opnieuw. Regels (elk optioneel): "pro", "keuze=hook|rustig|opnieuw" (van de telefoon) en "ronde=N"
+# (de hoeveelste keer dat de clip vanaf de telefoon opnieuw gemaakt wordt; elke ronde geeft een andere versie).
+function Lees-Briefje([string]$pad) {
+    $t = ''; try { $t = [IO.File]::ReadAllText($pad) } catch { }
+    $k = ''; if ($t -match '(?m)^\s*keuze\s*=\s*(hook|rustig|opnieuw)\s*$') { $k = $Matches[1] }
+    $r = 0; if ($t -match '(?m)^\s*ronde\s*=\s*(\d{1,6})\s*$') { $r = [int]$Matches[1] }
+    return [pscustomobject]@{ Pro = [bool]($t -match '(?m)^\s*pro\s*$'); Keuze = $k; Ronde = $r }
+}
 function Klaar-Opnieuw([string]$naam) { Remove-Item -LiteralPath (Join-Path $opnieuwMap ($naam + '.txt')) -Force -ErrorAction SilentlyContinue }
 # Muziekversies van deze clip in "Vandaag posten" (de .txt heeft dan een regel "Origineel: <naam>").
 function Zoek-Vandaagversies([string]$naam) {
@@ -1213,9 +1262,8 @@ foreach ($f in @(Get-ChildItem -LiteralPath $opnieuwMap -File -Filter '*.txt' -E
         try { if (Test-Path -LiteralPath $nw) { Remove-Item -LiteralPath $f.FullName } else { Move-Item -LiteralPath $f.FullName -Destination $nw } } catch { }
     }
     # Staat er "pro" in het briefje, dan wordt de clip opnieuw gemaakt met de Pro-bewerking.
-    $isPro = $false
-    try { $isPro = [bool]([IO.File]::ReadAllText($f.FullName) -match '(?m)^\s*pro\s*$') } catch { }
-    $opnieuw[(Kliplab-Clipnaam $f.BaseName)] = $isPro
+    # Briefjes van de telefoon (Clips keuren) hebben "keuze=hook|rustig|opnieuw" en "ronde=N" (zie Lees-Briefje).
+    $opnieuw[(Kliplab-Clipnaam $f.BaseName)] = Lees-Briefje $f.FullName
 }
 
 # Nieuwe clips zoeken
@@ -1237,8 +1285,10 @@ foreach ($m in @($f9Map, $aiMap, (Join-Path $aiMap '_Originelen'), $opnameMap)) 
         }
         if ($f.LastWriteTime -gt (Get-Date).AddMinutes(-2)) { continue }     # wordt nog geschreven
         $soort = 'F9-clip'; if ($n -match ' moment \d+$') { $soort = 'AI-clip' }
-        $isPro = $proAltijd -or ($isOpnieuw -and [bool]$opnieuw[$n])
-        [void]$nieuw.Add([pscustomobject]@{ Naam = $n; Pad = $f.FullName; Soort = $soort; Grootte = $f.Length; Opnieuw = $isOpnieuw; Pro = $isPro })
+        $br = $null; if ($isOpnieuw) { $br = $opnieuw[$n] }
+        $isPro = $proAltijd -or ($br -and $br.Pro)
+        $keuze = $(if ($br) { $br.Keuze } else { '' }); $ronde = $(if ($br) { $br.Ronde } else { 0 })
+        [void]$nieuw.Add([pscustomobject]@{ Naam = $n; Pad = $f.FullName; Soort = $soort; Grootte = $f.Length; Opnieuw = $isOpnieuw; Pro = $isPro; Keuze = $keuze; Ronde = $ronde })
     }
 }
 # Briefjes van clips waarvan het origineel nergens meer staat: weghalen, anders blijven ze hangen.
@@ -1275,8 +1325,22 @@ $basisViraal = @{ SterkeStart = $sterkeStart; Hook = $hookAan; Onder = $ondertit
 foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $Max)) {
     $n = $clip.Naam
     $pro = [bool]$clip.Pro
+    # Vanaf de telefoon (Clips keuren): wat had de vorige versie? Hook wisselen houdt de stijl, Effecten minder zet
+    # de effecten uit, Opnieuw maken kiest een andere stijl en hook. Elke ronde geeft een andere versie.
+    $telKeuze = [string]$clip.Keuze; $telRonde = [int]$clip.Ronde
+    $oudInfo = $null
+    if ($telKeuze) { try { $oi = Join-Path $socials ($n + ' - info.json'); if (Test-Path -LiteralPath $oi) { $oudInfo = Get-Content -LiteralPath $oi -Raw -Encoding UTF8 | ConvertFrom-Json } } catch { } }
+    $rustig = ($telKeuze -eq 'rustig') -or ($telKeuze -eq 'hook' -and $oudInfo -and [bool]$oudInfo.rustig)
+    if (-not $telKeuze) {
+        # Kiest de streamer op de telefoon vaak Effecten minder, dan maakt Kliplab nieuwe clips voortaan rustiger.
+        $tg = Lees-TelefoonGeleerd
+        if ($tg -and [bool]$tg.rustiger -and -not $clip.Opnieuw) { $rustig = $true }
+    }
+    if ($telKeuze -eq 'hook' -and $oudInfo -and [bool]$oudInfo.pro) { $pro = $true }
+    if ($rustig) { $pro = $false }
+    if ($telKeuze) { Zeg ('  Vanaf de telefoon: ' + @{ hook = 'andere hook'; rustig = 'minder effecten'; opnieuw = 'opnieuw maken' }[$telKeuze] + ' (ronde ' + $telRonde + ').') }
     $sterkeStart = $basisViraal.SterkeStart -or $pro; $hookAan = $basisViraal.Hook -or $pro; $ondertitelsAan = $basisViraal.Onder -or $pro
-    $autoZoom = $basisViraal.Zoom -or $pro; $stiltesKnippen = $basisViraal.Stiltes -or $pro
+    $autoZoom = ($basisViraal.Zoom -or $pro) -and -not $rustig; $stiltesKnippen = $basisViraal.Stiltes -or $pro
     if ($pro) { Zeg ('  Pro-bewerking voor ' + $n + '.') }
     if ($clip.Opnieuw) { Zeg ('Staande clip opnieuw maken: ' + $n + ' (' + $clip.Soort + ')...') }
     else { Zeg ('Staande clip: ' + $n + ' (' + $clip.Soort + ') bekijken...') }
@@ -1351,7 +1415,10 @@ foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $M
 
     $titelInfo = Zoek-Titel $clip
     $oordeel = $null
+    if ($telKeuze -eq 'hook' -or $telKeuze -eq 'opnieuw') { $hookAan = $true }
     $hookSoort = ''; if ($hookAan) { $hookSoort = Kies-HookSoort $n }
+    $oudeHook = $(if ($oudInfo) { [string]$oudInfo.hook } else { '' })
+    if ($telKeuze -eq 'hook' -or $telKeuze -eq 'opnieuw') { $hookSoort = Volgende-HookSoort $(if ($oudInfo) { [string]$oudInfo.hooksoort } else { '' }) $telRonde }
     if (-not $reden -and $sleutel) {
         $oordeel = Vraag-Claude $sleutel $clip.Pad $plan.Start $plan.Eind $a $titelInfo $gezegd $hookSoort
         if ($oordeel -and $oordeel.saai -eq $true) {
@@ -1363,6 +1430,8 @@ foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $M
             $reden = 'volgens Claude niet grappig of spannend genoeg (' + [string]$oordeel.grappig + ' van 10)'
         }
     }
+    # Vanaf de telefoon gevraagd: de streamer wil deze clip, dus niet afwijzen als saai.
+    if ($telKeuze -and $reden) { Zeg ('  (Claude vond hem saai: ' + $reden + '. Toch gemaakt, want je vroeg erom op je telefoon.)'); $reden = '' }
     if ($reden) {
         $reden = ($reden -replace '[\(\)\r\n]', ' ').Trim()
         if ($clip.Opnieuw) {
@@ -1385,6 +1454,8 @@ foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $M
         elseif ($titelInfo) { $hook = [string]$titelInfo.Titel; $hookSoort = 'titel' }
     }
     if (-not $hook) { $hookSoort = '' }
+    # Hook wisselen of opnieuw maken, en Claude gaf geen (andere) hook: zelf een andere hooktekst kiezen (zie verderop).
+    $andereHookNodig = (($telKeuze -eq 'hook' -or $telKeuze -eq 'opnieuw') -and ((-not $hook) -or ($oudeHook -and (ClipTitel-Sleutel $hook) -eq (ClipTitel-Sleutel $oudeHook))))
 
     # Webcam zoeken en de staande video maken
     $midden = $plan.Start + ($plan.Eind - $plan.Start) / 2
@@ -1398,8 +1469,17 @@ foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $M
     # Zo krijgt de clip ook de stijl die bij die game past, en staat de game in de tekst en in info.json.
     if (-not $game) { try { $game = Kliplab-StreamGame $hulp $n } catch { } }
     $stijlNaam = Kies-ClipStijl $n $game ([bool]$cam)
+    $oudeStijl = $(if ($oudInfo) { [string]$oudInfo.stijl } else { '' })
+    if ($telKeuze -eq 'opnieuw') { $stijlNaam = Andere-Stijl $oudeStijl $telRonde }
+    elseif ($telKeuze -and $oudeStijl -and $ClipStijlen.Contains($oudeStijl)) { $stijlNaam = $oudeStijl }   # hook of rustig: zelfde stijl
     if ($pro -and $stijlNaam -eq 'klassiek') { $stijlNaam = Game-Stijl $game ([bool]$cam) }   # Pro is nooit de oude stijl
     $stijl = $ClipStijlen[$stijlNaam]
+    if ($rustig) { $stijl = Rustige-Stijl $stijl }
+    if ($andereHookNodig) {
+        $momSoort = $(if ($mi -and $mi.Soort) { [string]$mi.Soort } else { '' })
+        $ah = Andere-Hook $woorden (@(Kies-Kern $oordeel $woorden)) $game $momSoort $n $oudeHook $telRonde
+        if ($ah) { $hook = $ah; $hookSoort = 'titel' }
+    }
     $piekOrig = $null; if ($vi -and $null -ne $vi.piek -and [string]$vi.piek -ne '') { $piekOrig = [double]$vi.piek }
     $loopEinde = $false
     if ($stijl.Loop) {
@@ -1554,6 +1634,7 @@ foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $M
         waarom = $(if ($oordeel) { [string]$oordeel.waarom } else { '' })
         keuze = $(if ($vi) { [string]$vi.keuze } else { '' }); gemaakt = (Get-Date).ToString('yyyy-MM-dd HH:mm', $inv)
         twitch = $twitch
+        rustig = [bool]$rustig; telefoon = $telKeuze; ronde = $telRonde
     }
     try { [IO.File]::WriteAllText($infoPad, (([pscustomobject]$info) | ConvertTo-Json -Depth 3), (New-Object System.Text.UTF8Encoding($false))) } catch { Zeg ('  Score bewaren lukte niet: ' + $_.Exception.Message) }
 
