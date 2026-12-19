@@ -122,6 +122,9 @@ if ($AlsModule -or (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'Stream-app.
 if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'kluis.ps1')) { . (Join-Path $PSScriptRoot 'kluis.ps1') }
 # Twitch-clips: wanneer gebeurde een moment, en in welke opgeslagen uitzending zit het.
 . (Join-Path $PSScriptRoot 'twitch-clips.ps1')
+# Clips keuren op je telefoon: welke clips zijn goedgekeurd of afgekeurd (telefoon.json in de Kliplab-gegevensmap).
+. (Join-Path $PSScriptRoot 'telefoon.ps1')
+$script:TelefoonMap = $(if ($env:CLIPPOSTER_TESTROOT) { Join-Path (Join-Path $env:CLIPPOSTER_TESTROOT 'AppData') 'Kliplab' } else { Join-Path $env:APPDATA 'Kliplab' })
 
 function Write-Log([string]$t) {
     $line = '{0}  {1}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $t
@@ -896,6 +899,7 @@ function Get-AllClips {
     }
 
     $profiel = Get-KanaalProfiel
+    $tel = Telefoon-Lees $script:TelefoonMap
     foreach ($c in $list) {
         $s = Get-State $c.Key
         $c.YouTubeId = [string]$s.youtube
@@ -911,6 +915,12 @@ function Get-AllClips {
             $c.Label = [string]$info.label; $c.Soort = [string]$info.soort; $c.Hook = [string]$info.hook
             $min = [int]$script:Cfg.MinScore
             if ($min -gt 0 -and $c.Score -ge 0 -and $c.Score -lt $min -and -not $c.Gepost) { $c.Zwak = $true }
+        }
+        # Clips keuren op je telefoon: goedgekeurd = mag (ook met een lage score), afgekeurd of nog niet gekeurd = wacht.
+        if (-not $c.Gepost -and $c.Bron -eq 'Socials') {
+            $tn = ((Split-Path $c.Mp4 -Leaf) -replace '\s*-\s*staand\.mp4$', '')
+            if (Telefoon-IsGoed $tel $tn) { $c.Zwak = $false }
+            elseif (-not $c.Probleem) { $rd = Telefoon-Reden $tel $SocialsDir $tn; if ($rd) { $c.Probleem = $rd } }
         }
         Set-KanaalRegels $c $profiel
     }
@@ -2180,6 +2190,8 @@ function Invoke-AutoPost {
         $zw = @($all | Where-Object { $_.Zwak -and -not $_.Gepost -and -not $_.Probleem }).Count
         $extraZwak = ''; if ($zw) { $extraZwak = (' ({0} zwakke clips overgeslagen: die kun je met de hand posten.)' -f $zw) }
         $extraZwak += (Get-GeenGameTekst $all)
+        $wachtTel = @($all | Where-Object { -not $_.Gepost -and [string]$_.Probleem -match 'telefoon' }).Count
+        if ($wachtTel) { $extraZwak += (' {0} clip(s) wachten op je keuring op de telefoon.' -f $wachtTel) }
         Write-Log ('Geen clips meer in de wachtrij. Zet nieuwe clips klaar.' + $extraZwak)
         $vandaag = Get-Date -Format 'yyyy-MM-dd'
         if ([string]$script:Cfg.LeegGemeld -ne $vandaag) { Send-Phone ($Merk + ': wachtrij leeg') ('Er staan geen clips meer klaar om te posten. Zet nieuwe clips klaar.' + $extraZwak) 'high'; Set-Prop $script:Cfg 'LeegGemeld' $vandaag; Save-Cfg }
@@ -4358,6 +4370,104 @@ function Show-Twitch {
     [void]$d.ShowDialog($form)
 }
 
+# Clips keuren op je telefoon: aanzetten, en de link (met QR-code) naar de webapp op de Kliplab-server.
+function Get-TelefoonStand {
+    $t = Telefoon-Lees $script:TelefoonMap
+    $tel = @{ nieuw = 0; keuren = 0; goed = 0; afgekeurd = 0; bezig = 0 }
+    foreach ($p in $t.Clips.PSObject.Properties) { $st = [string]$p.Value.Status; if ($tel.ContainsKey($st)) { $tel[$st]++ } }
+    return [pscustomobject]@{ T = $t; Tel = $tel; Ingelogd = [bool](Telefoon-Sessie $script:TelefoonMap) }
+}
+function Get-TelefoonTekst {
+    $s = Get-TelefoonStand
+    if (-not $s.T.Aan) { return 'uit' }
+    $w = $(if ($s.T.VoorPosten) { 'posten na goedkeuring' } else { 'posten gaat door, afgekeurde clips niet' })
+    return ('aan ({0}; {1} te keuren, {2} goedgekeurd)' -f $w, ($s.Tel.keuren + $s.Tel.nieuw), $s.Tel.goed)
+}
+function Show-TelefoonKeuren {
+    $link = $KliplabServer + '/app'
+    $d = New-Object System.Windows.Forms.Form
+    if (Get-Command Kliplab-DonkereTitel -ErrorAction SilentlyContinue) { Kliplab-DonkereTitel $d }
+    $d.Text = 'Clips keuren op je telefoon - Kliplab'
+    $d.StartPosition = 'CenterParent'; $d.FormBorderStyle = 'FixedDialog'; $d.MaximizeBox = $false; $d.MinimizeBox = $false
+    $d.BackColor = $Kleur.Bg; $d.ForeColor = $Kleur.Text; $d.Font = $Letter.Body
+    $cd = New-Card $d 16 16 668 420
+    $null = New-Lbl $cd 'Clips keuren op je telefoon' 20 14 $Letter.Big $Kleur.Text
+    $uitleg = New-Lbl $cd ('Kliplab stuurt elke nieuwe clip naar de Kliplab-app op je telefoon (Android en iPhone). Daar kies je: Goed, ' +
+        'Afkeuren, Hook wisselen, Effecten minder of Opnieuw maken (zo vaak als je wilt), en een duim omhoog of omlaag. ' +
+        'Je pc maakt de nieuwe versie en Kliplab onthoudt wat je kiest. Je logt in met je Kliplab-account.') 20 52 $Letter.Body $Kleur.Muted
+    $uitleg.MaximumSize = New-Object System.Drawing.Size(400, 0); $uitleg.AutoSize = $true
+    $y = [Math]::Max($uitleg.Bottom + 14, 200)
+    $qr = New-Object System.Windows.Forms.PictureBox; $qr.Location = New-Object System.Drawing.Point(440, 52); $qr.Size = New-Object System.Drawing.Size(208, 208); $qr.SizeMode = 'CenterImage'; $qr.BackColor = [System.Drawing.Color]::White
+    $cd.Controls.Add($qr)
+    $qrTekst = New-Lbl $cd 'Scan met je telefoon' 440 266 $Letter.Small $Kleur.Muted
+    $y = [Math]::Max($y, 300)
+    $chkAan = New-Vink $cd 'Clips naar mijn telefoon sturen om te keuren' 20 $y
+    $y += $chkAan.Height + 8
+    $chkVoor = New-Vink $cd 'Pas posten nadat ik een clip heb goedgekeurd' 20 $y
+    $y += $chkVoor.Height + 12
+    $lblLink = New-Lbl $cd $link 20 $y $Letter.Body $Kleur.Accent
+    $y += $lblLink.Height + 10
+    $btnKopie = New-Btn $cd 'Link kopiëren' 20 $y 170 40 $Kleur.Input $null
+    $btnStuur = New-Btn $cd 'Link naar mijn telefoon sturen' 198 $y 270 40 $Kleur.Input $null
+    $btnOpen = New-Btn $cd 'Openen' 476 $y 120 40 $Kleur.Input $null
+    $y += 52
+    $lblStand = New-Lbl $cd '' 20 $y $Letter.Small $Kleur.Muted
+    $lblStand.MaximumSize = New-Object System.Drawing.Size(628, 0); $lblStand.AutoSize = $true
+    $cd.Height = $y + 60
+    $lblSt = New-Lbl $d '' 16 ($cd.Bottom + 14) $Letter.Small $Kleur.Text
+    $lblSt.AutoSize = $false; $lblSt.Size = New-Object System.Drawing.Size(500, 48)
+    $btnKlaar = New-Btn $d 'Klaar' 544 ($cd.Bottom + 18) 140 40 $Kleur.Card $null
+    $d.ClientSize = New-Object System.Drawing.Size(700, ($cd.Bottom + 76))
+    $btnKlaar.Add_Click({ $d.Close() })
+    # QR-code van de link (de server maakt hem; zonder internet alleen de link).
+    try {
+        if (Get-Command Maak-QrBeeld -ErrorAction SilentlyContinue) {
+            $q = Invoke-RestMethod -Uri ($KliplabServer + '/app/qr') -TimeoutSec 8
+            $rijen = @($q.qr | ForEach-Object { [string]$_ })
+            if ($rijen.Count) { $px = [Math]::Max(2, [Math]::Floor(200 / ($rijen.Count + 8))); $qr.Image = Maak-QrBeeld $rijen $px }
+        }
+    } catch { }
+    if (-not $qr.Image) { $qr.Visible = $false; $qrTekst.Visible = $false }
+    $ververs = {
+        $s = Get-TelefoonStand
+        $chkAan.Checked = [bool]$s.T.Aan
+        $chkVoor.Checked = [bool]$s.T.VoorPosten; $chkVoor.Enabled = [bool]$s.T.Aan
+        $btnStuur.Enabled = [bool]$script:Cfg.NtfyTopic
+        $regels = @()
+        if (-not $s.Ingelogd) { $regels += 'Let op: log in Kliplab in met je Kliplab-account (dat vraagt Kliplab bij het openen). Zonder account kan je pc geen clips naar je telefoon sturen.' }
+        if ($s.T.Aan) { $regels += ('Nu: {0} te keuren, {1} goedgekeurd, {2} afgekeurd, {3} in de maak. Nieuwe clips gaan elke minuut mee met de clip-hulp (die moet dus aan staan).' -f ($s.Tel.keuren + $s.Tel.nieuw), $s.Tel.goed, $s.Tel.afgekeurd, $s.Tel.bezig) }
+        if (-not $script:Cfg.NtfyTopic) { $regels += 'Tip: zet ook Meldingen op je telefoon aan, dan krijg je een melding als er clips klaarstaan om te keuren.' }
+        $lblStand.Text = ($regels -join "`r`n")
+    }
+    $bewaar = {
+        $t = Telefoon-Lees $script:TelefoonMap
+        $t.Aan = [bool]$chkAan.Checked; $t.VoorPosten = [bool]$chkVoor.Checked
+        if (-not [string]$t.Map) { $t.Map = $SocialsDir }
+        Telefoon-Bewaar $script:TelefoonMap $t
+        Write-Log ('Clips keuren op je telefoon: ' + $(if ($t.Aan) { 'aan' } else { 'uit' }) + $(if ($t.Aan -and $t.VoorPosten) { ', posten na goedkeuring' } else { '' }) + '.')
+    }
+    $chkAan.Add_Click({
+        & $bewaar; & $ververs
+        $lblSt.ForeColor = $Kleur.Text
+        $lblSt.Text = $(if ($chkAan.Checked) { 'Aan. Je pc stuurt de clips uit de wachtrij binnen een paar minuten naar je telefoon.' } else { 'Uit. Clips gaan weer zonder keuring de wachtrij in.' })
+    })
+    $chkVoor.Add_Click({ & $bewaar; & $ververs })
+    $btnKopie.Add_Click({ try { Set-Clipboard -Value $link; $lblSt.Text = 'De link staat op je klembord.' } catch { $lblSt.Text = $link } })
+    $btnOpen.Add_Click({ try { Start-Process $link } catch { } })
+    $btnStuur.Add_Click({
+        $ok = $false
+        if (-not $env:CLIPPOSTER_TESTROOT -and $script:Cfg.NtfyTopic) {
+            try {
+                Invoke-RestMethod -TimeoutSec 15 -Method Post -Uri ('https://ntfy.sh/' + $script:Cfg.NtfyTopic) -Body ([Text.Encoding]::UTF8.GetBytes('Tik hier om de Kliplab-app te openen. Zet hem daarna op je beginscherm.')) `
+                    -Headers @{ Title = 'Kliplab op je telefoon'; Tags = 'clapper'; Click = $link } -ContentType 'text/plain; charset=utf-8' | Out-Null
+                $ok = $true
+            } catch { }
+        } elseif ($env:CLIPPOSTER_TESTROOT) { $ok = $true }
+        $lblSt.Text = $(if ($ok) { 'Verstuurd: tik op de melding op je telefoon.' } else { 'Versturen lukte niet. Is er internet?' })
+    })
+    & $ververs
+    [void]$d.ShowDialog($form)
+}
 function Show-Telefoon {
     $topic = [string]$script:Cfg.NtfyTopic
     $msg = "Meldingen op je telefoon:`n`n1. Installeer de gratis app 'ntfy' (Play Store / App Store).`n2. Tik op + en abonneer je op dit onderwerp:`n`n      $topic`n`n3. Klik hierna op OK: dan stuurt $($MerkDe) een testmelding.`n`nJe krijgt een melding bij elke post, als iets mislukt, als posten op pauze gaat en als de wachtrij leeg is.`n(Het onderwerp staat ook op je klembord. Houd het geheim: iedereen die het kent kan je meldingen lezen.)"

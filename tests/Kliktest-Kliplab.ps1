@@ -337,6 +337,57 @@ finally {
     try { Ververs-Koppelingen } catch { }
     $script:klikSluiter.Start()
 }
+# Clips keuren op je telefoon (1.21.0): het venster openen, beide vinkjes aan- en uitklikken (bewaard in telefoon.json),
+# link kopieren en naar de telefoon sturen. "Openen" niet (opent de browser).
+$script:klikSluiter.Stop()
+try {
+    $script:tkFout = ''; $script:tkGedaan = $false
+    $tm = New-Object System.Windows.Forms.Timer; $tm.Interval = 300
+    $tm.Add_Tick({
+        $f = @([System.Windows.Forms.Application]::OpenForms | Where-Object { $_.Text -like 'Clips keuren op je telefoon*' -and $_.Visible }) | Select-Object -First 1
+        if (-not $f) { return }
+        $this.Stop()
+        try {
+            $klik = [System.Windows.Forms.CheckBox].GetMethod('OnClick', [Reflection.BindingFlags]'NonPublic,Instance')
+            $aan = Zoek-Ctl $f 'Clips naar mijn telefoon sturen om te keuren'
+            $voor = Zoek-Ctl $f 'Pas posten nadat ik een clip heb goedgekeurd'
+            if (-not $aan -or -not $voor) { throw 'vinkjes ontbreken' }
+            if ($aan.Checked -or $voor.Enabled) { throw 'standaard hoort keuren uit te staan (en het tweede vinkje grijs)' }
+            [void]$klik.Invoke($aan, @([EventArgs]::Empty)); [System.Windows.Forms.Application]::DoEvents()
+            $t = Telefoon-Lees $script:TelefoonMap
+            if (-not $t.Aan -or -not $t.VoorPosten -or -not $voor.Enabled -or -not $voor.Checked) { throw 'aanzetten werd niet bewaard, of "pas posten na goedkeuring" staat niet standaard aan' }
+            if ([string]$t.Map -ne $SocialsDir) { throw ('verkeerde clipsmap bewaard: ' + $t.Map) }
+            $script:klikRegels.Add('TELEFOON   Clips keuren aan: bewaard, "pas posten na goedkeuring" staat aan, clipsmap ' + $t.Map)
+            [void]$klik.Invoke($voor, @([EventArgs]::Empty)); [System.Windows.Forms.Application]::DoEvents()
+            if ((Telefoon-Lees $script:TelefoonMap).VoorPosten) { throw '"pas posten na goedkeuring" uitzetten werd niet bewaard' }
+            [void]$klik.Invoke($voor, @([EventArgs]::Empty)); [System.Windows.Forms.Application]::DoEvents()
+            if (-not (Telefoon-Lees $script:TelefoonMap).VoorPosten) { throw '"pas posten na goedkeuring" weer aanzetten werd niet bewaard' }
+            $script:klikRegels.Add('TELEFOON   vinkje "pas posten na goedkeuring" uit en weer aan: bewaard')
+            (Zoek-Ctl $f 'Link kopiëren').PerformClick(); [System.Windows.Forms.Application]::DoEvents()
+            $kb = ''; try { $kb = [System.Windows.Forms.Clipboard]::GetText() } catch { }
+            if ($kb -notmatch '/app$') { throw ('Link kopiëren zette geen app-link op het klembord: ' + $kb) }
+            $script:klikRegels.Add('TELEFOON   Link kopiëren: ' + $kb)
+            $stuur = Zoek-Ctl $f 'Link naar mijn telefoon sturen'
+            if ($stuur.Enabled) { $stuur.PerformClick(); [System.Windows.Forms.Application]::DoEvents(); $script:klikRegels.Add('TELEFOON   Link naar mijn telefoon sturen: aangeklikt (in de test niet echt verstuurd)') }
+            else { $script:klikRegels.Add('TELEFOON   Link naar mijn telefoon sturen: grijs, want Meldingen op je telefoon staat niet aan') }
+            Save-Shot $f (Join-Path $schermMap 'kliplab-telefoon-keuren.png')
+        } catch { $script:tkFout = $_.Exception.Message + ' (regel ' + $_.InvocationInfo.ScriptLineNumber + ')' }
+        $script:tkGedaan = $true; $f.Close()
+    })
+    $tm.Start()
+    try { Show-TelefoonKeuren } finally { $tm.Stop(); $tm.Dispose() }
+    if (-not $script:tkGedaan) { $script:klikFouten.Add('Clips keuren op je telefoon: venster ging niet open') }
+    if ($script:tkFout) { $script:klikFouten.Add('Clips keuren op je telefoon: ' + $script:tkFout) }
+    Ververs-Koppelingen
+    if ($lKoppel.Text -notlike '*Clips keuren op je telefoon: aan (posten na goedkeuring*') { $script:klikFouten.Add('Instellingen: koppelingen tonen Clips keuren niet als aan: ' + $lKoppel.Text) }
+    else { $script:klikRegels.Add('TELEFOON   Instellingen > Koppelingen toont: Clips keuren op je telefoon aan') }
+} catch { $script:klikFouten.Add('Clips keuren op je telefoon: ' + $_.Exception.Message + ' (regel ' + $_.InvocationInfo.ScriptLineNumber + ')') }
+finally {
+    # Weer uit, zodat de rest van de kliktest posten zoals altijd test.
+    try { $t = Telefoon-Lees $script:TelefoonMap; $t.Aan = $false; Telefoon-Bewaar $script:TelefoonMap $t } catch { }
+    try { Ververs-Koppelingen } catch { }
+    $script:klikSluiter.Start()
+}
 # Wacht tot een kanaalwissel (kleurovergang en kaartje) klaar is.
 function Wacht-Overgang {
     for ($i = 0; $i -lt 60 -and $script:Overgang; $i++) { [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 50 }

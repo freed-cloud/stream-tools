@@ -35,3 +35,19 @@ CREATE TABLE IF NOT EXISTS abonnementen (
   tot TEXT,
   bijgewerkt INTEGER NOT NULL
 );
+-- Clips keuren op de telefoon (/telefoon/...). De video's zelf staan in R2 (binding CLIPS).
+CREATE TABLE IF NOT EXISTS telefoon_clips (
+  user_id INTEGER NOT NULL,
+  naam TEXT NOT NULL,
+  titel TEXT NOT NULL DEFAULT '',
+  info TEXT NOT NULL DEFAULT '{}',
+  versie INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'keuren',
+  opdracht TEXT,
+  nr INTEGER NOT NULL DEFAULT 0,
+  duim TEXT NOT NULL DEFAULT '',
+  grootte INTEGER NOT NULL DEFAULT 0,
+  gemaakt INTEGER NOT NULL,
+  bijgewerkt INTEGER NOT NULL,
+  PRIMARY KEY (user_id, naam)
+);
