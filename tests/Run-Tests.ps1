@@ -2124,6 +2124,10 @@ Check ($chBron -match "telefoon\.ps1" -and $chBron -match 'try \{ Volg-Telefoon 
     Check (@(Beoordeel-Bestemmingen $b @('Kick') -Log $log -Live $log.Live | Where-Object { $_.Level -eq 'WARN' -and $_.Name -eq 'Kick: verbinding hapert' }).Count -eq 1) 'Kick valt weg en verbindt opnieuw: oranje'
     $log = Lees-StreamLog ($goed + "`r`n18:00:00.000: [rtmp stream: 'k1-kick-1'] User stopped the stream`r`n18:00:00.100: ==== Streaming Stop ================================================")
     Check (-not $log.Live) 'na Streaming Stop: niet meer live'
+    $log = Lees-StreamLog ($goed + "`r`n18:00:00.000: [rtmp stream: 'k1-kick-1'] User stopped the stream`r`n18:00:00.001: [rtmp stream: 't1-twitch-1'] User stopped the stream`r`n18:00:00.002: [rtmp stream: 'rtmp multitrack video'] User stopped the stream")
+    Check (-not $log.Live) 'alles gestopt en OBS dicht zonder Streaming Stop: niet meer live'
+    # Elke regel apart door de pijplijn (niet als een blok)
+    Check (@(Beoordeel-Bestemmingen $b @('Twitch', 'Kick') -Bereikbaar $altijd | Where-Object { $_.Level -eq 'OK' }).Count -eq 2 -and @(Beoordeel-Bestemmingen $b @('Twitch', 'Kick') -Bereikbaar $altijd).Count -eq 3) 'uitkomst: precies 3 losse regels (2 OK, 1 waarschuwing)'
     $log = Lees-StreamLog ($goed -replace "\(1\.2\.3\.5\) successful", 'failed: -2')
     Check (@(Beoordeel-Bestemmingen $b @('Kick') -Log $log -Live $log.Live | Where-Object { $_.Level -eq 'FAIL' -and $_.Detail -match 'foutcode -2' }).Count -eq 1) 'Kick weigert de stream: rood met foutcode'
     # Logboek lezen terwijl OBS er nog in schrijft

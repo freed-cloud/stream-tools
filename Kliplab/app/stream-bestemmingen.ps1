@@ -105,6 +105,8 @@ function Lees-StreamLog([string]$tekst) {
         elseif ($rest -match '^Reconnected') { $r.Uitvoer[$naam] = 'verbonden' }
         elseif ($rest -match '^User stopped the stream') { $r.Uitvoer[$naam] = 'gestopt' }
     }
+    # OBS dicht zonder regel 'Streaming Stop': is alles gestopt, dan ben je niet meer live.
+    if ($r.Live -and $r.Uitvoer.Count -and -not @($r.Uitvoer.Values | Where-Object { $_ -ne 'gestopt' }).Count) { $r.Live = $false }
     return $r
 }
 
@@ -135,7 +137,7 @@ function Beoordeel-Bestemmingen($Bestemmingen, [string[]]$Verwacht = @(), [scrip
     $platforms = @()
     foreach ($p in @($Verwacht) + @($Bestemmingen | ForEach-Object { $_.Platform })) { if ($p -and ($platforms -notcontains $p)) { $platforms += $p } }
     if (-not $platforms.Count) {
-        return , @([pscustomobject]@{ Level = 'WARN'; Name = 'Streamplatforms'; Detail = 'Kliplab vindt in OBS geen streambestemming. Vul in OBS bij Instellingen > Stream je platform en streamsleutel in.' })
+        return @([pscustomobject]@{ Level = 'WARN'; Name = 'Streamplatforms'; Detail = 'Kliplab vindt in OBS geen streambestemming. Vul in OBS bij Instellingen > Stream je platform en streamsleutel in.' })
     }
     foreach ($p in $platforms) {
         $alle = @($Bestemmingen | Where-Object { $_.Platform -eq $p })
@@ -186,5 +188,5 @@ function Beoordeel-Bestemmingen($Bestemmingen, [string[]]$Verwacht = @(), [scrip
         $extra = if ($b.Via -eq 'StreamElements') { ' Gaat mee via StreamElements: start met Start Streaming in OBS en laat ' + $p + ' aan staan in het venster dat dan opent.' } else { '' }
         $uit += [pscustomobject]@{ Level = 'OK'; Name = "${p}: klaar"; Detail = "Ingesteld (via $via) en de server is bereikbaar.$extra" }
     }
-    return , $uit
+    return $uit   # geen komma: zo komt elke regel los door de pijplijn
 }
