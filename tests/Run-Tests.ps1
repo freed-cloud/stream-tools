@@ -1991,8 +1991,17 @@ if (-not $nodeOk -or -not $ffT) {
     $nodeT = Start-Process $nodeCmd.Source -ArgumentList @((Join-Path (Join-Path (Join-Path $repo 'server') 'test') 'telefoon-testserver.mjs'), $poortT) -PassThru -NoNewWindow -RedirectStandardOutput $uitT -RedirectStandardError $foutT
     try {
         $sessieT = ''
-        for ($i = 0; $i -lt 80 -and -not $sessieT; $i++) { Start-Sleep -Milliseconds 250; try { $r = [IO.File]::ReadAllText($uitT); if ($r -match 'KLAAR \d+ (\S+)') { $sessieT = $Matches[1] } } catch { } }
+        # (Windows houdt het uitvoerbestand open zolang node draait: daarom lezen met FileShare.ReadWrite.)
+        for ($i = 0; $i -lt 160 -and -not $sessieT; $i++) {
+            Start-Sleep -Milliseconds 250
+            try {
+                $fs = [IO.File]::Open($uitT, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite)
+                try { $r = (New-Object IO.StreamReader($fs)).ReadToEnd() } finally { $fs.Dispose() }
+                if ($r -match 'KLAAR \d+ (\S+)') { $sessieT = $Matches[1] }
+            } catch { }
+        }
         Check ([bool]$sessieT) 'lokale Kliplab-server gestart'
+        if (-not $sessieT) { throw ('lokale server start niet: ' + $(try { [IO.File]::ReadAllText($foutT) } catch { '' })) }
         $srv = "http://127.0.0.1:$poortT"
         $env:KLIPLAB_TELEFOON_SESSIE = $sessieT
         $tc = Telefoon-Lees $tCfg; $tc.Aan = $true; $tc.VoorPosten = $true; $tc.Clips = [pscustomobject]@{}; $tc.Keuzes = @(); Telefoon-Bewaar $tCfg $tc
@@ -2064,7 +2073,8 @@ if (-not $nodeOk -or -not $ffT) {
         # Verlopen login
         $tc.Aan = $true; Telefoon-Bewaar $tCfg $tc; $env:KLIPLAB_TELEFOON_SESSIE = 'verlopen-sessie'
         Check ((Telefoon-Sync -CfgMap $tCfg -SocialsMap $tSoc -HulpMap $tHulp -Server $srv -Ffmpeg $ffT) -match 'opnieuw in') 'verlopen Kliplab-login: duidelijke melding'
-    } finally {
+    } catch { Check $false ('telefoon-sync-test: ' + $_.Exception.Message + ' (regel ' + $_.InvocationInfo.ScriptLineNumber + ')') }
+    finally {
         Remove-Item Env:KLIPLAB_TELEFOON_SESSIE -ErrorAction SilentlyContinue
         try { $nodeT.Kill() } catch { }
     }
