@@ -943,6 +943,21 @@ function Tijd-Filter($plan, $lay = $null) {
     return $f + $fa
 }
 
+# Hoe ffmpeg een filterregel uit een bestand leest: vanaf versie 7 met -/filter_complex (in versie 8 bestaat
+# -filter_complex_script niet meer), daarvoor met -filter_complex_script. Een eigen bouwsel zonder versienummer
+# (zoals N-12345) is nieuw.
+function Filter-BestandOptie {
+    if (-not $script:fcOptie) {
+        $script:fcOptie = '-/filter_complex'
+        try {
+            $r = Start-Tool $Ffmpeg @('-hide_banner', '-version')
+            $m = [regex]::Match(([string]$r.Uit + [string]$r.Fout), 'ffmpeg version n?(\d+)\.')
+            if ($m.Success -and [int]$m.Groups[1].Value -lt 7) { $script:fcOptie = '-filter_complex_script' }
+        } catch { }
+    }
+    return $script:fcOptie
+}
+
 # ---------- staande video maken ----------
 # $plan: Start en Eind (seconden in de clip) en eventueel Teaser (begin, eind) die ervoor komt, Zoom (stukken),
 # en uit de clipstijl: Slowmo (begin, eind in de nieuwe clip), Bas (tijden van de dreun) en Duur.
@@ -1052,7 +1067,7 @@ function Maak-Video([string]$pad, $plan, $cam, [string]$doel, [string]$assNaam =
     $fcArg = @('-filter_complex', $fc)
     if ($fc.Length -gt 6000) {
         [IO.File]::WriteAllText((Join-Path $werk 'filter.txt'), $fc, (New-Object System.Text.UTF8Encoding($false)))
-        $fcArg = @('-filter_complex_script', 'filter.txt')
+        $fcArg = @((Filter-BestandOptie), 'filter.txt')
     }
     $arg += $fcArg + @('-map', '[v]', '-map', '[au]',
         '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '21', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', $doel)
