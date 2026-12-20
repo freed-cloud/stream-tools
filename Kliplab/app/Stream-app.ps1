@@ -25,7 +25,7 @@ try {
 } catch { }
 
 # ---------- paden ----------
-$KliplabVersie = '1.21.0'
+$KliplabVersie = '1.22.0'
 $app     = $PSScriptRoot                                           # programmabestanden
 . (Join-Path $app 'onderdelen.ps1')                                # standaardmappen, ffmpeg en Python zoeken
 . (Join-Path $app 'kliplab-namen.ps1')                             # alles heet Kliplab (clips, gegevens, taak)
@@ -3191,7 +3191,7 @@ $script:cmbStijl = Nieuwe-Keuze
 $cmbStijl.Font = $fBasis; $cmbStijl.Width = 520; $cmbStijl.Margin = '0,0,0,8'
 [void]$cmbStijl.Items.AddRange(@($StijlKeuzes.Values))
 [void](Regel $kInstViraal $cmbStijl)
-Veld $kInstViraal 'MinScore' 'Minimale viraal-score' 'Elke clip krijgt een score van 0 tot 100. Lager dan dit gaat niet vanzelf online (wel met de hand). 0 = alles posten.' $false
+Veld $kInstViraal 'MinScore' 'Minimale viraal-score' 'Elke clip krijgt een score van 0 tot 100. Lager dan dit, of label Zwak (onder 45), gaat niet vanzelf online (wel met de hand of na goedkeuren op je telefoon). 0 = alles posten.' $false
 
 $script:lZoeker = Regel $kInstZoeker (Label-Maak '' $fBasis $cZacht)
 $script:balkZoeker = Regel $kInstZoeker (Bezig-Balk)   # beweegt tijdens het installeren

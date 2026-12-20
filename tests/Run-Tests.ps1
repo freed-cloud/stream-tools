@@ -600,6 +600,14 @@ Check ((Get-Checks $all) -match 'zwakke clips' ) 'controle meldt zwakke clips'
 $script:Cfg.MinScore = 0; Save-Cfg
 Check ((@(Get-Queue (Get-AllClips)).Key -contains '2026-11-16 15-14-01 m01')) 'minimale score 0 = alles posten'
 $script:Cfg.MinScore = 30; Save-Cfg
+# Label Zwak (onder 45) gaat ook niet vanzelf online, ook als de score boven de minimale score (30) ligt.
+Zet-Info 'Replay 2026-11-16 15-14-01 moment 02' 40 'praten met anderen' $false
+$zw40 = @(Get-AllClips) | ? Key -eq '2026-11-16 15-14-01 m02'
+Check ($zw40.Score -eq 40 -and $zw40.Label -eq 'Zwak' -and $zw40.Zwak -and -not (@(Get-Queue (Get-AllClips)).Key -contains '2026-11-16 15-14-01 m02')) 'label Zwak (score 40, minimum 30): niet vanzelf online'
+$script:Cfg.MinScore = 0; Save-Cfg
+Check ((@(Get-Queue (Get-AllClips)).Key -contains '2026-11-16 15-14-01 m02')) 'minimale score 0: ook label Zwak gaat mee'
+$script:Cfg.MinScore = 30; Save-Cfg
+Zet-Info 'Replay 2026-11-16 15-14-01 moment 02' 55 'praten met anderen' $false
 "== Beste posttijd"
 Check ((Get-BesteTijd) -eq '19:06') "zonder cijfers: de tijd het dichtst bij 19:00 ($(Get-BesteTijd))"
 $script:Cfg.LaatsteGame = 'GTA 6'; Save-Cfg
@@ -1508,6 +1516,47 @@ Check ((Get-InstaToken) -eq 'tok-123') 'Instagram-token gelezen zonder verlengen
 Check (Test-InstaGekoppeld) 'Instagram Login telt als gekoppeld'
 Save-Koppeling $InstaFile ([pscustomobject]@{ Soort = 'instagram'; IgId = '17841'; Token = (Protect-Text 'oud'); TokenVan = $nu.AddDays(-70).ToString('o'); TokenTot = $nu.AddDays(-1).ToString('o') })
 Check ((Get-InstaToken) -eq '') 'verlopen Instagram-token: opnieuw koppelen nodig'
+"== Instagram: mislukte post later nog een keer"
+$ihMap = Join-Path ([IO.Path]::GetTempPath()) 'kliplab-insta-herkansing'
+New-Item -ItemType Directory -Force $ihMap | Out-Null
+$ihNu = Get-Date '2026-12-18 12:00'
+$ihDone = $script:Done
+$script:Done = @{}
+$ihClips = @()
+foreach ($d in @(
+    @{ k = 'oud';    yt = 'y1'; ig = '';    p = 1; dag = -5; mp4 = $true },
+    @{ k = 'klaar';  yt = 'y2'; ig = '180'; p = 1; dag = -1; mp4 = $true },
+    @{ k = 'vaak';   yt = 'y3'; ig = '';    p = 3; dag = -1; mp4 = $true },
+    @{ k = 'nooit';  yt = 'y4'; ig = '';    p = 0; dag = -1; mp4 = $true },
+    @{ k = 'weg';    yt = 'y5'; ig = '';    p = 1; dag = -2; mp4 = $false },
+    @{ k = 'kans1';  yt = 'y6'; ig = '';    p = 2; dag = -2; mp4 = $true },
+    @{ k = 'kans2';  yt = 'y7'; ig = '';    p = 1; dag = -1; mp4 = $true })) {
+    $mp = Join-Path $ihMap ($d.k + '.mp4'); if ($d.mp4) { [IO.File]::WriteAllText($mp, 'x') } else { Remove-Item -LiteralPath $mp -ErrorAction SilentlyContinue }
+    $script:Done[$d.k] = [pscustomobject]@{ youtube = $d.yt; instagram = $d.ig; instaPogingen = $d.p; datum = $ihNu.AddDays($d.dag).ToString('yyyy-MM-dd HH:mm') }
+    $ihClips += [pscustomobject]@{ Key = $d.k; Mp4 = $mp; Title = 'Clip ' + $d.k; Game = 'GTA 6'; Text = 'tekst'; Instagram = $false }
+}
+$ih = Get-InstaHerkansing $ihClips '' $ihNu
+Check ($ih -and $ih.Key -eq 'kans1') "de oudste mislukte post van de afgelopen 3 dagen ($($ih.Key)); niet: te oud, al gelukt, 3 keer geprobeerd, nooit geprobeerd of video weg"
+Check ((Get-InstaHerkansing $ihClips 'kans1' $ihNu).Key -eq 'kans2') 'niet de clip die net gepost is'
+# Send-InstaAuto: poging telt mee, en na de 3e mislukte poging een melding en niet meer proberen.
+function Save-Status { }
+function Reload-State { }
+function Get-InstaToken { 'nep' }
+$ihMeld = New-Object System.Collections.Generic.List[string]
+function Send-Phone([string]$title, [string]$msg, [string]$prio = 'default') { $ihMeld.Add($title + ': ' + $msg) }
+$ihJob = $InstaJob
+$InstaJob = { 'FOUT|container maken: Er is een time-out opgetreden' }
+Send-InstaAuto ($ihClips | ? Key -eq 'kans2') ([pscustomobject]@{ IgId = '1' })
+Check ([int]$script:Done['kans2'].instaPogingen -eq 2 -and -not @($ihMeld | ? { $_ -match 'opgegeven' }).Count) 'mislukt: poging 2 onthouden, later nog een keer'
+Send-InstaAuto ($ihClips | ? Key -eq 'kans1') ([pscustomobject]@{ IgId = '1' })
+Check ([int]$script:Done['kans1'].instaPogingen -eq 3 -and @($ihMeld | ? { $_ -match 'opgegeven' -and $_ -match 'Clip kans1' }).Count -eq 1) 'na 3 keer: melding op de telefoon en niet meer proberen'
+Check ((Get-InstaHerkansing $ihClips '' $ihNu).Key -eq 'kans2') 'opgegeven clip komt niet meer terug'
+$InstaJob = { 'OK|1799|https://www.instagram.com/reel/abc/' }
+Send-InstaAuto ($ihClips | ? Key -eq 'kans2') ([pscustomobject]@{ IgId = '1' })
+Check ([string]$script:Done['kans2'].instagram -eq '1799' -and $null -eq (Get-InstaHerkansing $ihClips '' $ihNu)) 'gelukt: Instagram-id bewaard, niets meer te herkansen'
+$InstaJob = $ihJob; $script:Done = $ihDone
+Remove-Item function:Save-Status, function:Reload-State, function:Get-InstaToken, function:Send-Phone -ErrorAction SilentlyContinue
+Remove-Item -Recurse -Force $ihMap -ErrorAction SilentlyContinue
 Remove-Item Env:CLIPPOSTER_TESTROOT
 
 
@@ -1757,6 +1806,62 @@ Check ((GameTekst-Oordeel @($gtGta, $gtGta, $gtGta, $gtArma, $gtArma, $gtArma) $
 Check ((GameTekst-Oordeel @('Restart mission', 'Restart mission', 'Retry checkpoint', 'Photo Studio') $gtGames).Game -eq '') 'alleen algemene woorden: niet gokken'
 Check ((GameTekst-Oordeel @('Party Grand Theft Auto VI', 'Party Grand Theft Auto VI', 'Party Grand Theft Auto VI', $gtArma, $gtArma, $gtArma) $gtGames).Game -eq 'Arma Reforger') 'gamenaam in het PS5-menu telt niet'
 Check ((GameTekst-Oordeel @() $gtGames).Game -eq '') 'geen tekst: niet gokken'
+
+# Menu of laadscherm in beeld (menu-herkenning.ps1): alleen het oordeel, het lezen zelf kan alleen op Windows.
+# Teksten zoals ze uit de echte clip "2026-12-10 23-41-45 moment 10" (PS5-menu en partyscherm) en een gewone Arma-clip kwamen.
+$mnSrc = Join-Path (Join-Path (Join-Path $repo 'Kliplab') 'app') 'menu-herkenning.ps1'
+$t=$null;$e=$null; [void][System.Management.Automation.Language.Parser]::ParseFile($mnSrc,[ref]$t,[ref]$e)
+Check ($e.Count -eq 0) "menu-herkenning.ps1 syntax ($($e.Count) fouten)"
+. $mnSrc
+Check (Menu-IsMenu 'Arma Reforger REFORGER Voer een strijd om drie ongelooflijke eilanden tijdens de Koude Oorlog. Game spelen Trofeeën 13/25 64% Vrienden die dit spelen') 'PS5-menu van een game herkend'
+Check (Menu-IsMenu 'Jethro van den Beuken Kortingen Gedeeld scherm Spraakchat in party Activiteiten') 'PS5-partyscherm herkend'
+Check (Menu-IsMenu 'LOADING...') 'laadscherm herkend'
+Check (Menu-IsMenu 'Activiteiten Doelstellingen weergeven') 'twee zwakke menuwoorden samen: menu'
+Check (-not (Menu-IsMenu 'Activiteiten')) 'een zwak menuwoord alleen: geen menu'
+Check (-not (Menu-IsMenu 'Locate the command tent inside the base and maintain a superior military presence. SEIZE COASTAL BASE CHOTAIN Show on map Assign task')) 'spelkaart van Arma: geen menu'
+Check (-not (Menu-IsMenu 'Tower Entre-Deux Montignac KUKLA Coastal Base Chotain Pinewood Lake 38.0 MHz')) 'gewone kaart in het spel: geen menu'
+Check (-not (Menu-IsMenu '') -and -not (Menu-IsMenu $null)) 'geen tekst: geen menu'
+$mp1 = Menu-Plan ([bool[]]@($true, $true, $true, $false, $false, $false, $false, $false, $false, $false)) 100 110 105.0
+Check ($mp1.Start -eq 103 -and $mp1.Weg -eq 3 -and $mp1.Deel -eq 0) "menu aan het begin: 3 s eraf ($($mp1.Start), $($mp1.Deel))"
+$mp2 = Menu-Plan ([bool[]]@($true, $true, $true, $false, $false, $false, $false, $false, $false, $false)) 100 110 101.0
+Check ($mp2.Start -eq 100 -and $mp2.Weg -eq 0 -and $mp2.Deel -eq 0.3) 'hoogtepunt in het menu: begin blijft, wel 30% menu'
+$mp3 = Menu-Plan ([bool[]]@($true, $true, $false, $false, $false)) 0 6 $null
+Check ($mp3.Start -eq 0 -and $mp3.Deel -eq 0.4) 'te kort om in te korten: begin blijft'
+$mp4 = Menu-Plan ([bool[]]@($true, $true, $false, $true, $true, $true, $true, $true, $true, $true, $true, $true, $true, $true, $true, $true)) 0 16 $null
+Check ($mp4.Weg -eq 2 -and $mp4.Deel -ge 0.6) "de echte menu-clip: na het begin nog steeds vooral menu ($($mp4.Deel)) = overslaan"
+$mp5 = Menu-Plan ([bool[]]@($false, $false, $true, $false)) 0 4 $null
+Check ($mp5.Start -eq 0 -and $mp5.Deel -eq 0.25) 'menu alleen in het midden: niets eraf'
+Check ((Menu-Plan ([bool[]]@()) 0 10 $null).Deel -eq 0) 'niets gemeten: niets veranderd'
+# maak-staand gebruikt het: menu-stuk aan het begin eraf, vooral menu = overslaan, veel menu = Zwak.
+$msTekst = [IO.File]::ReadAllText((Join-Path (Join-Path (Join-Path $repo 'Kliplab') 'app') 'maak-staand.ps1'))
+Check ($msTekst -match "menu-herkenning\.ps1" -and $msTekst -match 'Menu-Meet \$Ffmpeg' -and $msTekst -match "vooral menu of laadscherm in beeld" -and $msTekst -match '\$menuDeel -ge 0\.25 -and \$score -gt 40') 'maak-staand: menu-check zit in het maken van een clip'
+# Op Windows met tekstlezer: echt lezen. Een filmpje van 3 s met het PS5-menu en 3 s spelbeeld zonder tekst.
+$mnFf = Get-Command ffmpeg -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+if ([Environment]::OSVersion.Platform -eq 'Win32NT' -and $mnFf -and (GameTekst-Start)) {
+    # (System.Drawing pas hier laden: pwsh op Linux faalt al bij het lezen van het script als dit los in de tests staat.)
+    $mnMap = Join-Path ([IO.Path]::GetTempPath()) 'kliplab-menu-test'
+    Remove-Item -Recurse -Force $mnMap -ErrorAction SilentlyContinue; New-Item -ItemType Directory -Force $mnMap | Out-Null
+    $mnTeken = [scriptblock]::Create(@'
+param($map)
+Add-Type -AssemblyName System.Drawing
+foreach ($b in @(@{ n = 'menu'; t = @('Game spelen', 'Trofeeen   Vrienden die dit spelen') }, @{ n = 'spel'; t = @() })) {
+    $bm = New-Object System.Drawing.Bitmap 1920, 1080; $gr = [System.Drawing.Graphics]::FromImage($bm)
+    $gr.Clear([System.Drawing.Color]::FromArgb(20, 30, 40)); $gr.FillEllipse([System.Drawing.Brushes]::DarkOliveGreen, 300, 300, 700, 400)
+    $fnt = New-Object System.Drawing.Font('Arial', 48); $y = 200
+    foreach ($regel in $b.t) { $gr.DrawString($regel, $fnt, [System.Drawing.Brushes]::White, 150, $y); $y += 120 }
+    $gr.Dispose(); $bm.Save((Join-Path $map ($b.n + '.png')), [System.Drawing.Imaging.ImageFormat]::Png); $bm.Dispose()
+}
+'@)
+    & $mnTeken $mnMap
+    $mnVid = Join-Path $mnMap 'clip.mp4'
+    & $mnFf.Source -v error -y -loop 1 -t 3 -i (Join-Path $mnMap 'menu.png') -loop 1 -t 3 -i (Join-Path $mnMap 'spel.png') -filter_complex '[0:v][1:v]concat=n=2:v=1,fps=10,format=yuv420p[v]' -map '[v]' $mnVid 2>$null
+    $mnM = Menu-Meet $mnFf.Source $mnVid 0 6 $mnMap
+    $mnTekst = (@($mnM) | ForEach-Object { if ($_) { 'M' } else { '.' } }) -join ''
+    Check ($mnTekst -match '^MM+\.\.+$') "tekstlezer van Windows: menu in de eerste seconden gezien, spelbeeld niet ($mnTekst)"
+    $mnP = Menu-Plan $mnM 0 6 $null 2
+    Check ($mnP.Weg -ge 2 -and $mnP.Deel -eq 0) "menu-stuk gaat eraf ($($mnP.Weg) s)"
+    Remove-Item -Recurse -Force $mnMap -ErrorAction SilentlyContinue
+} else { '  (tekstlezer van Windows niet op deze pc: menu lezen niet getest)' }
 
 # Een eigen titel per clip (clip-titel.ps1), zonder Claude. Eerst kregen alle clips "Weer een moment uit de stream!".
 "== Titels per clip"

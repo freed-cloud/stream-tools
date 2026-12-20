@@ -534,8 +534,8 @@ function Save-Status {
 function Get-State([string]$key) {
     if (-not $script:Done.ContainsKey($key)) { $script:Done[$key] = [pscustomobject]@{ youtube = ''; kanaal = ''; tiktok = $false; datum = ''; verkeerd = ''; fouten = 0 } }
     $s = $script:Done[$key]
-    foreach ($n in 'youtube', 'kanaal', 'tiktok', 'datum', 'verkeerd', 'fouten', 'muziekFouten', 'instagram', 'twitch', 'twitchFouten') {
-        if (-not ($s.PSObject.Properties.Name -contains $n)) { Set-Prop $s $n $(if ($n -eq 'tiktok') { $false } elseif ($n -like '*outen') { 0 } else { '' }) }
+    foreach ($n in 'youtube', 'kanaal', 'tiktok', 'datum', 'verkeerd', 'fouten', 'muziekFouten', 'instagram', 'twitch', 'twitchFouten', 'instaPogingen') {
+        if (-not ($s.PSObject.Properties.Name -contains $n)) { Set-Prop $s $n $(if ($n -eq 'tiktok') { $false } elseif ($n -like '*outen' -or $n -eq 'instaPogingen') { 0 } else { '' }) }
     }
     return $s
 }
@@ -914,7 +914,8 @@ function Get-AllClips {
             if ($null -ne $info.score -and [string]$info.score -ne '') { $c.Score = [int]$info.score }
             $c.Label = [string]$info.label; $c.Soort = [string]$info.soort; $c.Hook = [string]$info.hook
             $min = [int]$script:Cfg.MinScore
-            if ($min -gt 0 -and $c.Score -ge 0 -and $c.Score -lt $min -and -not $c.Gepost) { $c.Zwak = $true }
+            # Label Zwak telt ook (de grens ligt op 45, de minimale score staat meestal lager); 0 = alles posten.
+            if ($min -gt 0 -and $c.Score -ge 0 -and ($c.Score -lt $min -or $c.Label -eq 'Zwak') -and -not $c.Gepost) { $c.Zwak = $true }
         }
         # Clips keuren op je telefoon: goedgekeurd = mag (ook met een lage score), afgekeurd of nog niet gekeurd = wacht.
         if (-not $c.Gepost -and $c.Bron -eq 'Socials') {
@@ -1063,7 +1064,7 @@ function Get-Checks($all) {
     $m = @($all | Where-Object { $_.MuziekNodig -and -not $_.Gepost })
     if ($m.Count) { $msgs.Add(('{0} clips van een stream met slecht geluid worden overgeslagen tot er muziek onder zit (Posten > Meer > Muziek onder clips zetten).' -f $m.Count)) }
     $zw = @($all | Where-Object { $_.Zwak -and -not $_.Gepost -and -not $_.Probleem })
-    if ($zw.Count) { $msgs.Add(('{0} zwakke clips (viraal-score onder {1}) gaan niet vanzelf online. Wil je er toch een posten, kies hem dan bij Overgeslagen.' -f $zw.Count, [int]$script:Cfg.MinScore)) }
+    if ($zw.Count) { $msgs.Add(('{0} zwakke clips (label Zwak of viraal-score onder {1}) gaan niet vanzelf online. Wil je er toch een posten, kies hem dan bij Overgeslagen of keur hem goed op je telefoon.' -f $zw.Count, [int]$script:Cfg.MinScore)) }
     $per = @{}
     foreach ($c in @(Get-Queue $all)) { if (-not $per.ContainsKey($c.Game)) { $per[$c.Game] = 0 }; $per[$c.Game]++ }
     $perDag = [math]::Max(1, @($script:Cfg.Tijden).Count)
@@ -1819,6 +1820,53 @@ function Complete-Insta($c, [string]$out) {
 }
 function Get-InstaCaption($c) { return (Add-TwitchLine ([string]$c.Text)) }
 
+# Een clip automatisch op Instagram zetten. De poging wordt eerst onthouden (instaPogingen): loopt de taak vast of
+# wordt hij afgebroken, dan weet de volgende beurt nog dat Instagram niet gelukt is.
+$script:InstaMaxPogingen = 3
+function Send-InstaAuto($c, $ki) {
+    Reload-State; $s = Get-State $c.Key; Set-Prop $s 'instaPogingen' ([int]$s.instaPogingen + 1); Save-Status
+    $iout = [string](& $InstaJob (Get-InstaToken) ([string]$ki.IgId) $c.Mp4 (Get-InstaCaption $c) $true $MetaVersie (Get-InstaBasis $ki) | Select-Object -Last 1)
+    # Instagram faalt soms eenmalig bij het verwerken (ProcessingFailedError): dan na een halve minuut nog een keer.
+    if ($iout -like 'FOUT|*' -and $iout -match 'ProcessingFailed|retriable"?:\s*true') {
+        Write-Log 'Instagram: verwerken mislukte, over 30 seconden nog een keer.'; Start-Sleep -Seconds 30
+        $iout = [string](& $InstaJob (Get-InstaToken) ([string]$ki.IgId) $c.Mp4 (Get-InstaCaption $c) $true $MetaVersie (Get-InstaBasis $ki) | Select-Object -Last 1)
+    }
+    [void](Complete-Insta $c $iout)
+    if ($iout -notlike 'OK|*') {
+        Reload-State; $p = [int](Get-State $c.Key).instaPogingen
+        if ($p -ge $script:InstaMaxPogingen) {
+            $m = ('Instagram lukte {0} keer niet voor "{1}". Kliplab probeert het niet meer: zet hem zelf op Instagram (knop Alleen op > Instagram).' -f $p, $c.Title)
+            Write-Log $m; Send-Phone ($Merk + ': Instagram opgegeven') $m 'high'
+        } else { Write-Log ('Instagram: bij de volgende posttijd nog een keer (poging {0} van {1}).' -f ($p + 1), $script:InstaMaxPogingen) }
+    }
+}
+# Welke clip mag nog een keer naar Instagram? Op YouTube gezet in de afgelopen 3 dagen, Instagram wel geprobeerd
+# maar niet gelukt, minder dan 3 pogingen, en de video is er nog. Oudste eerst. $null = geen.
+function Get-InstaHerkansing($all, [string]$behalve = '', [datetime]$nu = (Get-Date)) {
+    $grens = $nu.AddDays(-3).ToString('yyyy-MM-dd HH:mm')
+    foreach ($c in @($all | Sort-Object { [string](Get-State $_.Key).datum })) {
+        if ($c.Key -eq $behalve) { continue }
+        $s = Get-State $c.Key
+        if (-not [string]$s.youtube -or [string]$s.instagram) { continue }
+        $p = [int]$s.instaPogingen
+        if ($p -lt 1 -or $p -ge $script:InstaMaxPogingen) { continue }
+        if ([string]$s.datum -lt $grens) { continue }
+        if (-not $c.Mp4 -or -not (Test-Path -LiteralPath $c.Mp4)) { continue }
+        return $c
+    }
+    return $null
+}
+function Invoke-InstaHerkansing($ki, [string]$behalve = '') {
+    try {
+        if (-not $ki -or -not $ki.Auto -or $script:Cfg.AutoGepauzeerd -or -not (Test-InstaGekoppeld) -or (Get-KanaalProfiel).NietOpenbaar) { return }
+        Reload-State
+        $c = Get-InstaHerkansing @(Get-AllClips) $behalve
+        if (-not $c) { return }
+        Write-Log ('Instagram: nog een keer proberen (poging {0} van {1}) [{2}] {3}' -f ([int](Get-State $c.Key).instaPogingen + 1), $script:InstaMaxPogingen, $c.Game, $c.Title)
+        Send-InstaAuto $c $ki
+    } catch { Write-Log ('Instagram opnieuw proberen: ' + $_.Exception.Message) }
+}
+
 # ---------------------------------------------------------------- uploaden
 $UploadJob = {
     param($token, $path, $metaJson)
@@ -2195,6 +2243,8 @@ function Invoke-AutoPost {
         Write-Log ('Geen clips meer in de wachtrij. Zet nieuwe clips klaar.' + $extraZwak)
         $vandaag = Get-Date -Format 'yyyy-MM-dd'
         if ([string]$script:Cfg.LeegGemeld -ne $vandaag) { Send-Phone ($Merk + ': wachtrij leeg') ('Er staan geen clips meer klaar om te posten. Zet nieuwe clips klaar.' + $extraZwak) 'high'; Set-Prop $script:Cfg 'LeegGemeld' $vandaag; Save-Cfg }
+        # Ook zonder nieuwe clip: een eerder mislukte Instagram-post nog een keer proberen.
+        if (-not $Proef -and (Enter-UploadLock)) { try { Invoke-InstaHerkansing (Get-Koppeling $InstaFile) '' } finally { Exit-UploadLock } }
         return
     }
     if (-not $Proef) { Send-VoorraadLaag $all $q }
@@ -2224,14 +2274,10 @@ function Invoke-AutoPost {
         if ($out -like 'OK|*' -and $ki -and $ki.Auto -and (Get-KanaalProfiel).NietOpenbaar) { Write-Log 'Instagram overgeslagen: dit kanaal is alleen voor familie en vrienden, en Instagram via Kliplab is altijd openbaar.' }
         elseif ($out -like 'OK|*' -and -not $script:Cfg.AutoGepauzeerd -and $ki -and $ki.Auto -and (Test-InstaGekoppeld) -and -not [string](Get-State $c.Key).instagram) {
             Write-Log ('Instagram: uploaden [{0}] {1}' -f $c.Game, $c.Title)
-            $iout = [string](& $InstaJob (Get-InstaToken) ([string]$ki.IgId) $c.Mp4 (Get-InstaCaption $c) $true $MetaVersie (Get-InstaBasis $ki) | Select-Object -Last 1)
-            # Instagram faalt soms eenmalig bij het verwerken (ProcessingFailedError): dan na een halve minuut nog een keer.
-            if ($iout -like 'FOUT|*' -and $iout -match 'ProcessingFailed|retriable"?:\s*true') {
-                Write-Log 'Instagram: verwerken mislukte, over 30 seconden nog een keer.'; Start-Sleep -Seconds 30
-                $iout = [string](& $InstaJob (Get-InstaToken) ([string]$ki.IgId) $c.Mp4 (Get-InstaCaption $c) $true $MetaVersie (Get-InstaBasis $ki) | Select-Object -Last 1)
-            }
-            [void](Complete-Insta $c $iout)
+            Send-InstaAuto $c $ki
         }
+        # Een eerder mislukte Instagram-post (van de afgelopen 3 dagen) nog een keer proberen.
+        Invoke-InstaHerkansing $ki $c.Key
     } finally { Exit-UploadLock }
     Update-CijfersWekelijks
     # Oudere geposte clips (van voor de kluis) stukje bij beetje in de kluis zetten.

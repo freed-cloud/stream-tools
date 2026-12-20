@@ -44,6 +44,8 @@ try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::
 . (Join-Path $PSScriptRoot 'game-herkenning.ps1')   # game per stream (Kliplab-StreamGame)
 . (Join-Path $PSScriptRoot 'clip-titel.ps1')        # een eigen titel per clip (zonder Claude)
 . (Join-Path $PSScriptRoot 'twitch-clips.ps1')      # wanneer gebeurde het moment (voor de Twitch-clip)
+. (Join-Path $PSScriptRoot 'game-tekst.ps1')        # tekstlezer van Windows (voor de menu-check)
+. (Join-Path $PSScriptRoot 'menu-herkenning.ps1')   # PS5-menu of laadscherm in beeld: geen clip
 # (KLIPLAB_TESTROOT is alleen voor testen: dan staan alle mappen daaronder.)
 if ($env:KLIPLAB_TESTROOT) {
     $v = Join-Path $env:KLIPLAB_TESTROOT 'Videos'
@@ -1400,6 +1402,24 @@ foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $M
             }
         }
     }
+    # Menu of laadscherm in beeld (PS5-menu, partyscherm, "Loading")? Dat stuk aan het begin eraf; is het daarna
+    # nog vooral menu, dan is het geen clip (zie menu-herkenning.ps1). Zonder tekstlezer verandert er niets.
+    $menuDeel = 0.0; $mp = $null
+    if (-not $reden) {
+        $mm = Menu-Meet $Ffmpeg $clip.Pad $plan.Start $plan.Eind $werk
+        if ($mm) {
+            $piekT = $null; if ($vi -and $null -ne $vi.piek) { $piekT = [double]$vi.piek }
+            $mp = Menu-Plan $mm $plan.Start $plan.Eind $piekT
+            if ($mp.Weg -gt 0) {
+                Zeg ('  Menu of laadscherm aan het begin: ' + (T $mp.Weg) + ' s eraf.')
+                $plan.Start = $mp.Start
+                if ($plan.Teaser -and $plan.Teaser[0] -lt $plan.Start) { $plan.Teaser = $null }
+            }
+            $menuDeel = $mp.Deel
+            if ($menuDeel -ge 0.6 -and -not $telKeuze) { $reden = 'vooral menu of laadscherm in beeld' }
+            elseif ($menuDeel -ge 0.25) { Zeg ('  ' + [Math]::Round(100 * $menuDeel) + '% menu of laadscherm in beeld: lage viraal-score.') }
+        }
+    }
     $teaserLen = 0.0; if ($plan.Teaser) { $teaserLen = $plan.Teaser[1] - $plan.Teaser[0] }
     $nieuweDuur = $teaserLen + ($plan.Eind - $plan.Start)
     # De woorden uit het verhaal, met de tijden in de nieuwe clip (na de teaser).
@@ -1443,6 +1463,7 @@ foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $M
         Zeg ('  Saai, overgeslagen: ' + $n + ' (' + $reden + ')'); continue
     }
     $score = Bereken-Score $vi $oordeel
+    if ($menuDeel -ge 0.25 -and $score -gt 40) { $score = 40 }   # veel menu in beeld: Zwak, gaat niet vanzelf online
     $label = Score-Label $score
     $hook = ''
     if ($hookAan) {
@@ -1614,6 +1635,7 @@ foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $M
     if ($stijl -and $stijl.Balken) { $edits += 'balken' }
     if ($eerder -and $assNaam) { $edits += 'eerder' }
     if ($geknipt -gt 0) { $edits += 'stiltes geknipt' }
+    if ($mp -and $mp.Weg -gt 0) { $edits += 'menu eraf' }
     if ($assNaam -and $stijl -and $stijl.Kern -and $kern.Count) { $edits += 'kernwoorden' }
     if ($pro) {
         $edits += 'pro'
@@ -1635,6 +1657,7 @@ foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $M
         keuze = $(if ($vi) { [string]$vi.keuze } else { '' }); gemaakt = (Get-Date).ToString('yyyy-MM-dd HH:mm', $inv)
         twitch = $twitch
         rustig = [bool]$rustig; telefoon = $telKeuze; ronde = $telRonde
+        menu = $menuDeel; menuWeg = $(if ($mp) { [double]$mp.Weg } else { 0.0 })
     }
     try { [IO.File]::WriteAllText($infoPad, (([pscustomobject]$info) | ConvertTo-Json -Depth 3), (New-Object System.Text.UTF8Encoding($false))) } catch { Zeg ('  Score bewaren lukte niet: ' + $_.Exception.Message) }
 
