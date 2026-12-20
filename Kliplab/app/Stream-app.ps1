@@ -2822,7 +2822,7 @@ function Refresh-List {
             elseif ([datetime]$c.Toegevoegd -gt [datetime]::MinValue) { [void]$it.SubItems.Add(([datetime]$c.Toegevoegd).ToString('d MMM HH:mm', $nl)) }
             else { [void]$it.SubItems.Add('') }
             $t = [string]$c.Title
-            if ($c.MuziekNodig) { $t = '(muziek nodig) ' + $t } elseif ($c.Probleem -and -not $c.Gepost) { $t = '(' + $c.Probleem + ') ' + $t } elseif ($c.Zwak -and -not $c.Gepost) { $t = '(zwak) ' + $t }
+            if ($c.MuziekNodig) { $t = '(muziek nodig) ' + $t } elseif ($c.Probleem -and -not $c.Gepost -and -not ($cmbBeeld.SelectedIndex -eq 4 -and (Is-TeKeuren $c))) { $t = '(' + $c.Probleem + ') ' + $t } elseif ($c.Zwak -and -not $c.Gepost) { $t = '(zwak) ' + $t }
             [void]$it.SubItems.Add($t)
             [void]$it.SubItems.Add($(if ($c.Score -ge 0) { [string]$c.Score } else { '-' }))
             foreach ($v in @($c.Gepost, $c.TikTok, $c.Instagram)) { [void]$it.SubItems.Add($(if ($v) { $VINK } else { '-' })) }

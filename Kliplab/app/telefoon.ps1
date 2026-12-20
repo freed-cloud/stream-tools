@@ -225,7 +225,7 @@ function Telefoon-StandTekst($t, [string]$naam) {
         'afgekeurd' { return 'Keuring: afgekeurd (gaat niet vanzelf online)' }
         'bezig' { return 'Keuring: nieuwe versie wordt gemaakt' }
     }
-    return 'Keuring: wacht op je keuze (hier bij Keuren of op je telefoon)'
+    return 'Keuring: wacht op je keuze (hier of op je telefoon)'
 }
 
 # ---------------------------------------------------------------- de ronde (elke minuut vanuit de clip-hulp)
