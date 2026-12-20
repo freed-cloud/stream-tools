@@ -793,7 +793,10 @@ $env:KLIPLAB_TESTROOT = $kroot
     $z3 = Bepaal-Zoom ([pscustomobject]@{ piek = $null }) $zplan 2.0 14.8; $z4 = Bepaal-Zoom $null $zplan 2.0 14.8
     Check (@($z3).Count -eq 0 -and @($z4).Count -eq 0) 'geen hoogtepunt = geen zoom'
     $sf = Spel-Filter 70 1180 $z
-    Check ($sf -match "crop=944:864:188:108,scale=1080:988\[gz\]" -and $sf -match "enable='between\(t,0\.8,2\)\+between\(t,10\.9,12\.4\)'" -and $sf.EndsWith('[game]')) 'zoomfilter: 1,25x in het midden van het spelbeeld, alleen in de zoomstukken'
+    Check ($sf -match '^\[c\]crop=1180:1080:70:0,scale=1080:988,perspective=' -and $sf -match 'sense=source:eval=frame' -and $sf -match '0\.25\*clip\(\(in/60-0\.8\)/0\.22,0,1\)' -and $sf -match 'clip\(\(12\.4-in/60\)/0\.35,0,1\)' -and $sf -notmatch 'overlay|enable=' -and $sf.EndsWith('[game]')) 'zoomfilter: 1,25x glijdend in en uit (geen sprong), alleen in de zoomstukken'
+    $zx = Zoom-Expr @(, @(1.0, 2.0, 0.3, 0.2, 0.4))
+    Check ($zx -eq '(1+0.3*clip((in/60-1)/0.2,0,1)*clip((in/60-1)/0.2,0,1)*(3-2*clip((in/60-1)/0.2,0,1))*clip((2-in/60)/0.4,0,1)*clip((2-in/60)/0.4,0,1)*(3-2*clip((2-in/60)/0.4,0,1)))') "glijdende zoom: zacht in (0,2 s) en uit (0,4 s) ($zx)"
+    Check ((Zoom-Expr @(, @(1.0, 2.0, 0.1, 0, 0))) -eq '(1+0.1*gte(in/60,1)*lt(in/60,2))' -and (Zoom-Expr @()) -eq '1') 'harde wissel alleen als dat gevraagd wordt (op een knip)'
     Check ((Spel-Filter 110 1380 @()) -eq '[c]crop=1380:1080:110:0,scale=1080:846[game]') 'zonder zoom: gewoon spelbeeld'
     "== Pro-bewerking: plan, tekst en filters"
     $pw = @([pscustomobject]@{ w = 'Kijk'; s = 3.0; e = 3.4 }, [pscustomobject]@{ w = 'HELP!'; s = 5.0; e = 5.4 }, [pscustomobject]@{ w = 'help'; s = 5.2; e = 5.5 }, [pscustomobject]@{ w = 'boem'; s = 9.0; e = 9.4 })
@@ -801,14 +804,17 @@ $env:KLIPLAB_TESTROOT = $kroot
         Knip = @([pscustomobject]@{ A = 3.0; B = 5.0 }, [pscustomobject]@{ A = 8.0; B = 9.5 }) }
     $pp = Pro-Plan $pplan $pw @('help', 'boem') @(1.0, 11.2) 2.0 12.3
     Check ($pp.Bevries -and $pp.Bevries[0] -eq 10.95 -and $pp.Bevries[1] -eq 0.6) "freeze 0,25 s voor de laatste clou ($($pp.Bevries -join ', '))"
+    Check ($null -eq (Pro-Plan $pplan $pw @() @(11.2) 2.0 12.3 $false).Bevries) 'geen echte clou: geen freeze'
+    Check ($null -eq (Pro-Plan $pplan $pw @() @(11.2) 2.0 12.3 $true $true).Bevries) 'met webcam (de clou is een reactie): geen freeze, de webcam zoomt in'
     Check ((@($pp.Woesj) -join ',') -eq '5,8') "woesj op elke knip (op $(@($pp.Woesj) -join ' en ') s)"
     $zz = (@($pp.Zacht) | % { $_ -join '-' }) -join ' '
-    Check ($zz -eq '0-2 5-8 5-5.8 9-9.8') "zoom-wissel om en om per knip (teaser, 5-8 s), en op de kernwoorden ($zz)"
+    $zp = (@($pp.Punch) | % { $_ -join '-' }) -join ' '
+    Check ($zz -eq '0-2 5-8' -and $zp -eq '5-5.8 9-9.8') "zoom-wissel om en om per knip (teaser, 5-8 s: $zz), glijdende punch-in op de kernwoorden ($zp)"
     Check ((@($pp.Pop) -join ',') -eq '5,9') "plop op de kernwoorden, niet twee keer kort na elkaar ($(@($pp.Pop) -join ', '))"
     $pplan.Slowmo = @(10.9, 11.9)
-    Check ((Pro-Plan $pplan $pw @() @(11.2) 2.0 12.3).Bevries[0] -eq 10.9) 'met slow motion: freeze precies waar de slow motion begint'
+    Check ($null -eq (Pro-Plan $pplan $pw @() @(11.2) 2.0 12.3).Bevries) 'met slow motion: geen freeze erbij (hoogstens 1 tijd-effect)'
     $pv = Pro-Plan ([pscustomobject]@{ Start = 0; Eind = 20; Teaser = $null; Slowmo = $null; Knip = @() }) @() @() @() 0.0 20.0
-    Check ($null -eq $pv.Bevries -and ((@($pv.Zacht) | % { $_ -join '-' }) -join ' ') -eq '0-4.5 9-13.5' -and @($pv.Pop).Count -eq 0) "zonder clou en knippen: geen freeze, wel om de 4,5 s een zoom-wissel ($((@($pv.Zacht) | % { $_ -join '-' }) -join ' '))"
+    Check ($null -eq $pv.Bevries -and @($pv.Zacht).Count -eq 0 -and @($pv.Pop).Count -eq 0) "zonder clou en knippen: geen freeze en geen zoom-wissels (een sprong midden in een shot lijkt een foutje)"
     $pplan.Slowmo = $null
     Check ($null -eq (Pro-Plan $pplan $pw @() @(0.5) 2.0 12.3).Bevries -and $null -eq (Pro-Plan $pplan $pw @() @(11.9) 2.0 12.3).Bevries) 'clou in de eerste seconde of vlak voor het eind: geen freeze'
     $aGewoon = Maak-Ass $w 'Hook' 3.2 $lay 'Arial Black' $ClipStijlen['reactie']
@@ -817,11 +823,12 @@ $env:KLIPLAB_TESTROOT = $kroot
     Check ($aPro -match ('Dialogue: 1,0:00:03\.20,0:00:15\.00,HookKlein,.*\\pos\(540,' + $lay.HookY + '\).*\}Hook')) 'Pro: hooktekst blijft daarna klein op de naad staan tot het eind'
     Check ($aPro -match ('Dialogue: 3,0:00:00\.00,0:00:15\.00,Balk,.*\\pos\(0,' + ($lay.GameY + $lay.GameH) + '\).*\\fscx0\\t\(0,15000,\\fscx100\)\\p1\}m 0 0 l 1080 0')) 'Pro: voortgangsbalk onder het spelbeeld, in 15 s vol'
     Check ((Spel-Filter 70 1180 $z 1.25 0 @()) -eq (Spel-Filter 70 1180 $z)) 'zonder zoom-wissels: zoomfilter zoals het was'
-    $sfz = Spel-Filter 70 1180 $z 1.25 0 @(, @(2, 5))
-    Check ($sfz -match "crop=1072:982:124:49,scale=1080:988\[gl1\]" -and $sfz -match "\[gl0\]\[gl1\]overlay=0:0:enable='between\(t,2,5\)'" -and $sfz -match 'crop=944:864:188:108' -and $sfz.EndsWith('[game]')) 'zoom-wissel: 1,1x eronder, de punch-in op het hoogtepunt er nog bovenop'
+    $sfz = Spel-Filter 70 1180 $z 1.25 0 @(, @(2, 5)) @(, @(9, 9.8))
+    Check ($sfz -match '0\.1\*gte\(in/60,2\)\*lt\(in/60,5\)' -and $sfz -match 'max\(' -and $sfz -match '0\.25\*clip' -and $sfz -match '0\.08\*clip\(\(in/60-9\)/0\.12' -and $sfz.EndsWith('[game]')) 'zoom-wissel 1,1x hard op de knip, punch-in op het hoogtepunt en het kernwoord glijdend (de grootste telt)'
     Check ((Tijd-Filter ([pscustomobject]@{ Slowmo = $null; Bevries = $null })) -eq ';[vx]null[v];[au1]anull[au]') 'zonder slow motion en freeze: niets'
     $tf = Tijd-Filter ([pscustomobject]@{ Slowmo = @(10.9, 11.9); Bevries = @(10.9, 0.6) })
-    Check ($tf -match 'split=4' -and $tf -match 'asplit=3' -and $tf -match 'tpad=stop_mode=clone:stop_duration=0\.6' -and $tf -match 'concat=n=4:v=1' -and $tf -match 'afade=t=out:st=10\.885' -and $tf -match 'atempo=0\.5,afade=t=in') 'freeze + slow motion: gewoon, freeze, slow motion; geluid fadet rond de freeze'
+    Check ($tf -match 'split=4' -and $tf -match 'asplit=3' -and $tf -match 'tpad=stop_mode=clone:stop_duration=0\.6' -and $tf -match 'concat=n=4:v=1' -and $tf -match 'afade=t=out:st=10\.885' -and $tf -match 'atempo=0\.6,afade=t=in') 'freeze + slow motion: gewoon, freeze, slow motion; geluid fadet rond de freeze'
+    Check ($tf -match 'fps=30,setpts=PTS/0\.6,minterpolate=fps=60:mi_mode=mci' -and $tf -notmatch 'scale=1144' -and $tf -match ("drawbox=x=0:y=" + (Bepaal-Layout $null).GameY + ":w=1080:h=" + (Bepaal-Layout $null).GameH + ":color=white@0\.35")) 'slow motion met berekende tussenbeelden (vloeiend); freeze zonder verspringen, zachte flits alleen over het spelbeeld'
     $tel = @{}; for ($i = 1; $i -le 200; $i++) { $k = Kies-HookSoort ('Kliplab 2026-12-0' + ($i % 9) + ' 20-00-00 moment ' + $i); $tel[$k] = 1 + [int]$tel[$k] }
     Check ($tel.Count -eq 4 -and @($tel.Values | ? { $_ -lt 25 }).Count -eq 0) "hooksoorten wisselen ($(($tel.Keys | Sort-Object | % { $_ + ' ' + $tel[$_] }) -join ', '))"
     Check ((Kies-HookSoort 'a') -eq (Kies-HookSoort 'a')) 'zelfde clip = zelfde hooksoort (ook bij opnieuw maken)'
@@ -893,7 +900,10 @@ $env:KLIPLAB_TESTROOT = $kroot
     $aF = Maak-Ass $w 'Hook' 3.2 $lay 'Arial Black' $ClipStijlen['filmisch']
     Check ($aF -match 'Style: Onder,Arial Black,58,' -and ([regex]::Matches($aF, ',Onder,')).Count -eq 3 -and $aF -notmatch '\\c&H' -and $aF -match '\\fad\(80,80\)\}Kijk uit, daar komt een') 'filmisch: kleine ondertitels, hele zin in een keer, geen kleur'
     $sfC = Spel-Filter 70 1180 $z 1.3 3
-    Check ($sfC -match "crop=906:830:'207\+15\*sin\(t\*97\)\*\(between\(t,0\.8,1\.16\)\+between\(t,10\.9,11\.26\)\)':'125\+15\*cos" -and $sfC.EndsWith('[game]')) 'chaos: zoom 1,3x met een korte schok aan het begin van elk zoomstuk'
+    Check ($sfC -match '0\.3\*clip' -and $sfC -notmatch 'sin\(|cos\(' -and $sfC.EndsWith('[game]')) 'chaos: zoom 1,3x glijdend, zonder schok'
+    Check ($ClipStijlen['chaos'].CamZoom -and $ClipStijlen['chaos'].Schok -eq 0) 'chaos: met webcam zoomt de webcam in op de reactie'
+    Check ((Kies-SpraakModel '') -eq 'large-v3-turbo' -and (Kies-SpraakModel 'small') -eq 'large-v3-turbo' -and (Kies-SpraakModel 'snel') -eq 'small' -and (Kies-SpraakModel 'Medium') -eq 'medium') 'ondertitels: standaard het grote spraakmodel (ook als er nog small in de instellingen staat); snel = het kleine'
+    Check ((Is-Clou ([pscustomobject]@{ piek = 5.0; piekkracht = 1.2 })) -and -not (Is-Clou ([pscustomobject]@{ piek = 5.0; piekkracht = 0.2 })) -and -not (Is-Clou ([pscustomobject]@{ piek = $null })) -and (Is-Clou ([pscustomobject]@{ piek = 5.0 }))) 'echte clou: alleen als het hoogtepunt duidelijk uitsteekt (oudere viraal.py zonder piekkracht: zoals vroeger)'
     Check ((Spel-Filter 70 1180 $z 0.0 0) -eq '[c]crop=1180:1080:70:0,scale=1080:988[game]') 'filmisch: geen zoom'
     Check ((Game-Stijl 'GTA 6' $true) -eq 'chaos' -and (Game-Stijl 'Arma Reforger' $true) -eq 'filmisch' -and (Game-Stijl '' $true) -eq 'reactie' -and (Game-Stijl '' $false) -eq 'chaos') 'stijl per game (GTA chaos, Arma filmisch, onbekend met webcam reactie)'
     $tel = @{}; foreach ($nm in $namen) { $k = Kies-ClipStijl $nm 'GTA 6' $true; $tel[$k] = 1 + [int]$tel[$k] }
@@ -1108,13 +1118,45 @@ if (-not $ffmpegCmd -or -not $ffprobeCmd -or -not $pyNumpy) {
             if (-not $ok) { continue }
             $gemaakt[$sn] = $doelV
             $d = 0.0; [void][double]::TryParse(((Invoke-Native $fp @('-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', $doelV)).Out).Trim(), [Globalization.NumberStyles]::Float, [Globalization.CultureInfo]::InvariantCulture, [ref]$d)
-            $verwacht = 14.8 + $(if ($plan.Slowmo) { 1.0 } else { 0.0 })
+            $verwacht = 14.8 + $(if ($plan.Slowmo) { 1.0 / $SlowSnelheid - 1.0 } else { 0.0 })
             Check ([math]::Abs($d - $verwacht) -lt 0.35) "stijl $($sn): lengte $d s (verwacht $verwacht)"
             if ($beeldMap) {
                 foreach ($tb in @(1.0, 2.3, 3.6, 11.0, 11.5, 13.2)) {
                     $null = Invoke-Native $ff @('-v', 'error', '-y', '-ss', (T $tb), '-i', $doelV, '-frames:v', '1', '-vf', 'scale=540:960', (Join-Path $beeldMap ("$sn-" + (T $tb) + 's.png')))
                 }
             }
+        }
+        # Zonder webcam: freeze (zachte flits alleen over het spelbeeld, de rest verspringt niet) en vloeiende slow motion.
+        $layN = Bepaal-Layout $null
+        $planF = [pscustomobject]@{ Start = 9.8; Eind = 22.6; Teaser = $null; Zoom = @(, @(5.8, 7.2)); Bas = @(); Woesj = @(); Slowmo = @(6.0, 7.0); Knip = @(); Bevries = @(3.0, 0.6); Zacht = @(); Pop = @(); Punch = @() }
+        $doelF = Join-Path $kroot 'freeze-slowmo.mp4'
+        $rF = Maak-Video $bron $planF $null $doelF '' $ClipStijlen['chaos']
+        $okF = Test-Gemaakt $rF $doelF
+        Check $okF "zonder webcam: freeze en slow motion gemaakt $(if (-not $okF) { Korte-Fout $rF })"
+        if ($okF) {
+            $dF = 0.0; [void][double]::TryParse(((Invoke-Native $fp @('-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', $doelF)).Out).Trim(), [Globalization.NumberStyles]::Float, [Globalization.CultureInfo]::InvariantCulture, [ref]$dF)
+            $vF = 12.8 + 0.6 + (1.0 / $SlowSnelheid - 1.0)
+            Check ([math]::Abs($dF - $vF) -lt 0.35) "zonder webcam: lengte $dF s (12,8 + 0,6 freeze + slow motion op $SlowSnelheid = $([math]::Round($vF, 2)))"
+            function Lees-Klein([string]$video, [double]$t) {
+                $raw = Join-Path $kroot 'fz.rgb'
+                $null = Invoke-Native $ff @('-v', 'error', '-y', '-ss', (T $t), '-i', $video, '-frames:v', '1', '-vf', 'scale=108:192', '-f', 'rawvideo', '-pix_fmt', 'rgb24', $raw)
+                return , [IO.File]::ReadAllBytes($raw)
+            }
+            function Licht-In($px, [int]$y1, [int]$y2) { $n = 0; for ($y = $y1; $y -le $y2; $y++) { for ($x = 0; $x -lt 108; $x++) { $i = ($y * 108 + $x) * 3; if ($px[$i] -gt 150 -and $px[$i + 1] -gt 150 -and $px[$i + 2] -gt 150) { $n++ } } }; return $n }
+            $gy1 = [int][Math]::Ceiling($layN.GameY / 10.0) + 1; $gy2 = [int][Math]::Floor(($layN.GameY + $layN.GameH) / 10.0) - 1
+            $pF = Lees-Klein $doelF 3.02; $pV = Lees-Klein $doelF 2.9; $pN = Lees-Klein $doelF 3.3
+            $lF = Licht-In $pF $gy1 $gy2; $lV = Licht-In $pV $gy1 $gy2
+            Check ($lF -gt 2 * $lV + 200) "freeze: zachte flits over het spelbeeld ($lF lichte puntjes, net ervoor $lV)"
+            # Boven het spelbeeld (achtergrond) verandert niets door de freeze: geen inzoomen van het hele beeld meer.
+            $verschil = 0; for ($i = 0; $i -lt (($gy1 - 3) * 108 * 3); $i++) { $verschil += [Math]::Abs([int]$pN[$i] - [int]$pV[$i]) }
+            $verschil = [Math]::Round($verschil / [double](($gy1 - 3) * 108 * 3), 2)
+            Check ($verschil -lt 6) "freeze: de rest van het beeld verspringt niet (verschil boven het spelbeeld $verschil)"
+            # Slow motion vloeiend: in het langzame stuk is (bijna) elk beeldje anders (berekende tussenbeelden).
+            $rawS = Join-Path $kroot 'slow.gray'
+            $null = Invoke-Native $ff @('-v', 'error', '-y', '-ss', '6.9', '-t', '1.0', '-i', $doelF, '-vf', 'scale=54:96,format=gray', '-f', 'rawvideo', $rawS)
+            $bs = [IO.File]::ReadAllBytes($rawS); $nb = [int]($bs.Length / (54 * 96)); $anders = 0
+            for ($k = 1; $k -lt $nb; $k++) { $d = 0; for ($i = 0; $i -lt 54 * 96; $i++) { $d += [Math]::Abs([int]$bs[$k * 5184 + $i] - [int]$bs[($k - 1) * 5184 + $i]) }; if ($d / 5184.0 -gt 0.05) { $anders++ } }
+            Check ($nb -ge 50 -and $anders -ge 0.8 * ($nb - 1)) "slow motion vloeiend: $anders van $($nb - 1) beeldjes anders dan het vorige"
         }
         if ($gemaakt.Count -eq 4) {
             $oy = [int][Math]::Round($lay.OnderY / 10.0)
@@ -1231,6 +1273,7 @@ if (-not $ffmpegCmd -or -not $ffprobeCmd -or -not $pyNumpy) {
     # Zonder Claude en zonder titel in AI-clips: een zin uit de clip als titel (was: "Weer een moment uit de stream!").
     $pRegel = (@($pTekst -split "`r?`n"))[0]
     Check ($pRegel -match '^"Wat HELP!" ' -and $pRegel -notmatch 'Weer een moment') "eigen titel uit wat er gezegd wordt: $pRegel"
+    Check ($pInfo -and [string]$pInfo.hook -and [string]$pInfo.hook -notmatch '"|(?i)help' -and [string]$pInfo.hooksoort -eq 'titel') "hooktekst zonder Claude: geen citaat uit de ondertitels, maar een zin bij het moment ($($pInfo.hook))"
     # Zelfde regel als de Clip-poster: de game staat als hashtag in de tekst (anders blijft de clip bij Overgeslagen).
     Check ($pInfo -and [string]$pInfo.game -eq 'GTA 6' -and $pTekst -match '(?i)#gta6\b') "game van de stream staat in info.json en als hashtag in de tekst ($((@($pTekst.Trim() -split "`r?`n"))[-1]))"
     # Het geluid in blokjes van een halve seconde: de langste reeks blokjes achter elkaar die stil zijn (onder de
@@ -1302,10 +1345,11 @@ if (-not $ffmpegCmd -or -not $ffprobeCmd -or -not $pyNumpy) {
     Check ($proUit -match 'Pro-bewerking voor' -and $proInfo -and $proInfo.pro -eq $true -and -not (Test-Path -LiteralPath (Join-Path $uOpn ($pNaam + '.txt'))) -and $proOud -ge 1) "Pro: clip opnieuw gemaakt, briefje weg, oude versie bewaard ($proOud in _Oude versies)"
     if ($proInfo -and $pInfo) {
         $pe = @($proInfo.edits)
-        Check (($pe -contains 'freeze') -and ($pe -contains 'voortgangsbalk') -and ($pe -contains 'zoom-wissel') -and ($pe -contains 'pops') -and ($pe -contains 'stiltes geknipt') -and ($pe -contains 'zoom')) "Pro: alle bewerkingen gedaan, ook de uitgezette 'Dode stukken eruit' ($($pe -join ', '))"
+        # Met webcam is de clou een reactie: de webcam zoomt in, het spel staat niet stil (geen freeze).
+        Check (($pe -contains 'webcam-zoom') -and -not ($pe -contains 'freeze') -and ($pe -contains 'voortgangsbalk') -and ($pe -contains 'zoom-wissel') -and ($pe -contains 'pops') -and ($pe -contains 'stiltes geknipt') -and ($pe -contains 'zoom')) "Pro: alle bewerkingen gedaan, ook de uitgezette 'Dode stukken eruit'; webcam-zoom in plaats van freeze ($($pe -join ', '))"
         $prod = 0.0; [void][double]::TryParse(((Invoke-Native $fp @('-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', $uMp4)).Out).Trim(), [Globalization.NumberStyles]::Float, [Globalization.CultureInfo]::InvariantCulture, [ref]$prod)
-        Check ([math]::Abs($prod - ($pd + 0.6)) -lt 0.4 -and [math]::Abs($prod - [double]$proInfo.duur) -lt 0.35) "Pro: de clip is $prod s, de geknipte clip ($pd s) plus 0,6 s freeze"
-        # Flits aan het begin van de freeze, en de voortgangsbalk (geel bij Reactie) onder het spelbeeld: aan het eind vol.
+        Check ([math]::Abs($prod - $pd) -lt 0.4 -and [math]::Abs($prod - [double]$proInfo.duur) -lt 0.35) "Pro: de clip is $prod s, even lang als de geknipte clip ($pd s): geen freeze erbij"
+        # De voortgangsbalk (geel bij Reactie) onder het spelbeeld: aan het eind vol.
         function Tel-Pro([double]$t, [int]$y1, [int]$y2, [scriptblock]$kleur) {
             $raw = Join-Path $kroot 'pro.rgb'
             $null = Invoke-Native $ff @('-v', 'error', '-y', '-ss', $t.ToString([Globalization.CultureInfo]::InvariantCulture), '-i', $uMp4, '-frames:v', '1', '-vf', 'scale=108:192', '-f', 'rawvideo', '-pix_fmt', 'rgb24', $raw)
@@ -1313,10 +1357,6 @@ if (-not $ffmpegCmd -or -not $ffprobeCmd -or -not $pyNumpy) {
             for ($y = $y1; $y -le $y2; $y++) { for ($x = 0; $x -lt 108; $x++) { $i = ($y * 108 + $x) * 3; if (& $kleur $px[$i] $px[$i + 1] $px[$i + 2]) { $n++ } } }
             return $n
         }
-        $fz = [double]$proInfo.freeze
-        $licht = { param($r, $g, $b) $r -gt 130 -and $g -gt 130 -and $b -gt 130 }
-        $nFlits = Tel-Pro ($fz + 0.03) 0 191 $licht; $nVoor = Tel-Pro ($fz - 0.3) 0 191 $licht
-        Check ($fz -gt 1 -and $nFlits -gt 5000 -and $nFlits -gt 3 * $nVoor) "Pro: witte flits bij de freeze op $fz s ($nFlits lichte puntjes, net ervoor $nVoor)"
         $by = [int][Math]::Floor(1648 / 10.0)
         $geelP = { param($r, $g, $b) $r -gt 200 -and $g -gt 200 -and $b -lt 90 }
         $nBegin = Tel-Pro 0.3 ($by - 1) ($by + 2) $geelP; $nEind = Tel-Pro ($prod - 0.3) ($by - 1) ($by + 2) $geelP
@@ -1874,6 +1914,8 @@ $ctW = @(Ct-Woorden 'uh ja oke' 0) + @(Ct-Woorden 'Nee nee niet schieten!' 2) + 
 $ctG = @{}
 $ct1 = Kliplab-ClipTitel -Woorden $ctW -Kern @('schieten') -Game 'Arma Reforger' -Soort 'dood met reactie' -Naam 'Kliplab 2026-12-16 23-31-19 moment 01' -Gebruikt $ctG
 Check ($ct1.Bron -eq 'citaat' -and $ct1.Titel -match '^"Nee nee niet SCHIETEN!" ') "citaat uit de clip, kernwoord in hoofdletters: $($ct1.Titel)"
+$ctH = Kliplab-ClipTitel -Woorden $ctW -Kern @('schieten') -Game 'Arma Reforger' -Soort 'dood met reactie' -Naam 'Kliplab 2026-12-16 23-31-19 moment 01' -Gebruikt @{} -GeenCitaat
+Check ($ctH.Bron -eq 'soort' -and $ctH.Titel -notmatch '"|(?i)schieten') "voor de hooktekst: geen citaat, maar een zin bij het soort moment ($($ctH.Titel))"
 $ct2 = Kliplab-ClipTitel -Woorden $ctW -Kern @('schieten') -Game 'Arma Reforger' -Soort 'dood met reactie' -Naam 'Kliplab 2026-12-16 23-31-19 moment 02' -Gebruikt $ctG
 Check ($ct2.Bron -eq 'citaat' -and $ct2.Titel -match '^"Waar ging hij nou heen\?"') "citaat al gebruikt: de volgende zin ($($ct2.Titel))"
 $ct3 = Kliplab-ClipTitel -Woorden $ctW -Kern @('schieten') -Game 'Arma Reforger' -Soort 'dood met reactie' -Naam 'Kliplab 2026-12-16 23-31-19 moment 03' -Gebruikt $ctG

@@ -19,9 +19,10 @@ async function nieuwAccount(env, email = 'streamer@voorbeeld.nl', wachtwoord = '
   const r = await route(post('/account/registreer', { email, wachtwoord }), env);
   assert.equal(r.status, 200);
   const j = await r.json();
-  const b = await route(post('/account/registreer/bevestig', { setup_token: j.setup_token, code: await codeNu(j.geheim) }), env);
+  const code = await codeNu(j.geheim);
+  const b = await route(post('/account/registreer/bevestig', { setup_token: j.setup_token, code }), env);
   assert.equal(b.status, 200);
-  return { ...j, ...(await b.json()), email, wachtwoord };
+  return { ...j, ...(await b.json()), email, wachtwoord, code };
 }
 
 test('totp volgt RFC 6238 (testvector SHA-1)', async () => {
@@ -76,7 +77,8 @@ test('inloggen: wachtwoord + code geeft sessie; ik en uitloggen', async () => {
   const l = await (await route(post('/account/login', { email: a.email, wachtwoord: a.wachtwoord }), env)).json();
   assert.ok(l.login_token && !l.sessie);
   // dezelfde code als bij het bevestigen mag niet nog een keer (replay)
-  const zelfde = await route(post('/account/login/code', { login_token: l.login_token, code: await codeNu(a.geheim) }), env);
+  // (de code van het bevestigen zelf: op de grens van 30 seconden is 'de code van nu' al een andere)
+  const zelfde = await route(post('/account/login/code', { login_token: l.login_token, code: a.code }), env);
   assert.equal(zelfde.status, 401);
   const c = await route(post('/account/login/code', { login_token: l.login_token, code: await codeNu(a.geheim, 1) }), env);
   assert.equal(c.status, 200);

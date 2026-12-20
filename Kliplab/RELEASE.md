@@ -7,6 +7,15 @@
 - *Zwakke clips gaan niet meer vanzelf online:* een clip met het label Zwak (viraal-score onder 45) blijft staan tot jij hem kiest of goedkeurt op je telefoon, ook als de score boven je minimale viraal-score ligt. Minimale viraal-score op 0 zetten = weer alles posten.
 - *Instagram mist geen clips meer:* lukt een Instagram-post niet (bijvoorbeeld een time-out), dan probeert Kliplab het bij de volgende posttijden nog een keer, tot 3 keer, binnen 3 dagen. Lukt het dan nog niet, dan krijg je een melding op je telefoon.
 
+**Ook in 1.22.0: Pro-bewerking echt pro (vloeiend)**
+- *Effect waar het bij hoort:* is het hoogtepunt jouw reactie (lachen, gillen), dan zoomt je webcam glijdend in op je gezicht. Het spel staat dan niet meer stil op een moment waar niets gebeurt. Slow motion, een freeze en de dreun komen alleen nog bij een echte clou, en hoogstens een van beide per clip.
+- *Glijdende zooms:* inzoomen gaat vloeiend in en uit in plaats van met een sprong, en het schudden is weg. Een zoom-wissel komt alleen nog op een echte knip.
+- *Vloeiende slow motion:* Kliplab berekent de tussenbeelden, zodat slow motion niet meer schokt, en vertraagt naar 0,6x.
+- *Freeze zonder verspringen:* bij een freeze blijven je webcam, je naam en de balk staan; er komt een korte, zachte flits over het spelbeeld.
+- *Altijd een hooktekst:* ook zonder Claude staat er bovenin een hooktekst die past bij het soort moment en de game (bijvoorbeeld "Hier kwam niemand meer bij"). De hooktekst herhaalt niet wat er gezegd wordt: dat staat al in de ondertitels, en een verkeerd verstane zin komt zo nooit groot in beeld.
+- *Ondertitels die beter kloppen:* Kliplab gebruikt een groter spraakmodel, dat Nederlands met spelgeluid erdoor veel beter verstaat. De eerste clip na het bijwerken duurt eenmalig langer (Kliplab haalt het model op, ongeveer 1,6 GB) en elke clip kost wat meer rekentijd. Lukt het grote model niet, dan gebruikt Kliplab vanzelf het oude, kleine model.
+- Werkt zonder Claude.
+
 **Ook in 1.21.0: clips keuren op je telefoon**
 - *Kliplab-app op je telefoon (Android en iPhone):* open de link uit *Instellingen > Koppelingen > Clips keuren op je telefoon* (of scan de QR-code), log in met je Kliplab-account en zet de app op je beginscherm. Geen app store nodig.
 - *Elke clip eerst zien:* je pc stuurt elke nieuwe clip uit de wachtrij als kleine voorvertoning naar je telefoon. Daar kies je *Goed, posten*, *Afkeuren*, *Hook wisselen*, *Effecten minder* of *Opnieuw maken*, en geef je een duim omhoog of omlaag.
