@@ -85,7 +85,16 @@ $proAltijd = Uit-CfgAan 'ProBewerking' $false
 $hookSoortCfg = (Uit-Cfg 'HookSoort' 'wissel').Trim().ToLower()
 $maxSeconden = 35
 try { if ($cfg -and [int]$cfg.MaxSeconden -gt 0) { $maxSeconden = [Math]::Max(15, [Math]::Min(90, [int]$cfg.MaxSeconden)) } } catch { }
-$whisperModel = Uit-Cfg 'OndertitelModel' 'small'
+# Spraakmodel voor de ondertitels. Standaard het grote (verstaat Nederlands met spelgeluid erdoor veel beter).
+# 'small' stond tot 1.22 vast in de instellingen zonder dat iemand het koos: dat telt als "standaard".
+# Wie echt het kleine, snelle model wil, zet OndertitelModel op 'snel'.
+function Kies-SpraakModel([string]$inst) {
+    $m = ([string]$inst).Trim().ToLower()
+    if (-not $m -or $m -eq 'small' -or $m -eq 'nauwkeurig') { return 'large-v3-turbo' }
+    if ($m -eq 'snel') { return 'small' }
+    return $m
+}
+$whisperModel = Kies-SpraakModel (Uit-Cfg 'OndertitelModel' '')
 $viraalScript = Join-Path $PSScriptRoot 'viraal.py'
 # Kanaal en stijl uit de Kliplab-instellingen (niets meer vast in het programma).
 $kanaal = (Uit-Cfg 'Kanaal' '').Trim().TrimStart('@', '#')
@@ -1170,9 +1179,9 @@ function Vraag-Viraal([string]$pad, [double]$start, [double]$eind, $mi, [string]
         if ($prompt) { $arg += @('--prompt', $prompt) }
     }
     if ($mi -and $mi.Tot -gt $mi.Van) { $arg += @('--moment', ((T $mi.Van) + ',' + (T $mi.Tot))) }
-    # Eenmalig: faster-whisper haalt het taalmodel op (ongeveer een halve GB). Daarom ruim de tijd.
+    # Eenmalig: faster-whisper haalt het taalmodel op (ongeveer 1,6 GB). Daarom ruim de tijd.
     $env:HF_HUB_DISABLE_SYMLINKS_WARNING = '1'; $env:HF_HUB_DISABLE_TELEMETRY = '1'; $env:PYTHONIOENCODING = 'utf-8'
-    $r = Start-Tool $script:py $arg '' 1500
+    $r = Start-Tool $script:py $arg '' 3600
     $j = $null
     try { $m = [regex]::Match([string]$r.Uit, '\{[\s\S]*\}'); if ($m.Success) { $j = $m.Value | ConvertFrom-Json } } catch { $j = $null }
     if (-not $j -or $j.fout) {
@@ -1181,6 +1190,7 @@ function Vraag-Viraal([string]$pad, [double]$start, [double]$eind, $mi, [string]
         Zeg ('  Sterke start en ondertitels lukten niet (' + $waarom + '). Ik maak de clip zoals vroeger.')
         return $null
     }
+    if ($j.ondertitel_model -and [string]$j.ondertitel_model -ne $whisperModel) { Zeg ('  Het grote spraakmodel lukte niet; de ondertitels zijn gemaakt met het kleine (' + [string]$j.ondertitel_model + ').') }
     if ($j.ondertitel_fout) { Zeg ('  Ondertitels lukten niet: ' + [string]$j.ondertitel_fout + ' (de clip komt er zonder ondertitels).') }
     return $j
 }

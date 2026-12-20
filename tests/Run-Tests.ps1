@@ -894,6 +894,7 @@ $env:KLIPLAB_TESTROOT = $kroot
     $sfC = Spel-Filter 70 1180 $z 1.3 3
     Check ($sfC -match '0\.3\*clip' -and $sfC -notmatch 'sin\(|cos\(' -and $sfC.EndsWith('[game]')) 'chaos: zoom 1,3x glijdend, zonder schok'
     Check ($ClipStijlen['chaos'].CamZoom -and $ClipStijlen['chaos'].Schok -eq 0) 'chaos: met webcam zoomt de webcam in op de reactie'
+    Check ((Kies-SpraakModel '') -eq 'large-v3-turbo' -and (Kies-SpraakModel 'small') -eq 'large-v3-turbo' -and (Kies-SpraakModel 'snel') -eq 'small' -and (Kies-SpraakModel 'Medium') -eq 'medium') 'ondertitels: standaard het grote spraakmodel (ook als er nog small in de instellingen staat); snel = het kleine'
     Check ((Is-Clou ([pscustomobject]@{ piek = 5.0; piekkracht = 1.2 })) -and -not (Is-Clou ([pscustomobject]@{ piek = 5.0; piekkracht = 0.2 })) -and -not (Is-Clou ([pscustomobject]@{ piek = $null })) -and (Is-Clou ([pscustomobject]@{ piek = 5.0 }))) 'echte clou: alleen als het hoogtepunt duidelijk uitsteekt (oudere viraal.py zonder piekkracht: zoals vroeger)'
     Check ((Spel-Filter 70 1180 $z 0.0 0) -eq '[c]crop=1180:1080:70:0,scale=1080:988[game]') 'filmisch: geen zoom'
     Check ((Game-Stijl 'GTA 6' $true) -eq 'chaos' -and (Game-Stijl 'Arma Reforger' $true) -eq 'filmisch' -and (Game-Stijl '' $true) -eq 'reactie' -and (Game-Stijl '' $false) -eq 'chaos') 'stijl per game (GTA chaos, Arma filmisch, onbekend met webcam reactie)'

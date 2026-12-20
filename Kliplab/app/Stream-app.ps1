@@ -63,7 +63,7 @@ function Standaard-Instellingen {
         ClipStijl  = 'automatisch' # stijl van de staande clips: automatisch (per game, leert wat werkt), reactie, chaos, filmisch of klassiek
         MinScore   = 30
         MaxSeconden = 35
-        OndertitelModel = 'small'
+        OndertitelModel = ''
         OpnieuwGevraagd = ''      # versie waarbij al gevraagd is of de wachtrij opnieuw gemaakt mag worden
         NamenOmgezet = $false     # oude clipnamen "Replay ..." zijn omgezet naar "Kliplab ..." (kliplab-namen.ps1)
         Animaties  = $true        # beweging in het venster (kaarten die oplichten, hover); uit bij Instellingen > Deze pc

@@ -8,6 +8,7 @@
 - *Vloeiende slow motion:* Kliplab berekent de tussenbeelden, zodat slow motion niet meer schokt, en vertraagt naar 0,6x.
 - *Freeze zonder verspringen:* bij een freeze blijven je webcam, je naam en de balk staan; er komt een korte, zachte flits over het spelbeeld.
 - *Altijd een hooktekst:* ook zonder Claude staat er bovenin een hooktekst die past bij het soort moment en de game (bijvoorbeeld "Hier kwam niemand meer bij"). De hooktekst herhaalt niet wat er gezegd wordt: dat staat al in de ondertitels, en een verkeerd verstane zin komt zo nooit groot in beeld.
+- *Ondertitels die beter kloppen:* Kliplab gebruikt een groter spraakmodel, dat Nederlands met spelgeluid erdoor veel beter verstaat. De eerste clip na het bijwerken duurt eenmalig langer (Kliplab haalt het model op, ongeveer 1,6 GB) en elke clip kost wat meer rekentijd. Lukt het grote model niet, dan gebruikt Kliplab vanzelf het oude, kleine model.
 - Werkt zonder Claude.
 
 **Ook in 1.21.0: clips keuren op je telefoon**

@@ -3,7 +3,7 @@
 
 Gebruik:
   python -E -P viraal.py clip.mp4 --start S --eind E [--moment A,B] [--sterk] [--ondertitels]
-                         [--model small] [--taal nl] [--prompt "..."] [--max 35] [--min 10] [--ffmpeg pad]
+                         [--model large-v3-turbo] [--taal nl] [--prompt "..."] [--max 35] [--min 10] [--ffmpeg pad]
 
 Wat het doet (alles op deze pc):
   1. Zoekt in het geluid het hoogtepunt: lachen, gillen, hard roepen (zelfde kenmerken als zoek_momenten.py).
@@ -371,6 +371,12 @@ def plak_af(woord):
     return woord
 
 
+# Het model voor de ondertitels. Het grote verstaat Nederlands met spelgeluid erdoor veel beter dan het kleine;
+# het kleine is sneller en blijft de terugval.
+GROOT_MODEL = "large-v3-turbo"
+KLEIN_MODEL = "small"
+
+
 def schrijf_uit(x, model, taal, prompt):
     """Woorden met tijden (in seconden vanaf het begin van x)."""
     from faster_whisper import WhisperModel
@@ -380,6 +386,18 @@ def schrijf_uit(x, model, taal, prompt):
                                  vad_parameters={"min_silence_duration_ms": 300},
                                  initial_prompt=prompt or None, condition_on_previous_text=False, beam_size=5)
     return woorden_uit(segmenten)
+
+
+def schrijf_uit_veilig(x, model, taal, prompt, uitschrijven=None):
+    """Zoals schrijf_uit, maar lukt het grote model niet (ophalen mislukt, te weinig geheugen), dan het kleine.
+    Geeft (woorden, het model dat gebruikt is)."""
+    uitschrijven = uitschrijven or schrijf_uit
+    try:
+        return uitschrijven(x, model, taal, prompt), model
+    except Exception:
+        if model == KLEIN_MODEL:
+            raise
+        return uitschrijven(x, KLEIN_MODEL, taal, prompt), KLEIN_MODEL
 
 
 def woorden_uit(segmenten):
@@ -407,7 +425,7 @@ def main():
     ap.add_argument("--moment", default="")            # "begin,eind" in seconden vanaf het begin van het bestand
     ap.add_argument("--sterk", action="store_true")
     ap.add_argument("--ondertitels", action="store_true")
-    ap.add_argument("--model", default="small")
+    ap.add_argument("--model", default=GROOT_MODEL)
     ap.add_argument("--taal", default="nl")
     ap.add_argument("--prompt", default="")
     ap.add_argument("--max", dest="maximum", type=float, default=35.0)
@@ -458,7 +476,7 @@ def main():
                     ruw = json.load(f)
                 woorden = [dict(w, w=plak_af(w["w"])) for w in ruw if not is_verzinsel(w["w"])]
             else:
-                woorden = schrijf_uit(x, a.model, a.taal, a.prompt)
+                woorden, uit["ondertitel_model"] = schrijf_uit_veilig(x, a.model, a.taal, a.prompt)
             uit["woorden"] = [dict(w, s=round(S + w["s"], 2), e=round(S + w["e"], 2)) for w in woorden]
         except Exception as e:
             uit["ondertitel_fout"] = ("%s: %s" % (type(e).__name__, e))[:300]
