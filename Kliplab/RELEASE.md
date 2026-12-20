@@ -2,10 +2,12 @@
 
 **Installeren:** download `Kliplab-Setup.exe` hieronder en dubbelklik. Geen beheerdersrechten nodig. Een eerdere versie van Kliplab wordt netjes bijgewerkt; je instellingen en koppelingen blijven staan.
 
-**Nieuw in 1.23.0: alleen echte momenten online**
-- *Geen PS5-menu of laadscherm meer als clip:* Kliplab leest bij elke nieuwe clip wat er in het spelbeeld staat (met de tekstlezer van Windows, zonder Claude en zonder internet). Begint de clip in het PS5-menu, het partyscherm of een laadscherm, dan gaat dat stuk eraf. Is de clip daarna nog vooral menu, dan wordt hij overgeslagen; staat er veel menu in, dan krijgt hij het label Zwak.
-- *Zwakke clips gaan niet meer vanzelf online:* een clip met het label Zwak (viraal-score onder 45) blijft staan tot jij hem kiest of goedkeurt op je telefoon, ook als de score boven je minimale viraal-score ligt. Minimale viraal-score op 0 zetten = weer alles posten.
-- *Instagram mist geen clips meer:* lukt een Instagram-post niet (bijvoorbeeld een time-out), dan probeert Kliplab het bij de volgende posttijden nog een keer, tot 3 keer, binnen 3 dagen. Lukt het dan nog niet, dan krijg je een melding op je telefoon.
+**Nieuw in 1.22.1: Live-check kijkt naar Twitch en Kick**
+- *Gaat je stream echt naar Twitch en Kick?* De Live-check kijkt nu waar OBS je stream heen stuurt: de eigen stream van OBS (Instellingen > Stream) en de extra bestemmingen van StreamElements Multistream. Per platform zie je of het ingesteld en aangezet is, of er een streamsleutel is en of de server van Twitch en Kick bereikbaar is.
+- *Al live?* Draai de Live-check na Start Streaming en je ziet per platform of je stream er aankomt, hapert of niet meegestart is. Gaat Kick niet mee (zoals op 18 december), dan wordt dat rood met wat je moet doen.
+- *Valt er een platform weg*, dan merk je dat: de Live-check onthoudt waar je naartoe streamt. Aanpassen kan bij *Instellingen* in de Live-check.
+- *Twitch dubbel?* Stuurt OBS al naar Twitch en StreamElements ook, dan zegt de Live-check dat je Twitch in StreamElements uit kunt zetten (Twitch weigert die tweede verbinding).
+- Streamsleutels worden alleen gelezen op je eigen pc en nooit getoond of verstuurd. Werkt zonder Claude.
 
 **Ook in 1.22.0: Pro-bewerking echt pro (vloeiend)**
 - *Effect waar het bij hoort:* is het hoogtepunt jouw reactie (lachen, gillen), dan zoomt je webcam glijdend in op je gezicht. Het spel staat dan niet meer stil op een moment waar niets gebeurt. Slow motion, een freeze en de dreun komen alleen nog bij een echte clou, en hoogstens een van beide per clip.
