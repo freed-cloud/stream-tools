@@ -1477,6 +1477,74 @@ Check ($null -eq (Lees-Sha256 $shaTekst 'Kliplab-Setup-9.9.9.exe')) 'geen contro
     Remove-Item -Recurse -Force $t -ErrorAction SilentlyContinue
 }
 
+"=================== Live-check: Twitch en Kick (streambestemmingen) ==================="
+& {
+    . (Join-Path (Join-Path (Join-Path $repo 'Kliplab') 'app') 'stream-bestemmingen.ps1')
+    $om = Join-Path ([IO.Path]::GetTempPath()) 'kliplab-bestemmingen-test'
+    Remove-Item -Recurse -Force $om -ErrorAction SilentlyContinue
+    $prof = Join-Path (Join-Path (Join-Path $om 'basic') 'profiles') 'Naamloos'
+    $se = Join-Path (Join-Path (Join-Path (Join-Path (Join-Path $om 'plugin_config') 'obs-streamelements-core') 'scoped_config_storage') 'streamelements_multi-streaming') 'acc1'
+    New-Item -ItemType Directory -Force $prof, $se, (Join-Path $om 'logs') | Out-Null
+    # Zoals op de stream-pc: OBS stuurt zelf naar Twitch, StreamElements stuurt mee naar Kick (en nog een keer naar Twitch).
+    '{"type":"rtmp_common","settings":{"service":"Twitch","server":"rtmp://ingest.global-contribute.live-video.net/app","key":"live_test"}}' | Set-Content -LiteralPath (Join-Path $prof 'service.json') -Encoding UTF8
+    $dest = '[{"provider":"kick","displayName":"kanaal","outputs":[{"id":"k1-kick-1","type":"streaming","isEnabled":true,"streamingSettings":{"serverUrl":"rtmps://abc.global-contribute.live-video.net","streamKey":"sk_test"}}]},' +
+            '{"provider":"twitch","displayName":"kanaal","outputs":[{"id":"t1-twitch-1","isEnabled":true,"streamingSettings":{"serverUrl":"rtmp://live.twitch.tv/app","streamKey":"live_test"}}]}]'
+    [IO.File]::WriteAllText((Join-Path $se 'destinations.json'), [char]0xFEFF + $dest)
+    $b = Lees-StreamBestemmingen $om $prof
+    $kick = @($b | Where-Object { $_.Platform -eq 'Kick' })
+    Check ($b.Count -eq 3 -and $kick.Count -eq 1 -and $kick[0].Via -eq 'StreamElements' -and $kick[0].Poort -eq 443 -and $kick[0].Sleutel) 'Twitch (OBS) en Kick (StreamElements) gevonden, met sleutel en poort'
+    Check (@($b | Where-Object { $_.Platform -eq 'Twitch' -and $_.Via -eq 'OBS' -and $_.Poort -eq 1935 }).Count -eq 1) 'Twitch via OBS: rtmp-poort 1935'
+    $altijd = { param($h, $p) $true }; $nooit = { param($h, $p) $false }
+    $r = Beoordeel-Bestemmingen $b @('Twitch', 'Kick') -Bereikbaar $altijd
+    Check (@($r | Where-Object { $_.Name -eq 'Kick: klaar' -and $_.Level -eq 'OK' }).Count -eq 1 -and @($r | Where-Object { $_.Name -eq 'Twitch: klaar' }).Count -eq 1) 'niet live: Twitch en Kick klaar'
+    Check (@($r | Where-Object { $_.Level -eq 'WARN' -and $_.Name -match 'Twitch staat dubbel' }).Count -eq 1) 'Twitch dubbel (OBS en StreamElements): waarschuwing'
+    $r = Beoordeel-Bestemmingen $b @('Twitch', 'Kick') -Bereikbaar $nooit
+    Check (@($r | Where-Object { $_.Level -eq 'FAIL' -and $_.Name -match 'niet bereikbaar' }).Count -eq 2) 'server niet bereikbaar: rood'
+    # Kick uit in StreamElements, of helemaal weg
+    $b2 = @($b | ForEach-Object { $c = $_.PSObject.Copy(); if ($c.Platform -eq 'Kick') { $c.Aan = $false }; $c })
+    Check (@(Beoordeel-Bestemmingen $b2 @('Twitch', 'Kick') -Bereikbaar $altijd | Where-Object { $_.Level -eq 'FAIL' -and $_.Name -eq 'Kick staat uit' }).Count -eq 1) 'Kick uitgezet in StreamElements: rood'
+    $b3 = @($b | Where-Object { $_.Platform -ne 'Kick' })
+    Check (@(Beoordeel-Bestemmingen $b3 @('Twitch', 'Kick') -Bereikbaar $altijd | Where-Object { $_.Level -eq 'FAIL' -and $_.Name -eq 'Kick: niet ingesteld' }).Count -eq 1) 'Kick verdwenen terwijl je er altijd naartoe streamt: rood'
+    # Live, uit het OBS-logboek (zoals 17 december: alles goed; 18 december: Kick ging niet mee)
+    $goed = @(
+        "15:56:01.673: [rtmp stream: 'rtmp multitrack video'] Connecting to RTMP URL rtmp://ingest.global-contribute.live-video.net/app...",
+        "15:56:03.098: [rtmp stream: 'rtmp multitrack video'] Connection to rtmp://ingest.global-contribute.live-video.net/app (1.2.3.4) successful",
+        "15:56:03.114: [rtmp stream: 't1-twitch-1'] Connecting to RTMP URL rtmp://live.twitch.tv/app...",
+        "15:56:03.114: [rtmp stream: 'k1-kick-1'] Connecting to RTMP URL rtmps://abc.global-contribute.live-video.net...",
+        "15:56:03.115: ==== Streaming Start ===============================================",
+        "15:56:04.244: [rtmp stream: 't1-twitch-1'] Connection to rtmp://live.twitch.tv/app failed: -3",
+        "15:56:04.497: [rtmp stream: 'k1-kick-1'] Connection to rtmps://abc.global-contribute.live-video.net (1.2.3.5) successful") -join "`r`n"
+    $log = Lees-StreamLog $goed
+    $r = Beoordeel-Bestemmingen $b @('Twitch', 'Kick') -Bereikbaar $nooit -Log $log -Live $log.Live
+    Check ($log.Live -and @($r | Where-Object { $_.Level -eq 'OK' -and $_.Name -eq 'Twitch: live' }).Count -eq 1 -and @($r | Where-Object { $_.Level -eq 'OK' -and $_.Name -eq 'Kick: live' }).Count -eq 1) 'live: Twitch en Kick komen aan (mislukte dubbele Twitch telt niet)'
+    $zonderKick = ($goed -split "`r`n" | Where-Object { $_ -notmatch 'k1-kick-1' }) -join "`r`n"
+    $log = Lees-StreamLog $zonderKick
+    $r = Beoordeel-Bestemmingen $b @('Twitch', 'Kick') -Log $log -Live $log.Live
+    Check (@($r | Where-Object { $_.Level -eq 'FAIL' -and $_.Name -eq 'Kick: niet live' -and $_.Detail -match 'StreamElements' }).Count -eq 1) 'live zonder Kick (zoals 18 december): rood, met uitleg'
+    $log = Lees-StreamLog ($goed + "`r`n16:00:00.000: [rtmp stream: 'k1-kick-1'] Disconnected from rtmps://abc.global-contribute.live-video.net`r`n16:00:00.001: Output 'k1-kick-1': Reconnecting in 2.00 seconds..")
+    Check (@(Beoordeel-Bestemmingen $b @('Kick') -Log $log -Live $log.Live | Where-Object { $_.Level -eq 'WARN' -and $_.Name -eq 'Kick: verbinding hapert' }).Count -eq 1) 'Kick valt weg en verbindt opnieuw: oranje'
+    $log = Lees-StreamLog ($goed + "`r`n18:00:00.000: [rtmp stream: 'k1-kick-1'] User stopped the stream`r`n18:00:00.100: ==== Streaming Stop ================================================")
+    Check (-not $log.Live) 'na Streaming Stop: niet meer live'
+    $log = Lees-StreamLog ($goed + "`r`n18:00:00.000: [rtmp stream: 'k1-kick-1'] User stopped the stream`r`n18:00:00.001: [rtmp stream: 't1-twitch-1'] User stopped the stream`r`n18:00:00.002: [rtmp stream: 'rtmp multitrack video'] User stopped the stream")
+    Check (-not $log.Live) 'alles gestopt en OBS dicht zonder Streaming Stop: niet meer live'
+    # Elke regel apart door de pijplijn (niet als een blok)
+    Check (@(Beoordeel-Bestemmingen $b @('Twitch', 'Kick') -Bereikbaar $altijd | Where-Object { $_.Level -eq 'OK' }).Count -eq 2 -and @(Beoordeel-Bestemmingen $b @('Twitch', 'Kick') -Bereikbaar $altijd).Count -eq 3) 'uitkomst: precies 3 losse regels (2 OK, 1 waarschuwing)'
+    $log = Lees-StreamLog ($goed -replace "\(1\.2\.3\.5\) successful", 'failed: -2')
+    Check (@(Beoordeel-Bestemmingen $b @('Kick') -Log $log -Live $log.Live | Where-Object { $_.Level -eq 'FAIL' -and $_.Detail -match 'foutcode -2' }).Count -eq 1) 'Kick weigert de stream: rood met foutcode'
+    # Logboek lezen terwijl OBS er nog in schrijft
+    $lp = Join-Path (Join-Path $om 'logs') '2026-12-19 22-00-00.txt'; Set-Content -LiteralPath $lp -Value $goed
+    $fs = [IO.File]::Open($lp, 'Open', 'ReadWrite', 'ReadWrite')
+    try { Check ((Lees-ObsLogboek $om) -match 'k1-kick-1') 'OBS-logboek lezen terwijl het open staat' } finally { $fs.Dispose() }
+    # Geen streamsleutel, en een OBS zonder bestemmingen
+    $b4 = @($b | ForEach-Object { $c = $_.PSObject.Copy(); if ($c.Platform -eq 'Kick') { $c.Sleutel = $false }; $c })
+    Check (@(Beoordeel-Bestemmingen $b4 @('Kick') -Bereikbaar $altijd | Where-Object { $_.Level -eq 'FAIL' -and $_.Name -eq 'Kick: geen streamsleutel' }).Count -eq 1) 'geen streamsleutel: rood'
+    Check (@(Beoordeel-Bestemmingen @() @()).Count -eq 1) 'niets ingesteld: een duidelijke regel'
+    $lc = Get-Content -Raw -LiteralPath (Join-Path $repo 'Kliplab/app/StreamCheck.ps1')
+    Check ($lc -match "stream-bestemmingen\.ps1" -and $lc -match 'Test-Bestemmingen' -and $lc -match "Key = 'plat'") 'Live-check gebruikt de Twitch/Kick-controle en heeft het instellingenveld'
+    Check (-not ((Get-Content -Raw -LiteralPath (Join-Path $repo 'Kliplab/app/stream-bestemmingen.ps1')) -match 'streamKey\)\s*\+|Add-Result[^\r\n]*Sleutel\b')) 'streamsleutels komen nooit in de uitkomst'
+    Remove-Item -Recurse -Force $om -ErrorAction SilentlyContinue
+}
+
 "=================== Alles heet Kliplab (namen en gegevens) ==================="
 & {
     . (Join-Path (Join-Path (Join-Path $repo 'Kliplab') 'app') 'kliplab-namen.ps1')
