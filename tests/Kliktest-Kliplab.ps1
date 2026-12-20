@@ -590,11 +590,12 @@ try {
     $keurVoor = Telefoon-Lees $script:TelefoonMap
     $tk = Telefoon-Lees $script:TelefoonMap; $tk.Aan = $true; $tk.VoorPosten = $true; $tk.Map = $SocialsDir; $tk.Clips = [pscustomobject]@{}; Telefoon-Bewaar $script:TelefoonMap $tk
     Toon-Pagina 'Posten'; $cmbBeeld.SelectedIndex = 0; Refresh-List; [System.Windows.Forms.Application]::DoEvents()
-    $inWachtrij = $lvPost.Items.Count
+    # (Clips uit "Vandaag posten" heb je zelf gekozen: die worden niet gekeurd.)
+    $inWachtrij = @($script:Shown | Where-Object { $_.Bron -eq 'Socials' }).Count
     $cmbBeeld.SelectedIndex = 4; [System.Windows.Forms.Application]::DoEvents()
     $nKeur = $lvPost.Items.Count
-    $script:klikRegels.Add(('KEUREN     Clips keuren aan: {0} clips in de wachtrij, {1} bij Te keuren ({2})' -f $inWachtrij, $nKeur, $lTellers.Text))
-    if ($inWachtrij -ne 0) { $script:klikFouten.Add('Posten: met "pas posten na goedkeuring" staan er toch ' + $inWachtrij + ' ongekeurde clips in de wachtrij') }
+    $script:klikRegels.Add(('KEUREN     Clips keuren aan: {0} clips uit de clipsmap in de wachtrij, {1} bij Te keuren ({2})' -f $inWachtrij, $nKeur, $lTellers.Text))
+    if ($inWachtrij -ne 0) { $script:klikFouten.Add('Posten: met "pas posten na goedkeuring" staan er toch ' + $inWachtrij + ' ongekeurde clips uit de clipsmap in de wachtrij') }
     if ($nKeur -lt 3) { throw ('te weinig clips bij Te keuren om alles te testen: ' + $nKeur) }
     if ($lTellers.Text -notmatch '\d+ te keuren') { $script:klikFouten.Add('Posten: de tellers noemen niet hoeveel clips er te keuren zijn') }
     $kies = { param($i) $lvPost.SelectedIndices.Clear(); $lvPost.Items[$i].Selected = $true; [System.Windows.Forms.Application]::DoEvents(); return (Get-Selected) }
@@ -652,6 +653,8 @@ try {
     $cmbBeeld.SelectedIndex = 0; [System.Windows.Forms.Application]::DoEvents()
     Ververs-Wachtrij -Nu; [System.Windows.Forms.Application]::DoEvents()
     $tw = @($script:Wacht.Tegels | Where-Object { $_.Visible -and $_.Tag.Clip -and $_.Tag.Label -eq 'Wacht op keuring' }) | Select-Object -First 1
+    # (Staan er clips in de wachtrij, dan toont Overzicht die; dan een tegel met een clip die wacht op keuring.)
+    if (-not $tw) { $ck = @(@(Get-AllClips) | Where-Object { Is-TeKeuren $_ }) | Select-Object -First 1; if ($ck) { $tw = [pscustomobject]@{ Tag = @{ Clip = $ck } } } }
     if ($tw) {
         Post-WachtClip $tw; [System.Windows.Forms.Application]::DoEvents()
         $gk = $(if ($lvPost.SelectedIndices.Count) { [string]@($script:Shown)[$lvPost.SelectedIndices[0]].Mp4 } else { '' })
