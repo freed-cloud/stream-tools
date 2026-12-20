@@ -3191,7 +3191,7 @@ $script:cmbStijl = Nieuwe-Keuze
 $cmbStijl.Font = $fBasis; $cmbStijl.Width = 520; $cmbStijl.Margin = '0,0,0,8'
 [void]$cmbStijl.Items.AddRange(@($StijlKeuzes.Values))
 [void](Regel $kInstViraal $cmbStijl)
-Veld $kInstViraal 'MinScore' 'Minimale viraal-score' 'Elke clip krijgt een score van 0 tot 100. Lager dan dit gaat niet vanzelf online (wel met de hand). 0 = alles posten.' $false
+Veld $kInstViraal 'MinScore' 'Minimale viraal-score' 'Elke clip krijgt een score van 0 tot 100. Lager dan dit, of label Zwak (onder 45), gaat niet vanzelf online (wel met de hand of na goedkeuren op je telefoon). 0 = alles posten.' $false
 
 $script:lZoeker = Regel $kInstZoeker (Label-Maak '' $fBasis $cZacht)
 $script:balkZoeker = Regel $kInstZoeker (Bezig-Balk)   # beweegt tijdens het installeren
