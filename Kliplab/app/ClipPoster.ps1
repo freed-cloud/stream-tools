@@ -2238,8 +2238,8 @@ function Invoke-AutoPost {
         $zw = @($all | Where-Object { $_.Zwak -and -not $_.Gepost -and -not $_.Probleem }).Count
         $extraZwak = ''; if ($zw) { $extraZwak = (' ({0} zwakke clips overgeslagen: die kun je met de hand posten.)' -f $zw) }
         $extraZwak += (Get-GeenGameTekst $all)
-        $wachtTel = @($all | Where-Object { -not $_.Gepost -and [string]$_.Probleem -match 'telefoon' }).Count
-        if ($wachtTel) { $extraZwak += (' {0} clip(s) wachten op je keuring op de telefoon.' -f $wachtTel) }
+        $wachtTel = @($all | Where-Object { -not $_.Gepost -and [string]$_.Probleem -match 'goedkeuring' }).Count
+        if ($wachtTel) { $extraZwak += (' {0} clip(s) wachten op je keuring (Posten > Te keuren, of op je telefoon).' -f $wachtTel) }
         Write-Log ('Geen clips meer in de wachtrij. Zet nieuwe clips klaar.' + $extraZwak)
         $vandaag = Get-Date -Format 'yyyy-MM-dd'
         if ([string]$script:Cfg.LeegGemeld -ne $vandaag) { Send-Phone ($Merk + ': wachtrij leeg') ('Er staan geen clips meer klaar om te posten. Zet nieuwe clips klaar.' + $extraZwak) 'high'; Set-Prop $script:Cfg 'LeegGemeld' $vandaag; Save-Cfg }

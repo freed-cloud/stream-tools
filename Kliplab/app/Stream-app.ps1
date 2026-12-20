@@ -25,7 +25,7 @@ try {
 } catch { }
 
 # ---------- paden ----------
-$KliplabVersie = '1.23.0'
+$KliplabVersie = '1.23.1'
 $app     = $PSScriptRoot                                           # programmabestanden
 . (Join-Path $app 'onderdelen.ps1')                                # standaardmappen, ffmpeg en Python zoeken
 . (Join-Path $app 'kliplab-namen.ps1')                             # alles heet Kliplab (clips, gegevens, taak)
@@ -1939,6 +1939,10 @@ function Post-WachtClip($t) {
     $c = $t.Tag.Clip
     if (-not $c) { return }
     Toon-Pagina 'Posten'
+    # Staat de clip niet in de gekozen lijst (bijvoorbeeld: wacht op keuring), dan de lijst waar hij wel in staat.
+    if (-not @($script:Shown | Where-Object { [string]$_.Mp4 -eq [string]$c.Mp4 }).Count) {
+        $cmbBeeld.SelectedIndex = $(if ([string]$c.Probleem -match 'goedkeuring|bij het keuren') { 4 } else { 3 })
+    }
     for ($i = 0; $i -lt @($script:Shown).Count; $i++) {
         if ([string]@($script:Shown)[$i].Mp4 -eq [string]$c.Mp4) { $lvPost.Items[$i].Selected = $true; $lvPost.EnsureVisible($i); break }
     }
@@ -2059,7 +2063,7 @@ function Ververs-Wachtrij([switch]$Nu) {
         foreach ($c in @($(if ($script:posterGeladen) { $script:All } else { @() }) | Where-Object { $_.Mp4 -and -not $gezien.ContainsKey([string]$_.Mp4) } | Sort-Object @{ Expression = { [datetime]$_.Toegevoegd }; Descending = $true })) {
             if ($tegels.Count -ge 6) { break }
             if (-not (Test-Path -LiteralPath ([string]$c.Mp4))) { continue }
-            $l = $(if ($c.Gepost) { 'Gepost' } elseif ($c.Zwak) { 'Te lage score' } elseif ($c.MuziekNodig) { 'Muziek nodig' } elseif ([string]$c.Probleem -match 'afgekeurd op je telefoon') { 'Afgekeurd' } elseif ([string]$c.Probleem -match 'telefoon') { 'Wacht op keuring' } elseif ($c.Probleem) { 'Mist iets' } else { 'Niet in wachtrij' })
+            $l = $(if ($c.Gepost) { 'Gepost' } elseif ($c.Zwak) { 'Te lage score' } elseif ($c.MuziekNodig) { 'Muziek nodig' } elseif ([string]$c.Probleem -match 'afgekeurd bij het keuren') { 'Afgekeurd' } elseif ([string]$c.Probleem -match 'goedkeuring|bij het keuren') { 'Wacht op keuring' } elseif ($c.Probleem) { 'Mist iets' } else { 'Niet in wachtrij' })
             $tegels.Add(@{ Clip = $c; Label = $l }); $gezien[[string]$c.Mp4] = $true
         }
     }
@@ -2437,6 +2441,50 @@ function Invoke-ProAlles {
     Meld ('{0} clips krijgen de Pro-bewerking.' -f $n)
 }
 
+# ---------- clips keuren op de pc (dezelfde keuzes als op de telefoon, zie telefoon.ps1)
+function Keur-Naam($c) { return ((Split-Path ([string]$c.Mp4) -Leaf) -replace '\s*-\s*staand\.mp4$', '') }
+function Keuren-Aan { try { return [bool](Telefoon-Lees $script:TelefoonMap).Aan } catch { return $false } }
+function Is-TeKeuren($c) { return (-not $c.Gepost -and [string]$c.Probleem -match 'goedkeuring|opnieuw gemaakt \(gevraagd bij het keuren\)') }
+# Knoppen Goedkeuren, Afkeuren en Aanpassen bij de gekozen clip, en de keurstand in de regel eronder.
+function Toon-Keuren($c) {
+    $toon = [bool]($c -and -not $c.Gepost -and $c.Bron -eq 'Socials' -and (Keuren-Aan))
+    $script:KeurStand = ''
+    if ($toon) {
+        $t = Telefoon-Lees $script:TelefoonMap
+        $script:KeurStand = Telefoon-StandTekst $t (Keur-Naam $c)
+        $st = [string]$(if ($t.Clips.PSObject.Properties[(Keur-Naam $c)]) { $t.Clips.PSObject.Properties[(Keur-Naam $c)].Value.Status } else { 'nieuw' })
+        $knopGoed.Enabled = ($st -ne 'goed'); $knopAf.Enabled = ($st -ne 'afgekeurd')
+        $miTerug.Enabled = ($st -eq 'goed' -or $st -eq 'afgekeurd')
+    }
+    foreach ($k in @($knopGoed, $knopAf, $knopAanpassen)) { if ($k.Visible -ne $toon) { $k.Visible = $toon } }
+}
+function Invoke-Keuren([string]$keuze) {
+    $c = Get-Selected
+    if (-not $c) { return }
+    if ($c.Gepost) { Meld 'Deze clip staat al op YouTube.'; return }
+    if ($c.Bron -ne 'Socials') { Meld 'Alleen clips uit je clipsmap worden gekeurd.'; return }
+    $naam = Keur-Naam $c
+    if ('hook', 'rustig', 'opnieuw' -contains $keuze) {
+        $base = Get-OriginalName $c.Key
+        if (-not (Is-Clipnaam $base) -or -not (Find-Origineel $base (Opnieuw-Bronnen))) {
+            Meld 'Het origineel van deze clip staat niet meer in de map met AI-clips, F9-clips of opnames. Een nieuwe versie maken kan dan niet.'; return
+        }
+    }
+    $st = Telefoon-PcKeuze $script:TelefoonMap $SocialsDir $hulp $naam $keuze
+    if ($st -eq 'bezig' -and -not (Clip-Hulp-Draait)) { Start-ClipHulp }
+    $tekst = @{
+        goed = 'Goedgekeurd: deze clip mag nu gepost worden.'
+        afkeuren = 'Afgekeurd: deze clip gaat niet vanzelf online. Terugdraaien kan bij Aanpassen > Toch weer keuren.'
+        hook = 'Andere hook: de nieuwe versie staat binnen een paar minuten weer bij Te keuren.'
+        rustig = 'Effecten minder: de nieuwe versie staat binnen een paar minuten weer bij Te keuren.'
+        opnieuw = 'Opnieuw maken: de nieuwe versie (andere stijl en hook) staat binnen een paar minuten weer bij Te keuren.'
+        terug = 'Deze clip staat weer bij Te keuren.'
+    }[$keuze]
+    Refresh-List
+    Set-Status $tekst
+    $script:Wacht.Laatst = [datetime]::MinValue   # Overzicht: de tegels bij de volgende keer opnieuw lezen
+}
+
 $pPost = Nieuwe-Pagina 'Posten'
 $rPost = New-Object System.Windows.Forms.TableLayoutPanel
 $rPost.Dock = 'Fill'; $rPost.ColumnCount = 2; $rPost.RowCount = 3; $rPost.BackColor = $cAchter
@@ -2611,7 +2659,7 @@ $lijstBoven = Knoppenrij @()
 $lijstBoven.Margin = '0,0,0,8'
 $script:cmbBeeld = Nieuwe-Keuze
 $cmbBeeld.Width = 220; $cmbBeeld.Font = $fBasis; $cmbBeeld.Margin = '0,4,12,4'
-[void]$cmbBeeld.Items.AddRange(@('Wachtrij', 'Nog naar TikTok', 'Overgeslagen', 'Alles'))
+[void]$cmbBeeld.Items.AddRange(@('Wachtrij', 'Nog naar TikTok', 'Overgeslagen', 'Alles', 'Te keuren'))
 $lijstBoven.Controls.Add($cmbBeeld)
 $script:lTellers = Label-Maak '' $fKlein $cZacht; $lTellers.Margin = '0,8,0,0'; $lijstBoven.Controls.Add($lTellers)
 $script:lvPost = Lijst 2
@@ -2662,7 +2710,19 @@ $script:miTt = Menu-Item $menuAlleen 'TikTok' { Poster-Doe { Invoke-PostTikTok }
 $script:miTtKlaar = Menu-Item $menuAlleen 'Staat al op TikTok (zelf geplaatst)' { Poster-Doe { Invoke-TikTokKlaar } }
 $script:knopAlleen = Menu-Knop 'Alleen op' $menuAlleen
 $script:knopPro = Knop 'Pro-bewerking' 'gewoon' { Poster-Doe { Invoke-ProKnop } }
-$rijClip = Knoppenrij @($knopAlles, $knopAlleen, $knopPro)
+# Clips keuren (dezelfde keuzes als in de telefoonapp). Alleen te zien als Clips keuren aan staat en de clip nog niet
+# gepost is (zie Toon-Platforms).
+$script:knopGoed = Knop 'Goedkeuren' 'gewoon' { Poster-Doe { Invoke-Keuren 'goed' } }
+$script:knopAf = Knop 'Afkeuren' 'gewoon' { Poster-Doe { Invoke-Keuren 'afkeuren' } }
+$script:menuAanpassen = Nieuw-Menu
+$script:miHook = Menu-Item $menuAanpassen 'Hook wisselen (zelfde stijl, andere hooktekst)' { Poster-Doe { Invoke-Keuren 'hook' } }
+$script:miRustig = Menu-Item $menuAanpassen 'Effecten minder (geen zoom, slow motion en geluidseffecten)' { Poster-Doe { Invoke-Keuren 'rustig' } }
+$script:miOpnieuwK = Menu-Item $menuAanpassen 'Opnieuw maken (andere stijl en hook)' { Poster-Doe { Invoke-Keuren 'opnieuw' } }
+[void](Menu-Item $menuAanpassen '-' $null)
+$script:miTerug = Menu-Item $menuAanpassen 'Toch weer keuren' { Poster-Doe { Invoke-Keuren 'terug' } }
+$script:knopAanpassen = Menu-Knop 'Aanpassen' $menuAanpassen
+foreach ($k in @($knopGoed, $knopAf, $knopAanpassen)) { $k.Visible = $false }
+$rijClip = Knoppenrij @($knopAlles, $knopAlleen, $knopPro, $knopGoed, $knopAf, $knopAanpassen)
 # Knoppen en status staan vast onder het scrollvak, zodat ze altijd in beeld en binnen het vak blijven.
 $rijClip.Margin = '0,10,12,0'
 [void](Regel $kClip $rijClip)
@@ -2745,6 +2805,7 @@ function Refresh-List {
             1 { $script:Shown = @($script:All | Where-Object { $_.Gepost -and -not $_.TikTok -and $_.YouTubeId -ne 'al eerder gepost' } | Sort-Object { Get-SortKey $_ }) }
             2 { $script:Shown = @($script:All | Where-Object { -not $_.Gepost -and ($_.MuziekNodig -or $_.Probleem -or $_.Zwak) } | Sort-Object { Get-SortKey $_ }) }
             3 { $script:Shown = @($script:All | Sort-Object { Get-SortKey $_ }) }
+            4 { $script:Shown = @($script:All | Where-Object { Is-TeKeuren $_ } | Sort-Object { Get-SortKey $_ }) }
             default { $script:Shown = $script:Queue }
         }
         $lvPost.BeginUpdate(); $lvPost.Items.Clear()
@@ -2761,7 +2822,7 @@ function Refresh-List {
             elseif ([datetime]$c.Toegevoegd -gt [datetime]::MinValue) { [void]$it.SubItems.Add(([datetime]$c.Toegevoegd).ToString('d MMM HH:mm', $nl)) }
             else { [void]$it.SubItems.Add('') }
             $t = [string]$c.Title
-            if ($c.MuziekNodig) { $t = '(muziek nodig) ' + $t } elseif ($c.Probleem -and -not $c.Gepost) { $t = '(' + $c.Probleem + ') ' + $t } elseif ($c.Zwak -and -not $c.Gepost) { $t = '(zwak) ' + $t }
+            if ($c.MuziekNodig) { $t = '(muziek nodig) ' + $t } elseif ($c.Probleem -and -not $c.Gepost -and -not ($cmbBeeld.SelectedIndex -eq 4 -and (Is-TeKeuren $c))) { $t = '(' + $c.Probleem + ') ' + $t } elseif ($c.Zwak -and -not $c.Gepost) { $t = '(zwak) ' + $t }
             [void]$it.SubItems.Add($t)
             [void]$it.SubItems.Add($(if ($c.Score -ge 0) { [string]$c.Score } else { '-' }))
             foreach ($v in @($c.Gepost, $c.TikTok, $c.Instagram)) { [void]$it.SubItems.Add($(if ($v) { $VINK } else { '-' })) }
@@ -2777,6 +2838,7 @@ function Refresh-List {
         $skip = @($script:All | Where-Object { -not $_.Gepost -and ($_.MuziekNodig -or $_.Probleem -or $_.Zwak) }).Count
         $lTellers.Text = ('{0} in de wachtrij   {1} nog naar TikTok   {2} overgeslagen' -f $script:Queue.Count, $tiktok, $skip)
         $opn = Opnieuw-Aantal; if ($opn) { $lTellers.Text += ('   {0} worden opnieuw gemaakt' -f $opn) }
+        $tk = @($script:All | Where-Object { Is-TeKeuren $_ }).Count; if ($tk) { $lTellers.Text += ('   {0} te keuren' -f $tk) }
         $taak = Get-AutoTask
         if ($taak -and $script:Cfg.AutoGepauzeerd) { $knopAuto.Text = 'Automatisch: op pauze' }
         elseif ($taak) { $knopAuto.Text = 'Automatisch: aan (' + $(if (Test-InstaAuto) { 'YouTube + Instagram' } else { 'YouTube' }) + ')' }
@@ -2816,6 +2878,7 @@ $lvPost.Add_SelectedIndexChanged({
         $vi += "`r`n"
     }
     $ps = Pro-Stand $c; if ($ps) { $vi += $ps + "`r`n" }
+    if ($script:KeurStand) { $vi += $script:KeurStand + "`r`n" }
     if ($c.Gepost -and $c.YouTubeId -ne 'al eerder gepost') { Set-Status ($vi + 'Al op YouTube: https://youtube.com/shorts/' + $c.YouTubeId) }
     elseif (-not ($script:posterGeladen -and $script:Cfg.AutoGepauzeerd)) { Set-Status ($vi + 'Bestand: ' + $c.Mp4) }
 })
@@ -2910,6 +2973,7 @@ function Toon-Platforms {
     if (-not $script:posterGeladen) { $lPlatform.Text = ''; return }
     $c = $null
     if ($lvPost.SelectedIndices.Count -and $lvPost.SelectedIndices[0] -lt @($script:Shown).Count) { $c = @($script:Shown)[$lvPost.SelectedIndices[0]] }
+    try { Toon-Keuren $c } catch { }
     if (-not $c) { $lPlatform.Text = ''; return }
     try {
         $st = Get-State $c.Key
