@@ -2,7 +2,7 @@
 
 **Installeren:** download `Kliplab-Setup.exe` hieronder en dubbelklik. Geen beheerdersrechten nodig. Een eerdere versie van Kliplab wordt netjes bijgewerkt; je instellingen en koppelingen blijven staan.
 
-**Nieuw in 1.22.0: alleen echte momenten online**
+**Nieuw in 1.23.0: alleen echte momenten online**
 - *Geen PS5-menu of laadscherm meer als clip:* Kliplab leest bij elke nieuwe clip wat er in het spelbeeld staat (met de tekstlezer van Windows, zonder Claude en zonder internet). Begint de clip in het PS5-menu, het partyscherm of een laadscherm, dan gaat dat stuk eraf. Is de clip daarna nog vooral menu, dan wordt hij overgeslagen; staat er veel menu in, dan krijgt hij het label Zwak.
 - *Zwakke clips gaan niet meer vanzelf online:* een clip met het label Zwak (viraal-score onder 45) blijft staan tot jij hem kiest of goedkeurt op je telefoon, ook als de score boven je minimale viraal-score ligt. Minimale viraal-score op 0 zetten = weer alles posten.
 - *Instagram mist geen clips meer:* lukt een Instagram-post niet (bijvoorbeeld een time-out), dan probeert Kliplab het bij de volgende posttijden nog een keer, tot 3 keer, binnen 3 dagen. Lukt het dan nog niet, dan krijg je een melding op je telefoon.
