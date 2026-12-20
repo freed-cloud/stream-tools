@@ -92,6 +92,33 @@ Check ((($arma.Key) -join ',') -eq (($s2.Key) -join ',')) 'Arma oud naar nieuw'
 Check (@($q | ? { $_.MuziekNodig -or $_.Probleem -or $_.Gepost }).Count -eq 0) 'niets overgeslagens in de rij'
 Check (@($q.Key | Select-Object -Unique).Count -eq $q.Count) 'geen dubbele in de rij'
 
+"== Staande clips met een onbekende naam: zichtbaar met reden, niet stil weg"
+$nieuwe = @(
+    @('Kliplab 2026-12-18 20-15-33 moment 03', "Zo snel kan het gaan 😂`n#armareforger"),
+    @('Kliplab 2026-12-18 moment 04', "Papa rent de verkeerde kant op`n#armareforger"),
+    @('Clip 2026-12-18 20-15-33 moment 05', "Mama heeft de basis`n#armareforger")
+)
+foreach ($n in $nieuwe) {
+    [IO.File]::WriteAllBytes((Join-Path $SocialsDir ($n[0] + ' - staand.mp4')), [byte[]](1..10))
+    [IO.File]::WriteAllText((Join-Path $SocialsDir ($n[0] + ' - tekst.txt')), $n[1], [Text.Encoding]::UTF8)
+}
+try {
+    $allN = @(Get-AllClips); $qN = @(Get-Queue $allN)
+    $goed = @($allN | ? Key -eq '2026-12-18 20-15-33 m03')
+    Check ($goed.Count -eq 1 -and $goed[0].Game -eq 'Arma Reforger' -and -not $goed[0].Probleem) 'nieuwe clip december met #armareforger herkend'
+    Check (@($qN | ? Key -eq '2026-12-18 20-15-33 m03').Count -eq 1) 'nieuwe clip december staat in de wachtrij'
+    $zonderTijd = @($allN | ? { $_.Mp4 -like '*Kliplab 2026-12-18 moment 04 - staand.mp4' })
+    Check ($zonderTijd.Count -eq 1 -and $zonderTijd[0].Probleem -like 'naam niet herkend: tijd na de datum*') "naam zonder tijd: zichtbaar met reden ($($zonderTijd.Probleem))"
+    $anders = @($allN | ? { $_.Mp4 -like '*Clip 2026-12-18 20-15-33 moment 05 - staand.mp4' })
+    Check ($anders.Count -eq 1 -and $anders[0].Probleem -like '*begint niet met "Kliplab "*') 'naam zonder Kliplab: zichtbaar met reden'
+    Check (@($qN | ? { $_.Key -like 'onbekend:*' }).Count -eq 0) 'clips met onbekende naam niet in de wachtrij'
+    Check (@($allN | ? { $_.Key -like 'onbekend:*' -and -not $_.Probleem }).Count -eq 0) 'elke onbekende naam heeft een reden'
+    Check ((Get-ClipnaamProbleem 'Kliplab 2026-12-18 20-15-33 moment 03 - staand' '2026-12-18 20-15-33 m03' @{}) -eq '') 'goede naam: geen probleem'
+    Check ((Get-ClipnaamProbleem 'Kliplab 2026-12-18 20-15-33 moment 03 - staand' '2026-12-18 20-15-33 m03' @{ '2026-12-18 20-15-33 m03' = $true }) -like 'dubbel*') 'zelfde moment twee keer: dubbel gemeld'
+} finally {
+    foreach ($n in $nieuwe) { foreach ($s in ' - staand.mp4', ' - tekst.txt') { Remove-Item -LiteralPath (Join-Path $SocialsDir ($n[0] + $s)) -ErrorAction SilentlyContinue } }
+}
+
 "== Volgende na Arma begint met GTA en omgekeerd"
 $script:Cfg.LaatsteGame = 'GTA 6'; $q2 = @(Get-Queue $all); Check ($q2[0].Game -eq 'Arma Reforger') 'na GTA komt Arma'
 $script:Cfg.LaatsteGame = 'Arma Reforger'; $q3 = @(Get-Queue $all); Check ($q3[0].Game -ne 'Arma Reforger') 'na Arma geen Arma'

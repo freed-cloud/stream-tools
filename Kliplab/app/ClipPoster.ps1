@@ -576,6 +576,19 @@ function Get-MomentKey([string]$s) {
     return ''
 }
 
+# Waarom kan Kliplab een staande clip niet in de wachtrij zetten op grond van zijn naam? '' = naam is goed.
+# $key: de sleutel uit Get-MomentKey ('' = niet herkend), $bekend: sleutels die al bij een andere clip horen.
+function Get-ClipnaamProbleem([string]$base, [string]$key, $bekend) {
+    $voorbeeld = 'verwacht "Kliplab JJJJ-MM-DD UU-MM-SS moment NN - staand.mp4"'
+    if (-not (Is-Clipnaam $base)) { return ('naam niet herkend: begint niet met "Kliplab " ({0})' -f $voorbeeld) }
+    if (-not $key) {
+        if ($base -match '^\S+ \d{4}-\d{2}-\d{2}(?! \d{2}-\d{2}-\d{2})') { return ('naam niet herkend: tijd na de datum ontbreekt of heeft een andere vorm ({0})' -f $voorbeeld) }
+        return ('naam niet herkend ({0})' -f $voorbeeld)
+    }
+    if ($bekend -and $bekend.ContainsKey($key)) { return ('dubbel: er staat al een staande clip van hetzelfde moment ({0}) in de clipsmap' -f $key) }
+    return ''
+}
+
 # Titel uit een bestandsnaam: zonder volgnummer en zonder "- MUZIEK" / "- staand" / "- tekst".
 function Get-CleanTitle([string]$base) {
     $t = $base -replace '^\d+\s*-\s*', ''
@@ -871,11 +884,19 @@ function Get-AllClips {
     }
 
     # 2. Staande clips in de clipsmap (Socials)
-    foreach ($f in (Get-ChildItem -LiteralPath $SocialsDir -Filter '* - staand.mp4' -File -ErrorAction SilentlyContinue | Where-Object { Is-Clipnaam $_.Name })) {
+    $vanVandaag = @{} + $keys
+    foreach ($f in (Get-ChildItem -LiteralPath $SocialsDir -Filter '* - staand.mp4' -File -ErrorAction SilentlyContinue)) {
         $c = New-Clip
         $c.Mp4 = $f.FullName; $c.Bron = 'Socials'
-        $c.Key = Get-MomentKey $f.BaseName
-        if (-not $c.Key -or $keys.ContainsKey($c.Key)) { continue }   # dubbel: de versie in Vandaag posten wint
+        $c.Key = $(if (Is-Clipnaam $f.Name) { Get-MomentKey $f.BaseName } else { '' })
+        if ($c.Key -and $vanVandaag.ContainsKey($c.Key)) { continue }   # dubbel: de versie in Vandaag posten wint
+        # Naam niet herkend of twee clips met hetzelfde moment: niet stil overslaan, maar laten zien waarom niet.
+        $fout = Get-ClipnaamProbleem $f.BaseName $c.Key $keys
+        if ($fout) {
+            $c.Key = 'onbekend:' + $f.BaseName; $c.Title = $f.BaseName; $c.Probleem = $fout
+            $c.Toegevoegd = $f.LastWriteTime
+            $list.Add($c); continue
+        }
         $c.Txt = Join-Path $f.DirectoryName (($f.BaseName -replace '\s*-\s*staand$', '') + ' - tekst.txt')
         $raw = Read-Text $c.Txt
         if ($null -eq $raw) { $c.Probleem = 'geen tekst.txt'; $raw = '' }
