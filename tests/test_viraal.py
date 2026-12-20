@@ -258,5 +258,40 @@ class EchtGeluid(unittest.TestCase):
         self.assertEqual(j["woorden"], [])
 
 
+class SpraakModel(unittest.TestCase):
+    def test_groot_model_is_de_standaard(self):
+        self.assertEqual(viraal.GROOT_MODEL, "large-v3-turbo")
+
+    def test_lukt_het_grote_model_niet_dan_het_kleine(self):
+        gevraagd = []
+
+        def nep(x, model, taal, prompt):
+            gevraagd.append(model)
+            if model != "small":
+                raise RuntimeError("ophalen mislukt")
+            return [{"w": "hoi", "s": 0.0, "e": 0.2}]
+
+        woorden, model = viraal.schrijf_uit_veilig("x.wav", "large-v3-turbo", "nl", "", nep)
+        self.assertEqual(gevraagd, ["large-v3-turbo", "small"])
+        self.assertEqual((model, woorden[0]["w"]), ("small", "hoi"))
+
+    def test_lukt_het_grote_model_dan_geen_tweede_keer(self):
+        gevraagd = []
+
+        def nep(x, model, taal, prompt):
+            gevraagd.append(model)
+            return []
+
+        self.assertEqual(viraal.schrijf_uit_veilig("x.wav", "large-v3-turbo", "nl", "", nep), ([], "large-v3-turbo"))
+        self.assertEqual(gevraagd, ["large-v3-turbo"])
+
+    def test_het_kleine_model_mislukt_ook(self):
+        def nep(x, model, taal, prompt):
+            raise RuntimeError("stuk")
+
+        with self.assertRaises(RuntimeError):
+            viraal.schrijf_uit_veilig("x.wav", "small", "nl", "", nep)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -4,6 +4,7 @@
 //   GET /app/sw.js                 service worker: de app opent ook bij slecht bereik
 //   GET /app/icoon-192.png, /app/icoon-512.png, /app/apple-touch-icon.png
 //   GET /app/qr                    { url, qr } : QR-code van de app-link (Kliplab op de pc toont hem)
+//                                  Staat APP_ADRES op de server (bv. https://kliplab.freddydenhaan.com), dan wijst de QR daarheen.
 // Alles praat met dezelfde server: /account/... om in te loggen, /telefoon/... voor de clips.
 
 import { encode as qrEncode } from './vendor/uqr.js';
@@ -11,7 +12,7 @@ import { icoon192, icoon512, apple180 } from './telefoon-iconen.js';
 
 export const APP_VERSIE = '1';
 
-export function telefoonApp(request, pad) {
+export function telefoonApp(request, pad, env = {}) {
   const url = new URL(request.url);
   if (request.method !== 'GET' && request.method !== 'HEAD') return new Response('Niet gevonden.', { status: 404 });
   switch (pad) {
@@ -27,12 +28,19 @@ export function telefoonApp(request, pad) {
     case '/app/icoon-512.png': return png(icoon512);
     case '/app/apple-touch-icon.png': return png(apple180);
     case '/app/qr': {
-      const link = `${url.origin}/app`;
+      const link = `${appBasis(env, url)}/app`;
       const qr = qrEncode(link, { ecc: 'M', border: 0 }).data.map((rij) => rij.map((x) => (x ? '1' : '0')).join(''));
       return new Response(JSON.stringify({ url: link, qr }), { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
     }
     default: return new Response('Niet gevonden.', { status: 404 });
   }
+}
+
+// Het adres waarop mensen de app openen. De pc praat soms via een ander adres met de server
+// (workers.dev), maar de QR-code moet het eigen domein tonen.
+function appBasis(env, url) {
+  const a = String(env.APP_ADRES || '').trim().replace(/\/+$/, '');
+  return /^https:\/\/[a-z0-9.-]+$/i.test(a) ? a : url.origin;
 }
 
 function manifest() {

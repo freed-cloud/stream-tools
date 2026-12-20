@@ -25,7 +25,7 @@ try {
 } catch { }
 
 # ---------- paden ----------
-$KliplabVersie = '1.21.1'
+$KliplabVersie = '1.22.1'
 $app     = $PSScriptRoot                                           # programmabestanden
 . (Join-Path $app 'onderdelen.ps1')                                # standaardmappen, ffmpeg en Python zoeken
 . (Join-Path $app 'kliplab-namen.ps1')                             # alles heet Kliplab (clips, gegevens, taak)
@@ -63,7 +63,7 @@ function Standaard-Instellingen {
         ClipStijl  = 'automatisch' # stijl van de staande clips: automatisch (per game, leert wat werkt), reactie, chaos, filmisch of klassiek
         MinScore   = 30
         MaxSeconden = 35
-        OndertitelModel = 'small'
+        OndertitelModel = ''
         OpnieuwGevraagd = ''      # versie waarbij al gevraagd is of de wachtrij opnieuw gemaakt mag worden
         NamenOmgezet = $false     # oude clipnamen "Replay ..." zijn omgezet naar "Kliplab ..." (kliplab-namen.ps1)
         Animaties  = $true        # beweging in het venster (kaarten die oplichten, hover); uit bij Instellingen > Deze pc
@@ -2393,7 +2393,7 @@ function Invoke-OpnieuwKnop($c = $null) {
 }
 
 # Pro-bewerking: de gekozen clip opnieuw maken zoals een professionele clipper hem zou bewerken.
-$script:ProUitleg = 'freeze met een flits en geluid vlak voor de clou, een zoom-wissel bij elke knip en een korte zoom op de belangrijkste woorden, ' +
+$script:ProUitleg = 'bij een reactie zoomt je webcam glijdend in, bij een echte clou in het spel een freeze of vloeiende slow motion, een zoom-wissel bij elke knip en een korte zoom op de belangrijkste woorden, ' +
     'een plop als die woorden in beeld springen, de hooktekst blijft klein in beeld staan en een voortgangsbalk loopt mee. ' +
     'Ook alles van Viraal staat dan aan (sterke start, hooktekst, ondertitels, zoom, dode stukken eruit, clipstijl).'
 function Invoke-ProKnop($c = $null) {
@@ -3176,14 +3176,14 @@ $script:chkZoom = Nieuw-Vinkje 'Auto-zoom: op het hoogtepunt zoomt het spelbeeld
 [void](Regel $kInstViraal $chkZoom)
 $script:chkStiltes = Nieuw-Vinkje 'Dode stukken eruit: een lange stilte waarin ook het beeld stilstaat wordt uit de clip geknipt' $cTekst
 [void](Regel $kInstViraal $chkStiltes)
-$script:chkPro = Nieuw-Vinkje 'Pro-bewerking bij elke nieuwe clip: freeze op de clou, zoom-wissels, geluidseffecten, voortgangsbalk (anders alleen met de knop bij Posten)' $cTekst
+$script:chkPro = Nieuw-Vinkje 'Pro-bewerking bij elke nieuwe clip: webcam-zoom op je reactie, glijdende zooms, geluidseffecten, voortgangsbalk (anders alleen met de knop bij Posten)' $cTekst
 [void](Regel $kInstViraal $chkPro)
 # Clipstijl: hoe de staande clips eruitzien (technieken van grote gaming-clipaccounts, maak-staand.ps1).
 [void](Regel $kInstViraal (Label-Maak 'Clipstijl' $fKlein $cZacht))
 $script:StijlKeuzes = [ordered]@{
     automatisch = 'Automatisch: per game de passende stijl, en leren wat werkt'
     reactie     = 'Reactie: grote ondertitels, webcam zoomt in op het hoogtepunt'
-    chaos       = 'Chaos: neon-ondertitels, zoom met schok, slow motion en bas'
+    chaos       = 'Chaos: neon-ondertitels, glijdende zoom, webcam-zoom of slow motion, bas'
     filmisch    = 'Filmisch: rustig, zwarte balken, kleine ondertitels'
     klassiek    = 'Klassiek: zoals Kliplab clips maakte voor versie 1.15'
 }

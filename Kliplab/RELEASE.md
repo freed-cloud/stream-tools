@@ -2,12 +2,21 @@
 
 **Installeren:** download `Kliplab-Setup.exe` hieronder en dubbelklik. Geen beheerdersrechten nodig. Een eerdere versie van Kliplab wordt netjes bijgewerkt; je instellingen en koppelingen blijven staan.
 
-**Nieuw in 1.21.1: Live-check kijkt naar Twitch en Kick**
+**Nieuw in 1.22.1: Live-check kijkt naar Twitch en Kick**
 - *Gaat je stream echt naar Twitch en Kick?* De Live-check kijkt nu waar OBS je stream heen stuurt: de eigen stream van OBS (Instellingen > Stream) en de extra bestemmingen van StreamElements Multistream. Per platform zie je of het ingesteld en aangezet is, of er een streamsleutel is en of de server van Twitch en Kick bereikbaar is.
 - *Al live?* Draai de Live-check na Start Streaming en je ziet per platform of je stream er aankomt, hapert of niet meegestart is. Gaat Kick niet mee (zoals op 18 december), dan wordt dat rood met wat je moet doen.
 - *Valt er een platform weg*, dan merk je dat: de Live-check onthoudt waar je naartoe streamt. Aanpassen kan bij *Instellingen* in de Live-check.
 - *Twitch dubbel?* Stuurt OBS al naar Twitch en StreamElements ook, dan zegt de Live-check dat je Twitch in StreamElements uit kunt zetten (Twitch weigert die tweede verbinding).
 - Streamsleutels worden alleen gelezen op je eigen pc en nooit getoond of verstuurd. Werkt zonder Claude.
+
+**Ook in 1.22.0: Pro-bewerking echt pro (vloeiend)**
+- *Effect waar het bij hoort:* is het hoogtepunt jouw reactie (lachen, gillen), dan zoomt je webcam glijdend in op je gezicht. Het spel staat dan niet meer stil op een moment waar niets gebeurt. Slow motion, een freeze en de dreun komen alleen nog bij een echte clou, en hoogstens een van beide per clip.
+- *Glijdende zooms:* inzoomen gaat vloeiend in en uit in plaats van met een sprong, en het schudden is weg. Een zoom-wissel komt alleen nog op een echte knip.
+- *Vloeiende slow motion:* Kliplab berekent de tussenbeelden, zodat slow motion niet meer schokt, en vertraagt naar 0,6x.
+- *Freeze zonder verspringen:* bij een freeze blijven je webcam, je naam en de balk staan; er komt een korte, zachte flits over het spelbeeld.
+- *Altijd een hooktekst:* ook zonder Claude staat er bovenin een hooktekst die past bij het soort moment en de game (bijvoorbeeld "Hier kwam niemand meer bij"). De hooktekst herhaalt niet wat er gezegd wordt: dat staat al in de ondertitels, en een verkeerd verstane zin komt zo nooit groot in beeld.
+- *Ondertitels die beter kloppen:* Kliplab gebruikt een groter spraakmodel, dat Nederlands met spelgeluid erdoor veel beter verstaat. De eerste clip na het bijwerken duurt eenmalig langer (Kliplab haalt het model op, ongeveer 1,6 GB) en elke clip kost wat meer rekentijd. Lukt het grote model niet, dan gebruikt Kliplab vanzelf het oude, kleine model.
+- Werkt zonder Claude.
 
 **Ook in 1.21.0: clips keuren op je telefoon**
 - *Kliplab-app op je telefoon (Android en iPhone):* open de link uit *Instellingen > Koppelingen > Clips keuren op je telefoon* (of scan de QR-code), log in met je Kliplab-account en zet de app op je beginscherm. Geen app store nodig.
