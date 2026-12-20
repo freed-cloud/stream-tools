@@ -25,7 +25,7 @@ function Telefoon-Lees([string]$cfgMap) {
     $t = $null
     try { if (Test-Path -LiteralPath $p) { $t = Get-Content -LiteralPath $p -Raw -Encoding UTF8 | ConvertFrom-Json } } catch { $t = $null }
     if (-not $t) { $t = [pscustomobject]@{} }
-    foreach ($k in @(@('Aan', $false), @('VoorPosten', $true), @('Map', ''), @('Clips', [pscustomobject]@{}), @('Keuzes', @()), @('Gemeld', ''))) {
+    foreach ($k in @(@('Aan', $false), @('VoorPosten', $false), @('Map', ''), @('Clips', [pscustomobject]@{}), @('Keuzes', @()), @('Gemeld', ''))) {
         if (-not ($t.PSObject.Properties.Name -contains $k[0]) -or $null -eq $t.($k[0])) { $t | Add-Member -NotePropertyName $k[0] -NotePropertyValue $k[1] -Force }
     }
     return $t
@@ -48,7 +48,7 @@ function Telefoon-Clip($t, [string]$naam) {
 # Mag deze clip gepost worden? Voor de Clip-poster. Geeft '' (ja), of de reden waarom niet.
 #  - Keuren staat uit, of de clip staat niet in de clipsmap die met de telefoon gekeurd wordt: ''.
 #  - Afgekeurd op de telefoon: nooit vanzelf.
-#  - "Pas posten na goedkeuring" aan: alleen goedgekeurde clips.
+#  - "Pas posten na goedkeuring" aan: alleen goedgekeurde clips. Standaard uit (1.23.2): wat je niet keurt, gaat gewoon door.
 function Telefoon-Reden($t, [string]$map, [string]$naam) {
     if (-not $t -or -not $t.Aan -or -not $t.Map) { return '' }
     if (-not $map -or ([IO.Path]::GetFullPath($map).TrimEnd('\', '/') -ne [IO.Path]::GetFullPath([string]$t.Map).TrimEnd('\', '/'))) { return '' }

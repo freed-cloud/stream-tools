@@ -25,7 +25,7 @@ try {
 } catch { }
 
 # ---------- paden ----------
-$KliplabVersie = '1.23.1'
+$KliplabVersie = '1.23.2'
 $app     = $PSScriptRoot                                           # programmabestanden
 . (Join-Path $app 'onderdelen.ps1')                                # standaardmappen, ffmpeg en Python zoeken
 . (Join-Path $app 'kliplab-namen.ps1')                             # alles heet Kliplab (clips, gegevens, taak)
@@ -1941,7 +1941,7 @@ function Post-WachtClip($t) {
     Toon-Pagina 'Posten'
     # Staat de clip niet in de gekozen lijst (bijvoorbeeld: wacht op keuring), dan de lijst waar hij wel in staat.
     if (-not @($script:Shown | Where-Object { [string]$_.Mp4 -eq [string]$c.Mp4 }).Count) {
-        $cmbBeeld.SelectedIndex = $(if ([string]$c.Probleem -match 'goedkeuring|bij het keuren') { 4 } else { 3 })
+        $cmbBeeld.SelectedIndex = $(if (Is-TeKeuren $c) { 4 } else { 3 })
     }
     for ($i = 0; $i -lt @($script:Shown).Count; $i++) {
         if ([string]@($script:Shown)[$i].Mp4 -eq [string]$c.Mp4) { $lvPost.Items[$i].Selected = $true; $lvPost.EnsureVisible($i); break }
@@ -2444,7 +2444,17 @@ function Invoke-ProAlles {
 # ---------- clips keuren op de pc (dezelfde keuzes als op de telefoon, zie telefoon.ps1)
 function Keur-Naam($c) { return ((Split-Path ([string]$c.Mp4) -Leaf) -replace '\s*-\s*staand\.mp4$', '') }
 function Keuren-Aan { try { return [bool](Telefoon-Lees $script:TelefoonMap).Aan } catch { return $false } }
-function Is-TeKeuren($c) { return (-not $c.Gepost -and [string]$c.Probleem -match 'goedkeuring|opnieuw gemaakt \(gevraagd bij het keuren\)') }
+# Nog niet goed- of afgekeurd (ook als posten gewoon doorgaat). $script:KeurT: telefoon.json, 1 keer gelezen per Refresh-List.
+function Is-TeKeuren($c, $t = $null) {
+    if ($c.Gepost -or $c.Bron -ne 'Socials') { return $false }
+    if (-not $t) { $t = $script:KeurT }
+    if (-not $t) { try { $t = Telefoon-Lees $script:TelefoonMap } catch { return $false } }
+    if (-not $t.Aan -or -not [string]$t.Map) { return $false }
+    try { if ([IO.Path]::GetFullPath([string]$t.Map).TrimEnd('\', '/') -ne [IO.Path]::GetFullPath([string]$SocialsDir).TrimEnd('\', '/')) { return $false } } catch { return $false }
+    $p = $t.Clips.PSObject.Properties[(Keur-Naam $c)]
+    $st = $(if ($p) { [string]$p.Value.Status } else { 'nieuw' })
+    return ($st -ne 'goed' -and $st -ne 'afgekeurd')
+}
 # Knoppen Goedkeuren, Afkeuren en Aanpassen bij de gekozen clip, en de keurstand in de regel eronder.
 function Toon-Keuren($c) {
     $toon = [bool]($c -and -not $c.Gepost -and $c.Bron -eq 'Socials' -and (Keuren-Aan))
@@ -2799,6 +2809,7 @@ function Refresh-List {
     try {
         $script:All = @(Get-AllClips)
         $script:Queue = @(Get-Queue $script:All)
+        $script:KeurT = $null; try { $script:KeurT = Telefoon-Lees $script:TelefoonMap } catch { }
         $sleutel = ''
         if ($lvPost.SelectedIndices.Count -and $lvPost.SelectedIndices[0] -lt @($script:Shown).Count) { $sleutel = [string]@($script:Shown)[$lvPost.SelectedIndices[0]].Key }
         switch ($cmbBeeld.SelectedIndex) {
@@ -2822,7 +2833,7 @@ function Refresh-List {
             elseif ([datetime]$c.Toegevoegd -gt [datetime]::MinValue) { [void]$it.SubItems.Add(([datetime]$c.Toegevoegd).ToString('d MMM HH:mm', $nl)) }
             else { [void]$it.SubItems.Add('') }
             $t = [string]$c.Title
-            if ($c.MuziekNodig) { $t = '(muziek nodig) ' + $t } elseif ($c.Probleem -and -not $c.Gepost -and -not ($cmbBeeld.SelectedIndex -eq 4 -and (Is-TeKeuren $c))) { $t = '(' + $c.Probleem + ') ' + $t } elseif ($c.Zwak -and -not $c.Gepost) { $t = '(zwak) ' + $t }
+            if ($c.MuziekNodig) { $t = '(muziek nodig) ' + $t } elseif ($c.Probleem -and -not $c.Gepost -and -not ($cmbBeeld.SelectedIndex -eq 4 -and [string]$c.Probleem -match 'goedkeuring|gevraagd bij het keuren')) { $t = '(' + $c.Probleem + ') ' + $t } elseif ($c.Zwak -and -not $c.Gepost) { $t = '(zwak) ' + $t }
             [void]$it.SubItems.Add($t)
             [void]$it.SubItems.Add($(if ($c.Score -ge 0) { [string]$c.Score } else { '-' }))
             foreach ($v in @($c.Gepost, $c.TikTok, $c.Instagram)) { [void]$it.SubItems.Add($(if ($v) { $VINK } else { '-' })) }

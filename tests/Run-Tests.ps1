@@ -2168,8 +2168,8 @@ $tCfg = Join-Path $tRoot 'AppData'; $tSoc = Join-Path $tRoot 'Clips voor socials
 foreach ($d in $tCfg, $tSoc, $tHulp) { New-Item -ItemType Directory -Force $d | Out-Null }
 "== Wat mag gepost worden"
 $tt = Telefoon-Lees $tCfg
-Check (-not $tt.Aan -and $tt.VoorPosten -and (Telefoon-Reden $tt $tSoc 'Kliplab x') -eq '') 'standaard uit: niets verandert aan posten'
-$tt.Aan = $true; $tt.Map = $tSoc
+Check (-not $tt.Aan -and -not $tt.VoorPosten -and (Telefoon-Reden $tt $tSoc 'Kliplab x') -eq '') 'standaard uit, en "pas posten na goedkeuring" standaard uit: niets verandert aan posten'
+$tt.Aan = $true; $tt.Map = $tSoc; $tt.VoorPosten = $true
 (Telefoon-Clip $tt 'Kliplab goed').Status = 'goed'; (Telefoon-Clip $tt 'Kliplab af').Status = 'afgekeurd'; (Telefoon-Clip $tt 'Kliplab bezig').Status = 'bezig'
 Check ((Telefoon-Reden $tt $tSoc 'Kliplab goed') -eq '' -and (Telefoon-IsGoed $tt 'Kliplab goed')) 'goedgekeurd: mag gepost worden'
 Check ((Telefoon-Reden $tt $tSoc 'Kliplab af') -match 'afgekeurd' -and (Telefoon-Reden $tt $tSoc 'Kliplab nieuw') -match 'wacht op je goedkeuring' -and (Telefoon-Reden $tt $tSoc 'Kliplab bezig') -match 'opnieuw gemaakt') 'afgekeurd, nog niet gekeurd en in de maak: niet vanzelf posten'
