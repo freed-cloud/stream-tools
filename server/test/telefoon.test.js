@@ -183,6 +183,10 @@ test('de app zelf: pagina, manifest, service worker, pictogrammen en QR', async 
   }
   const q = await (await route(get('/app/qr'), env)).json();
   assert.equal(q.url, base + '/app');
+  const q2 = await (await route(get('/app/qr'), { ...env, APP_ADRES: 'https://kliplab.example.com/' })).json();
+  assert.equal(q2.url, 'https://kliplab.example.com/app');
+  const q3 = await (await route(get('/app/qr'), { ...env, APP_ADRES: 'javascript:alert(1)' })).json();
+  assert.equal(q3.url, base + '/app');
   assert.ok(q.qr.length >= 21 && /^[01]+$/.test(q.qr[0]));
   assert.equal((await route(get('/app/bestaat-niet'), env)).status, 404);
 });
