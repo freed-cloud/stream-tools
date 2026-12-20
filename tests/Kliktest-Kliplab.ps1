@@ -581,6 +581,91 @@ try {
     } else { $script:klikRegels.Add('NIET       Posten > Pro-bewerking (Ja): geen clips in de lijst') }
 } catch { $script:klikFouten.Add('Posten: Pro-bewerking: ' + $_.Exception.Message) }
 }
+# Clips keuren op de pc (1.23.1): met Clips keuren aan staan bij Posten onder de gekozen clip Goedkeuren, Afkeuren en
+# Aanpassen (Hook wisselen, Effecten minder, Opnieuw maken, Toch weer keuren), en bovenaan de lijst "Te keuren".
+# Elke knop en elk menu-item wordt aangeklikt. (Ook hier start de clip-hulp niet echt.)
+& { function Start-ClipHulp { }
+$keurVoor = $null; $keurBriefjes = New-Object System.Collections.Generic.List[string]
+try {
+    $keurVoor = Telefoon-Lees $script:TelefoonMap
+    $tk = Telefoon-Lees $script:TelefoonMap; $tk.Aan = $true; $tk.VoorPosten = $true; $tk.Map = $SocialsDir; $tk.Clips = [pscustomobject]@{}; Telefoon-Bewaar $script:TelefoonMap $tk
+    Toon-Pagina 'Posten'; $cmbBeeld.SelectedIndex = 0; Refresh-List; [System.Windows.Forms.Application]::DoEvents()
+    $inWachtrij = $lvPost.Items.Count
+    $cmbBeeld.SelectedIndex = 4; [System.Windows.Forms.Application]::DoEvents()
+    $nKeur = $lvPost.Items.Count
+    $script:klikRegels.Add(('KEUREN     Clips keuren aan: {0} clips in de wachtrij, {1} bij Te keuren ({2})' -f $inWachtrij, $nKeur, $lTellers.Text))
+    if ($inWachtrij -ne 0) { $script:klikFouten.Add('Posten: met "pas posten na goedkeuring" staan er toch ' + $inWachtrij + ' ongekeurde clips in de wachtrij') }
+    if ($nKeur -lt 3) { throw ('te weinig clips bij Te keuren om alles te testen: ' + $nKeur) }
+    if ($lTellers.Text -notmatch '\d+ te keuren') { $script:klikFouten.Add('Posten: de tellers noemen niet hoeveel clips er te keuren zijn') }
+    $kies = { param($i) $lvPost.SelectedIndices.Clear(); $lvPost.Items[$i].Selected = $true; [System.Windows.Forms.Application]::DoEvents(); return (Get-Selected) }
+    # Goedkeuren
+    $c0 = & $kies 0
+    if (-not ($knopGoed.Visible -and $knopAf.Visible -and $knopAanpassen.Visible) -or $knopGoed.Parent -ne $rijClip) { throw 'Goedkeuren, Afkeuren of Aanpassen staat niet bij de gekozen clip' }
+    if ($lPStatus.Text -notmatch 'Keuring: wacht op je keuze') { $script:klikFouten.Add('Posten: de keurstand staat niet onder de knoppen: ' + $lPStatus.Text) }
+    Bewaar-Scherm 'kliplab-posten-keuren'
+    $knopGoed.PerformClick(); [System.Windows.Forms.Application]::DoEvents()
+    $st0 = $lPStatus.Text
+    if (-not (Telefoon-IsGoed (Telefoon-Lees $script:TelefoonMap) (Keur-Naam $c0)) -or $lvPost.Items.Count -ne ($nKeur - 1) -or $st0 -notmatch '^Goedgekeurd') { $script:klikFouten.Add(('Posten: Goedkeuren werkt niet ({0} over bij Te keuren, melding "{1}")' -f $lvPost.Items.Count, $st0)) }
+    else {
+        $cmbBeeld.SelectedIndex = 0; [System.Windows.Forms.Application]::DoEvents()
+        if (-not @($script:Shown | Where-Object { [string]$_.Mp4 -eq [string]$c0.Mp4 }).Count) { $script:klikFouten.Add('Posten: een goedgekeurde clip komt niet in de wachtrij') }
+        else { $script:klikRegels.Add('KLIK ok    Posten > Goedkeuren: clip staat nu in de wachtrij ("' + $st0 + '")') }
+        $cmbBeeld.SelectedIndex = 4; [System.Windows.Forms.Application]::DoEvents()
+    }
+    # Afkeuren
+    $c1 = & $kies 0
+    $knopAf.PerformClick(); [System.Windows.Forms.Application]::DoEvents()
+    $st1 = $lPStatus.Text
+    $a1 = @(@(Get-AllClips) | Where-Object { [string]$_.Mp4 -eq [string]$c1.Mp4 })[0]
+    if ([string](Telefoon-Lees $script:TelefoonMap).Clips.(Keur-Naam $c1).Status -ne 'afgekeurd' -or [string]$a1.Probleem -notmatch 'afgekeurd' -or $st1 -notmatch '^Afgekeurd') { $script:klikFouten.Add('Posten: Afkeuren werkt niet (melding "' + $st1 + '")') }
+    else { $script:klikRegels.Add('KLIK ok    Posten > Afkeuren: gaat niet vanzelf online ("' + $st1 + '")') }
+    # Toch weer keuren (bij Overgeslagen staat de afgekeurde clip)
+    $cmbBeeld.SelectedIndex = 2; [System.Windows.Forms.Application]::DoEvents()
+    $ia = -1; for ($i = 0; $i -lt @($script:Shown).Count; $i++) { if ([string]@($script:Shown)[$i].Mp4 -eq [string]$c1.Mp4) { $ia = $i } }
+    if ($ia -lt 0) { $script:klikFouten.Add('Posten: de afgekeurde clip staat niet bij Overgeslagen') }
+    else {
+        [void](& $kies $ia)
+        if (-not $miTerug.Enabled -or $knopAf.Enabled) { $script:klikFouten.Add('Posten: bij een afgekeurde clip hoort Toch weer keuren aan en Afkeuren grijs') }
+        $miTerug.PerformClick(); [System.Windows.Forms.Application]::DoEvents()
+        if ([string](Telefoon-Lees $script:TelefoonMap).Clips.(Keur-Naam $c1).Status -ne 'keuren') { $script:klikFouten.Add('Posten: Aanpassen > Toch weer keuren werkt niet') }
+        else { $script:klikRegels.Add('KLIK ok    Posten > Aanpassen > Toch weer keuren: staat weer bij Te keuren ("' + $lPStatus.Text + '")') }
+    }
+    # Hook wisselen, Effecten minder, Opnieuw maken: elk een briefje voor maak-staand (of een melding als het origineel weg is)
+    $cmbBeeld.SelectedIndex = 4; [System.Windows.Forms.Application]::DoEvents()
+    $nr = 0
+    foreach ($m in @(@($miHook, 'hook'), @($miRustig, 'rustig'), @($miOpnieuwK, 'opnieuw'))) {
+        if ($lvPost.Items.Count -le $nr) { $script:klikRegels.Add('NIET       Posten > Aanpassen > ' + $m[0].Text + ': geen clip meer over'); continue }
+        $cm = & $kies $nr
+        $br = Join-Path $opnieuwMap ((Keur-Naam $cm) + '.txt')
+        $had = Test-Path -LiteralPath $br
+        $gezien = $script:klikGezien.Count
+        $m[0].PerformClick(); [System.Windows.Forms.Application]::DoEvents()
+        for ($w = 0; $w -lt 10 -and $script:klikGezien.Count -eq $gezien -and -not (Test-Path -LiteralPath $br); $w++) { Start-Sleep -Milliseconds 100; [System.Windows.Forms.Application]::DoEvents() }
+        $inh = ''; try { $inh = [IO.File]::ReadAllText($br) } catch { }
+        if (-not $had -and (Test-Path -LiteralPath $br)) { $keurBriefjes.Add($br) }
+        $stm = [string](Telefoon-Lees $script:TelefoonMap).Clips.(Keur-Naam $cm).Status
+        if ($inh -match ('keuze=' + $m[1]) -and $stm -eq 'bezig') { $script:klikRegels.Add(('KLIK ok    Posten > Aanpassen > {0}: briefje "{1}", clip in de maak' -f $m[0].Text, ($inh -replace '\s+', ' ').Trim())) }
+        elseif ($script:klikGezien.Count -gt $gezien -and $script:klikGezien[$script:klikGezien.Count - 1] -match 'origineel') { $script:klikRegels.Add(('KLIK ok    Posten > Aanpassen > {0}: origineel staat niet in de testmap, melding "{1}"' -f $m[0].Text, $script:klikGezien[$script:klikGezien.Count - 1])); $nr++ }
+        else { $script:klikFouten.Add(('Posten: Aanpassen > {0} werkt niet (briefje "{1}", status {2})' -f $m[0].Text, $inh, $stm)) }
+    }
+    # Rechtsklik op een tegel "Wacht op keuring" opent Posten met die clip (bij Te keuren)
+    $cmbBeeld.SelectedIndex = 0; [System.Windows.Forms.Application]::DoEvents()
+    Ververs-Wachtrij -Nu; [System.Windows.Forms.Application]::DoEvents()
+    $tw = @($script:Wacht.Tegels | Where-Object { $_.Visible -and $_.Tag.Clip -and $_.Tag.Label -eq 'Wacht op keuring' }) | Select-Object -First 1
+    if ($tw) {
+        Post-WachtClip $tw; [System.Windows.Forms.Application]::DoEvents()
+        $gk = $(if ($lvPost.SelectedIndices.Count) { [string]@($script:Shown)[$lvPost.SelectedIndices[0]].Mp4 } else { '' })
+        if ($cmbBeeld.SelectedIndex -ne 4 -or $gk -ne [string]$tw.Tag.Clip.Mp4) { $script:klikFouten.Add('Overzicht: rechtsklik op een clip die wacht op keuring opent Posten niet met die clip') }
+        else { $script:klikRegels.Add('KLIK ok    Overzicht > rechtsklik op "Wacht op keuring": Posten > Te keuren met die clip gekozen') }
+    } else { $script:klikRegels.Add('NIET       Overzicht > rechtsklik op "Wacht op keuring": geen tegel met dat label') }
+} catch { $script:klikFouten.Add('Posten: clips keuren op de pc: ' + $_.Exception.Message + ' (regel ' + $_.InvocationInfo.ScriptLineNumber + ')') }
+finally {
+    foreach ($b in $keurBriefjes) { Remove-Item -LiteralPath $b -Force -ErrorAction SilentlyContinue }
+    try { if ($keurVoor) { $keurVoor.Aan = $false; Telefoon-Bewaar $script:TelefoonMap $keurVoor } } catch { }
+    try { $cmbBeeld.SelectedIndex = 0; Refresh-List } catch { }
+    if ($knopGoed.Visible) { $script:klikFouten.Add('Posten: Goedkeuren blijft staan als Clips keuren uit staat') }
+}
+}
 # Viraal (1.20.0): de lijst toont alle clips die nog niet gepost zijn, de hoogste viraal-score bovenaan, en de knoppen
 # werken op de gekozen clip van die lijst (Pro-bewerking zet een briefje met "pro" voor precies die clip).
 try {
