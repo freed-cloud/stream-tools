@@ -2884,6 +2884,7 @@ $lvPost.Add_SelectedIndexChanged({
     $vi = ''
     if ($c.Score -ge 0) {
         $vi = 'Viraal-score ' + $c.Score + ' (' + $c.Label + ')'
+        if ($c.Zwak -and -not $c.Gepost) { $vi += ', gaat niet vanzelf online' + $(if ($c.ZwakReden) { ': ' + $c.ZwakReden } else { '' }) }
         if ($c.Soort) { $vi += '  -  ' + $c.Soort }
         if ($c.Hook) { $vi += "`r`nHooktekst: " + $c.Hook }
         $vi += "`r`n"
@@ -2908,7 +2909,7 @@ function Post-YouTube($c, [bool]$daarna) {
         if ($script:Cfg.AutoGepauzeerd -and -not (Vraag ('Posten staat op pauze:' + "`r`n`r`n" + [string]$script:Cfg.AutoReden + "`r`n`r`nToch uploaden?"))) { return }
         if ($c.Gepost -and -not (Vraag 'Deze clip staat al op YouTube. Nog een keer uploaden?')) { return }
         if ($c.MuziekNodig -or $c.Probleem -or $c.Zwak) {
-            $waarom = if ($c.MuziekNodig) { 'er moet nog muziek onder' } elseif ($c.Probleem) { [string]$c.Probleem } else { 'zwakke clip, viraal-score ' + $c.Score }
+            $waarom = if ($c.MuziekNodig) { 'er moet nog muziek onder' } elseif ($c.Probleem) { [string]$c.Probleem } else { 'zwakke clip, viraal-score ' + $c.Score + $(if ($c.ZwakReden) { ': ' + $c.ZwakReden } else { '' }) }
             if (-not (Vraag ('Deze clip wordt normaal overgeslagen (' + $waarom + '). Toch uploaden?'))) { return }
         }
         if (-not $tbPTitel.Text.Trim()) { Meld 'Vul een titel in.'; return }
@@ -3484,7 +3485,7 @@ function Viraal-Stand($c) {
     if ($p -eq 'Pro-bewerking: wordt nu gemaakt') { return 'Pro-bewerking wordt gemaakt' }
     if ($c.MuziekNodig) { return 'Overgeslagen: muziek nodig' }
     if ($c.Probleem) { return 'Overgeslagen: ' + [string]$c.Probleem }
-    if ($c.Zwak) { return 'Te lage score (met de hand posten kan)' }
+    if ($c.Zwak) { return $(if ($c.ZwakReden) { 'Te lage score: ' + [string]$c.ZwakReden } else { 'Te lage score (met de hand posten kan)' }) }
     if ($p) { return 'In de wachtrij, met Pro-bewerking' }
     return 'In de wachtrij'
 }
@@ -3516,7 +3517,7 @@ function Ververs-ViraalClips {
     $zwak = @($script:ViraalRijen | Where-Object { $_.Zwak }).Count
     if (-not $script:ViraalRijen.Count) { $lViraalClips.Text = 'Er staan nog geen clips klaar. Na je volgende stream verschijnen ze hier, de sterkste bovenaan.' }
     else {
-        $scoreTekst = $(if ($met.Count) { ('Gemiddelde viraal-score {0}; {1} sterk (70 of hoger, groen), {2} onder je minimum van {3}.' -f $gem, $sterk, $zwak, $min) } else { 'Nog geen viraal-scores: die krijgt elke clip die Kliplab vanaf nu maakt.' })
+        $scoreTekst = $(if ($met.Count) { ('Gemiddelde viraal-score {0}; {1} sterk (70 of hoger, groen), {2} te zwak om vanzelf te posten (label Zwak, of onder je minimum van {3}).' -f $gem, $sterk, $zwak, $min) } else { 'Nog geen viraal-scores: die krijgt elke clip die Kliplab vanaf nu maakt.' })
         $lViraalClips.Text = ('{0} clips nog niet gepost. ' -f $script:ViraalRijen.Count) + $scoreTekst + "`r`n" +
             'De score (0 tot 100) zegt hoe sterk de start, het hoogtepunt en jullie reactie zijn. Dubbelklik om een clip af te spelen.'
     }

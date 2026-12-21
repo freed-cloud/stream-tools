@@ -576,6 +576,19 @@ function Get-MomentKey([string]$s) {
     return ''
 }
 
+# Waarom kan Kliplab een staande clip niet in de wachtrij zetten op grond van zijn naam? '' = naam is goed.
+# $key: de sleutel uit Get-MomentKey ('' = niet herkend), $bekend: sleutels die al bij een andere clip horen.
+function Get-ClipnaamProbleem([string]$base, [string]$key, $bekend) {
+    $voorbeeld = 'verwacht "Kliplab JJJJ-MM-DD UU-MM-SS moment NN - staand.mp4"'
+    if (-not (Is-Clipnaam $base)) { return ('naam niet herkend: begint niet met "Kliplab " ({0})' -f $voorbeeld) }
+    if (-not $key) {
+        if ($base -match '^\S+ \d{4}-\d{2}-\d{2}(?! \d{2}-\d{2}-\d{2})') { return ('naam niet herkend: tijd na de datum ontbreekt of heeft een andere vorm ({0})' -f $voorbeeld) }
+        return ('naam niet herkend ({0})' -f $voorbeeld)
+    }
+    if ($bekend -and $bekend.ContainsKey($key)) { return ('dubbel: er staat al een staande clip van hetzelfde moment ({0}) in de clipsmap' -f $key) }
+    return ''
+}
+
 # Titel uit een bestandsnaam: zonder volgnummer en zonder "- MUZIEK" / "- staand" / "- tekst".
 function Get-CleanTitle([string]$base) {
     $t = $base -replace '^\d+\s*-\s*', ''
@@ -778,10 +791,21 @@ function New-Clip {
     return [pscustomobject]@{
         Key = ''; Game = ''; Title = ''; Text = ''; Mp4 = ''; Txt = ''; Bron = ''; Nr = 0
         Probleem = ''; MuziekNodig = $false; Gepost = $false; TikTok = $false; YouTubeId = ''; Instagram = $false
-        Score = -1; Label = ''; Soort = ''; Hook = ''; Zwak = $false
+        Score = -1; Label = ''; Soort = ''; Hook = ''; Zwak = $false; ZwakReden = ''
         # Uit de .txt (zie Split-Stuurregels): niet meer posten na Tot, reclame ja/nee, en wanneer hij klaarkwam.
         Tot = $null; Reclame = $false; ReclameRegel = $null; Merk = ''; Toegevoegd = [datetime]::MinValue
     }
+}
+
+# Waarom kreeg een clip een lage viraal-score? In gewone taal, uit info.json (werkt ook voor clips die er al staan).
+# De score kijkt vooral naar het geluid: zonder lach, gil of harde roep komt een clip bijna nooit boven de 45.
+function Get-ZwakReden($info) {
+    if (-not $info) { return '' }
+    $menu = 0.0; try { if ($null -ne $info.menu -and [string]$info.menu -ne '') { $menu = [double]$info.menu } } catch { }
+    if ($menu -ge 0.25) { return 'veel menu of laadscherm in beeld' }
+    if ([string]$info.keuze -eq 'rustig') { return 'geen lach, gil of harde roep gehoord' }
+    if ([string]$info.claude -match '^[1-4]([.,]\d+)?$') { return ('Claude gaf een {0} van 10' -f [string]$info.claude) }
+    return 'start en hoogtepunt niet sterk genoeg'
 }
 
 # Viraal-gegevens die Kliplab bij het maken van een staande clip bewaart ("Kliplab ... - info.json":
@@ -871,11 +895,19 @@ function Get-AllClips {
     }
 
     # 2. Staande clips in de clipsmap (Socials)
-    foreach ($f in (Get-ChildItem -LiteralPath $SocialsDir -Filter '* - staand.mp4' -File -ErrorAction SilentlyContinue | Where-Object { Is-Clipnaam $_.Name })) {
+    $vanVandaag = @{} + $keys
+    foreach ($f in (Get-ChildItem -LiteralPath $SocialsDir -Filter '* - staand.mp4' -File -ErrorAction SilentlyContinue)) {
         $c = New-Clip
         $c.Mp4 = $f.FullName; $c.Bron = 'Socials'
-        $c.Key = Get-MomentKey $f.BaseName
-        if (-not $c.Key -or $keys.ContainsKey($c.Key)) { continue }   # dubbel: de versie in Vandaag posten wint
+        $c.Key = $(if (Is-Clipnaam $f.Name) { Get-MomentKey $f.BaseName } else { '' })
+        if ($c.Key -and $vanVandaag.ContainsKey($c.Key)) { continue }   # dubbel: de versie in Vandaag posten wint
+        # Naam niet herkend of twee clips met hetzelfde moment: niet stil overslaan, maar laten zien waarom niet.
+        $fout = Get-ClipnaamProbleem $f.BaseName $c.Key $keys
+        if ($fout) {
+            $c.Key = 'onbekend:' + $f.BaseName; $c.Title = $f.BaseName; $c.Probleem = $fout
+            $c.Toegevoegd = $f.LastWriteTime
+            $list.Add($c); continue
+        }
         $c.Txt = Join-Path $f.DirectoryName (($f.BaseName -replace '\s*-\s*staand$', '') + ' - tekst.txt')
         $raw = Read-Text $c.Txt
         if ($null -eq $raw) { $c.Probleem = 'geen tekst.txt'; $raw = '' }
@@ -915,12 +947,12 @@ function Get-AllClips {
             $c.Label = [string]$info.label; $c.Soort = [string]$info.soort; $c.Hook = [string]$info.hook
             $min = [int]$script:Cfg.MinScore
             # Label Zwak telt ook (de grens ligt op 45, de minimale score staat meestal lager); 0 = alles posten.
-            if ($min -gt 0 -and $c.Score -ge 0 -and ($c.Score -lt $min -or $c.Label -eq 'Zwak') -and -not $c.Gepost) { $c.Zwak = $true }
+            if ($min -gt 0 -and $c.Score -ge 0 -and ($c.Score -lt $min -or $c.Label -eq 'Zwak') -and -not $c.Gepost) { $c.Zwak = $true; $c.ZwakReden = Get-ZwakReden $info }
         }
         # Clips keuren op je telefoon: goedgekeurd = mag (ook met een lage score), afgekeurd of nog niet gekeurd = wacht.
         if (-not $c.Gepost -and $c.Bron -eq 'Socials') {
             $tn = ((Split-Path $c.Mp4 -Leaf) -replace '\s*-\s*staand\.mp4$', '')
-            if (Telefoon-IsGoed $tel $tn) { $c.Zwak = $false }
+            if (Telefoon-IsGoed $tel $tn) { $c.Zwak = $false; $c.ZwakReden = '' }
             elseif (-not $c.Probleem) { $rd = Telefoon-Reden $tel $SocialsDir $tn; if ($rd) { $c.Probleem = $rd } }
         }
         Set-KanaalRegels $c $profiel
@@ -1049,6 +1081,7 @@ function Select-Volgende($q, [datetime]$nu) {
 # Controle: klopt de volgorde, zijn er dubbele of kapotte clips?
 function Get-Checks($all) {
     $msgs = New-Object System.Collections.Generic.List[string]
+    if (-not (Test-Path -LiteralPath $SocialsDir)) { $msgs.Add(('De map met clips bestaat niet: {0}. Kliplab ziet daardoor geen clips. Kies de goede map bij Instellingen.' -f $SocialsDir)) }
     # Volgorde in Vandaag posten: oplopende nummers moeten ook oud-naar-nieuw zijn.
     $v = @($all | Where-Object { $_.Bron -eq 'Vandaag posten' -and $_.Nr -gt 0 } | Sort-Object Nr)
     for ($i = 1; $i -lt $v.Count; $i++) {
@@ -1064,10 +1097,25 @@ function Get-Checks($all) {
     $m = @($all | Where-Object { $_.MuziekNodig -and -not $_.Gepost })
     if ($m.Count) { $msgs.Add(('{0} clips van een stream met slecht geluid worden overgeslagen tot er muziek onder zit (Posten > Meer > Muziek onder clips zetten).' -f $m.Count)) }
     $zw = @($all | Where-Object { $_.Zwak -and -not $_.Gepost -and -not $_.Probleem })
-    if ($zw.Count) { $msgs.Add(('{0} zwakke clips (label Zwak of viraal-score onder {1}) gaan niet vanzelf online. Wil je er toch een posten, kies hem dan bij Overgeslagen of keur hem goed op je telefoon.' -f $zw.Count, [int]$script:Cfg.MinScore)) }
+    if ($zw.Count) {
+        $waarom = (@($zw | Where-Object { $_.ZwakReden } | Group-Object ZwakReden | Sort-Object Count -Descending | ForEach-Object { '{0} keer {1}' -f $_.Count, $_.Name }) -join ', ')
+        if ($waarom) { $waarom = ' Waarom: ' + $waarom + '.' }
+        $msgs.Add(('{0} zwakke clips (label Zwak of viraal-score onder {1}) gaan niet vanzelf online.{2} Wil je er toch een posten, kies hem dan bij Overgeslagen of keur hem goed op je telefoon.' -f $zw.Count, [int]$script:Cfg.MinScore, $waarom))
+    }
     $per = @{}
     foreach ($c in @(Get-Queue $all)) { if (-not $per.ContainsKey($c.Game)) { $per[$c.Game] = 0 }; $per[$c.Game]++ }
     $perDag = [math]::Max(1, @($script:Cfg.Tijden).Count)
+    # Nieuwe clips staan wel in de wachtrij, maar achteraan (oud naar nieuw per game). Zeg waar de nieuwste staat.
+    $rij = @(Get-Queue $all)
+    $nieuwste = @($rij | Where-Object { $_.Bron -eq 'Socials' } | Sort-Object { [datetime]$_.Toegevoegd } -Descending) | Select-Object -First 1
+    if ($nieuwste -and -not (Get-KanaalProfiel).NieuwsteEerst) {
+        $plek = 1 + [Array]::IndexOf([string[]]@($rij | ForEach-Object { [string]$_.Key }), [string]$nieuwste.Key)
+        if ($plek -gt $perDag) { $msgs.Add(('Je nieuwste clip in de wachtrij ("{0}") staat op plek {1} van {2} en is over ongeveer {3} dagen aan de beurt: Kliplab post per game de oudste clip eerst. Eerder posten? Kies de clip in de lijst en klik op posten.' -f $nieuwste.Title, $plek, $rij.Count, [math]::Ceiling($plek / $perDag))) }
+    }
+    if (-not $script:KanaalSlug) {
+        $tw = Telefoon-Waarom $script:TelefoonMap (Telefoon-Lees $script:TelefoonMap) ([bool](Telefoon-Sessie $script:TelefoonMap))
+        if ($tw) { $msgs.Add('Telefoon: ' + $tw) }
+    }
     $rotatie = @(Get-Rotatie)
     if (-not $rotatie.Count) {
         $n = @(Get-Queue $all).Count
@@ -4481,6 +4529,7 @@ function Show-TelefoonKeuren {
         $btnStuur.Enabled = [bool]$script:Cfg.NtfyTopic
         $regels = @()
         if (-not $s.Ingelogd) { $regels += 'Let op: log in Kliplab in met je Kliplab-account (dat vraagt Kliplab bij het openen). Zonder account kan je pc geen clips naar je telefoon sturen.' }
+        elseif ($s.T.Aan) { $w = Telefoon-Waarom $script:TelefoonMap $s.T $true; if ($w) { $regels += ('Let op: ' + $w) } }
         if ($s.T.Aan) { $regels += ('Nu: {0} te keuren, {1} goedgekeurd, {2} afgekeurd, {3} in de maak. Nieuwe clips gaan elke minuut mee met de clip-hulp (die moet dus aan staan).' -f ($s.Tel.keuren + $s.Tel.nieuw), $s.Tel.goed, $s.Tel.afgekeurd, $s.Tel.bezig) }
         if (-not $script:Cfg.NtfyTopic) { $regels += 'Tip: zet ook Meldingen op je telefoon aan, dan krijg je een melding als er clips klaarstaan om te keuren.' }
         $lblStand.Text = ($regels -join "`r`n")
@@ -4669,7 +4718,7 @@ $lst.Add_DrawItem({
     if ($c.Score -ge 0) { $sub = ('Viraal-score {0} ({1})  -  ' -f $c.Score, $c.Label) + $sub }
     if ($c.MuziekNodig) { $sub = 'Muziek nodig  -  ' + $sub; $subColor = $Kleur.Amber }
     elseif ($c.Probleem) { $sub = $c.Probleem; $subColor = $Kleur.Amber }
-    elseif ($c.Zwak -and -not $c.Gepost) { $sub = ('Zwakke clip (viraal-score {0}): gaat niet vanzelf online' -f $c.Score); $subColor = $Kleur.Amber }
+    elseif ($c.Zwak -and -not $c.Gepost) { $sub = ('Zwakke clip (viraal-score {0}{1}): gaat niet vanzelf online' -f $c.Score, $(if ($c.ZwakReden) { ', ' + $c.ZwakReden } else { '' })); $subColor = $Kleur.Amber }
     $subRect = New-Object System.Drawing.Rectangle($x, ($r.Y + 32), ($chipX - 114 - $x - 8), 18)
     [System.Windows.Forms.TextRenderer]::DrawText($g, $sub, $Letter.Small, $subRect, $subColor, [System.Windows.Forms.TextFormatFlags]'EndEllipsis,NoPrefix,SingleLine')
     $g.FillRectangle((Get-Brush $Kleur.Line), ($r.X + 12), ($r.Bottom - 1), ($r.Width - 24), 1)
@@ -4900,7 +4949,7 @@ function Start-YouTube($c, [bool]$thenTikTok) {
         if ($a -ne 'Yes') { return }
     }
     if ($c.MuziekNodig -or $c.Probleem -or $c.Zwak) {
-        $why = if ($c.MuziekNodig) { 'stream met slecht geluid, er moet nog muziek onder' } elseif ($c.Probleem) { $c.Probleem } else { 'zwakke clip, viraal-score ' + $c.Score }
+        $why = if ($c.MuziekNodig) { 'stream met slecht geluid, er moet nog muziek onder' } elseif ($c.Probleem) { $c.Probleem } else { 'zwakke clip, viraal-score ' + $c.Score + $(if ($c.ZwakReden) { ': ' + $c.ZwakReden } else { '' }) }
         if ([System.Windows.Forms.MessageBox]::Show(('Deze clip wordt normaal overgeslagen ({0}). Toch uploaden?' -f $why), 'Let op', 'YesNo') -ne 'Yes') { return }
     }
     if (-not $txtTitle.Text.Trim()) { [System.Windows.Forms.MessageBox]::Show('Vul een titel in.') | Out-Null; return }

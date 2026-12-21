@@ -1,0 +1,30 @@
+# Taken voor de verbeter-agent (Kliplab)
+
+Bovenste open taak eerst. Afgevinkt = klaar en in een pull request.
+
+## 1. Nieuwe clips komen niet in de wachtrij, telefoon toont geen filmpjes
+
+Nagekeken op de pc (21 december, alleen gelezen): 237 staande clips in `Clips voor socials`, waarvan 9 van 20 december. Alle namen kloppen. Van de 18 clips die zijn nagelezen (17 tot en met 20 december) zijn ook tekst, hashtag en game in orde. De naam was dus niet de oorzaak.
+
+- [x] Telefoon vol: de server bewaart 80 clips en ook gekeurde en geposte clips hielden een plek bezet. Nieuwe clips werden dan elke minuut geweigerd, alleen zichtbaar in het logboek. Nu maken geposte, gekeurde en oudere clips plaats.
+- [x] Clipsmap onbereikbaar: de sync wiste dan alle keuringen (ook afgekeurd). Nu gebeurt er niets en komt er een melding.
+- [x] Telefoon toont niets: het venster (Clips keuren op je telefoon) en Posten > Meer > Controle van de wachtrij zeggen waarom.
+- [x] Clipsmap bestaat niet: staat nu bij Controle van de wachtrij.
+- [x] Nieuwe clips staan achteraan in de wachtrij (oudste eerst per game). Controle van de wachtrij zegt op welke plek de nieuwste staat.
+- [x] Sinds 1.23.0 blijft alles met label Zwak buiten de wachtrij. Van de 9 clips van 20 december zijn dat er 4 (moment 06, 07, 08 en 09).
+- [x] Staande clips met een naam die Kliplab niet herkent staan bij Overgeslagen met de reden.
+- [ ] Nog niet bevestigd, want instellingen in AppData mag de agent niet aanraken: welke versie er precies geïnstalleerd is (de clips van 20 december zijn met minstens 1.23.0 gemaakt), of keuren aan staat, en of `ClipsMap`, `EchoDatums` en `GameVerplicht` goed staan. Freddy ziet dit in Kliplab zelf.
+- [ ] Keuze van Freddy: moeten nieuwe clips eerder aan de beurt komen dan oude? Nu: oudste eerst.
+
+## 2. Betrouwbaarheid
+
+- [x] Clips met label Zwak: Kliplab zegt nu waarom (geen lach, gil of harde roep gehoord, veel menu, laag cijfer van Claude, of start en hoogtepunt niet sterk genoeg). Het tabblad Viraal zei ten onrechte dat ze allemaal onder het minimum van 30 zaten.
+- [ ] Keuze van Freddy: in `verwerkt.txt` is ongeveer 1 op de 4 scores Zwak (88 van 340, met opnieuw gemaakte clips erbij). De score kijkt vooral naar lachen en gillen, dus een clip met alleen een goed gesprek komt bijna nooit boven de 45. Moeten gesprekken een eerlijkere kans krijgen? Eerst vergelijken met de kijkcijfers (Cijfers).
+- [ ] Of de herkenning zelf lachen mist, is niet te meten aan de klare clips: het geluid daarin is al gelijkgetrokken. Daar zijn de originele opnames voor nodig.
+- [ ] Hooktekst bij een clip zonder hoogtepunt kan te veel beloven ("Deze lachbui in Arma Reforger..." bij score 33). Nakijken in `clip-titel.ps1`.
+- [x] Heel lange teksten: de clip werd elke minuut opnieuw geweigerd door de server. De telefoon krijgt nu een ingekorte tekst; het tekstbestand blijft heel.
+- [x] Server valt weg tijdens het sturen: Kliplab maakte dan voor elke andere wachtende clip toch een voorvertoning. Nu stopt de ronde meteen, met een melding.
+
+## 3. Afwerking
+
+- [ ] Nog niet onderzocht.

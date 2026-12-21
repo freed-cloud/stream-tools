@@ -92,6 +92,38 @@ Check ((($arma.Key) -join ',') -eq (($s2.Key) -join ',')) 'Arma oud naar nieuw'
 Check (@($q | ? { $_.MuziekNodig -or $_.Probleem -or $_.Gepost }).Count -eq 0) 'niets overgeslagens in de rij'
 Check (@($q.Key | Select-Object -Unique).Count -eq $q.Count) 'geen dubbele in de rij'
 
+"== Staande clips met een onbekende naam: zichtbaar met reden, niet stil weg"
+$nieuwe = @(
+    @('Kliplab 2026-12-18 20-15-33 moment 03', "Zo snel kan het gaan 😂`n#armareforger"),
+    @('Kliplab 2026-12-18 moment 04', "Papa rent de verkeerde kant op`n#armareforger"),
+    @('Clip 2026-12-18 20-15-33 moment 05', "Mama heeft de basis`n#armareforger")
+)
+foreach ($n in $nieuwe) {
+    [IO.File]::WriteAllBytes((Join-Path $SocialsDir ($n[0] + ' - staand.mp4')), [byte[]](1..10))
+    [IO.File]::WriteAllText((Join-Path $SocialsDir ($n[0] + ' - tekst.txt')), $n[1], [Text.Encoding]::UTF8)
+}
+try {
+    $allN = @(Get-AllClips); $qN = @(Get-Queue $allN)
+    $goed = @($allN | ? Key -eq '2026-12-18 20-15-33 m03')
+    Check ($goed.Count -eq 1 -and $goed[0].Game -eq 'Arma Reforger' -and -not $goed[0].Probleem) 'nieuwe clip december met #armareforger herkend'
+    Check (@($qN | ? Key -eq '2026-12-18 20-15-33 m03').Count -eq 1) 'nieuwe clip december staat in de wachtrij'
+    $zonderTijd = @($allN | ? { $_.Mp4 -like '*Kliplab 2026-12-18 moment 04 - staand.mp4' })
+    Check ($zonderTijd.Count -eq 1 -and $zonderTijd[0].Probleem -like 'naam niet herkend: tijd na de datum*') "naam zonder tijd: zichtbaar met reden ($($zonderTijd.Probleem))"
+    $anders = @($allN | ? { $_.Mp4 -like '*Clip 2026-12-18 20-15-33 moment 05 - staand.mp4' })
+    Check ($anders.Count -eq 1 -and $anders[0].Probleem -like '*begint niet met "Kliplab "*') 'naam zonder Kliplab: zichtbaar met reden'
+    Check (@($qN | ? { $_.Key -like 'onbekend:*' }).Count -eq 0) 'clips met onbekende naam niet in de wachtrij'
+    Check (@($allN | ? { $_.Key -like 'onbekend:*' -and -not $_.Probleem }).Count -eq 0) 'elke onbekende naam heeft een reden'
+    $ck = @(Get-Checks $allN)
+    Check (@($ck -match 'staat op plek \d+ van \d+').Count -eq 1) 'controle zegt op welke plek de nieuwste clip staat'
+    Check (@($ck -match '^Telefoon: .*staat uit').Count -eq 1) 'controle zegt waarom er niets op de telefoon staat (keuren uit)'
+    $sdOud = $script:SocialsDir; $script:SocialsDir = Join-Path $sdOud 'bestaat niet'
+    try { Check (@((Get-Checks @()) -match 'map met clips bestaat niet').Count -eq 1) 'controle meldt dat de clipsmap niet bestaat' } finally { $script:SocialsDir = $sdOud }
+    Check ((Get-ClipnaamProbleem 'Kliplab 2026-12-18 20-15-33 moment 03 - staand' '2026-12-18 20-15-33 m03' @{}) -eq '') 'goede naam: geen probleem'
+    Check ((Get-ClipnaamProbleem 'Kliplab 2026-12-18 20-15-33 moment 03 - staand' '2026-12-18 20-15-33 m03' @{ '2026-12-18 20-15-33 m03' = $true }) -like 'dubbel*') 'zelfde moment twee keer: dubbel gemeld'
+} finally {
+    foreach ($n in $nieuwe) { foreach ($s in ' - staand.mp4', ' - tekst.txt') { Remove-Item -LiteralPath (Join-Path $SocialsDir ($n[0] + $s)) -ErrorAction SilentlyContinue } }
+}
+
 "== Volgende na Arma begint met GTA en omgekeerd"
 $script:Cfg.LaatsteGame = 'GTA 6'; $q2 = @(Get-Queue $all); Check ($q2[0].Game -eq 'Arma Reforger') 'na GTA komt Arma'
 $script:Cfg.LaatsteGame = 'Arma Reforger'; $q3 = @(Get-Queue $all); Check ($q3[0].Game -ne 'Arma Reforger') 'na Arma geen Arma'
@@ -597,6 +629,12 @@ Check (-not ($q.Key -contains '2026-11-16 15-14-01 m01')) 'zwakke clip niet in d
 Check (($all | ? Key -eq '2026-11-17 21-23-08 m09').Hook -eq 'Hook van Replay 2026-11-17 21-23-08 moment 09') 'hooktekst gelezen'
 Check (@($all | ? { $_.Score -lt 0 }).Count -gt 10) 'clips zonder info.json: score onbekend, gewoon in de rij'
 Check ((Get-Checks $all) -match 'zwakke clips' ) 'controle meldt zwakke clips'
+# Kliplab zegt ook waarom een clip zwak is (uit info.json, ook bij clips die er al stonden).
+Check ((Get-ZwakReden ([pscustomobject]@{ keuze = 'rustig'; menu = 0 })) -eq 'geen lach, gil of harde roep gehoord') 'reden zwak: geen hoogtepunt'
+Check ((Get-ZwakReden ([pscustomobject]@{ keuze = 'rustig'; menu = 0.4 })) -like 'veel menu*') 'reden zwak: menu in beeld'
+Check ((Get-ZwakReden ([pscustomobject]@{ keuze = 'direct'; claude = '3' })) -eq 'Claude gaf een 3 van 10') 'reden zwak: laag cijfer van Claude'
+Check ((Get-ZwakReden ([pscustomobject]@{ keuze = 'direct'; claude = '10' })) -like 'start en hoogtepunt*' -and (Get-ZwakReden $null) -eq '') 'reden zwak: anders de algemene reden, zonder gegevens leeg'
+Check ($zwak.ZwakReden -and -not @($all | ? Key -eq '2026-11-17 21-23-08 m09')[0].ZwakReden -and (@(Get-Checks $all) -match 'zwakke clips.*Waarom: 1 keer ')) 'clip en controle zeggen waarom hij zwak is'
 $script:Cfg.MinScore = 0; Save-Cfg
 Check ((@(Get-Queue (Get-AllClips)).Key -contains '2026-11-16 15-14-01 m01')) 'minimale score 0 = alles posten'
 $script:Cfg.MinScore = 30; Save-Cfg
@@ -2316,12 +2354,80 @@ if (-not $nodeOk -or -not $ffT) {
         $lijst = (Invoke-RestMethod -Uri "$srv/telefoon/clips" -Headers @{ Authorization = "Bearer $sessieT" })
         $tc = Telefoon-Lees $tCfg
         Check (@($lijst.clips | ? { $_.naam -eq $n4 })[0].status -eq 'afgekeurd' -and [string]$tc.Clips.$n4.Status -eq 'afgekeurd' -and $script:meldingT -eq 0) 'op de pc afgekeurd voor hij op de telefoon stond: blijft afgekeurd, ook op de telefoon'
+        # Telefoon vol: nieuwe clips gaan voor, gekeurde clips maken plaats en houden hun keuze op de pc
+        $haal = { @((Invoke-RestMethod -Uri "$srv/telefoon/clips" -Headers @{ Authorization = "Bearer $sessieT" }).clips) }
+        $extra = { param([string]$nr, [int]$min)
+            $en = 'Kliplab 2026-12-19 20-00-00 moment ' + $nr; $ep = Join-Path $tSoc ($en + ' - staand.mp4')
+            Copy-Item -LiteralPath $mp4 -Destination $ep
+            (Get-Item -LiteralPath $ep).LastWriteTime = (Get-Date).AddMinutes(-$min); (Get-Item -LiteralPath $ep).CreationTime = (Get-Date).AddMinutes(-$min)
+            return $en }
+        $sync = { param($gepost = @{}) Telefoon-Sync -CfgMap $tCfg -SocialsMap $tSoc -HulpMap $tHulp -Server $srv -Ffmpeg $ffT -Gepost $gepost }
+        $script:TelefoonMaxOpServer = 3
+        $n5 = & $extra '05' 4
+        [void](& $sync)
+        $l = & $haal; $tc = Telefoon-Lees $tCfg
+        $af = @($tc.Clips.PSObject.Properties | ? { $_.Value.PSObject.Properties.Name -contains 'VanTelefoon' })
+        Check ($l.Count -eq 3 -and $l.naam -contains $n5 -and $af.Count -eq 1 -and $af[0].Value.Status -match '^(goed|afgekeurd)$') "vol: nieuwe clip komt erop, een gekeurde clip eraf ($($l.naam -join ', '))"
+        Check ((& $sync) -eq '' -and (& $haal).Count -eq 3) 'vol: daarna rust, geen heen en weer sturen'
+        $n6 = & $extra '06' 3; $n7 = & $extra '07' 2
+        [void](& $sync)
+        $l = & $haal; $tc = Telefoon-Lees $tCfg
+        Check ($l.Count -eq 3 -and $l.naam -contains $n5 -and $l.naam -contains $n6 -and $l.naam -contains $n7) "vol: de nieuwste drie staan op de telefoon ($($l.naam -join ', '))"
+        Check ((Telefoon-Reden $tc $tSoc $n4) -match 'afgekeurd') 'van de telefoon gehaald: afgekeurd blijft afgekeurd'
+        $n9 = & $extra '09' 600
+        Check ((& $sync) -eq '' -and -not ((& $haal).naam -contains $n9)) 'vol met nieuwere clips: een oudere clip verdringt niets'
+        [void](& $sync @{ '2026-12-19 20-00-00 m07' = $true })
+        $l = & $haal
+        Check (-not ($l.naam -contains $n7) -and $l.naam -contains $n9) 'gepost (nog in de clipsmap): van de telefoon, en de volgende clip krijgt de plek'
+        Remove-Item -LiteralPath (Join-Path $tSoc ($n7 + ' - staand.mp4'))
+        # De server is voller dan de pc weet (409): plaats maken en nog een keer
+        $script:TelefoonMaxOpServer = 80
+        $vulPad = Join-Path $tRoot 'vul.mp4'; [IO.File]::WriteAllBytes($vulPad, $vb)
+        for ($i = (& $haal).Count; $i -lt 80; $i++) { [void](Telefoon-Api $srv 'PUT' ('/telefoon/clip?naam=' + [Uri]::EscapeDataString('Kliplab vul ' + $i)) $null $sessieT $vulPad) }
+        $n8 = & $extra '08' 1
+        [void](& $sync)
+        $l = & $haal
+        Check ($l.Count -eq 80 -and $l.naam -contains $n8) "server zit op 80 clips: de nieuwe clip komt er toch op ($($l.Count))"
+        Check ((Telefoon-Waarom $tCfg (Telefoon-Lees $tCfg) $true) -eq '') 'venster: geen melding als alles loopt'
+        # Heel lange tekst: past niet in de kopregel van het verzoek (server weigert dan). De telefoon krijgt een ingekorte
+        # versie; het tekstbestand op de pc blijft heel.
+        $n10 = & $extra '10' 1
+        $langPad = Join-Path $tSoc ($n10 + ' - tekst.txt')
+        $lang = 'Lange tekst' + "`r`n" + ([char]::ConvertFromUtf32(0x1F3AE) * 10000)
+        [IO.File]::WriteAllText($langPad, $lang, (New-Object System.Text.UTF8Encoding($false)))
+        [void](& $sync)
+        $lc = @(& $haal | ? { $_.naam -eq $n10 })
+        Check ($lc.Count -eq 1 -and $lc[0].titel -eq 'Lange tekst' -and $lc[0].info.tekst.Length -ge 2100 -and $lc[0].info.tekst.Length -le 2200 -and -not $lc[0].info.tekst.Contains([string][char]0xFFFD)) 'heel lange tekst: de clip komt gewoon op de telefoon, met ingekorte tekst zonder kapotte emoji'
+        Check ([IO.File]::ReadAllText($langPad, [Text.Encoding]::UTF8) -eq $lang) 'heel lange tekst: het tekstbestand op de pc blijft heel'
+        # Server valt weg tijdens het sturen: stoppen, niet voor elke andere clip ook nog een voorvertoning maken
+        $n11 = & $extra '11' 1; $n12 = & $extra '12' 1
+        $echteApi = ${function:Telefoon-Api}; $echteVv = ${function:Telefoon-Voorvertoning}
+        $script:vvT = 0
+        try {
+            ${function:Telefoon-Voorvertoning} = { param($a, $b, $c) $script:vvT++; [IO.File]::WriteAllBytes($c, $vb); return $true }
+            foreach ($codeT in 0, 401, 500) {
+                $script:vvT = 0; $script:codeT = $codeT
+                ${function:Telefoon-Api} = { param($server, $methode, $pad, $body, $sessie, $bestand, $kop) if ($methode -eq 'PUT') { return @{ Ok = $false; Status = $script:codeT; Data = $null; Fout = 'test' } }; return (& $echteApi $server $methode $pad $body $sessie $bestand $kop) }
+                $sv = & $sync
+                Check ($script:vvT -eq 1 -and $sv -match 'naar de telefoon sturen') "server valt weg tijdens het sturen (code $codeT): stopt na een clip en meldt het ($($script:vvT))"
+            }
+        } finally { ${function:Telefoon-Api} = $echteApi; ${function:Telefoon-Voorvertoning} = $echteVv }
+        [void](& $sync)
+        $l = & $haal
+        Check ($l.naam -contains $n11 -and $l.naam -contains $n12) 'server weer terug: de clips komen er alsnog op'
+        # Clipsmap weg: melden, en geen keuringen kwijtraken
+        $voor = @((Telefoon-Lees $tCfg).Clips.PSObject.Properties).Count
+        $sw = Telefoon-Sync -CfgMap $tCfg -SocialsMap (Join-Path $tRoot 'weg') -HulpMap $tHulp -Server $srv -Ffmpeg $ffT
+        Check ($sw -match 'bestaat niet' -and $voor -gt 0 -and @((Telefoon-Lees $tCfg).Clips.PSObject.Properties).Count -eq $voor -and (& $haal).Count -eq 80) 'clipsmap onbereikbaar: melding, keuringen en telefoon blijven zoals ze waren'
+        Check ((Telefoon-Waarom $tCfg (Telefoon-Lees $tCfg) $true) -match 'bestaat niet') 'venster: zegt dat de clipsmap niet bestaat'
+        $tc = Telefoon-Lees $tCfg
         # Uit: niets meer
         $tc.Aan = $false; Telefoon-Bewaar $tCfg $tc
         Check ((Telefoon-Sync -CfgMap $tCfg -SocialsMap $tSoc -HulpMap $tHulp -Server $srv -Ffmpeg $ffT) -eq '') 'uitgezet: de sync doet niets'
         # Verlopen login
         $tc.Aan = $true; Telefoon-Bewaar $tCfg $tc; $env:KLIPLAB_TELEFOON_SESSIE = 'verlopen-sessie'
         Check ((Telefoon-Sync -CfgMap $tCfg -SocialsMap $tSoc -HulpMap $tHulp -Server $srv -Ffmpeg $ffT) -match 'opnieuw in') 'verlopen Kliplab-login: duidelijke melding'
+        Check ((Telefoon-Waarom $tCfg (Telefoon-Lees $tCfg) $true) -match 'opnieuw in' -and (Telefoon-Waarom $tCfg (Telefoon-Lees $tCfg) $false) -match 'niet ingelogd') 'venster: zegt waarom er niets op de telefoon komt'
     } catch { Check $false ('telefoon-sync-test: ' + $_.Exception.Message + ' (regel ' + $_.InvocationInfo.ScriptLineNumber + ')') }
     finally {
         Remove-Item Env:KLIPLAB_TELEFOON_SESSIE -ErrorAction SilentlyContinue

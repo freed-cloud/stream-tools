@@ -13,11 +13,13 @@
 # Bestanden in de Kliplab-gegevensmap (%APPDATA%\Kliplab):
 #   telefoon.json          { Aan, VoorPosten, Map, Clips: { naam: { Versie, Status, Nr, Ronde, Sinds } }, Keuzes: [...] }
 #   telefoon-geleerd.json  { rustiger, beste_stijl, beste_hook, aantal }
+#   telefoon-stand.json    { Tijd, Tekst }   hoe de laatste ronde ging (voor het venster)
 # Er gaat alleen een kleine voorvertoning met de titel en tekst van de clip naar de server; de originele clips blijven
 # op de pc.
 
 $script:TelefoonMaxUpload = 3        # voorvertoningen per beurt (de clip-hulp draait elke minuut)
 $script:TelefoonMaxKeuzes = 200      # zoveel keuzes onthouden om van te leren
+$script:TelefoonMaxOpServer = 80     # zoveel clips bewaart de server per account (MAX_CLIPS in server/src/telefoon.js)
 
 function Telefoon-Pad([string]$cfgMap) { return (Join-Path $cfgMap 'telefoon.json') }
 function Telefoon-Lees([string]$cfgMap) {
@@ -36,6 +38,26 @@ function Telefoon-Bewaar([string]$cfgMap, $t) {
     $tmp = $p + '.tmp'
     [IO.File]::WriteAllText($tmp, ($t | ConvertTo-Json -Depth 6), (New-Object System.Text.UTF8Encoding($false)))
     Move-Item -LiteralPath $tmp -Destination $p -Force
+}
+# Hoe ging de laatste ronde van de clip-hulp? Tekst '' = goed (of niets te doen). Het venster laat dit zien, want
+# het logboek van de clip-hulp leest niemand.
+function Telefoon-BewaarStand([string]$cfgMap, [string]$tekst) {
+    try { [IO.File]::WriteAllText((Join-Path $cfgMap 'telefoon-stand.json'), (([pscustomobject]@{ Tijd = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss'); Tekst = $tekst }) | ConvertTo-Json), (New-Object System.Text.UTF8Encoding($false))) } catch { }
+}
+# Waarom staan er geen (nieuwe) clips op de telefoon? '' = alles loopt.
+function Telefoon-Waarom([string]$cfgMap, $t, [bool]$ingelogd) {
+    if (-not $t -or -not $t.Aan) { return 'Clips keuren op je telefoon staat uit: er gaan geen clips naar je telefoon. Aanzetten: Instellingen > Koppelingen > Clips keuren op je telefoon.' }
+    if (-not $ingelogd) { return 'Je bent in Kliplab niet ingelogd met je Kliplab-account: er gaan geen clips naar je telefoon.' }
+    $s = $null
+    try { $s = Get-Content -LiteralPath (Join-Path $cfgMap 'telefoon-stand.json') -Raw -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json } catch { }
+    if (-not $s) { return 'De clip-hulp heeft nog geen clips naar je telefoon gestuurd. Staat de clip-hulp aan?' }
+    $tijd = [datetime]::MinValue
+    # ConvertFrom-Json maakt in sommige PowerShell-versies zelf al een datum van de tekst.
+    if ($s.Tijd -is [datetime]) { $tijd = $s.Tijd }
+    else { [void][datetime]::TryParseExact([string]$s.Tijd, 'yyyy-MM-dd HH:mm:ss', [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::None, [ref]$tijd) }
+    # Clips maken kan lang duren; pas na een uur zonder ronde is er iets mis.
+    if ($tijd -lt (Get-Date).AddMinutes(-60)) { return ('De clip-hulp keek voor het laatst op ' + $tijd.ToString('dd-MM-yyyy HH:mm') + ' of er clips naar je telefoon moeten. Staat de clip-hulp aan?') }
+    return [string]$s.Tekst
 }
 function Telefoon-Clip($t, [string]$naam) {
     $c = $t.Clips.PSObject.Properties[$naam]
@@ -131,6 +153,20 @@ function Telefoon-Info([string]$map, [string]$naam) {
     if (-not $i['titel']) { $i['titel'] = $naam }
     return $i
 }
+# De tekst gaat mee in een kopregel van het verzoek, en die mag niet te lang zijn (anders weigert de server de clip,
+# elke minuut opnieuw). Inkorten tot wat de server toch maar bewaart (schoonInfo in server/src/telefoon.js).
+function Telefoon-Kort([string]$s, [int]$max) {
+    if ($s.Length -le $max) { return $s }
+    if ([char]::IsHighSurrogate($s[$max - 1])) { $max-- }   # geen halve emoji
+    return $s.Substring(0, $max)
+}
+function Telefoon-KorteInfo($info) {
+    foreach ($k in @(@('tekst', 2200), @('titel', 200), @('hook', 200), @('game', 80), @('stijl', 30), @('hooksoort', 30), @('label', 40))) {
+        if ($null -ne $info[$k[0]]) { $info[$k[0]] = Telefoon-Kort ([string]$info[$k[0]]) $k[1] }
+    }
+    if ($null -ne $info['edits']) { $info['edits'] = @(@($info['edits']) | Select-Object -First 30 | ForEach-Object { Telefoon-Kort ([string]$_) 40 }) }
+    return $info
+}
 function ConvertTo-Base64UrlTekst([string]$s) { return [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($s)).TrimEnd('=').Replace('+', '-').Replace('/', '_') }
 
 # Kleine voorvertoning maken (540 breed, laag bitrate, snel te starten op de telefoon).
@@ -210,6 +246,8 @@ function Telefoon-PcKeuze([string]$CfgMap, [string]$SocialsMap, [string]$HulpMap
     if (-not [string]$t.Map) { $t.Map = $SocialsMap }
     $u = Telefoon-VoerUit $t $Naam $Keuze '' $SocialsMap $HulpMap
     $c = Telefoon-Clip $t $Naam
+    # Toch weer keuren, maar van de telefoon gehaald om plaats te maken: opnieuw sturen.
+    if ($Keuze -eq 'terug' -and -not (Telefoon-OpServer $c)) { $c.Versie = ''; $c.PSObject.Properties.Remove('VanTelefoon') }
     $c | Add-Member -NotePropertyName Doorgeven -NotePropertyValue ([string]$u.Status) -Force
     [void](Telefoon-Leer $CfgMap $t)
     Telefoon-Bewaar $CfgMap $t
@@ -228,22 +266,68 @@ function Telefoon-StandTekst($t, [string]$naam) {
     return 'Keuring: wacht op je keuze (hier of op je telefoon)'
 }
 
+# Sleutel van een moment, zoals in gepost-v4.json (zelfde vorm als Get-MomentKey in de Clip-poster).
+function Telefoon-Sleutel([string]$naam) {
+    if ($naam -match '^(?:Kliplab|Replay) (\d{4}-\d{2}-\d{2} \d{2}-\d{2}-\d{2})(?: moment (\d+))?') {
+        if ($Matches[2]) { return ('{0} m{1:D2}' -f $Matches[1], [int]$Matches[2]) }
+        return $Matches[1]
+    }
+    return ''
+}
+# Staat deze clip nu op de server? (Versie = ooit gestuurd, VanTelefoon = daarna weggehaald om plaats te maken.)
+function Telefoon-OpServer($c) { return [bool]([string]$c.Versie -and -not ($c.PSObject.Properties.Name -contains 'VanTelefoon' -and $c.VanTelefoon)) }
+# De server bewaart hooguit 80 clips. Is het vol, dan een clip van de server halen voor $nieuw: eerst een die al
+# gekeurd is, anders de oudste die nog wacht (alleen als die ouder is dan $nieuw). Een clip die nog opnieuw gemaakt
+# wordt blijft staan. De keuze blijft op de pc bewaard: afgekeurd blijft afgekeurd. $volgorde: namen, nieuwste eerst.
+function Telefoon-MaakPlaats($t, [string[]]$volgorde, [string]$nieuw, [string]$server, [string]$sessie) {
+    $plek = [Array]::IndexOf($volgorde, $nieuw)
+    $weg = ''
+    foreach ($soort in 'gekeurd', 'wacht') {
+        for ($i = $volgorde.Count - 1; $i -ge 0 -and -not $weg; $i--) {
+            if ($soort -eq 'wacht' -and $i -le $plek) { break }
+            $p = $t.Clips.PSObject.Properties[$volgorde[$i]]
+            if (-not $p -or $volgorde[$i] -eq $nieuw -or -not (Telefoon-OpServer $p.Value)) { continue }
+            $st = [string]$p.Value.Status
+            if (($soort -eq 'gekeurd' -and ($st -eq 'goed' -or $st -eq 'afgekeurd')) -or ($soort -eq 'wacht' -and $st -eq 'keuren')) { $weg = $volgorde[$i] }
+        }
+        if ($weg) { break }
+    }
+    if (-not $weg) { return $false }
+    $r = Telefoon-Api $server 'POST' '/telefoon/weg' @{ namen = @($weg) } $sessie
+    if (-not $r.Ok) { return $false }
+    $t.Clips.PSObject.Properties[$weg].Value | Add-Member -NotePropertyName VanTelefoon -NotePropertyValue $true -Force
+    return $true
+}
+
 # ---------------------------------------------------------------- de ronde (elke minuut vanuit de clip-hulp)
 # Geeft een korte tekst voor het logboek ('' = niets gebeurd). Gooit niet.
+# $Gepost: sleutels van momenten die al op YouTube staan (die hoeven niet meer gekeurd te worden).
+# De stand voor het venster (Telefoon-BewaarStand) krijgt alleen wat er mis is.
 function Telefoon-Sync {
-    param([string]$CfgMap, [string]$SocialsMap, [string]$HulpMap, [string]$Server, [string]$Ffmpeg, [scriptblock]$Melding = $null, [int]$Max = $script:TelefoonMaxUpload)
+    param([string]$CfgMap, [string]$SocialsMap, [string]$HulpMap, [string]$Server, [string]$Ffmpeg, [scriptblock]$Melding = $null, [int]$Max = $script:TelefoonMaxUpload, [hashtable]$Gepost = @{})
+    $script:TelefoonMis = ''
+    try { $uit = Telefoon-DoeRonde @PSBoundParameters }
+    catch { Telefoon-BewaarStand $CfgMap ('Clips keuren op je telefoon: ' + $_.Exception.Message); throw }
+    if ((Telefoon-Lees $CfgMap).Aan) { Telefoon-BewaarStand $CfgMap $script:TelefoonMis }
+    return $uit
+}
+function Telefoon-Fout([string]$tekst) { $script:TelefoonMis = $tekst; return $tekst }
+function Telefoon-DoeRonde {
+    param([string]$CfgMap, [string]$SocialsMap, [string]$HulpMap, [string]$Server, [string]$Ffmpeg, [scriptblock]$Melding = $null, [int]$Max = $script:TelefoonMaxUpload, [hashtable]$Gepost = @{})
     $t = Telefoon-Lees $CfgMap
     if (-not $t.Aan) { return '' }
+    # Map weg (schijf los, map hernoemd): niets doen. Anders lijkt elke clip weg en raken al je keuringen kwijt.
+    if (-not $SocialsMap -or -not (Test-Path -LiteralPath $SocialsMap)) { return (Telefoon-Fout ('Clips keuren op je telefoon: de map met clips bestaat niet: ' + $SocialsMap)) }
     $sessie = Telefoon-Sessie $CfgMap
-    if (-not $sessie) { return 'Clips keuren op je telefoon: log in Kliplab in met je account (open Kliplab op de pc).' }
+    if (-not $sessie) { return (Telefoon-Fout 'Clips keuren op je telefoon: log in Kliplab in met je account (open Kliplab op de pc).') }
     if ([string]$t.Map -ne $SocialsMap) { $t.Map = $SocialsMap }
     $log = New-Object System.Collections.Generic.List[string]
     $opnieuwMap = Join-Path $HulpMap 'opnieuw'
 
     # 1. Keuzes van de telefoon
     $r = Telefoon-Api $Server 'GET' '/telefoon/opdrachten' $null $sessie
-    if ($r.Status -eq 401) { return 'Clips keuren op je telefoon: je Kliplab-login op deze pc is verlopen. Open Kliplab en log opnieuw in.' }
-    if (-not $r.Ok) { return ('Clips keuren op je telefoon: ' + (Telefoon-Fouttekst $r) + '.') }
+    if ($r.Status -eq 401) { return (Telefoon-Fout 'Clips keuren op je telefoon: je Kliplab-login op deze pc is verlopen. Open Kliplab en log opnieuw in.') }
+    if (-not $r.Ok) { return (Telefoon-Fout ('Clips keuren op je telefoon: ' + (Telefoon-Fouttekst $r) + '.')) }
     foreach ($o in @($r.Data.opdrachten)) {
         if (-not $o -or -not [string]$o.naam) { continue }
         $naam = [string]$o.naam
@@ -263,13 +347,23 @@ function Telefoon-Sync {
         if ($d.Ok -or $d.Status -eq 404) { $c.PSObject.Properties.Remove('Doorgeven') }
     }
 
-    # 2. Nieuwe of vernieuwde clips naar de telefoon
-    $opPc = Telefoon-ClipsOpPc $SocialsMap
-    $namenOpPc = @{}
+    # 2. Gepost of weg: van de server halen (eerst, dan is er plaats voor nieuwe clips). Per 100: de server
+    # neemt er hooguit 200 per keer aan.
+    $opPc = @(Telefoon-ClipsOpPc $SocialsMap | Where-Object { -not $Gepost.ContainsKey((Telefoon-Sleutel $_.BaseName)) })
+    $volgorde = [string[]]@($opPc | ForEach-Object { $_.BaseName -replace '\s*-\s*staand$', '' })
+    $namenOpPc = @{}; foreach ($n in $volgorde) { $namenOpPc[$n] = $true }
+    $weg = @($t.Clips.PSObject.Properties | Where-Object { -not $namenOpPc.ContainsKey($_.Name) } | ForEach-Object { $_.Name })
+    for ($i = 0; $i -lt $weg.Count; $i += 100) {
+        $deel = @($weg | Select-Object -Skip $i -First 100)
+        $w = Telefoon-Api $Server 'POST' '/telefoon/weg' @{ namen = $deel } $sessie
+        if ($w.Ok) { foreach ($n in $deel) { $t.Clips.PSObject.Properties.Remove($n) } }
+    }
+
+    # 3. Nieuwe of vernieuwde clips naar de telefoon (nieuwste eerst)
     $gestuurd = 0; $nieuwGestuurd = 0
+    $opServer = @($t.Clips.PSObject.Properties | Where-Object { Telefoon-OpServer $_.Value }).Count
     foreach ($f in $opPc) {
         $naam = ($f.BaseName -replace '\s*-\s*staand$', '')
-        $namenOpPc[$naam] = $true
         $c = Telefoon-Clip $t $naam
         $v = Telefoon-Versie $f
         # Een opnieuw-maken-opdracht die maak-staand niet kon uitvoeren (origineel weg): het briefje is weg, de clip
@@ -283,33 +377,45 @@ function Telefoon-Sync {
         if ($c.Versie -eq $v) { continue }
         if ($gestuurd -ge $Max) { continue }
         if ($f.LastWriteTime -gt (Get-Date).AddSeconds(-60) -and $f.CreationTime -gt (Get-Date).AddSeconds(-60)) { continue }   # wordt misschien nog geschreven
-        if (-not $Ffmpeg) { return 'Clips keuren op je telefoon: ffmpeg ontbreekt.' }
+        if (-not $Ffmpeg) { [void](Telefoon-Fout 'Clips keuren op je telefoon: ffmpeg ontbreekt.'); $log.Add('ffmpeg ontbreekt'); break }
+        # Vol? Eerst plaats maken, voordat er een voorvertoning gemaakt wordt. Lukt dat niet (alles op de telefoon is
+        # nieuwer en nog niet gekeurd), dan is het klaar voor nu: oudere clips komen als je er een paar gekeurd hebt.
+        $stondEr = Telefoon-OpServer $c
+        if (-not $stondEr -and $opServer -ge $script:TelefoonMaxOpServer) {
+            if (-not (Telefoon-MaakPlaats $t $volgorde $naam $Server $sessie)) { break }
+            $opServer--
+        }
         $tmp = Join-Path ([IO.Path]::GetTempPath()) ('kliplab-telefoon-' + [guid]::NewGuid().ToString('N') + '.mp4')
         try {
-            if (-not (Telefoon-Voorvertoning $Ffmpeg $f.FullName $tmp)) { $log.Add('voorvertoning maken lukte niet: ' + $naam); continue }
-            $info = Telefoon-Info $SocialsMap $naam
+            if (-not (Telefoon-Voorvertoning $Ffmpeg $f.FullName $tmp)) { $log.Add('voorvertoning maken lukte niet: ' + $naam); [void](Telefoon-Fout ('Voorvertoning voor je telefoon maken lukte niet: ' + $naam)); continue }
+            $info = Telefoon-KorteInfo (Telefoon-Info $SocialsMap $naam)
             $info['ronde'] = [int]$c.Ronde
             $kop = @{ 'x-kliplab-info' = (ConvertTo-Base64UrlTekst (([pscustomobject]$info) | ConvertTo-Json -Compress -Depth 4)) }
             $u = Telefoon-Api $Server 'PUT' ('/telefoon/clip?naam=' + [Uri]::EscapeDataString($naam)) $null $sessie $tmp $kop
+            if ($u.Status -eq 409 -and (Telefoon-MaakPlaats $t $volgorde $naam $Server $sessie)) {
+                # De server is voller dan de pc dacht: plaats gemaakt, nog een keer.
+                $opServer--
+                $u = Telefoon-Api $Server 'PUT' ('/telefoon/clip?naam=' + [Uri]::EscapeDataString($naam)) $null $sessie $tmp $kop
+            }
             if (-not $u.Ok) {
-                if ($u.Status -eq 503 -or $u.Status -eq 409) { $log.Add('naar de telefoon sturen: ' + (Telefoon-Fouttekst $u)); break }
+                [void](Telefoon-Fout ('Clips naar je telefoon sturen lukte niet: ' + (Telefoon-Fouttekst $u)))
+                # Vol, login verlopen, of server weg of in storing: dat geldt voor elke clip. Stoppen; over een minuut weer.
+                if ($u.Status -in 0, 401, 409 -or $u.Status -ge 500) { $log.Add('naar de telefoon sturen: ' + (Telefoon-Fouttekst $u)); break }
                 $log.Add('naar de telefoon sturen lukte niet (' + (Telefoon-Fouttekst $u) + '): ' + $naam); continue
             }
             # Al gekeurd op de pc voordat hij op de telefoon stond: die keuze blijft (ook op de telefoon).
             $alGekeurd = ((-not $c.Versie) -and ([string]$c.Status -eq 'goed' -or [string]$c.Status -eq 'afgekeurd'))
-            if (-not $alGekeurd -and ($c.Status -eq 'nieuw' -or -not $c.Versie)) { $nieuwGestuurd++ }
+            if (-not $alGekeurd -and ($c.Status -eq 'nieuw' -or -not $c.Versie)) {
+                # Alleen melden bij echt nieuwe clips, niet bij oudere die nu pas aan de beurt zijn.
+                if ($f.LastWriteTime -gt (Get-Date).AddDays(-2)) { $nieuwGestuurd++ }
+            }
             $c.Versie = $v; $gestuurd++
+            if ($c.PSObject.Properties.Name -contains 'VanTelefoon') { $c.PSObject.Properties.Remove('VanTelefoon') }
+            if (-not $stondEr) { $opServer++ }
             if ($alGekeurd) { [void](Telefoon-Api $Server 'POST' '/telefoon/klaar' @{ naam = $naam; nr = [int]$c.Nr; status = [string]$c.Status } $sessie) }
             else { $c.Status = 'keuren' }
             $log.Add('naar de telefoon gestuurd: ' + $naam)
         } finally { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
-    }
-
-    # 3. Gepost of weg: van de server halen
-    $weg = @($t.Clips.PSObject.Properties | Where-Object { -not $namenOpPc.ContainsKey($_.Name) } | ForEach-Object { $_.Name })
-    if ($weg.Count) {
-        $w = Telefoon-Api $Server 'POST' '/telefoon/weg' @{ namen = $weg } $sessie
-        if ($w.Ok) { foreach ($n in $weg) { $t.Clips.PSObject.Properties.Remove($n) } }
     }
 
     [void](Telefoon-Leer $CfgMap $t)

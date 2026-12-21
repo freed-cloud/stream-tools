@@ -1,0 +1,37 @@
+# Logboek verbeter-agent
+
+Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan andere agents (geplande taken) staan hier ook.
+
+## 2026-12-20 (run 23:10)
+
+- Project: Kliplab (stream-tools), branch `claude/verbeter-20261220-23`.
+- Probleem: staande clips met een naam die Kliplab niet herkende werden stil overgeslagen, zonder melding.
+- Veranderd: zulke clips staan nu bij Overgeslagen met de reden. Tests toegevoegd.
+- Niet gedaan: controle op de pc. De mappen `stream-tools` en `Clips voor socials` waren niet aan de sessie gekoppeld en er was geen shell op de pc. Gewerkt in een kopie van de repo in de cloud.
+- Agents: deze run geen agent aangepast.
+
+## 2026-12-21 (run 12:26)
+
+- Project: Kliplab, zelfde branch en pull request als de vorige run (verder verbeterd in plaats van een tweede).
+- Gevonden: de namen van de echte clips kloppen, dus de vorige verklaring (naam niet herkend) was niet de oorzaak. De telefoon loopt vol bij 80 clips en weigert daarna nieuwe clips.
+- Veranderd: telefoon maakt plaats voor nieuwe clips, keuringen blijven bewaard als de clipsmap even weg is, en Kliplab zegt waarom er niets op de telefoon komt en waar de nieuwste clip in de wachtrij staat.
+- Agents: deze run geen agent aangepast.
+
+## 2026-12-21 (run 13:11)
+
+- Agent: Wekelijks streamplan. **Voorstel, nog niet doorgevoerd.** Een geplande run mag geen andere geplande taak wijzigen zonder een bericht van Freddy zelf. Het voorstel staat in het bericht van deze run.
+  - Kanaalnaam: de opdracht zegt "waarschijnlijk DoubleTrouble"; het kanaal heet playingparentsnl.
+  - Affiliate-eisen: Twitch heeft ze in juni 2026 verlaagd (25 volgers, 4 uur, 4 dagen). Veel sites noemen nog de oude eisen.
+  - TwitchTracker en SullyGnome: rechtstreeks openen geeft een toestemmingsvraag waar niemand op antwoordt (de run staat dan minuten stil). Eerst zoeken en dan de gevonden link openen werkt wel. De pagina kan een oude kopie zijn, dus datum controleren.
+  - Het weekplan ook echt als bericht en melding sturen.
+- IT-scout Venlo: alleen gekeken of zijn lijst te openen is. Dat werkt, niets veranderd.
+- Kliplab, zelfde pull request als de vorige runs: clip met heel lange tekst komt nu op de telefoon, en de ronde stopt meteen als de server wegvalt.
+- Kon niet: andere repo's koppelen (add_repo is er niet in deze sessie) en de mappen op de pc openen (niet gekoppeld).
+
+## 2026-12-21 (run 15:12)
+
+- Project: Kliplab, zelfde branch en pull request.
+- Gevonden: sinds 1.23.0 gaan clips met label Zwak niet vanzelf online. Dat zijn 4 van de 9 clips van 20 december. Kliplab zei niet waarom een clip Zwak is.
+- Veranderd: de reden staat nu bij Overgeslagen, Viraal, Controle van de wachtrij en in de vraag bij met de hand posten. De score zelf is niet aangepast.
+- Agents: deze run geen agent aangepast.
+- Kon niet: de andere projecten (privacytool, Factcheckbot, welkom-terug, ict-portfolio, freed-cloud.github.io). Deze geplande taak heeft daar geen toegang toe.

@@ -364,7 +364,7 @@ function Volg-Telefoon {
         Invoke-RestMethod -TimeoutSec 15 -Method Post -Uri ('https://ntfy.sh/' + $topic) -Body ([Text.Encoding]::UTF8.GetBytes($tekst)) `
             -Headers @{ Title = 'Kliplab: clips keuren'; Tags = 'clapper'; Click = ($kliplabServer + '/app') } -ContentType 'text/plain; charset=utf-8' | Out-Null
     }
-    $s = Telefoon-Sync -CfgMap $cfgMap -SocialsMap $socialsMap -HulpMap $hulpData -Server $kliplabServer -Ffmpeg $ffmpeg -Melding $melding
+    $s = Telefoon-Sync -CfgMap $cfgMap -SocialsMap $socialsMap -HulpMap $hulpData -Server $kliplabServer -Ffmpeg $ffmpeg -Melding $melding -Gepost (GameHerkenning-Gepost '')
     # Dezelfde melding (bijv. "log opnieuw in") niet elke minuut in het logboek.
     if ($s -and $s -ne $script:laatsteTelefoon) { Zeg $s }
     $script:laatsteTelefoon = $s
