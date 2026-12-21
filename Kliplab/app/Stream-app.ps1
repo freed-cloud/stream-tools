@@ -2887,6 +2887,7 @@ $lvPost.Add_SelectedIndexChanged({
         if ($c.Zwak -and -not $c.Gepost) { $vi += ', gaat niet vanzelf online' + $(if ($c.ZwakReden) { ': ' + $c.ZwakReden } else { '' }) }
         if ($c.Soort) { $vi += '  -  ' + $c.Soort }
         if ($c.Hook) { $vi += "`r`nHooktekst: " + $c.Hook }
+        if ($c.Conclusie) { $vi += "`r`n" + $c.Conclusie }
         $vi += "`r`n"
     }
     $ps = Pro-Stand $c; if ($ps) { $vi += $ps + "`r`n" }
@@ -3527,7 +3528,10 @@ function Ververs-ViraalClips {
 }
 function Ververs-Viraal {
     Ververs-Recept
-    $lViraalLeer.Text = (Geleerd-Tekst) -replace '\s*Meer bij Posten > Meer > Cijfers van YouTube\.$', ''
+    $lt = (Geleerd-Tekst) -replace '\s*Meer bij Posten > Meer > Cijfers van YouTube\.$', ''
+    # De conclusie over Instagram: pak je views, en met gesprekken of met actie?
+    if ($script:posterGeladen) { try { $gi = Lees-GeleerdBestand; if ($gi -and $gi.instagram) { $lt = 'Instagram (' + [string]$gi.instagram.datum + '): ' + (@($gi.instagram.conclusie) -join ' ') + "`r`n`r`n" + $lt } } catch { } }
+    $lViraalLeer.Text = $lt
     $tijd = ''
     if ($script:posterGeladen) {
         try {

@@ -60,6 +60,17 @@ $script:TitelSjablonen = [ordered]@{
         'Dit gebeurt er als wij {game} spelen', 'Een typisch {game}-moment', 'Zo gaat het er hier aan toe',
         'Dit verwacht je niet in {game}', 'Gewoon weer een normale dag in {game}', 'Dit moest gedeeld worden',
         'Had jij dit zien aankomen?', 'Dit moet je gezien hebben', 'Dit was niet de bedoeling')
+    # Geen lach of gil gehoord: een titel die niets belooft wat de clip niet laat zien.
+    'rustig' = @(
+        'Zomaar een stukje {game}', 'Wat zou jij hier doen?', 'Zo spelen wij {game}', 'Kijk even met ons mee',
+        'Een rustig moment in {game}', 'Hoe had jij dit gedaan?', 'Even meekijken met de stream', 'Tussendoor in {game}',
+        'Wat vind jij hiervan?', 'Herken je dit?', 'Een stukje uit onze stream', 'Dit hoort er ook bij')
+}
+# De momentzoeker kan een clip "lachen of gillen" noemen terwijl er in de clip zelf geen lach of gil gehoord is
+# (keuze "rustig" uit viraal.py). Dan geen titel of hooktekst over een lachbui.
+function ClipTitel-Soort([string]$soort, [string]$keuze) {
+    if ($soort -eq 'lachen of gillen' -and $keuze -eq 'rustig') { return 'rustig' }
+    return $soort
 }
 $script:TitelEmoji = @{
     'dood met reactie' = 0x1F480; 'lachen of gillen' = 0x1F602; 'praten met anderen' = 0x1F4AC; 'druk gesprek met elkaar' = 0x1F4AC
@@ -171,6 +182,7 @@ function Kliplab-ClipTitel {
         $eigen = @(); if ($Soort -and $script:TitelSjablonen.Contains($Soort)) { $eigen = @($script:TitelSjablonen[$Soort]) }
         $eigen = @($eigen | Where-Object { $g -or $_ -notmatch '\{game\}' } | ForEach-Object { $_.Replace('{game}', $g) })
         $alg = @($script:TitelSjablonen['algemeen'] | Where-Object { $g -or $_ -notmatch '\{game\}' } | ForEach-Object { $_.Replace('{game}', $g) })
+        if ($Soort -eq 'rustig') { $alg = @() }   # de algemene titels beloven te veel ("Hier ging het helemaal los")
         # Eerst de titels die bij deze soort horen, dan de algemene; elk vanaf een vaste plek per clip.
         $start = ClipTitel-Getal ($Naam + ' titel')
         $volgorde = @()
@@ -213,7 +225,7 @@ function Kliplab-VervangOudeTitels([string]$map) {
         $ip = Join-Path $f.DirectoryName ($naam + ' - info.json')
         try { if (Test-Path -LiteralPath $ip) { $info = Get-Content -LiteralPath $ip -Raw -Encoding UTF8 | ConvertFrom-Json } } catch { }
         $soort = ''; $game = ''
-        if ($info) { $soort = [string]$info.soort; $game = [string]$info.game }
+        if ($info) { $soort = ClipTitel-Soort ([string]$info.soort) ([string]$info.keuze); $game = [string]$info.game }
         $r = Kliplab-ClipTitel -Woorden @() -Kern @() -Game $game -Soort $soort -Naam $naam -Gebruikt $gebruikt
         try {
             $tekst = ([IO.File]::ReadAllText($f.FullName, [Text.Encoding]::UTF8)).Trim([char]0xFEFF)

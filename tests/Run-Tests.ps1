@@ -632,6 +632,7 @@ Check ((Get-Checks $all) -match 'zwakke clips' ) 'controle meldt zwakke clips'
 # Kliplab zegt ook waarom een clip zwak is (uit info.json, ook bij clips die er al stonden).
 Check ((Get-ZwakReden ([pscustomobject]@{ keuze = 'rustig'; menu = 0 })) -eq 'geen lach, gil of harde roep gehoord') 'reden zwak: geen hoogtepunt'
 Check ((Get-ZwakReden ([pscustomobject]@{ keuze = 'rustig'; menu = 0.4 })) -like 'veel menu*') 'reden zwak: menu in beeld'
+Check ((Get-ZwakReden ([pscustomobject]@{ keuze = 'rustig'; gesprek = '4' })) -eq 'gesprek niet sterk genoeg, 4 van 10') 'reden zwak: gesprek'
 Check ((Get-ZwakReden ([pscustomobject]@{ keuze = 'direct'; claude = '3' })) -eq 'Claude gaf een 3 van 10') 'reden zwak: laag cijfer van Claude'
 Check ((Get-ZwakReden ([pscustomobject]@{ keuze = 'direct'; claude = '10' })) -like 'start en hoogtepunt*' -and (Get-ZwakReden $null) -eq '') 'reden zwak: anders de algemene reden, zonder gegevens leeg'
 Check ($zwak.ZwakReden -and -not @($all | ? Key -eq '2026-11-17 21-23-08 m09')[0].ZwakReden -and (@(Get-Checks $all) -match 'zwakke clips.*Waarom: 1 keer ')) 'clip en controle zeggen waarom hij zwak is'
@@ -751,7 +752,7 @@ function Invoke-RestMethod { param($Uri, $Body, $Headers)
     return [pscustomobject]@{ data = @([pscustomobject]@{ name = 'views'; values = @([pscustomobject]@{ value = 200 }) }, [pscustomobject]@{ name = 'ig_reels_avg_watch_time'; values = @([pscustomobject]@{ value = 10000 }) }) }
 }
 Add-InstaCijfers $igRows
-Check ($script:igUrls.Count -eq 1 -and $script:igUrls[0] -match '/1801/insights\?views,ig_reels_avg_watch_time$') 'alleen clips die op Instagram staan: weergaven en kijktijd van de Reel'
+Check ($script:igUrls.Count -eq 1 -and $script:igUrls[0] -match '/1801/insights\?views,ig_reels_avg_watch_time,shares$') 'alleen clips die op Instagram staan: weergaven en kijktijd van de Reel'
 Check ($igRows[0].IgViews -eq 200 -and $igRows[0].IgKijk -eq 10 -and $igRows[0].AnViews -eq 300 -and $igRows[0].Engaged -eq 140) "Instagram telt mee: 200 weergaven, half bekeken = 100 bleven kijken (samen $($igRows[0].Engaged) van $($igRows[0].AnViews))"
 Check ($igRows[1].AnViews -eq 100 -and $igRows[2].IgViews -eq 0) 'clips zonder Instagram blijven zoals ze waren'
 $ts = Format-Stats $igRows
@@ -760,6 +761,25 @@ function Invoke-RestMethod { param($Uri, $Body) throw '(#10) Application does no
 $igRows[0].IgViews = 0; $igRows[0].AnViews = 100
 Add-InstaCijfers $igRows
 Check ($script:InstaFout -match 'nog geen toestemming' -and $igRows[0].AnViews -eq 100 -and (Format-Stats $igRows) -match 'Instagram-cijfers: nog geen toestemming') 'zonder toestemming van Meta: uitleg wat te doen, YouTube-cijfers blijven werken'
+# Een Reel die van Instagram is gehaald: overslaan, de rest telt gewoon mee.
+$script:Done = @{ 'k1' = [pscustomobject]@{ instagram = '1801'; duur = 20.0; datum = '2026-12-01 10:00' }; 'k2' = [pscustomobject]@{ instagram = '1802'; duur = 20.0; datum = '2026-12-02 10:00' } }
+$igRows = @('k1', 'k2') | % { [pscustomobject]@{ Key = $_; IgViews = 0; IgKijk = 0.0; IgDelen = 0; AnViews = 0; Engaged = 0 } }
+function Invoke-RestMethod { param($Uri, $Body, $Headers)
+    if ($Uri -match '/1802/') { throw 'Object with ID 1802 does not exist' }
+    return [pscustomobject]@{ data = @([pscustomobject]@{ name = 'views'; values = @([pscustomobject]@{ value = 200 }) }, [pscustomobject]@{ name = 'shares'; values = @([pscustomobject]@{ value = 7 }) }) }
+}
+Add-InstaCijfers $igRows
+Check ($igRows[0].IgViews -eq 200 -and $igRows[0].IgDelen -eq 7 -and -not $script:InstaFout) 'verwijderde Reel overgeslagen, de andere telt mee (ook doorgestuurd)'
+"== Conclusie Instagram: gesprekken of actie"
+function Ig-Rijen($views, [string]$soort, [double]$oud = 10) { @($views) | % { [pscustomobject]@{ IgViews = $_; IgKijk = 5.0; IgDelen = 1; Oud = $oud; Soort = $soort; Titel = "$soort $_" } } }
+$laagV = 120, 130, 128, 140, 118, 150, 135, 125; $hoogV = 300, 280, 350, 410, 290, 330, 1200, 310
+$ic = Get-InstaConclusie (@(Ig-Rijen $hoogV 'praten met anderen') + @(Ig-Rijen $laagV 'lachen of gillen'))
+Check ($ic.oordeel -eq 'beter' -and ($ic.conclusie -join ' ') -match 'Ja, met gesprekken pak je views') 'gesprekken duidelijk beter'
+Check ((Get-InstaConclusie (@(Ig-Rijen $laagV 'druk gesprek met elkaar') + @(Ig-Rijen $hoogV 'dood met reactie'))).oordeel -eq 'slechter') 'gesprekken duidelijk slechter'
+Check ((Get-InstaConclusie (@(Ig-Rijen (120, 130, 128, 140, 118, 150, 135, 1900) 'praten met anderen') + @(Ig-Rijen $laagV 'lachen of gillen'))).oordeel -eq 'gelijk') 'een uitschieter alleen is geen bewijs'
+$ic = Get-InstaConclusie (@(Ig-Rijen $hoogV 'praten met anderen') + @(Ig-Rijen (120, 130) 'lachen of gillen') + @(Ig-Rijen (9999, 9999) 'lachen of gillen' 1))
+Check ($ic.oordeel -eq '' -and $ic.reels -eq 10 -and ($ic.conclusie -join ' ') -match 'nog geen oordeel.*nu 8 gesprekken en 2 met') 'te weinig Reels: geen oordeel, en Reels van gisteren tellen niet mee'
+Check ($null -eq (Get-InstaConclusie @([pscustomobject]@{ IgViews = 0 }))) 'zonder Instagram-cijfers geen conclusie'
 Remove-Item function:Invoke-RestMethod, function:Get-InstaToken
 $script:InstaFout = ''; $script:Done = $oudDone
 Remove-Item -LiteralPath $GeleerdFile -ErrorAction SilentlyContinue
@@ -819,6 +839,12 @@ $env:KLIPLAB_TESTROOT = $kroot
     Check ((Bereken-Score $hoog $null) -ge 90 -and (Bereken-Score $laag $null) -lt 30) "score: sterke clip $(Bereken-Score $hoog $null), saaie clip $(Bereken-Score $laag $null)"
     Check ((Bereken-Score $laag ([pscustomobject]@{ viraal = 10 })) -gt (Bereken-Score $laag $null)) 'cijfer van Claude telt mee'
     Check ((Bereken-Score $null $null) -eq -1 -and (Bereken-Score $null ([pscustomobject]@{ viraal = 7 })) -eq 67) 'zonder analyse: alleen Claude, of onbekend'
+    # Gesprekken
+    $gv = [pscustomobject]@{ keuze = 'rustig'; gesprek = [pscustomobject]@{ cijfer = 7; goed = @('vraag en antwoord'); mist = @('traag begin') } }
+    Check ((Gesprek-Cijfer $gv $null) -eq 7 -and (Gesprek-Cijfer $gv ([pscustomobject]@{ gesprek = 4 })) -eq 4 -and (Gesprek-Cijfer $null $null) -eq -1) 'gesprek: cijfer van Claude gaat voor dat van Kliplab'
+    Check ((Score-Label (Gesprek-Score 6)) -eq 'Goed' -and (Score-Label (Gesprek-Score 5)) -eq 'Zwak' -and (Score-Label (Gesprek-Score 10)) -eq 'Goed' -and (Score-Label (Gesprek-Score 10 'beter')) -eq 'Top' -and (Gesprek-Score 7 'slechter') -lt (Gesprek-Score 7) -and (Gesprek-Score -1) -eq -1) 'gesprek: vanaf 6 Goed, Top pas als Instagram dat laat zien'
+    Check ((Is-GesprekClip $gv '') -and (Is-GesprekClip $null 'praten met anderen') -and -not (Is-GesprekClip ([pscustomobject]@{ keuze = 'direct' }) 'lachen of gillen')) 'gesprek: alleen bij gesprekken en clips zonder hoogtepunt'
+    Check ((Gesprek-Conclusie 7 $gv $null) -eq 'Gesprek: 7 van 10. Goed: vraag en antwoord. Zwak: traag begin.' -and (Gesprek-Conclusie 4 $gv ([pscustomobject]@{ gesprek = 4; conclusie = 'Geen clou.' })) -eq 'Gesprek: 4 van 10. Geen clou.') 'gesprek: conclusie in gewone taal'
     Check ((Score-Label 75) -eq 'Top' -and (Score-Label 50) -eq 'Goed' -and (Score-Label 10) -eq 'Zwak' -and (Score-Label -1) -eq '') 'labels'
     $mi = Lees-Momentinfo
     Check ($mi['Kliplab 2026-12-01 20-00-00 moment 01'].Soort -eq 'lachen of gillen' -and $mi['Kliplab 2026-12-01 20-00-00 moment 01'].Van -eq 18 -and -not $mi.ContainsKey('Kliplab 2026-12-01 20-00-00 moment 03')) 'kniplijst: nieuw formaat gelezen, oud formaat genegeerd, oude naam omgezet'
@@ -2037,6 +2063,14 @@ Check ($ctA -eq (Kliplab-ClipTitel -Woorden @() -Kern @() -Game '' -Soort 'lache
 $ctVerschil = @(1..6 | ForEach-Object { (Kliplab-ClipTitel -Woorden @() -Kern @() -Game '' -Soort 'lachen of gillen' -Naam "clip $_" -Gebruikt @{}).Titel } | Select-Object -Unique).Count
 Check ($ctVerschil -ge 3) "ook los van elkaar gemaakt krijgen clips verschillende titels ($ctVerschil van 6)"
 Check ((Kliplab-ClipTitel -Woorden @() -Kern @() -Game '' -Soort 'onbekend' -Naam 'x' -Gebruikt @{}).Titel -notmatch '\{game\}|  ') 'zonder game en zonder bekende soort: een algemene titel'
+# Geen lach of gil gehoord in de clip: geen titel over een lachbui, ook niet als alle rustige titels op zijn.
+$ctTeVeel = '(?i)lach|gil|grappig|paniek|chaos|volume|helemaal los|niet missen|tot het einde|iedereen stuk'
+Check ((ClipTitel-Soort 'lachen of gillen' 'rustig') -eq 'rustig' -and (ClipTitel-Soort 'lachen of gillen' 'direct') -eq 'lachen of gillen' -and (ClipTitel-Soort 'lachen of gillen' '') -eq 'lachen of gillen' -and (ClipTitel-Soort 'praten met anderen' 'rustig') -eq 'praten met anderen') 'titelsoort: rustig alleen als er geen lach of gil gehoord is'
+foreach ($ctGame in 'Arma Reforger', '') {
+    $ctG = @{}
+    $ctR = @(1..30 | ForEach-Object { (Kliplab-ClipTitel -Woorden @() -Kern @() -Game $ctGame -Soort (ClipTitel-Soort 'lachen of gillen' 'rustig') -Naam "rustig $_" -Gebruikt $ctG).Titel })
+    Check (-not @($ctR | Where-Object { $_ -match $ctTeVeel -or $_ -match '\{game\}' }).Count -and @($ctR | Select-Object -Unique).Count -eq 30) "rustige clip: 30 titels, geen enkele belooft een lachbui (game: '$ctGame', bijv. $($ctR[0]))"
+}
 # De wachtrij: clips met de oude vaste titel krijgen elk een eigen titel; hashtags en de rest blijven staan.
 $ctMap = Join-Path ([IO.Path]::GetTempPath()) 'kliplab-titel-test'
 Remove-Item -Recurse -Force $ctMap -ErrorAction SilentlyContinue
