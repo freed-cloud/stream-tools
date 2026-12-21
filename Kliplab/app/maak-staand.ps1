@@ -1603,7 +1603,7 @@ foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $M
     $stijl = $ClipStijlen[$stijlNaam]
     if ($rustig) { $stijl = Rustige-Stijl $stijl }
     if ($andereHookNodig) {
-        $momSoort = $(if ($mi -and $mi.Soort) { [string]$mi.Soort } else { '' })
+        $momSoort = ClipTitel-Soort $(if ($mi) { [string]$mi.Soort } else { '' }) $(if ($vi) { [string]$vi.keuze } else { '' })
         $ah = Andere-Hook $woorden (@(Kies-Kern $oordeel $woorden)) $game $momSoort $n $oudeHook $telRonde
         if ($ah) { $hook = $ah; $hookSoort = 'titel' }
     }
@@ -1672,13 +1672,14 @@ foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $M
     # zin die past bij wat er gebeurt (soort moment en game). De titel in de tekst mag wel een zin uit de clip zijn.
     $soort = $clip.Soort
     if ($mi -and $mi.Soort) { $soort = $mi.Soort } elseif ($clip.Soort -eq 'F9-clip') { $soort = 'zelf geknipt (F9)' }
+    $titelSoort = ClipTitel-Soort $soort $(if ($vi) { [string]$vi.keuze } else { '' })
     $eigenTitel = $null
     if (-not ($oordeel -and [string]$oordeel.tekst) -and -not $titelInfo) {
-        $eigenTitel = Kliplab-ClipTitel -Woorden $woorden -Kern $kern -Game $game -Soort $soort -Naam $n -Gebruikt (Kliplab-GebruikteTitels $socials $n)
+        $eigenTitel = Kliplab-ClipTitel -Woorden $woorden -Kern $kern -Game $game -Soort $titelSoort -Naam $n -Gebruikt (Kliplab-GebruikteTitels $socials $n)
     }
     # De hooktekst zelf is nooit een citaat: wat er gezegd wordt staat al in de ondertitels.
     if ($hookAan -and -not $hook -and $eigenTitel) {
-        $momSoort = $(if ($mi -and $mi.Soort) { [string]$mi.Soort } else { '' })
+        $momSoort = ClipTitel-Soort $(if ($mi) { [string]$mi.Soort } else { '' }) $(if ($vi) { [string]$vi.keuze } else { '' })
         $hook = Andere-Hook $woorden $kern $game $momSoort $n '' 0; $hookSoort = 'titel'
     }
     $planTekst = (T $plan.Start) + ' tot ' + (T $plan.Eind) + ' s'
@@ -1795,7 +1796,7 @@ foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $M
             # Een eigen titel: een zin uit de clip, anders een titel die past bij wat er gebeurt (zonder Claude).
             # (Al gekozen bij de hooktekst; dezelfde titel.)
             $ct = $eigenTitel
-            if (-not $ct) { $ct = Kliplab-ClipTitel -Woorden $woorden -Kern $kern -Game $game -Soort $soort -Naam $n -Gebruikt (Kliplab-GebruikteTitels $socials $n) }
+            if (-not $ct) { $ct = Kliplab-ClipTitel -Woorden $woorden -Kern $kern -Game $game -Soort $titelSoort -Naam $n -Gebruikt (Kliplab-GebruikteTitels $socials $n) }
             $onder = $ct.Titel
         }
         $tags = $kanaalTag

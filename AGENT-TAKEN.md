@@ -23,7 +23,7 @@ Nagekeken op de pc (21 december, alleen gelezen): 237 staande clips in `Clips vo
 - [ ] Gesprek-cijfer ijken met echte uitgeschreven clips. De regels zonder Claude zijn nog maar op een echte clip nagekeken.
 - [ ] Clips die al klaarstaan krijgen pas een gesprek-cijfer als ze opnieuw gemaakt worden. Kan dat zonder de video opnieuw te maken?
 - [ ] Of de herkenning zelf lachen mist, is niet te meten aan de klare clips: het geluid daarin is al gelijkgetrokken. Daar zijn de originele opnames voor nodig.
-- [ ] Hooktekst bij een clip zonder hoogtepunt kan te veel beloven ("Deze lachbui in Arma Reforger..." bij score 33). Nakijken in `clip-titel.ps1`.
+- [x] Titel en hooktekst beloofden een lachbui terwijl er geen lach of gil gehoord was. Zo'n clip krijgt nu een neutrale tekst ("Zo spelen wij Arma Reforger"). Clips die al klaarstaan houden hun tekst tot ze opnieuw gemaakt worden.
 - [x] Heel lange teksten: de clip werd elke minuut opnieuw geweigerd door de server. De telefoon krijgt nu een ingekorte tekst; het tekstbestand blijft heel.
 - [x] Server valt weg tijdens het sturen: Kliplab maakte dan voor elke andere wachtende clip toch een voorvertoning. Nu stopt de ronde meteen, met een melding.
 

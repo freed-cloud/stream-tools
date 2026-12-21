@@ -2063,6 +2063,14 @@ Check ($ctA -eq (Kliplab-ClipTitel -Woorden @() -Kern @() -Game '' -Soort 'lache
 $ctVerschil = @(1..6 | ForEach-Object { (Kliplab-ClipTitel -Woorden @() -Kern @() -Game '' -Soort 'lachen of gillen' -Naam "clip $_" -Gebruikt @{}).Titel } | Select-Object -Unique).Count
 Check ($ctVerschil -ge 3) "ook los van elkaar gemaakt krijgen clips verschillende titels ($ctVerschil van 6)"
 Check ((Kliplab-ClipTitel -Woorden @() -Kern @() -Game '' -Soort 'onbekend' -Naam 'x' -Gebruikt @{}).Titel -notmatch '\{game\}|  ') 'zonder game en zonder bekende soort: een algemene titel'
+# Geen lach of gil gehoord in de clip: geen titel over een lachbui, ook niet als alle rustige titels op zijn.
+$ctTeVeel = '(?i)lach|gil|grappig|paniek|chaos|volume|helemaal los|niet missen|tot het einde|iedereen stuk'
+Check ((ClipTitel-Soort 'lachen of gillen' 'rustig') -eq 'rustig' -and (ClipTitel-Soort 'lachen of gillen' 'direct') -eq 'lachen of gillen' -and (ClipTitel-Soort 'lachen of gillen' '') -eq 'lachen of gillen' -and (ClipTitel-Soort 'praten met anderen' 'rustig') -eq 'praten met anderen') 'titelsoort: rustig alleen als er geen lach of gil gehoord is'
+foreach ($ctGame in 'Arma Reforger', '') {
+    $ctG = @{}
+    $ctR = @(1..30 | ForEach-Object { (Kliplab-ClipTitel -Woorden @() -Kern @() -Game $ctGame -Soort (ClipTitel-Soort 'lachen of gillen' 'rustig') -Naam "rustig $_" -Gebruikt $ctG).Titel })
+    Check (-not @($ctR | Where-Object { $_ -match $ctTeVeel -or $_ -match '\{game\}' }).Count -and @($ctR | Select-Object -Unique).Count -eq 30) "rustige clip: 30 titels, geen enkele belooft een lachbui (game: '$ctGame', bijv. $($ctR[0]))"
+}
 # De wachtrij: clips met de oude vaste titel krijgen elk een eigen titel; hashtags en de rest blijven staan.
 $ctMap = Join-Path ([IO.Path]::GetTempPath()) 'kliplab-titel-test'
 Remove-Item -Recurse -Force $ctMap -ErrorAction SilentlyContinue

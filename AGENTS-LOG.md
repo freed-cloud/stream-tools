@@ -42,3 +42,14 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 - Gevraagd: gesprekken diep beoordelen, een conclusie erbij, en op Instagram nakijken of dat views oplevert.
 - Veranderd: cijfer en conclusie per gesprek, conclusie over Instagram (middelste Reel, uitschieters, gesprekken tegen actie), en de score leert daarvan.
 - Gezien op Instagram (alleen gelezen): 62 Reels met samen 16.845 weergaven, middelste 148. 9 Reels boven de 300 halen samen ongeveer de helft. 41 van de 67 berichten hebben dezelfde titel "Weer een moment uit de stream!".
+
+## 2026-12-21 (run 17:12)
+
+- Agent: Socials: weekrapport en groeitips. **Voorstel, niet doorgevoerd.** update_trigger is geweigerd: in een geplande run mag een andere geplande taak alleen gewijzigd worden na een bericht van Freddy zelf.
+  - Gevonden: stap 1 leest `Socials dashboard.html` op het bureaublad en stopt als dat niet lukt. Aan de taak is geen map gekoppeld, dus het bestand is dan niet te openen. Wat de run van 20 december precies deed is niet te zien; hij duurde 4,5 minuut en is als geslaagd gemeld.
+  - Voorstel stap 1: niet stoppen, maar doorgaan met de cijfers uit Chrome en het onderzoek, en bovenaan het rapport zeggen dat het dashboard niet is bijgewerkt en waarom.
+  - Voorstel stap 3 en 5: het dashboard alleen aanpassen als het gelezen is; andere posttijden dan alleen als advies noemen.
+  - Voorstel stap 6: cijfers van vorige week niet bekend, dan dat zeggen en alleen de stand van nu noemen.
+  - Freddy zelf: de map Desktop koppelen in de instellingen van die taak.
+- Kliplab, zelfde branch en pull request (#60): titel en hooktekst beloven geen lachbui meer als er geen lach of gil gehoord is.
+- Kon niet: andere projecten koppelen (add_repo ontbreekt) en de mappen op de pc openen (niet gekoppeld in deze sessie).
