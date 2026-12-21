@@ -25,7 +25,7 @@ try {
 } catch { }
 
 # ---------- paden ----------
-$KliplabVersie = '1.24.0'
+$KliplabVersie = '1.25.0'
 $app     = $PSScriptRoot                                           # programmabestanden
 . (Join-Path $app 'onderdelen.ps1')                                # standaardmappen, ffmpeg en Python zoeken
 . (Join-Path $app 'kliplab-namen.ps1')                             # alles heet Kliplab (clips, gegevens, taak)
@@ -71,11 +71,11 @@ function Standaard-Instellingen {
         UpdateOvergeslagen = ''   # versie waarvoor de gebruiker 'Nee' zei bij bijwerken (dan pas weer bij een nog nieuwere)
     }
 }
-# Wat Kliplab uit je YouTube-cijfers geleerd heeft (geleerd.json, gemaakt bij het wekelijks ophalen van de cijfers).
+# Wat Kliplab uit je cijfers van YouTube en Instagram geleerd heeft (geleerd.json, gemaakt bij het wekelijks ophalen van de cijfers).
 function Geleerd-Tekst {
     $g = $null
     try { $p = Join-Path $cfgMap 'geleerd.json'; if (Test-Path -LiteralPath $p) { $g = Get-Content -LiteralPath $p -Raw -Encoding UTF8 | ConvertFrom-Json } } catch { }
-    if (-not $g -or -not $g.hooksoort) { return 'Kliplab leert van je YouTube-cijfers welke soort hooktekst en zoom kijkers het best vasthouden. Dat begint zodra er cijfers zijn (een keer per week).' }
+    if (-not $g -or -not $g.hooksoort) { return 'Kliplab leert van je views op Instagram en YouTube welke soort hooktekst en zoom kijkers het best vasthouden. Dat begint zodra er cijfers zijn (een keer per week).' }
     $t = 'Geleerd uit ' + [int]$g.clips + ' clips (' + [string]$g.datum + '): '
     if ([string]$g.hooksoort.beste) { $t += 'hooktekst "' + [string]$g.hooksoort.beste + '" werkt het best' } else { $t += 'nog te weinig clips per soort hooktekst (' + [int]$g.hooksoort.nodig + ' nodig)' }
     if ([string]$g.zoom.beste) { $t += ', ' + [string]$g.zoom.beste + ' werkt beter' }
@@ -3510,6 +3510,8 @@ function Ververs-Viraal {
     Ververs-Recept
     $lt = (Geleerd-Tekst) -replace '\s*Meer bij Viraal > Cijfers nu ophalen\.$', ''
     # De conclusie over Instagram: pak je views, en met gesprekken of met actie?
+    # Haalt de nieuwe bewerking (1.22 en later) meer views dan de oude? En de conclusie over Instagram.
+    if ($script:posterGeladen) { try { $gi = Lees-GeleerdBestand; if ($gi -and $gi.bewerking) { $lt = 'Oude tegen nieuwe bewerking (' + [string]$gi.bewerking.datum + '): ' + (@($gi.bewerking.conclusie) -join ' ') + "`r`n`r`n" + $lt } } catch { } }
     if ($script:posterGeladen) { try { $gi = Lees-GeleerdBestand; if ($gi -and $gi.instagram) { $lt = 'Instagram (' + [string]$gi.instagram.datum + '): ' + (@($gi.instagram.conclusie) -join ' ') + "`r`n`r`n" + $lt } } catch { } }
     $lViraalLeer.Text = $lt
     $tijd = ''

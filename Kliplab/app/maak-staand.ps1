@@ -334,6 +334,15 @@ function Clip-Getal([string]$tekst) {
     $som = 0; foreach ($ch in $tekst.ToCharArray()) { $som = ($som * 31 + [int]$ch) % 1000003 }
     return $som
 }
+# Met welke Kliplab-versie wordt deze clip gemaakt? Staat in Stream-app.ps1 naast dit script ($KliplabVersie).
+# Komt in info.json (kliplab), zodat de cijfers later laten zien of een nieuwe bewerking meer views haalt.
+function Get-KliplabVersie {
+    try {
+        $p = Join-Path $PSScriptRoot 'Stream-app.ps1'
+        if (Test-Path -LiteralPath $p) { foreach ($r in [IO.File]::ReadLines($p)) { if ($r -match "^\`$KliplabVersie\s*=\s*'(\d+\.\d+\.\d+)'") { return $Matches[1] } } }
+    } catch { }
+    return ''
+}
 # Wat de Clip-poster uit de kijkcijfers geleerd heeft (geleerd.json). $null = nog niets.
 function Lees-Geleerd {
     if ($null -eq $script:geleerd) {
@@ -1778,7 +1787,7 @@ foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $M
         grappig = $(if ($oordeel -and $oordeel.PSObject.Properties.Name -contains 'grappig') { [string]$oordeel.grappig } else { '' })
         waarom = $(if ($oordeel) { [string]$oordeel.waarom } else { '' })
         gesprek = $(if ($gesprek -ge 0) { [string][Math]::Round($gesprek) } else { '' }); conclusie = $conclusie
-        keuze = $(if ($vi) { [string]$vi.keuze } else { '' }); gemaakt = (Get-Date).ToString('yyyy-MM-dd HH:mm', $inv)
+        keuze = $(if ($vi) { [string]$vi.keuze } else { '' }); gemaakt = (Get-Date).ToString('yyyy-MM-dd HH:mm', $inv); kliplab = (Get-KliplabVersie)
         twitch = $twitch
         rustig = [bool]$rustig; telefoon = $telKeuze; ronde = $telRonde
         menu = $menuDeel; menuWeg = $(if ($mp) { [double]$mp.Weg } else { 0.0 })

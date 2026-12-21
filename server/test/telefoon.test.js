@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { nepD1 } from './nep-d1.js';
-import { nepR2 } from './nep-r2.js';
+import { nepR2, nepKV } from './nep-r2.js';
 import { route } from '../src/index.js';
 import { totp } from '../src/account.js';
-import { leesRange, MAX_CLIPS } from '../src/telefoon.js';
+import { leesRange, MAX_CLIPS, MAX_VIDEO_KV } from '../src/telefoon.js';
 
 const sleutel = Buffer.alloc(32, 9).toString('base64');
 const base = 'https://kliplab.example';
@@ -75,6 +75,38 @@ test('pc stuurt clip, telefoon ziet hem met afspeelbare link (ook in stukjes voo
   assert.equal((await route(get(u.toString()), env)).status, 403);
   const oud = new URL(c.video); oud.searchParams.set('tot', String(Date.now() - 1000));
   assert.equal((await route(get(oud.toString()), env)).status, 403);
+});
+
+test('zonder R2, met Workers KV (CLIPS_KV): uploaden, afspelen in stukjes, opruimen', async () => {
+  const kv = nepKV();
+  const env = { DB: nepD1(), ACCOUNT_SLEUTEL: sleutel, CLIPS_KV: kv };
+  const s = await sessie(env);
+  const data = mp4(5000, 3);
+  assert.equal((await route(upload(NAAM, s, data), env)).status, 200);
+  assert.equal(kv.data.size, 1);
+  const l = await (await route(get('/telefoon/clips', s), env)).json();
+  assert.equal(l.opslag, true);
+  const c = l.clips[0];
+  assert.ok(c.video.startsWith(base + '/telefoon/video?'));
+  const v = await route(get(c.video), env);
+  assert.equal(v.status, 200);
+  assert.equal(v.headers.get('content-length'), '5000');
+  assert.deepEqual(new Uint8Array(await v.arrayBuffer()), data);
+  const d = await route(get(c.video, '', { range: 'bytes=0-1' }), env);
+  assert.equal(d.status, 206);
+  assert.equal(d.headers.get('content-range'), 'bytes 0-1/5000');
+  assert.deepEqual(new Uint8Array(await d.arrayBuffer()), data.slice(0, 2));
+  const eind = await route(get(c.video, '', { range: 'bytes=4990-' }), env);
+  assert.equal((await eind.arrayBuffer()).byteLength, 10);
+  assert.equal((await route(get(c.video, '', { range: 'bytes=9000-' }), env)).status, 416);
+  const h = await route(new Request(c.video, { method: 'HEAD' }), env);
+  assert.equal(h.status, 200);
+  assert.equal(h.headers.get('content-length'), '5000');
+  assert.equal((await route(get(c.video.replace(/sig=[^&]+/, 'sig=nep')), env)).status, 403);
+  // Groter dan een KV-waarde mag zijn: geweigerd
+  assert.equal((await route(upload('Kliplab te groot', s, mp4(MAX_VIDEO_KV + 1)), env)).status, 413);
+  await route(post('/telefoon/weg', { namen: [NAAM] }, s), env);
+  assert.equal(kv.data.size, 0);
 });
 
 test('keuzes gaan als opdracht naar de pc; nieuwe versie is weer te keuren', async () => {
