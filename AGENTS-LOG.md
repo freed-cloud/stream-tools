@@ -27,3 +27,11 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 - IT-scout Venlo: alleen gekeken of zijn lijst te openen is. Dat werkt, niets veranderd.
 - Kliplab, zelfde pull request als de vorige runs: clip met heel lange tekst komt nu op de telefoon, en de ronde stopt meteen als de server wegvalt.
 - Kon niet: andere repo's koppelen (add_repo is er niet in deze sessie) en de mappen op de pc openen (niet gekoppeld).
+
+## 2026-12-21 (run 15:12)
+
+- Project: Kliplab, zelfde branch en pull request.
+- Gevonden: sinds 1.23.0 gaan clips met label Zwak niet vanzelf online. Dat zijn 4 van de 9 clips van 20 december. Kliplab zei niet waarom een clip Zwak is.
+- Veranderd: de reden staat nu bij Overgeslagen, Viraal, Controle van de wachtrij en in de vraag bij met de hand posten. De score zelf is niet aangepast.
+- Agents: deze run geen agent aangepast.
+- Kon niet: de andere projecten (privacytool, Factcheckbot, welkom-terug, ict-portfolio, freed-cloud.github.io). Deze geplande taak heeft daar geen toegang toe.

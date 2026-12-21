@@ -11,13 +11,17 @@ Nagekeken op de pc (21 december, alleen gelezen): 237 staande clips in `Clips vo
 - [x] Telefoon toont niets: het venster (Clips keuren op je telefoon) en Posten > Meer > Controle van de wachtrij zeggen waarom.
 - [x] Clipsmap bestaat niet: staat nu bij Controle van de wachtrij.
 - [x] Nieuwe clips staan achteraan in de wachtrij (oudste eerst per game). Controle van de wachtrij zegt op welke plek de nieuwste staat.
+- [x] Sinds 1.23.0 blijft alles met label Zwak buiten de wachtrij. Van de 9 clips van 20 december zijn dat er 4 (moment 06, 07, 08 en 09).
 - [x] Staande clips met een naam die Kliplab niet herkent staan bij Overgeslagen met de reden.
-- [ ] Nog niet bevestigd, want instellingen in AppData mag de agent niet aanraken: welke versie er geïnstalleerd is, of keuren aan staat, en of `ClipsMap`, `EchoDatums` en `GameVerplicht` goed staan. Freddy ziet dit in Kliplab zelf.
+- [ ] Nog niet bevestigd, want instellingen in AppData mag de agent niet aanraken: welke versie er precies geïnstalleerd is (de clips van 20 december zijn met minstens 1.23.0 gemaakt), of keuren aan staat, en of `ClipsMap`, `EchoDatums` en `GameVerplicht` goed staan. Freddy ziet dit in Kliplab zelf.
 - [ ] Keuze van Freddy: moeten nieuwe clips eerder aan de beurt komen dan oude? Nu: oudste eerst.
 
 ## 2. Betrouwbaarheid
 
-- [ ] Clips met label Zwak: 6 van de 18 nagelezen clips. Kijken of de score klopt.
+- [x] Clips met label Zwak: Kliplab zegt nu waarom (geen lach, gil of harde roep gehoord, veel menu, laag cijfer van Claude, of start en hoogtepunt niet sterk genoeg). Het tabblad Viraal zei ten onrechte dat ze allemaal onder het minimum van 30 zaten.
+- [ ] Keuze van Freddy: in `verwerkt.txt` is ongeveer 1 op de 4 scores Zwak (88 van 340, met opnieuw gemaakte clips erbij). De score kijkt vooral naar lachen en gillen, dus een clip met alleen een goed gesprek komt bijna nooit boven de 45. Moeten gesprekken een eerlijkere kans krijgen? Eerst vergelijken met de kijkcijfers (Cijfers).
+- [ ] Of de herkenning zelf lachen mist, is niet te meten aan de klare clips: het geluid daarin is al gelijkgetrokken. Daar zijn de originele opnames voor nodig.
+- [ ] Hooktekst bij een clip zonder hoogtepunt kan te veel beloven ("Deze lachbui in Arma Reforger..." bij score 33). Nakijken in `clip-titel.ps1`.
 - [x] Heel lange teksten: de clip werd elke minuut opnieuw geweigerd door de server. De telefoon krijgt nu een ingekorte tekst; het tekstbestand blijft heel.
 - [x] Server valt weg tijdens het sturen: Kliplab maakte dan voor elke andere wachtende clip toch een voorvertoning. Nu stopt de ronde meteen, met een melding.
 

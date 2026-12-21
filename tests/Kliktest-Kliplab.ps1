@@ -726,7 +726,7 @@ try {
     $groen = (@($lvViraal.Items | Where-Object { $_.ForeColor.ToArgb() -eq $cAccent.ToArgb() }).Count -ge 1 -and $lvViraal.Items[5].ForeColor.ToArgb() -eq $cZacht.ToArgb() -and @($lvViraal.Items | Where-Object { $_.SubItems[3].Text -like 'Overgeslagen*' -and $_.ForeColor.ToArgb() -ne $cZacht.ToArgb() }).Count -eq 0)
     $regel = ($lViraalClips.Text -replace '\s+', ' ')
     $zwakStand = [string]$lvViraal.Items[5].SubItems[3].Text
-    if ($volg -ne '91,85,73,64,40,12' -or -not $groen -or $regel -notmatch 'Gemiddelde viraal-score 61; 3 sterk' -or $regel -notmatch '1 onder je minimum' -or $zwakStand -notlike 'Te lage score*') {
+    if ($volg -ne '91,85,73,64,40,12' -or -not $groen -or $regel -notmatch 'Gemiddelde viraal-score 61; 3 sterk' -or $regel -notmatch '1 te zwak om vanzelf te posten' -or $zwakStand -notlike 'Te lage score*') {
         $script:klikFouten.Add(('Viraal met scores: volgorde {0}, groen {1}, regel "{2}", stand laagste "{3}"' -f $volg, $groen, $regel, $zwakStand))
     } else { $script:klikRegels.Add('VIRAAL     met scores: volgorde 91,85,73,64,40,12, sterk in groen, "' + $regel.Trim() + '", laagste: ' + $zwakStand) }
     $rolV = @(Scroll-Panelen $paginas['Viraal']) | Select-Object -First 1

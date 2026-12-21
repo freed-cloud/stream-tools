@@ -791,10 +791,21 @@ function New-Clip {
     return [pscustomobject]@{
         Key = ''; Game = ''; Title = ''; Text = ''; Mp4 = ''; Txt = ''; Bron = ''; Nr = 0
         Probleem = ''; MuziekNodig = $false; Gepost = $false; TikTok = $false; YouTubeId = ''; Instagram = $false
-        Score = -1; Label = ''; Soort = ''; Hook = ''; Zwak = $false
+        Score = -1; Label = ''; Soort = ''; Hook = ''; Zwak = $false; ZwakReden = ''
         # Uit de .txt (zie Split-Stuurregels): niet meer posten na Tot, reclame ja/nee, en wanneer hij klaarkwam.
         Tot = $null; Reclame = $false; ReclameRegel = $null; Merk = ''; Toegevoegd = [datetime]::MinValue
     }
+}
+
+# Waarom kreeg een clip een lage viraal-score? In gewone taal, uit info.json (werkt ook voor clips die er al staan).
+# De score kijkt vooral naar het geluid: zonder lach, gil of harde roep komt een clip bijna nooit boven de 45.
+function Get-ZwakReden($info) {
+    if (-not $info) { return '' }
+    $menu = 0.0; try { if ($null -ne $info.menu -and [string]$info.menu -ne '') { $menu = [double]$info.menu } } catch { }
+    if ($menu -ge 0.25) { return 'veel menu of laadscherm in beeld' }
+    if ([string]$info.keuze -eq 'rustig') { return 'geen lach, gil of harde roep gehoord' }
+    if ([string]$info.claude -match '^[1-4]([.,]\d+)?$') { return ('Claude gaf een {0} van 10' -f [string]$info.claude) }
+    return 'start en hoogtepunt niet sterk genoeg'
 }
 
 # Viraal-gegevens die Kliplab bij het maken van een staande clip bewaart ("Kliplab ... - info.json":
@@ -936,12 +947,12 @@ function Get-AllClips {
             $c.Label = [string]$info.label; $c.Soort = [string]$info.soort; $c.Hook = [string]$info.hook
             $min = [int]$script:Cfg.MinScore
             # Label Zwak telt ook (de grens ligt op 45, de minimale score staat meestal lager); 0 = alles posten.
-            if ($min -gt 0 -and $c.Score -ge 0 -and ($c.Score -lt $min -or $c.Label -eq 'Zwak') -and -not $c.Gepost) { $c.Zwak = $true }
+            if ($min -gt 0 -and $c.Score -ge 0 -and ($c.Score -lt $min -or $c.Label -eq 'Zwak') -and -not $c.Gepost) { $c.Zwak = $true; $c.ZwakReden = Get-ZwakReden $info }
         }
         # Clips keuren op je telefoon: goedgekeurd = mag (ook met een lage score), afgekeurd of nog niet gekeurd = wacht.
         if (-not $c.Gepost -and $c.Bron -eq 'Socials') {
             $tn = ((Split-Path $c.Mp4 -Leaf) -replace '\s*-\s*staand\.mp4$', '')
-            if (Telefoon-IsGoed $tel $tn) { $c.Zwak = $false }
+            if (Telefoon-IsGoed $tel $tn) { $c.Zwak = $false; $c.ZwakReden = '' }
             elseif (-not $c.Probleem) { $rd = Telefoon-Reden $tel $SocialsDir $tn; if ($rd) { $c.Probleem = $rd } }
         }
         Set-KanaalRegels $c $profiel
@@ -1086,7 +1097,11 @@ function Get-Checks($all) {
     $m = @($all | Where-Object { $_.MuziekNodig -and -not $_.Gepost })
     if ($m.Count) { $msgs.Add(('{0} clips van een stream met slecht geluid worden overgeslagen tot er muziek onder zit (Posten > Meer > Muziek onder clips zetten).' -f $m.Count)) }
     $zw = @($all | Where-Object { $_.Zwak -and -not $_.Gepost -and -not $_.Probleem })
-    if ($zw.Count) { $msgs.Add(('{0} zwakke clips (label Zwak of viraal-score onder {1}) gaan niet vanzelf online. Wil je er toch een posten, kies hem dan bij Overgeslagen of keur hem goed op je telefoon.' -f $zw.Count, [int]$script:Cfg.MinScore)) }
+    if ($zw.Count) {
+        $waarom = (@($zw | Where-Object { $_.ZwakReden } | Group-Object ZwakReden | Sort-Object Count -Descending | ForEach-Object { '{0} keer {1}' -f $_.Count, $_.Name }) -join ', ')
+        if ($waarom) { $waarom = ' Waarom: ' + $waarom + '.' }
+        $msgs.Add(('{0} zwakke clips (label Zwak of viraal-score onder {1}) gaan niet vanzelf online.{2} Wil je er toch een posten, kies hem dan bij Overgeslagen of keur hem goed op je telefoon.' -f $zw.Count, [int]$script:Cfg.MinScore, $waarom))
+    }
     $per = @{}
     foreach ($c in @(Get-Queue $all)) { if (-not $per.ContainsKey($c.Game)) { $per[$c.Game] = 0 }; $per[$c.Game]++ }
     $perDag = [math]::Max(1, @($script:Cfg.Tijden).Count)
@@ -4703,7 +4718,7 @@ $lst.Add_DrawItem({
     if ($c.Score -ge 0) { $sub = ('Viraal-score {0} ({1})  -  ' -f $c.Score, $c.Label) + $sub }
     if ($c.MuziekNodig) { $sub = 'Muziek nodig  -  ' + $sub; $subColor = $Kleur.Amber }
     elseif ($c.Probleem) { $sub = $c.Probleem; $subColor = $Kleur.Amber }
-    elseif ($c.Zwak -and -not $c.Gepost) { $sub = ('Zwakke clip (viraal-score {0}): gaat niet vanzelf online' -f $c.Score); $subColor = $Kleur.Amber }
+    elseif ($c.Zwak -and -not $c.Gepost) { $sub = ('Zwakke clip (viraal-score {0}{1}): gaat niet vanzelf online' -f $c.Score, $(if ($c.ZwakReden) { ', ' + $c.ZwakReden } else { '' })); $subColor = $Kleur.Amber }
     $subRect = New-Object System.Drawing.Rectangle($x, ($r.Y + 32), ($chipX - 114 - $x - 8), 18)
     [System.Windows.Forms.TextRenderer]::DrawText($g, $sub, $Letter.Small, $subRect, $subColor, [System.Windows.Forms.TextFormatFlags]'EndEllipsis,NoPrefix,SingleLine')
     $g.FillRectangle((Get-Brush $Kleur.Line), ($r.X + 12), ($r.Bottom - 1), ($r.Width - 24), 1)
@@ -4934,7 +4949,7 @@ function Start-YouTube($c, [bool]$thenTikTok) {
         if ($a -ne 'Yes') { return }
     }
     if ($c.MuziekNodig -or $c.Probleem -or $c.Zwak) {
-        $why = if ($c.MuziekNodig) { 'stream met slecht geluid, er moet nog muziek onder' } elseif ($c.Probleem) { $c.Probleem } else { 'zwakke clip, viraal-score ' + $c.Score }
+        $why = if ($c.MuziekNodig) { 'stream met slecht geluid, er moet nog muziek onder' } elseif ($c.Probleem) { $c.Probleem } else { 'zwakke clip, viraal-score ' + $c.Score + $(if ($c.ZwakReden) { ': ' + $c.ZwakReden } else { '' }) }
         if ([System.Windows.Forms.MessageBox]::Show(('Deze clip wordt normaal overgeslagen ({0}). Toch uploaden?' -f $why), 'Let op', 'YesNo') -ne 'Yes') { return }
     }
     if (-not $txtTitle.Text.Trim()) { [System.Windows.Forms.MessageBox]::Show('Vul een titel in.') | Out-Null; return }

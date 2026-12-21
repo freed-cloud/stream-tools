@@ -629,6 +629,12 @@ Check (-not ($q.Key -contains '2026-11-16 15-14-01 m01')) 'zwakke clip niet in d
 Check (($all | ? Key -eq '2026-11-17 21-23-08 m09').Hook -eq 'Hook van Replay 2026-11-17 21-23-08 moment 09') 'hooktekst gelezen'
 Check (@($all | ? { $_.Score -lt 0 }).Count -gt 10) 'clips zonder info.json: score onbekend, gewoon in de rij'
 Check ((Get-Checks $all) -match 'zwakke clips' ) 'controle meldt zwakke clips'
+# Kliplab zegt ook waarom een clip zwak is (uit info.json, ook bij clips die er al stonden).
+Check ((Get-ZwakReden ([pscustomobject]@{ keuze = 'rustig'; menu = 0 })) -eq 'geen lach, gil of harde roep gehoord') 'reden zwak: geen hoogtepunt'
+Check ((Get-ZwakReden ([pscustomobject]@{ keuze = 'rustig'; menu = 0.4 })) -like 'veel menu*') 'reden zwak: menu in beeld'
+Check ((Get-ZwakReden ([pscustomobject]@{ keuze = 'direct'; claude = '3' })) -eq 'Claude gaf een 3 van 10') 'reden zwak: laag cijfer van Claude'
+Check ((Get-ZwakReden ([pscustomobject]@{ keuze = 'direct'; claude = '10' })) -like 'start en hoogtepunt*' -and (Get-ZwakReden $null) -eq '') 'reden zwak: anders de algemene reden, zonder gegevens leeg'
+Check ($zwak.ZwakReden -and -not @($all | ? Key -eq '2026-11-17 21-23-08 m09')[0].ZwakReden -and (@(Get-Checks $all) -match 'zwakke clips.*Waarom: 1 keer ')) 'clip en controle zeggen waarom hij zwak is'
 $script:Cfg.MinScore = 0; Save-Cfg
 Check ((@(Get-Queue (Get-AllClips)).Key -contains '2026-11-16 15-14-01 m01')) 'minimale score 0 = alles posten'
 $script:Cfg.MinScore = 30; Save-Cfg
