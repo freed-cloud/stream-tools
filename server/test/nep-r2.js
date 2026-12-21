@@ -15,3 +15,19 @@ export function nepR2() {
     async delete(k) { data.delete(k); },
   };
 }
+
+// Nep-Workers-KV in het geheugen (put, get met type, delete), voor de opslag zonder R2.
+export function nepKV() {
+  const data = new Map();
+  return {
+    data,
+    async put(k, v) { data.set(k, new Uint8Array(v instanceof ArrayBuffer ? v : v.buffer ? v : new TextEncoder().encode(String(v)))); },
+    async get(k, type) {
+      const d = data.get(k);
+      if (!d) return null;
+      if (type === 'arrayBuffer') return d.slice().buffer;
+      return new TextDecoder().decode(d);
+    },
+    async delete(k) { data.delete(k); },
+  };
+}

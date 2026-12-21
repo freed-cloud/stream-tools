@@ -213,6 +213,8 @@ $DefaultCfg = [pscustomobject]@{
     # Viraal-score (Kliplab zet die bij het maken van een staande clip): clips onder deze score gaan niet
     # vanzelf online, maar staan bij Overgeslagen en kunnen met de hand. 0 = alles posten.
     MinScore      = 30
+    # Volgorde per game: false = de nieuwste stream eerst (sinds 1.24), true = de oudste clip eerst.
+    OudsteEerst   = $false
     # Op deze posttijd gaat de beste clip van de game die aan de beurt is. Leeg = vanzelf: uit de cijfers
     # (knop Cijfers, en een keer per week vanzelf), en zolang die er niet zijn de tijd het dichtst bij 19:00.
     BesteTijd     = ''
@@ -1000,7 +1002,23 @@ function Get-SortKey($c) {
     return ('{0}|{1:D4}' -f $c.Key, $c.Nr)
 }
 
-# De wachtrij voor YouTube: oud naar nieuw per game, om en om volgens de rotatie.
+# Van welke stream is een clip? Het begin van de sleutel ("2026-12-20 21-04-11"). Leeg = onbekend.
+function Get-StreamVanClip($c) {
+    if ([string]$c.Key -match '^(\d{4}-\d{2}-\d{2} \d{2}-\d{2}-\d{2})') { return $Matches[1] }
+    return ''
+}
+# Per game: de nieuwste stream eerst, en binnen een stream de momenten op volgorde (1, 2, 3 ...). Nieuwe clips
+# zijn met de nieuwste bewerking gemaakt en horen bij wat er nu gespeeld wordt; ze hoeven dan niet achter een
+# lange rij oude clips te wachten. Clips zonder bekende stream komen per game achteraan. Instelling
+# OudsteEerst = true in config.json: zoals voor 1.24, oud naar nieuw.
+function Sort-PerGame($clips) {
+    if ([bool]$script:Cfg.OudsteEerst) { return @(@($clips) | Sort-Object { Get-SortKey $_ }) }
+    $met = @(@($clips) | Where-Object { Get-StreamVanClip $_ } | Sort-Object @{ Expression = { Get-StreamVanClip $_ }; Descending = $true }, @{ Expression = { Get-SortKey $_ } })
+    $zonder = @(@($clips) | Where-Object { -not (Get-StreamVanClip $_) } | Sort-Object { Get-SortKey $_ })
+    return @($met + $zonder)
+}
+
+# De wachtrij voor YouTube: per game de nieuwste stream eerst (Sort-PerGame), om en om volgens de rotatie.
 # Nieuws: de nieuwste video eerst (nieuws veroudert snel). Evenementen en vacatures: de eerste datum eerst.
 function Get-Queue($all) {
     $ok = @($all | Where-Object { -not $_.Gepost -and -not $_.Probleem -and -not $_.MuziekNodig -and -not $_.Zwak })
@@ -1014,7 +1032,7 @@ function Get-Queue($all) {
         return @($met + $zonder)
     }
     $perGame = [ordered]@{}
-    foreach ($c in ($ok | Sort-Object { Get-SortKey $_ })) {
+    foreach ($c in @(Sort-PerGame $ok)) {
         if (-not $perGame.Contains($c.Game)) { $perGame[$c.Game] = New-Object System.Collections.Generic.Queue[object] }
         $perGame[$c.Game].Enqueue($c)
     }
@@ -1106,12 +1124,12 @@ function Get-Checks($all) {
     $per = @{}
     foreach ($c in @(Get-Queue $all)) { if (-not $per.ContainsKey($c.Game)) { $per[$c.Game] = 0 }; $per[$c.Game]++ }
     $perDag = [math]::Max(1, @($script:Cfg.Tijden).Count)
-    # Nieuwe clips staan wel in de wachtrij, maar achteraan (oud naar nieuw per game). Zeg waar de nieuwste staat.
+    # Waar staat de nieuwste clip? Bij oud naar nieuw (OudsteEerst) achteraan; anders vooraan bij zijn game.
     $rij = @(Get-Queue $all)
     $nieuwste = @($rij | Where-Object { $_.Bron -eq 'Socials' } | Sort-Object { [datetime]$_.Toegevoegd } -Descending) | Select-Object -First 1
     if ($nieuwste -and -not (Get-KanaalProfiel).NieuwsteEerst) {
         $plek = 1 + [Array]::IndexOf([string[]]@($rij | ForEach-Object { [string]$_.Key }), [string]$nieuwste.Key)
-        if ($plek -gt $perDag) { $msgs.Add(('Je nieuwste clip in de wachtrij ("{0}") staat op plek {1} van {2} en is over ongeveer {3} dagen aan de beurt: Kliplab post per game de oudste clip eerst. Eerder posten? Kies de clip in de lijst en klik op posten.' -f $nieuwste.Title, $plek, $rij.Count, [math]::Ceiling($plek / $perDag))) }
+        if ($plek -gt $perDag) { $msgs.Add(('Je nieuwste clip in de wachtrij ("{0}") staat op plek {1} van {2} en is over ongeveer {3} dagen aan de beurt: {4}. Eerder posten? Kies de clip in de lijst en klik op posten.' -f $nieuwste.Title, $plek, $rij.Count, [math]::Ceiling($plek / $perDag), $(if ([bool]$script:Cfg.OudsteEerst) { 'Kliplab post per game de oudste clip eerst' } else { 'Kliplab post de games om en om, per game de nieuwste stream eerst' }))) }
     }
     if (-not $script:KanaalSlug) {
         $tw = Telefoon-Waarom $script:TelefoonMap (Telefoon-Lees $script:TelefoonMap) ([bool](Telefoon-Sessie $script:TelefoonMap))
@@ -1861,7 +1879,7 @@ function Complete-Insta($c, [string]$out) {
         return $msg
     }
     $parts = $out.Split('|')
-    Reload-State; $s = Get-State $c.Key; $s.instagram = $parts[1]; Save-Status
+    Reload-State; $s = Get-State $c.Key; $s.instagram = $parts[1]; Set-Prop $s 'instaDatum' (Get-Date -Format 'yyyy-MM-dd HH:mm'); Save-Status
     $c.Instagram = $true
     $msg = 'Op Instagram gezet: ' + $(if ($parts[2]) { $parts[2] } else { 'Reel ' + $parts[1] })
     Write-Log $msg; Send-Phone 'Kliplab: op Instagram' ('[{0}] {1}' -f $c.Game, $msg) 'low'
@@ -2000,7 +2018,7 @@ function Complete-Upload([string]$key, [string]$game, [string]$out, [string]$wan
     $s.youtube = $parts[1]; $s.kanaal = $parts[3]; $s.datum = (Get-Date -Format 'yyyy-MM-dd HH:mm')
     # Viraal-gegevens bij de post bewaren: dan kunnen de cijfers later laten zien wat werkt.
     $ci = Get-ClipInfo $key
-    if ($ci) { foreach ($n in 'score', 'label', 'soort', 'teaser', 'ondertitels', 'duur', 'hook', 'hooksoort', 'zoom', 'edits', 'stijl', 'gesprek') { if ($ci.PSObject.Properties.Name -contains $n) { Set-Prop $s $n $ci.$n } } }
+    if ($ci) { foreach ($n in 'score', 'label', 'soort', 'teaser', 'ondertitels', 'duur', 'hook', 'hooksoort', 'zoom', 'edits', 'stijl', 'gesprek', 'gemaakt', 'kliplab', 'menuWeg') { if ($ci.PSObject.Properties.Name -contains $n) { Set-Prop $s $n $ci.$n } } }
     Save-Status
     # Eerste geslaagde upload: dit kanaal onthouden, zodat een upload naar een ander kanaal later opvalt.
     if (-not $script:Cfg.KanaalId -and $parts[3]) {
@@ -2352,6 +2370,7 @@ function Update-CijfersWekelijks {
         $kort = @()
         if ($bleef -ge 0) { $kort += ('{0} clips, {1}% bleef kijken.' -f @($rows).Count, $bleef) }
         $ic = Get-InstaConclusie $rows; if ($ic) { $kort += ('Instagram: ' + ($ic.conclusie -join ' ')); Write-Log ('Conclusie Instagram: ' + ($ic.conclusie -join ' ')) }
+        $bv = Get-BewerkingVergelijking $rows; if ($bv) { $kort += ('Bewerking: ' + ($bv.conclusie -join ' ')); Write-Log ('Oude tegen nieuwe bewerking: ' + ($bv.conclusie -join ' ')) }
         if ($bt) { $kort += ('Beste posttijd: ' + $bt + '.') }
         $kort += $geleerd
         if ((Get-KanaalProfiel).Doel -eq 'geld') {
@@ -2631,6 +2650,53 @@ function Get-AnalyticsUitleg($err) {
 }
 
 $script:AnalyticsFout = ''
+# Met welke bewerking is een clip gemaakt? 'nieuw' = Kliplab 1.22 of nieuwer (vloeiende Pro-bewerking en alles
+# daarna), 'oud' = daarvoor, '' = niet te zeggen. Sinds 1.24 staat de versie in info.json (kliplab). Oudere clips:
+# menuWeg staat er pas in sinds 1.23.0 (dus nieuw); zonder menuWeg en gemaakt voor 20 december 2026 (1.22.0 kwam
+# 20 december uit) is het oud. Zonder menuWeg en vanaf 20 december kan het 1.21 of 1.22 zijn: niet te zeggen.
+$NieuweBewerkingVanaf = '1.22.0'
+function Get-Bewerking($s, $ci) {
+    $v = ''; foreach ($b in @($s, $ci)) { if ($b -and $b.PSObject.Properties.Name -contains 'kliplab' -and [string]$b.kliplab) { $v = [string]$b.kliplab; break } }
+    if ($v -match '^\d+\.\d+\.\d+$') { if ([version]$v -ge [version]$NieuweBewerkingVanaf) { return 'nieuw' } else { return 'oud' } }
+    foreach ($b in @($s, $ci)) { if ($b -and $b.PSObject.Properties.Name -contains 'menuWeg') { return 'nieuw' } }
+    $gm = ''; foreach ($b in @($s, $ci)) { if ($b -and $b.PSObject.Properties.Name -contains 'gemaakt' -and [string]$b.gemaakt) { $gm = [string]$b.gemaakt; break } }
+    if ($gm -and $gm.Length -ge 10 -and $gm.Substring(0, 10) -lt '2026-12-20') { return 'oud' }
+    return ''
+}
+# Een rij met cijfers voor een geposte clip. $v = de video van YouTube ($null: de clip staat niet op YouTube,
+# bijvoorbeeld alleen op Instagram; dan komen de cijfers alleen van Instagram).
+function New-CijferRij([string]$key, $s, $v) {
+    $uur = -1; $dag = ''; $dt = $null
+    $pd = [string]$s.datum; if (-not $pd -and $s.PSObject.Properties.Name -contains 'instaDatum') { $pd = [string]$s.instaDatum }
+    if ($pd) { try { $dt = [datetime]::ParseExact($pd, 'yyyy-MM-dd HH:mm', [Globalization.CultureInfo]::InvariantCulture); $uur = $dt.Hour; $dag = $dt.ToString('ddd', [Globalization.CultureInfo]'nl-NL') } catch { } }
+    $ci = $null; try { $ci = Get-ClipInfo $key } catch { }
+    $game = ''
+    if ($v) { $game = Get-GameFromText ([string]$v.snippet.description) }
+    if (-not $game -and $ci -and $ci.PSObject.Properties.Name -contains 'game') { $game = [string]$ci.game }
+    # Niet bij de post bewaard (oudere posts, of alleen op Instagram): uit info.json van de clip.
+    $w = { param($n) if ($s.PSObject.Properties.Name -contains $n) { $s.$n } elseif ($ci -and $ci.PSObject.Properties.Name -contains $n) { $ci.$n } else { $null } }
+    $heeft = { param($n) ($s.PSObject.Properties.Name -contains $n) -or ($ci -and $ci.PSObject.Properties.Name -contains $n) }
+    $duur = [double](& $w 'duur')
+    $row = [pscustomobject]@{ Key = $key; IgViews = 0; IgKijk = 0.0; IgDelen = 0; Oud = $(if ($dt) { ((Get-Date) - $dt).TotalDays } else { -1 })
+        Titel = $(if ($v) { [string]$v.snippet.title } elseif ($ci -and [string]$ci.naam) { [string]$ci.naam } else { $key }); Game = $game; Uur = $uur; Dag = $dag
+        Views = $(if ($v) { [int]$v.statistics.viewCount } else { 0 }); Likes = $(if ($v) { [int]$v.statistics.likeCount } else { 0 }); Id = $(if ($v) { [string]$v.id } else { '' })
+        AnViews = 0; Engaged = 0; Procent = 0.0; Delen = 0; Abonnees = 0
+        Soort = [string](& $w 'soort'); Label = [string](& $w 'label'); Score = $(if ($null -ne (& $w 'score') -and [string](& $w 'score') -ne '') { [int](& $w 'score') } else { -1 }); Gekozen = [bool]$s.gekozen
+        Start = $(if (& $heeft 'teaser') { if (& $w 'teaser') { 'hoogtepunt eerst' } else { 'direct bij de actie' } } else { '' })
+        Ondertitels = $(if (& $heeft 'ondertitels') { if (& $w 'ondertitels') { 'met ondertitels' } else { 'zonder ondertitels' } } else { '' })
+        Hooksoort = $(if ($HookSoortNamen -contains [string](& $w 'hooksoort')) { [string](& $w 'hooksoort') } else { '' })
+        Zoom = $(if (& $heeft 'zoom') { if ([int](& $w 'zoom') -gt 0) { 'met zoom' } else { 'zonder zoom' } } else { '' })
+        Stijl = $(if ($StijlNamen -contains [string](& $w 'stijl')) { [string](& $w 'stijl') } else { '' })
+        Lengte = $(if ($duur -gt 0) { Get-Lengtegroep $duur } else { '' })
+        Duur = $duur
+        Bewerking = (Get-Bewerking $s $ci)
+        Hashtags = $(if ($v) { @(Get-Hashtags ([string]$v.snippet.description)) } else { @() }) }
+    # Video's die Kliplab niet zelf knipte (bijvoorbeeld uit HeyGen): de lengte komt dan van YouTube.
+    if (-not $row.Lengte -and $v -and $v.contentDetails) { $sec = ConvertFrom-IsoDuur ([string]$v.contentDetails.duration); if ($sec -gt 0) { $row.Lengte = Get-Lengtegroep $sec; $row.Duur = $sec } }
+    return $row
+}
+# De cijfers van alle geposte clips: YouTube (weergaven en, met toestemming, wie bleef kijken) en Instagram.
+# Een clip die alleen op Instagram staat telt ook mee, en Instagram werkt ook als YouTube niet gekoppeld is.
 function Get-YouTubeStats {
     Reload-State
     $ids = @{}
@@ -2643,42 +2709,40 @@ function Get-YouTubeStats {
             $d = ([string]$s.datum); if ($d.Length -ge 10) { $d = $d.Substring(0, 10); if (-not $eerste -or $d -lt $eerste) { $eerste = $d } }
         }
     }
-    if (-not $ids.Count) { return @() }
-    $token = Get-AccessToken
-    $an = @{}; $script:AnalyticsFout = ''
-    if (-not $eerste) { $eerste = (Get-Date).AddDays(-90).ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture) }
-    try { $an = Get-YouTubeAnalytics $token $eerste } catch { $script:AnalyticsFout = Get-AnalyticsUitleg $_ }
+    $alleenInsta = @($script:Done.Keys | Where-Object { ([string]$script:Done[$_].instagram) -match '^\d+$' -and -not ($ids.Values -contains $_) })
+    if (-not $ids.Count -and -not $alleenInsta.Count) { return @() }
     $rows = New-Object System.Collections.Generic.List[object]
-    $all = @($ids.Keys)
-    for ($i = 0; $i -lt $all.Count; $i += 50) {
-        $chunk = $all[$i..([math]::Min($i + 49, $all.Count - 1))] -join ','
-        $r = Invoke-RestMethod -TimeoutSec 60 -Uri ('https://www.googleapis.com/youtube/v3/videos?part=statistics,snippet,contentDetails&id=' + $chunk) -Headers @{ Authorization = "Bearer $token" }
-        foreach ($v in $r.items) {
-            $s = $script:Done[$ids[$v.id]]
-            $uur = -1; $dag = ''
-            if ($s.datum) { try { $dt = [datetime]::ParseExact([string]$s.datum, 'yyyy-MM-dd HH:mm', [Globalization.CultureInfo]::InvariantCulture); $uur = $dt.Hour; $dag = $dt.ToString('ddd', [Globalization.CultureInfo]'nl-NL') } catch { } }
-            $game = Get-GameFromText ([string]$v.snippet.description)
-            $row = [pscustomobject]@{ Key = [string]$ids[$v.id]; IgViews = 0; IgKijk = 0.0; IgDelen = 0; Oud = $(if ($uur -ge 0) { ((Get-Date) - $dt).TotalDays } else { -1 }); Titel = $v.snippet.title; Game = $game; Uur = $uur; Dag = $dag; Views = [int]$v.statistics.viewCount; Likes = [int]$v.statistics.likeCount; Id = $v.id
-                AnViews = 0; Engaged = 0; Procent = 0.0; Delen = 0; Abonnees = 0
-                Soort = [string]$s.soort; Label = [string]$s.label; Score = $(if ($null -ne $s.score -and [string]$s.score -ne '') { [int]$s.score } else { -1 }); Gekozen = [bool]$s.gekozen
-                Start = $(if ($s.PSObject.Properties.Name -contains 'teaser') { if ($s.teaser) { 'hoogtepunt eerst' } else { 'direct bij de actie' } } else { '' })
-                Ondertitels = $(if ($s.PSObject.Properties.Name -contains 'ondertitels') { if ($s.ondertitels) { 'met ondertitels' } else { 'zonder ondertitels' } } else { '' })
-                Hooksoort = $(if ($HookSoortNamen -contains [string]$s.hooksoort) { [string]$s.hooksoort } else { '' })
-                Zoom = $(if ($s.PSObject.Properties.Name -contains 'zoom') { if ([int]$s.zoom -gt 0) { 'met zoom' } else { 'zonder zoom' } } else { '' })
-                Stijl = $(if ($StijlNamen -contains [string]$s.stijl) { [string]$s.stijl } else { '' })
-                Lengte = $(if ($s.PSObject.Properties.Name -contains 'duur' -and [double]$s.duur -gt 0) { Get-Lengtegroep ([double]$s.duur) } else { '' })
-                Hashtags = @(Get-Hashtags ([string]$v.snippet.description)) }
-            # Video's die Kliplab niet zelf knipte (bijvoorbeeld uit HeyGen): de lengte komt dan van YouTube.
-            if (-not $row.Lengte -and $v.contentDetails) { $sec = ConvertFrom-IsoDuur ([string]$v.contentDetails.duration); if ($sec -gt 0) { $row.Lengte = Get-Lengtegroep $sec } }
-            if ($an.ContainsKey([string]$v.id)) {
-                $x = $an[[string]$v.id]
-                $row.AnViews = $x.Views; $row.Engaged = $x.Engaged; $row.Procent = $x.Procent; $row.Delen = $x.Delen; $row.Abonnees = $x.Abonnees
+    $an = @{}; $script:AnalyticsFout = ''
+    if ($ids.Count) {
+        # Zonder YouTube-clips op Instagram: YouTube moet werken. Met: een YouTube-fout laat Instagram doorgaan.
+        $token = $null
+        try { $token = Get-AccessToken } catch { if (-not $alleenInsta.Count -and -not @($ids.Values | Where-Object { ([string]$script:Done[$_].instagram) -match '^\d+$' }).Count) { throw }; Write-Log ('Cijfers: YouTube lukte niet (' + $_.Exception.Message + '); alleen Instagram.') }
+        if ($token) {
+            if (-not $eerste) { $eerste = (Get-Date).AddDays(-90).ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture) }
+            try { $an = Get-YouTubeAnalytics $token $eerste } catch { $script:AnalyticsFout = Get-AnalyticsUitleg $_ }
+            $all = @($ids.Keys)
+            for ($i = 0; $i -lt $all.Count; $i += 50) {
+                $chunk = $all[$i..([math]::Min($i + 49, $all.Count - 1))] -join ','
+                $r = Invoke-RestMethod -TimeoutSec 60 -Uri ('https://www.googleapis.com/youtube/v3/videos?part=statistics,snippet,contentDetails&id=' + $chunk) -Headers @{ Authorization = "Bearer $token" }
+                foreach ($v in $r.items) {
+                    $row = New-CijferRij ([string]$ids[$v.id]) $script:Done[$ids[$v.id]] $v
+                    if ($an.ContainsKey([string]$v.id)) {
+                        $x = $an[[string]$v.id]
+                        $row.AnViews = $x.Views; $row.Engaged = $x.Engaged; $row.Procent = $x.Procent; $row.Delen = $x.Delen; $row.Abonnees = $x.Abonnees
+                    }
+                    $rows.Add($row)
+                }
             }
-            $rows.Add($row)
+        } else {
+            # YouTube lukte niet: de clips die ook op Instagram staan wel meenemen.
+            foreach ($k in @($ids.Values | Where-Object { ([string]$script:Done[$_].instagram) -match '^\d+$' })) { $rows.Add((New-CijferRij $k $script:Done[$k] $null)) }
         }
     }
-    try { Add-InstaCijfers $rows } catch { Write-Log ('Instagram-cijfers: ' + $_.Exception.Message) }
-    return $rows.ToArray()
+    foreach ($k in $alleenInsta) { $rows.Add((New-CijferRij $k $script:Done[$k] $null)) }
+    # Als array doorgeven: @(@(List)) geeft in PowerShell 7 "Argument types do not match", en dan telde Instagram nooit mee.
+    $rij = $rows.ToArray()
+    try { Add-InstaCijfers $rij } catch { Write-Log ('Instagram-cijfers: ' + $_.Exception.Message) }
+    return $rij
 }
 
 # ---------------------------------------------------------------- Instagram-cijfers
@@ -2713,7 +2777,7 @@ function Add-InstaCijfers($rows) {
     # De nieuwste 100. Een Reel die je zelf van Instagram haalde geeft een fout: die overslaan. Geen toestemming, of
     # 3 fouten achter elkaar: stoppen.
     $mis = 0
-    foreach ($r in ($metInsta | Sort-Object { [string]$script:Done[$_.Key].datum } -Descending | Select-Object -First 100)) {
+    foreach ($r in ($metInsta | Sort-Object { $d = [string]$script:Done[$_.Key].datum; if (-not $d) { $d = [string]$script:Done[$_.Key].instaDatum }; $d } -Descending | Select-Object -First 100)) {
         $s = $script:Done[$r.Key]
         try { $c = Get-InstaReelCijfers $token $basis ([string]$s.instagram); $mis = 0 }
         catch {
@@ -2722,7 +2786,9 @@ function Add-InstaCijfers($rows) {
             if ($mis -ge 3 -or $uitleg -like 'nog geen toestemming*') { $script:InstaFout = $uitleg; break }
             continue
         }
+        # Lengte van de clip: bij de post bewaard, of (oudere posts) uit info.json van de clip (New-CijferRij).
         $duur = 0.0; if ($s.PSObject.Properties.Name -contains 'duur') { $duur = [double]$s.duur }
+        if ($duur -le 0 -and $r.PSObject.Properties.Name -contains 'Duur') { $duur = [double]$r.Duur }
         $r.IgViews = $c.Views; $r.IgKijk = [math]::Round($c.KijkSec, 1); if ($r.PSObject.Properties.Name -contains 'IgDelen') { $r.IgDelen = $c.Delen }
         if ($c.Views -gt 0 -and $duur -gt 0) {
             $deel = [math]::Min(1.0, $c.KijkSec / $duur)
@@ -2784,6 +2850,39 @@ function Get-InstaConclusie($rows) {
     }
     return [ordered]@{ datum = (Get-Date).ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture); reels = $ig.Count; middelste = [int]$mid; uitschieters = $uitsch.Count
         gesprekken = $ges.Count; acties = $act.Count; oordeel = $oordeel; conclusie = $t.ToArray() }
+}
+
+# Haalt de nieuwe bewerking (1.22 en later: vloeiende Pro-bewerking, geen menu-clips) meer views dan de oude?
+# Per platform de middelste clip van elke groep (zoals bij Instagram: een paar uitschieters zeggen anders te veel).
+# Alleen clips van $InstaMinDagen dagen of ouder (jongere lopen nog). Oordeel pas bij $InstaNodig clips per groep.
+function Get-BewerkingVergelijking($rows) {
+    $rows = @(@($rows) | Where-Object { [double]$_.Oud -ge $InstaMinDagen -and ([string]$_.Bewerking -eq 'oud' -or [string]$_.Bewerking -eq 'nieuw') })
+    $oud = @($rows | Where-Object { $_.Bewerking -eq 'oud' }); $nieuw = @($rows | Where-Object { $_.Bewerking -eq 'nieuw' })
+    if (-not $nieuw.Count -and -not $oud.Count) { return $null }
+    $plat = [ordered]@{}
+    foreach ($pl in @(@{ Naam = 'Instagram'; Veld = 'IgViews' }, @{ Naam = 'YouTube'; Veld = 'Views' })) {
+        $o = @($oud | Where-Object { [int]$_.($pl.Veld) -gt 0 }); $n = @($nieuw | Where-Object { [int]$_.($pl.Veld) -gt 0 })
+        if (-not $o.Count -and -not $n.Count) { continue }
+        $plat[$pl.Naam] = [ordered]@{ oud = $o.Count; nieuw = $n.Count
+            middelsteOud = [int](Get-Middelste @($o | ForEach-Object { $_.($pl.Veld) })); middelsteNieuw = [int](Get-Middelste @($n | ForEach-Object { $_.($pl.Veld) })) }
+    }
+    $t = New-Object System.Collections.Generic.List[string]
+    $oordeel = ''
+    foreach ($naam in @($plat.Keys)) {
+        $x = $plat[$naam]
+        if ($x.oud -lt $InstaNodig -or $x.nieuw -lt $InstaNodig) {
+            $t.Add(('{0}: nog geen oordeel. Nodig zijn {1} clips van elk (nu {2} met de oude en {3} met de nieuwe bewerking{4}).' -f $naam, $InstaNodig, $x.oud, $x.nieuw,
+                $(if ($x.oud -and $x.nieuw) { (', middelste {0} tegen {1}' -f $x.middelsteOud, $x.middelsteNieuw) } else { '' })))
+            continue
+        }
+        $mo = [math]::Max(1, $x.middelsteOud); $verh = $x.middelsteNieuw / $mo
+        if ($verh -ge 1.25) { $u = 'beter'; $t.Add(('{0}: de nieuwe bewerking loopt beter: middelste clip {1} weergaven tegen {2} met de oude ({3} en {4} clips).' -f $naam, $x.middelsteNieuw, $x.middelsteOud, $x.nieuw, $x.oud)) }
+        elseif ($verh -le 0.8) { $u = 'slechter'; $t.Add(('{0}: de nieuwe bewerking loopt slechter: middelste clip {1} weergaven tegen {2} met de oude ({3} en {4} clips).' -f $naam, $x.middelsteNieuw, $x.middelsteOud, $x.nieuw, $x.oud)) }
+        else { $u = 'gelijk'; $t.Add(('{0}: oude en nieuwe bewerking lopen ongeveer gelijk: middelste clip {1} tegen {2} ({3} en {4} clips).' -f $naam, $x.middelsteNieuw, $x.middelsteOud, $x.nieuw, $x.oud)) }
+        if (-not $oordeel) { $oordeel = $u }
+    }
+    if (-not $t.Count) { return $null }
+    return [ordered]@{ datum = (Get-Date).ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture); oordeel = $oordeel; platforms = $plat; conclusie = $t.ToArray() }
 }
 
 # "Bleef kijken": van alle keren dat een clip in beeld kwam, hoe vaak keek iemand verder dan het begin (in %).
@@ -2895,6 +2994,9 @@ function Update-Geleerd($rows) {
         # Instagram: de nieuwe conclusie, of (cijfers ophalen lukte nu niet) de vorige.
         $ic = Get-InstaConclusie $rows
         if ($ic) { $g['instagram'] = $ic } elseif ($oud -and $oud.instagram) { $g['instagram'] = $oud.instagram }
+        # Oude tegen nieuwe bewerking: de nieuwe vergelijking, of (geen cijfers nu) de vorige.
+        $bv = Get-BewerkingVergelijking $rows
+        if ($bv) { $g['bewerking'] = $bv } elseif ($oud -and $oud.bewerking) { $g['bewerking'] = $oud.bewerking }
         Save-GeleerdBestand $g
     } catch { Write-Log ('Geleerd bewaren lukte niet: ' + $_.Exception.Message) }
     return $g
@@ -3061,6 +3163,11 @@ function Format-Stats($rows) {
     if ($ic) {
         [void]$sb.AppendLine(); [void]$sb.AppendLine('Conclusie Instagram:')
         foreach ($r in $ic.conclusie) { [void]$sb.AppendLine('  ' + $r) }
+    }
+    $bv = Get-BewerkingVergelijking $rows
+    if ($bv) {
+        [void]$sb.AppendLine(); [void]$sb.AppendLine('Oude tegen nieuwe bewerking (Kliplab 1.22 en later):')
+        foreach ($r in $bv.conclusie) { [void]$sb.AppendLine('  ' + $r) }
     }
     $advies = New-Object System.Collections.Generic.List[string]
     $metAn = @($rows | Where-Object { [int]$_.AnViews -gt 0 })

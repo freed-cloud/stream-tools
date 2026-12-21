@@ -37,3 +37,8 @@ PADDLE_SANDBOX = "true"
 # [[r2_buckets]]
 # binding = "CLIPS"
 # bucket_name = "kliplab-clips"
+# Zonder R2 (geen betaalgegevens nodig): een KV-namespace "kliplab-clips" met binding CLIPS_KV
+# (dashboard: Storage > Workers KV > Create, daarna Worker > Bindings > Add > KV namespace). Video's tot 25 MiB.
+# [[kv_namespaces]]
+# binding = "CLIPS_KV"
+# id = ""
