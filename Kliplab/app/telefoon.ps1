@@ -3,7 +3,7 @@
 # en het venster (aanzetten).
 #
 # Wat Telefoon-Sync doet:
-#  1. Haalt je keuzes van de telefoon op (Goed, Afkeuren, Hook wisselen, Effecten minder, Opnieuw maken, duim).
+#  1. Haalt je keuzes van de telefoon op (en geeft keuzes die je op de pc maakte door aan de telefoon) (Goed, Afkeuren, Hook wisselen, Effecten minder, Opnieuw maken, duim).
 #     Goed en Afkeuren bewaart hij hier; de rest wordt een briefje in Hulp\opnieuw, dan maakt maak-staand.ps1 een
 #     nieuwe versie (elke keer een andere: "ronde" telt op, dus onbeperkt opnieuw).
 #  2. Stuurt van elke nieuwe of vernieuwde clip in de clipsmap een kleine voorvertoning (540x960) naar de server.
@@ -25,7 +25,7 @@ function Telefoon-Lees([string]$cfgMap) {
     $t = $null
     try { if (Test-Path -LiteralPath $p) { $t = Get-Content -LiteralPath $p -Raw -Encoding UTF8 | ConvertFrom-Json } } catch { $t = $null }
     if (-not $t) { $t = [pscustomobject]@{} }
-    foreach ($k in @(@('Aan', $false), @('VoorPosten', $true), @('Map', ''), @('Clips', [pscustomobject]@{}), @('Keuzes', @()), @('Gemeld', ''))) {
+    foreach ($k in @(@('Aan', $false), @('VoorPosten', $false), @('Map', ''), @('Clips', [pscustomobject]@{}), @('Keuzes', @()), @('Gemeld', ''))) {
         if (-not ($t.PSObject.Properties.Name -contains $k[0]) -or $null -eq $t.($k[0])) { $t | Add-Member -NotePropertyName $k[0] -NotePropertyValue $k[1] -Force }
     }
     return $t
@@ -48,16 +48,16 @@ function Telefoon-Clip($t, [string]$naam) {
 # Mag deze clip gepost worden? Voor de Clip-poster. Geeft '' (ja), of de reden waarom niet.
 #  - Keuren staat uit, of de clip staat niet in de clipsmap die met de telefoon gekeurd wordt: ''.
 #  - Afgekeurd op de telefoon: nooit vanzelf.
-#  - "Pas posten na goedkeuring" aan: alleen goedgekeurde clips.
+#  - "Pas posten na goedkeuring" aan: alleen goedgekeurde clips. Standaard uit (1.23.2): wat je niet keurt, gaat gewoon door.
 function Telefoon-Reden($t, [string]$map, [string]$naam) {
     if (-not $t -or -not $t.Aan -or -not $t.Map) { return '' }
     if (-not $map -or ([IO.Path]::GetFullPath($map).TrimEnd('\', '/') -ne [IO.Path]::GetFullPath([string]$t.Map).TrimEnd('\', '/'))) { return '' }
     $c = $t.Clips.PSObject.Properties[$naam]
     $st = $(if ($c) { [string]$c.Value.Status } else { 'nieuw' })
-    if ($st -eq 'afgekeurd') { return 'afgekeurd op je telefoon' }
+    if ($st -eq 'afgekeurd') { return 'afgekeurd bij het keuren' }
     if ($t.VoorPosten -and $st -ne 'goed') {
-        if ($st -eq 'bezig') { return 'wordt opnieuw gemaakt (gevraagd op je telefoon)' }
-        return 'wacht op je goedkeuring op de telefoon'
+        if ($st -eq 'bezig') { return 'wordt opnieuw gemaakt (gevraagd bij het keuren)' }
+        return 'wacht op je goedkeuring'
     }
     return ''
 }
@@ -174,6 +174,60 @@ function Telefoon-Leer([string]$cfgMap, $t) {
     return [pscustomobject]$g
 }
 
+# ---------------------------------------------------------------- een keuze uitvoeren
+# Voor een keuze van de telefoon (Telefoon-Sync) en voor een keuze op de pc (Telefoon-PcKeuze).
+# goed, afkeuren en terug: status hier bewaren. hook, rustig en opnieuw: briefje voor maak-staand (die maakt een
+# nieuwe versie; "ronde" telt op, dus onbeperkt). Geeft @{ Status; Log }.
+function Telefoon-VoerUit($t, [string]$naam, [string]$k, [string]$duim, [string]$SocialsMap, [string]$HulpMap) {
+    $c = Telefoon-Clip $t $naam
+    $info = Telefoon-Info $SocialsMap $naam
+    $status = ''; $logRegel = ''
+    switch ($k) {
+        'goed'     { $c.Status = 'goed'; $status = 'goed'; $logRegel = 'goedgekeurd: ' + $naam }
+        'afkeuren' { $c.Status = 'afgekeurd'; $status = 'afgekeurd'; $logRegel = 'afgekeurd: ' + $naam }
+        'terug'    { $c.Status = 'keuren'; $status = 'keuren' }
+        default {
+            $opnieuwMap = Join-Path $HulpMap 'opnieuw'
+            $c.Ronde = [int]$c.Ronde + 1
+            New-Item -ItemType Directory -Force -Path $opnieuwMap | Out-Null
+            $regels = @('telefoon', ('keuze=' + $k), ('ronde=' + $c.Ronde))
+            [IO.File]::WriteAllLines((Join-Path $opnieuwMap ($naam + '.txt')), [string[]]$regels, (New-Object System.Text.UTF8Encoding($false)))
+            $c.Status = 'bezig'; $c.Sinds = (Get-Date).ToString('o'); $status = 'bezig'
+            $logRegel = @{ hook = 'andere hook'; rustig = 'minder effecten'; opnieuw = 'opnieuw maken' }[$k] + ': ' + $naam
+        }
+    }
+    $t.Keuzes = @(@($t.Keuzes) + @([pscustomobject]@{ Tijd = (Get-Date).ToString('yyyy-MM-dd HH:mm'); Naam = $naam; Keuze = $k; Duim = $duim
+                Stijl = [string]$info['stijl']; Hooksoort = [string]$info['hooksoort']; Rustig = [bool]$info['rustig'] }) | Select-Object -Last $script:TelefoonMaxKeuzes)
+    return @{ Status = $status; Log = $logRegel }
+}
+
+# Een clip keuren op de pc (Posten > Keuren). Zonder internet: de clip-hulp laat de keuze binnen een minuut ook op
+# je telefoon zien (Doorgeven). Keuze: goed, afkeuren, hook, rustig, opnieuw, terug. Geeft de nieuwe status.
+$script:TelefoonKeuzes = @('goed', 'afkeuren', 'hook', 'rustig', 'opnieuw', 'terug')
+function Telefoon-PcKeuze([string]$CfgMap, [string]$SocialsMap, [string]$HulpMap, [string]$Naam, [string]$Keuze) {
+    if ($script:TelefoonKeuzes -notcontains $Keuze) { throw ('Onbekende keuze: ' + $Keuze) }
+    $t = Telefoon-Lees $CfgMap
+    if (-not [string]$t.Map) { $t.Map = $SocialsMap }
+    $u = Telefoon-VoerUit $t $Naam $Keuze '' $SocialsMap $HulpMap
+    $c = Telefoon-Clip $t $Naam
+    $c | Add-Member -NotePropertyName Doorgeven -NotePropertyValue ([string]$u.Status) -Force
+    [void](Telefoon-Leer $CfgMap $t)
+    Telefoon-Bewaar $CfgMap $t
+    return [string]$u.Status
+}
+# Hoe staat deze clip bij het keuren? Voor de regel bij Posten. '' als keuren uit staat.
+function Telefoon-StandTekst($t, [string]$naam) {
+    if (-not $t -or -not $t.Aan) { return '' }
+    $c = $t.Clips.PSObject.Properties[$naam]
+    $st = $(if ($c) { [string]$c.Value.Status } else { 'nieuw' })
+    switch ($st) {
+        'goed' { return 'Keuring: goedgekeurd' }
+        'afgekeurd' { return 'Keuring: afgekeurd (gaat niet vanzelf online)' }
+        'bezig' { return 'Keuring: nieuwe versie wordt gemaakt' }
+    }
+    return 'Keuring: wacht op je keuze (hier of op je telefoon)'
+}
+
 # ---------------------------------------------------------------- de ronde (elke minuut vanuit de clip-hulp)
 # Geeft een korte tekst voor het logboek ('' = niets gebeurd). Gooit niet.
 function Telefoon-Sync {
@@ -192,28 +246,21 @@ function Telefoon-Sync {
     if (-not $r.Ok) { return ('Clips keuren op je telefoon: ' + (Telefoon-Fouttekst $r) + '.') }
     foreach ($o in @($r.Data.opdrachten)) {
         if (-not $o -or -not [string]$o.naam) { continue }
-        $naam = [string]$o.naam; $k = [string]$o.opdracht
+        $naam = [string]$o.naam
+        $u = Telefoon-VoerUit $t $naam ([string]$o.opdracht) ([string]$o.duim) $SocialsMap $HulpMap
         $c = Telefoon-Clip $t $naam
-        $info = Telefoon-Info $SocialsMap $naam
-        $status = ''
-        switch ($k) {
-            'goed'     { $c.Status = 'goed'; $status = 'goed'; $log.Add('goedgekeurd: ' + $naam) }
-            'afkeuren' { $c.Status = 'afgekeurd'; $status = 'afgekeurd'; $log.Add('afgekeurd: ' + $naam) }
-            'terug'    { $c.Status = 'keuren'; $status = 'keuren' }
-            default {
-                # hook, rustig, opnieuw: briefje voor maak-staand (die maakt een nieuwe versie).
-                $c.Ronde = [int]$c.Ronde + 1
-                New-Item -ItemType Directory -Force -Path $opnieuwMap | Out-Null
-                $regels = @('telefoon', ('keuze=' + $k), ('ronde=' + $c.Ronde))
-                [IO.File]::WriteAllLines((Join-Path $opnieuwMap ($naam + '.txt')), [string[]]$regels, (New-Object System.Text.UTF8Encoding($false)))
-                $c.Status = 'bezig'; $c.Sinds = (Get-Date).ToString('o'); $status = 'bezig'
-                $log.Add(@{ hook = 'andere hook'; rustig = 'minder effecten'; opnieuw = 'opnieuw maken' }[$k] + ': ' + $naam)
-            }
-        }
         $c.Nr = [int]$o.nr
-        $t.Keuzes = @(@($t.Keuzes) + @([pscustomobject]@{ Tijd = (Get-Date).ToString('yyyy-MM-dd HH:mm'); Naam = $naam; Keuze = $k; Duim = [string]$o.duim
-                    Stijl = [string]$info['stijl']; Hooksoort = [string]$info['hooksoort']; Rustig = [bool]$info['rustig'] }) | Select-Object -Last $script:TelefoonMaxKeuzes)
-        [void](Telefoon-Api $Server 'POST' '/telefoon/klaar' @{ naam = $naam; nr = [int]$o.nr; status = $status } $sessie)
+        if ($c.PSObject.Properties.Name -contains 'Doorgeven') { $c.PSObject.Properties.Remove('Doorgeven') }   # de keuze op de telefoon is nieuwer
+        if ($u.Log) { $log.Add($u.Log) }
+        [void](Telefoon-Api $Server 'POST' '/telefoon/klaar' @{ naam = $naam; nr = [int]$o.nr; status = $u.Status } $sessie)
+    }
+
+    # 1b. Keuzes die je op de pc maakte (Posten > Keuren): ook op de telefoon laten zien.
+    foreach ($pr in @($t.Clips.PSObject.Properties)) {
+        $c = $pr.Value
+        if (-not ($c.PSObject.Properties.Name -contains 'Doorgeven') -or -not [string]$c.Doorgeven) { continue }
+        $d = Telefoon-Api $Server 'POST' '/telefoon/klaar' @{ naam = $pr.Name; nr = [int]$c.Nr; status = [string]$c.Doorgeven } $sessie
+        if ($d.Ok -or $d.Status -eq 404) { $c.PSObject.Properties.Remove('Doorgeven') }
     }
 
     # 2. Nieuwe of vernieuwde clips naar de telefoon
@@ -248,8 +295,12 @@ function Telefoon-Sync {
                 if ($u.Status -eq 503 -or $u.Status -eq 409) { $log.Add('naar de telefoon sturen: ' + (Telefoon-Fouttekst $u)); break }
                 $log.Add('naar de telefoon sturen lukte niet (' + (Telefoon-Fouttekst $u) + '): ' + $naam); continue
             }
-            if ($c.Status -eq 'nieuw' -or -not $c.Versie) { $nieuwGestuurd++ }
-            $c.Versie = $v; $c.Status = 'keuren'; $gestuurd++
+            # Al gekeurd op de pc voordat hij op de telefoon stond: die keuze blijft (ook op de telefoon).
+            $alGekeurd = ((-not $c.Versie) -and ([string]$c.Status -eq 'goed' -or [string]$c.Status -eq 'afgekeurd'))
+            if (-not $alGekeurd -and ($c.Status -eq 'nieuw' -or -not $c.Versie)) { $nieuwGestuurd++ }
+            $c.Versie = $v; $gestuurd++
+            if ($alGekeurd) { [void](Telefoon-Api $Server 'POST' '/telefoon/klaar' @{ naam = $naam; nr = [int]$c.Nr; status = [string]$c.Status } $sessie) }
+            else { $c.Status = 'keuren' }
             $log.Add('naar de telefoon gestuurd: ' + $naam)
         } finally { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
     }

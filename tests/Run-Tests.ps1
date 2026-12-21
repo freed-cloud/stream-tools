@@ -2195,8 +2195,8 @@ $tCfg = Join-Path $tRoot 'AppData'; $tSoc = Join-Path $tRoot 'Clips voor socials
 foreach ($d in $tCfg, $tSoc, $tHulp) { New-Item -ItemType Directory -Force $d | Out-Null }
 "== Wat mag gepost worden"
 $tt = Telefoon-Lees $tCfg
-Check (-not $tt.Aan -and $tt.VoorPosten -and (Telefoon-Reden $tt $tSoc 'Kliplab x') -eq '') 'standaard uit: niets verandert aan posten'
-$tt.Aan = $true; $tt.Map = $tSoc
+Check (-not $tt.Aan -and -not $tt.VoorPosten -and (Telefoon-Reden $tt $tSoc 'Kliplab x') -eq '') 'standaard uit, en "pas posten na goedkeuring" standaard uit: niets verandert aan posten'
+$tt.Aan = $true; $tt.Map = $tSoc; $tt.VoorPosten = $true
 (Telefoon-Clip $tt 'Kliplab goed').Status = 'goed'; (Telefoon-Clip $tt 'Kliplab af').Status = 'afgekeurd'; (Telefoon-Clip $tt 'Kliplab bezig').Status = 'bezig'
 Check ((Telefoon-Reden $tt $tSoc 'Kliplab goed') -eq '' -and (Telefoon-IsGoed $tt 'Kliplab goed')) 'goedgekeurd: mag gepost worden'
 Check ((Telefoon-Reden $tt $tSoc 'Kliplab af') -match 'afgekeurd' -and (Telefoon-Reden $tt $tSoc 'Kliplab nieuw') -match 'wacht op je goedkeuring' -and (Telefoon-Reden $tt $tSoc 'Kliplab bezig') -match 'opnieuw gemaakt') 'afgekeurd, nog niet gekeurd en in de maak: niet vanzelf posten'
@@ -2302,6 +2302,29 @@ if (-not $nodeOk -or -not $ffT) {
         $s6 = Telefoon-Sync -CfgMap $tCfg -SocialsMap $tSoc -HulpMap $tHulp -Server $srv -Ffmpeg $ffT
         $lijst = (Invoke-RestMethod -Uri "$srv/telefoon/clips" -Headers @{ Authorization = "Bearer $sessieT" })
         Check (@($lijst.clips | ? { $_.naam -eq $namenT[1] })[0].status -eq 'keuren' -and $s6 -match 'kon niet opnieuw gemaakt') 'opnieuw maken mislukt (origineel weg): clip staat weer bij Keuren, niet eeuwig in de maak'
+        # Keuren op de pc (Posten > Keuren): zelfde keuzes, de telefoon ziet ze bij de volgende beurt
+        $kz = @(Telefoon-Lees $tCfg).Keuzes.Count
+        $pk1 = Telefoon-PcKeuze $tCfg $tSoc $tHulp $namenT[1] 'goed'
+        $pk2 = Telefoon-PcKeuze $tCfg $tSoc $tHulp $namenT[2] 'rustig'
+        $tc = Telefoon-Lees $tCfg
+        $brief2 = Join-Path (Join-Path $tHulp 'opnieuw') ($namenT[2] + '.txt')
+        $bt2 = $(if (Test-Path -LiteralPath $brief2) { [IO.File]::ReadAllText($brief2) } else { '' })
+        Check ($pk1 -eq 'goed' -and $pk2 -eq 'bezig' -and (Telefoon-IsGoed $tc $namenT[1]) -and (Telefoon-Reden $tc $tSoc $namenT[1]) -eq '' -and $bt2 -match 'keuze=rustig' -and $bt2 -match 'ronde=1') 'pc: Goedkeuren mag meteen gepost worden, Effecten minder wordt een briefje voor maak-staand'
+        Check (@($tc.Keuzes).Count -eq ($kz + 2) -and [string]$tc.Clips.($namenT[1]).Doorgeven -eq 'goed') 'pc: keuzes tellen mee voor het leren en wachten om naar de telefoon te gaan'
+        Check ((Telefoon-StandTekst $tc $namenT[1]) -match 'goedgekeurd' -and (Telefoon-StandTekst $tc $namenT[2]) -match 'wordt gemaakt' -and (Telefoon-StandTekst $tc 'Kliplab onbekend') -match 'wacht op je keuze') 'pc: de keurstand bij de gekozen clip'
+        $thrown = $false; try { [void](Telefoon-PcKeuze $tCfg $tSoc $tHulp $namenT[1] 'iets') } catch { $thrown = $true }
+        Check $thrown 'pc: een onbekende keuze wordt geweigerd'
+        [void](Telefoon-Sync -CfgMap $tCfg -SocialsMap $tSoc -HulpMap $tHulp -Server $srv -Ffmpeg $ffT)
+        $lijst = (Invoke-RestMethod -Uri "$srv/telefoon/clips" -Headers @{ Authorization = "Bearer $sessieT" })
+        $tc = Telefoon-Lees $tCfg
+        Check (@($lijst.clips | ? { $_.naam -eq $namenT[1] })[0].status -eq 'goed' -and @($lijst.clips | ? { $_.naam -eq $namenT[2] })[0].status -eq 'bezig' -and -not [string]$tc.Clips.($namenT[1]).Doorgeven) 'pc-keuzes staan daarna ook op de telefoon (goed, in de maak)'
+        # Telefoon nieuwer dan de pc: de keuze op de telefoon wint
+        [void](Telefoon-PcKeuze $tCfg $tSoc $tHulp $namenT[1] 'afkeuren')
+        & $kies $namenT[1] 'goed' ''
+        [void](Telefoon-Sync -CfgMap $tCfg -SocialsMap $tSoc -HulpMap $tHulp -Server $srv -Ffmpeg $ffT)
+        $lijst = (Invoke-RestMethod -Uri "$srv/telefoon/clips" -Headers @{ Authorization = "Bearer $sessieT" })
+        Check ((Telefoon-IsGoed (Telefoon-Lees $tCfg) $namenT[1]) -and @($lijst.clips | ? { $_.naam -eq $namenT[1] })[0].status -eq 'goed') 'pc en telefoon tegelijk: de laatste keuze (op de telefoon) wint op allebei'
+        Remove-Item -LiteralPath $brief2 -ErrorAction SilentlyContinue
         # Gepost: clip verdwijnt uit de clipsmap -> van de server
         foreach ($x in ' - staand.mp4', ' - tekst.txt', ' - info.json') { Remove-Item -LiteralPath (Join-Path $tSoc ($namenT[0] + $x)) }
         [void](Telefoon-Sync -CfgMap $tCfg -SocialsMap $tSoc -HulpMap $tHulp -Server $srv -Ffmpeg $ffT)
@@ -2309,6 +2332,17 @@ if (-not $nodeOk -or -not $ffT) {
         $r2 = Invoke-RestMethod -Uri "$srv/test/r2"
         $tc = Telefoon-Lees $tCfg
         Check (@($lijst.clips).Count -eq 2 -and $r2.aantal -eq 2 -and -not ($tc.Clips.PSObject.Properties.Name -contains $namenT[0])) 'geposte clip is van de server en uit de opslag gehaald'
+        # Op de pc gekeurd voordat de clip op de telefoon stond: die keuze blijft, geen melding "nieuwe clip"
+        $n4 = 'Kliplab 2026-12-19 20-00-00 moment 04'
+        $mp4 = Join-Path $tSoc ($n4 + ' - staand.mp4')
+        $null = Invoke-Native $ffT @('-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=1080x1920:rate=30', '-f', 'lavfi', '-i', 'sine=frequency=440', '-t', '3', '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest', $mp4)
+        (Get-Item -LiteralPath $mp4).LastWriteTime = (Get-Date).AddMinutes(-5); (Get-Item -LiteralPath $mp4).CreationTime = (Get-Date).AddMinutes(-5)
+        [void](Telefoon-PcKeuze $tCfg $tSoc $tHulp $n4 'afkeuren')
+        $script:meldingT = 0
+        [void](Telefoon-Sync -CfgMap $tCfg -SocialsMap $tSoc -HulpMap $tHulp -Server $srv -Ffmpeg $ffT -Melding { param($n) $script:meldingT = $n })
+        $lijst = (Invoke-RestMethod -Uri "$srv/telefoon/clips" -Headers @{ Authorization = "Bearer $sessieT" })
+        $tc = Telefoon-Lees $tCfg
+        Check (@($lijst.clips | ? { $_.naam -eq $n4 })[0].status -eq 'afgekeurd' -and [string]$tc.Clips.$n4.Status -eq 'afgekeurd' -and $script:meldingT -eq 0) 'op de pc afgekeurd voor hij op de telefoon stond: blijft afgekeurd, ook op de telefoon'
         # Uit: niets meer
         $tc.Aan = $false; Telefoon-Bewaar $tCfg $tc
         Check ((Telefoon-Sync -CfgMap $tCfg -SocialsMap $tSoc -HulpMap $tHulp -Server $srv -Ffmpeg $ffT) -eq '') 'uitgezet: de sync doet niets'
@@ -2325,6 +2359,8 @@ if (-not $nodeOk -or -not $ffT) {
 $cpBron = Get-Content -Raw -LiteralPath $src
 Check ($cpBron -match "telefoon\.ps1" -and $cpBron -match 'Telefoon-Reden \$tel \$SocialsDir' -and $cpBron -match 'Telefoon-IsGoed \$tel') 'Clip-poster gebruikt de keuring bij de wachtrij'
 Check ($bron -match "'Clips keuren op je telefoon' \{ Poster-Doe \{ Show-TelefoonKeuren \}") 'Instellingen > Koppelingen heeft "Clips keuren op je telefoon"'
+Check ($bron -match "Knop 'Goedkeuren' 'gewoon' \{ Poster-Doe \{ Invoke-Keuren 'goed' \}" -and $bron -match "Knop 'Afkeuren' 'gewoon' \{ Poster-Doe \{ Invoke-Keuren 'afkeuren' \}" -and $bron -match ("Menu-Knop 'Aanpassen' " + '\$menuAanpassen') -and $bron -match 'Telefoon-PcKeuze \$script:TelefoonMap \$SocialsDir \$hulp') 'Posten: Goedkeuren, Afkeuren en Aanpassen bij de gekozen clip'
+Check ($bron -match "'Alles', 'Te keuren'\)" -and $bron -match '4 \{ \$script:Shown = @\(\$script:All \| Where-Object \{ Is-TeKeuren') 'Posten: lijst "Te keuren"'
 $chBron = Get-Content -Raw -LiteralPath (Join-Path $repo 'Kliplab/app/clip-hulp.ps1')
 Check ($chBron -match "telefoon\.ps1" -and $chBron -match 'try \{ Volg-Telefoon \}') 'de clip-hulp houdt de telefoon elke minuut bij'
 
