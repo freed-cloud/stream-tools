@@ -12,6 +12,7 @@
 #
 # Bestanden in de Kliplab-gegevensmap (%APPDATA%\Kliplab):
 #   telefoon.json          { Aan, VoorPosten, Map, Clips: { naam: { Versie, Status, Nr, Ronde, Sinds } }, Keuzes: [...] }
+#   telefoon.json.vorige   de vorige versie, voor als telefoon.json niet te lezen is
 #   telefoon-geleerd.json  { rustiger, beste_stijl, beste_hook, aantal }
 #   telefoon-stand.json    { Tijd, Tekst }   hoe de laatste ronde ging (voor het venster)
 # Er gaat alleen een kleine voorvertoning met de titel en tekst van de clip naar de server; de originele clips blijven
@@ -25,7 +26,18 @@ function Telefoon-Pad([string]$cfgMap) { return (Join-Path $cfgMap 'telefoon.jso
 function Telefoon-Lees([string]$cfgMap) {
     $p = Telefoon-Pad $cfgMap
     $t = $null
-    try { if (Test-Path -LiteralPath $p) { $t = Get-Content -LiteralPath $p -Raw -Encoding UTF8 | ConvertFrom-Json } } catch { $t = $null }
+    # Onleesbaar of net even weg (het venster en de clip-hulp schrijven allebei): nog een keer, en anders de vorige
+    # versie. Een leeg antwoord zou keuren uitzetten en al je keuringen wissen bij de volgende keer bewaren.
+    for ($i = 0; $i -lt 3 -and -not $t; $i++) {
+        $er = $false
+        foreach ($b in $p, ($p + '.vorige')) {
+            if ($t -or -not (Test-Path -LiteralPath $b)) { continue }
+            $er = $true
+            try { $t = Get-Content -LiteralPath $b -Raw -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json } catch { $t = $null }
+        }
+        if (-not $er) { break }
+        if (-not $t) { Start-Sleep -Milliseconds 100 }
+    }
     if (-not $t) { $t = [pscustomobject]@{} }
     foreach ($k in @(@('Aan', $false), @('VoorPosten', $false), @('Map', ''), @('Clips', [pscustomobject]@{}), @('Keuzes', @()), @('Gemeld', ''))) {
         if (-not ($t.PSObject.Properties.Name -contains $k[0]) -or $null -eq $t.($k[0])) { $t | Add-Member -NotePropertyName $k[0] -NotePropertyValue $k[1] -Force }
@@ -37,7 +49,52 @@ function Telefoon-Bewaar([string]$cfgMap, $t) {
     $p = Telefoon-Pad $cfgMap
     $tmp = $p + '.tmp'
     [IO.File]::WriteAllText($tmp, ($t | ConvertTo-Json -Depth 6), (New-Object System.Text.UTF8Encoding($false)))
+    # In een keer vervangen, met de vorige versie ernaast. Lukt dat niet (iemand leest net): gewoon verplaatsen.
+    if (Test-Path -LiteralPath $p) { try { [IO.File]::Replace($tmp, $p, ($p + '.vorige')); return } catch { } }
     Move-Item -LiteralPath $tmp -Destination $p -Force
+}
+# Lezen, wijzigen en bewaren mag er maar een tegelijk (venster en clip-hulp zijn twee programma's). Het slot duurt
+# hooguit een paar tellen; lukt het niet, dan gaat het zonder slot door ($null).
+function Telefoon-SlotOp {
+    try {
+        $m = New-Object System.Threading.Mutex($false, 'Local\Kliplab-Telefoon')
+        $ok = $false
+        try { $ok = $m.WaitOne(5000) } catch [System.Threading.AbandonedMutexException] { $ok = $true }
+        if ($ok) { return $m }
+        $m.Dispose()
+    } catch { }
+    return $null
+}
+function Telefoon-SlotAf($m) { if ($m) { try { $m.ReleaseMutex() } catch { }; $m.Dispose() } }
+
+# Een ronde van de clip-hulp duurt soms minuten (voorvertoningen maken). Wat je intussen op de pc kiest staat dan al in
+# telefoon.json. Telefoon-Merk onthoudt hoe het was, Telefoon-BewaarRonde neemt over wat er daarna op de pc veranderd is.
+function Telefoon-Merk($t) {
+    $m = @{ Aan = [bool]$t.Aan; VoorPosten = [bool]$t.VoorPosten; Pc = @{}; Versie = @{}; Ids = @{} }
+    foreach ($p in $t.Clips.PSObject.Properties) { $m.Pc[$p.Name] = [string]$p.Value.PcKeuze; $m.Versie[$p.Name] = [string]$p.Value.Versie }
+    foreach ($k in @($t.Keuzes)) { if ($k -and [string]$k.Id) { $m.Ids[[string]$k.Id] = $true } }
+    return $m
+}
+function Telefoon-BewaarRonde([string]$cfgMap, $t, $merk) {
+    $slot = Telefoon-SlotOp
+    try {
+        $s = Telefoon-Lees $cfgMap
+        foreach ($k in 'Aan', 'VoorPosten') { if ([bool]$s.$k -ne $merk[$k]) { $t.$k = [bool]$s.$k } }
+        foreach ($p in $s.Clips.PSObject.Properties) {
+            $id = [string]$p.Value.PcKeuze
+            if (-not $id -or $id -eq [string]$merk.Pc[$p.Name]) { continue }
+            if ($merk.Pc.ContainsKey($p.Name) -and -not $t.Clips.PSObject.Properties[$p.Name]) { continue }   # intussen gepost of weg
+            $c = Telefoon-Clip $t $p.Name
+            foreach ($k in 'Status', 'Ronde', 'Sinds', 'Doorgeven', 'PcKeuze') { $c | Add-Member -NotePropertyName $k -NotePropertyValue $p.Value.$k -Force }
+            # Toch weer keuren, maar van de telefoon gehaald (Telefoon-PcKeuze): opnieuw sturen.
+            if ([string]$merk.Versie[$p.Name] -and -not [string]$p.Value.Versie) { $c.Versie = ''; $c.PSObject.Properties.Remove('VanTelefoon') }
+        }
+        $ids = @{}; foreach ($k in @($t.Keuzes)) { if ($k -and [string]$k.Id) { $ids[[string]$k.Id] = $true } }
+        $erbij = @(@($s.Keuzes) | Where-Object { $_ -and [string]$_.Id -and -not $merk.Ids.ContainsKey([string]$_.Id) -and -not $ids.ContainsKey([string]$_.Id) })
+        if ($erbij.Count) { $t.Keuzes = @(@($t.Keuzes) + $erbij | Select-Object -Last $script:TelefoonMaxKeuzes) }
+        Telefoon-Bewaar $cfgMap $t
+    } finally { Telefoon-SlotAf $slot }
+    return (Telefoon-Merk $t)
 }
 # Hoe ging de laatste ronde van de clip-hulp? Tekst '' = goed (of niets te doen). Het venster laat dit zien, want
 # het logboek van de clip-hulp leest niemand.
@@ -232,9 +289,10 @@ function Telefoon-VoerUit($t, [string]$naam, [string]$k, [string]$duim, [string]
             $logRegel = @{ hook = 'andere hook'; rustig = 'minder effecten'; opnieuw = 'opnieuw maken' }[$k] + ': ' + $naam
         }
     }
-    $t.Keuzes = @(@($t.Keuzes) + @([pscustomobject]@{ Tijd = (Get-Date).ToString('yyyy-MM-dd HH:mm'); Naam = $naam; Keuze = $k; Duim = $duim
+    $id = [guid]::NewGuid().ToString('N')
+    $t.Keuzes = @(@($t.Keuzes) + @([pscustomobject]@{ Id = $id; Tijd = (Get-Date).ToString('yyyy-MM-dd HH:mm'); Naam = $naam; Keuze = $k; Duim = $duim
                 Stijl = [string]$info['stijl']; Hooksoort = [string]$info['hooksoort']; Rustig = [bool]$info['rustig'] }) | Select-Object -Last $script:TelefoonMaxKeuzes)
-    return @{ Status = $status; Log = $logRegel }
+    return @{ Status = $status; Log = $logRegel; Id = $id }
 }
 
 # Een clip keuren op de pc (Posten > Keuren). Zonder internet: de clip-hulp laat de keuze binnen een minuut ook op
@@ -242,15 +300,19 @@ function Telefoon-VoerUit($t, [string]$naam, [string]$k, [string]$duim, [string]
 $script:TelefoonKeuzes = @('goed', 'afkeuren', 'hook', 'rustig', 'opnieuw', 'terug')
 function Telefoon-PcKeuze([string]$CfgMap, [string]$SocialsMap, [string]$HulpMap, [string]$Naam, [string]$Keuze) {
     if ($script:TelefoonKeuzes -notcontains $Keuze) { throw ('Onbekende keuze: ' + $Keuze) }
-    $t = Telefoon-Lees $CfgMap
-    if (-not [string]$t.Map) { $t.Map = $SocialsMap }
-    $u = Telefoon-VoerUit $t $Naam $Keuze '' $SocialsMap $HulpMap
-    $c = Telefoon-Clip $t $Naam
-    # Toch weer keuren, maar van de telefoon gehaald om plaats te maken: opnieuw sturen.
-    if ($Keuze -eq 'terug' -and -not (Telefoon-OpServer $c)) { $c.Versie = ''; $c.PSObject.Properties.Remove('VanTelefoon') }
-    $c | Add-Member -NotePropertyName Doorgeven -NotePropertyValue ([string]$u.Status) -Force
-    [void](Telefoon-Leer $CfgMap $t)
-    Telefoon-Bewaar $CfgMap $t
+    $slot = Telefoon-SlotOp
+    try {
+        $t = Telefoon-Lees $CfgMap
+        if (-not [string]$t.Map) { $t.Map = $SocialsMap }
+        $u = Telefoon-VoerUit $t $Naam $Keuze '' $SocialsMap $HulpMap
+        $c = Telefoon-Clip $t $Naam
+        # Toch weer keuren, maar van de telefoon gehaald om plaats te maken: opnieuw sturen.
+        if ($Keuze -eq 'terug' -and -not (Telefoon-OpServer $c)) { $c.Versie = ''; $c.PSObject.Properties.Remove('VanTelefoon') }
+        $c | Add-Member -NotePropertyName Doorgeven -NotePropertyValue ([string]$u.Status) -Force
+        $c | Add-Member -NotePropertyName PcKeuze -NotePropertyValue ([string]$u.Id) -Force   # hieraan ziet een lopende ronde dat dit nieuw is
+        [void](Telefoon-Leer $CfgMap $t)
+        Telefoon-Bewaar $CfgMap $t
+    } finally { Telefoon-SlotAf $slot }
     return [string]$u.Status
 }
 # Hoe staat deze clip bij het keuren? Voor de regel bij Posten. '' als keuren uit staat.
@@ -320,6 +382,7 @@ function Telefoon-DoeRonde {
     if (-not $SocialsMap -or -not (Test-Path -LiteralPath $SocialsMap)) { return (Telefoon-Fout ('Clips keuren op je telefoon: de map met clips bestaat niet: ' + $SocialsMap)) }
     $sessie = Telefoon-Sessie $CfgMap
     if (-not $sessie) { return (Telefoon-Fout 'Clips keuren op je telefoon: log in Kliplab in met je account (open Kliplab op de pc).') }
+    $merk = Telefoon-Merk $t
     if ([string]$t.Map -ne $SocialsMap) { $t.Map = $SocialsMap }
     $log = New-Object System.Collections.Generic.List[string]
     $opnieuwMap = Join-Path $HulpMap 'opnieuw'
@@ -336,6 +399,8 @@ function Telefoon-DoeRonde {
         $c.Nr = [int]$o.nr
         if ($c.PSObject.Properties.Name -contains 'Doorgeven') { $c.PSObject.Properties.Remove('Doorgeven') }   # de keuze op de telefoon is nieuwer
         if ($u.Log) { $log.Add($u.Log) }
+        # Eerst hier bewaren, dan pas afmelden: valt de pc daarna uit, dan is een afkeuring niet kwijt.
+        $merk = Telefoon-BewaarRonde $CfgMap $t $merk
         [void](Telefoon-Api $Server 'POST' '/telefoon/klaar' @{ naam = $naam; nr = [int]$o.nr; status = $u.Status } $sessie)
     }
 
@@ -418,8 +483,8 @@ function Telefoon-DoeRonde {
         } finally { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
     }
 
+    [void](Telefoon-BewaarRonde $CfgMap $t $merk)
     [void](Telefoon-Leer $CfgMap $t)
-    Telefoon-Bewaar $CfgMap $t
     if ($nieuwGestuurd -and $Melding) { try { & $Melding $nieuwGestuurd } catch { } }
     if ($log.Count) { return ('Clips keuren op je telefoon: ' + ($log -join '; ') + '.') }
     return ''

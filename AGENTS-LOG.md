@@ -53,3 +53,11 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
   - Freddy zelf: de map Desktop koppelen in de instellingen van die taak.
 - Kliplab, zelfde branch en pull request (#60): titel en hooktekst beloven geen lachbui meer als er geen lach of gil gehoord is.
 - Kon niet: andere projecten koppelen (add_repo ontbreekt) en de mappen op de pc openen (niet gekoppeld in deze sessie).
+
+## 2026-12-21 (run 19:11)
+
+- Project: Kliplab, branch `claude/verbeter-20261221-19`.
+- Gevonden: keuzes bij het keuren konden verdwijnen als de clip-hulp net een ronde draaide. Nagebootst in een test: een op de pc afgekeurde clip stond daarna weer op "te keuren" en mocht dus vanzelf online.
+- Veranderd: keuzes en vinkjes van tijdens een ronde blijven staan, keuzes van de telefoon worden eerst op de pc bewaard en dan pas afgemeld, en er is een vorige versie van `telefoon.json` als vangnet.
+- Agents: deze run geen agent aangepast.
+- Kon niet: andere projecten koppelen (een geplande run mag geen repo's toevoegen) en de mappen op de pc openen (niet gekoppeld in deze sessie).

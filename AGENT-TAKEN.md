@@ -26,6 +26,9 @@ Nagekeken op de pc (21 december, alleen gelezen): 237 staande clips in `Clips vo
 - [x] Titel en hooktekst beloofden een lachbui terwijl er geen lach of gil gehoord was. Zo'n clip krijgt nu een neutrale tekst ("Zo spelen wij Arma Reforger"). Clips die al klaarstaan houden hun tekst tot ze opnieuw gemaakt worden.
 - [x] Heel lange teksten: de clip werd elke minuut opnieuw geweigerd door de server. De telefoon krijgt nu een ingekorte tekst; het tekstbestand blijft heel.
 - [x] Server valt weg tijdens het sturen: Kliplab maakte dan voor elke andere wachtende clip toch een voorvertoning. Nu stopt de ronde meteen, met een melding.
+- [x] Afkeuring kwijt: een ronde van de clip-hulp duurt soms minuten en schreef daarna `telefoon.json` over. Wat Freddy intussen op de pc koos (afkeuren, goedkeuren, vinkjes) was dan weg, en een afgekeurde clip kon toch online. Nu blijft het staan. Ook als de pc uitvalt na een keuze op de telefoon, of als `telefoon.json` kapot is (dan de vorige versie).
+- [ ] Na pull request #61 (video's in Workers KV): een nieuwe versie van een clip krijgt dezelfde sleutel als de oude. KV kan de oude video nog zo'n minuut teruggeven, en de telefoon bewaart die dan een uur. Oplossing: versienummer in de sleutel, en de oude versie opruimen. Afgeleid uit de code, nog niet gezien in het echt.
+- [ ] `server/README.md` noemt de routes van de telefoonapp niet en zegt nog dat er niets wordt opgeslagen.
 
 ## 3. Afwerking
 

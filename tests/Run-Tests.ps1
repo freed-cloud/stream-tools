@@ -2252,6 +2252,15 @@ Telefoon-Bewaar $tCfg $tt
 $tt2 = Telefoon-Lees $tCfg
 Check ($tt2.Aan -and -not $tt2.VoorPosten -and (Telefoon-IsGoed $tt2 'Kliplab goed') -and [string]$tt2.Clips.'Kliplab af'.Status -eq 'afgekeurd') 'telefoon.json bewaren en teruglezen'
 "== Leren van je keuzes"
+# telefoon.json kapot (pc viel uit tijdens het schrijven): de vorige versie, niet leeg (dan zou keuren uit gaan)
+Telefoon-Bewaar $tCfg $tt2
+$jsonT = [IO.File]::ReadAllText((Telefoon-Pad $tCfg))
+foreach ($kapot in '', '{"Aan": tr') {
+    [IO.File]::WriteAllText((Telefoon-Pad $tCfg), $kapot)
+    $tk = Telefoon-Lees $tCfg
+    Check ($tk.Aan -and [string]$tk.Clips.'Kliplab af'.Status -eq 'afgekeurd') "telefoon.json onleesbaar ('$kapot'): keuringen uit de vorige versie"
+}
+[IO.File]::WriteAllText((Telefoon-Pad $tCfg), $jsonT)
 $lt = Telefoon-Lees (Join-Path $tRoot 'leeg')
 $lt.Keuzes = @(
     1..4 | % { [pscustomobject]@{ Keuze = 'goed'; Duim = 'op'; Stijl = 'filmisch'; Hooksoort = 'vraag' } }
@@ -2454,6 +2463,37 @@ if (-not $nodeOk -or -not $ffT) {
         $sw = Telefoon-Sync -CfgMap $tCfg -SocialsMap (Join-Path $tRoot 'weg') -HulpMap $tHulp -Server $srv -Ffmpeg $ffT
         Check ($sw -match 'bestaat niet' -and $voor -gt 0 -and @((Telefoon-Lees $tCfg).Clips.PSObject.Properties).Count -eq $voor -and (& $haal).Count -eq 80) 'clipsmap onbereikbaar: melding, keuringen en telefoon blijven zoals ze waren'
         Check ((Telefoon-Waarom $tCfg (Telefoon-Lees $tCfg) $true) -match 'bestaat niet') 'venster: zegt dat de clipsmap niet bestaat'
+        # Op de pc keuren terwijl de clip-hulp een ronde draait (voorvertoning maken duurt lang): niets kwijtraken
+        [void](Telefoon-Api $srv 'POST' '/telefoon/weg' @{ namen = @((& $haal).naam | ? { $_ -like 'Kliplab vul *' }) } $sessieT)
+        $nR = 'Kliplab 2026-12-20 23-00-00 moment 01'
+        Copy-Item -LiteralPath (Join-Path $tSoc ($namenT[1] + ' - staand.mp4')) -Destination (Join-Path $tSoc ($nR + ' - staand.mp4'))
+        (Get-Item -LiteralPath (Join-Path $tSoc ($nR + ' - staand.mp4'))).LastWriteTime = (Get-Date).AddMinutes(-3); (Get-Item -LiteralPath (Join-Path $tSoc ($nR + ' - staand.mp4'))).CreationTime = (Get-Date).AddMinutes(-3)
+        $kzR = @((Telefoon-Lees $tCfg).Keuzes).Count
+        $script:pcTijdens = $true
+        try {
+            ${function:Telefoon-Voorvertoning} = { param($a, $b, $c)
+                if ($script:pcTijdens) {
+                    $script:pcTijdens = $false
+                    [void](Telefoon-PcKeuze $tCfg $tSoc $tHulp $n12 'afkeuren'); [void](Telefoon-PcKeuze $tCfg $tSoc $tHulp $nR 'afkeuren')
+                    $tv = Telefoon-Lees $tCfg; $tv.VoorPosten = -not $tv.VoorPosten; $script:voorT = $tv.VoorPosten; Telefoon-Bewaar $tCfg $tv
+                }
+                [IO.File]::WriteAllBytes($c, $vb); return $true }
+            [void](& $sync)
+        } finally { ${function:Telefoon-Voorvertoning} = $echteVv }
+        $tc = Telefoon-Lees $tCfg
+        Check (-not $script:pcTijdens -and [string]$tc.Clips.$n12.Status -eq 'afgekeurd' -and [string]$tc.Clips.$nR.Status -eq 'afgekeurd' -and (Telefoon-Reden $tc $tSoc $nR) -match 'afgekeurd') 'op de pc afgekeurd tijdens een ronde: blijft afgekeurd, ook de clip die net verstuurd werd'
+        Check (@($tc.Keuzes).Count -eq ($kzR + 2) -and [bool]$tc.VoorPosten -eq $script:voorT -and [string]$tc.Clips.$nR.Versie) 'tijdens een ronde: keuzes tellen mee, het vinkje blijft zoals je het zette, en de clip geldt als verstuurd'
+        [void](& $sync)
+        $l = & $haal
+        Check (@($l | ? naam -eq $n12)[0].status -eq 'afgekeurd' -and @($l | ? naam -eq $nR)[0].status -eq 'afgekeurd' -and -not [string](Telefoon-Lees $tCfg).Clips.$nR.Doorgeven) 'de ronde erna: ook op de telefoon afgekeurd'
+        # De pc valt uit vlak na een keuze op de telefoon: de keuze staat al op de pc voordat de server hem vergeet
+        $null = & $kies $n11 'afkeuren'
+        try {
+            ${function:Telefoon-Api} = { param($server, $methode, $pad, $body, $sessie, $bestand, $kop) if ($pad -eq '/telefoon/klaar') { $script:bijAfmelden = [string](Telefoon-Lees $tCfg).Clips.$n11.Status; throw 'pc valt uit' }; return (& $echteApi $server $methode $pad $body $sessie $bestand $kop) }
+            try { [void](& $sync) } catch { }
+        } finally { ${function:Telefoon-Api} = $echteApi }
+        Check ($script:bijAfmelden -eq 'afgekeurd' -and (Telefoon-Reden (Telefoon-Lees $tCfg) $tSoc $n11) -match 'afgekeurd') 'pc valt uit na een afkeuring op de telefoon: de clip blijft afgekeurd'
+        [void](& $sync)
         $tc = Telefoon-Lees $tCfg
         # Uit: niets meer
         $tc.Aan = $false; Telefoon-Bewaar $tCfg $tc

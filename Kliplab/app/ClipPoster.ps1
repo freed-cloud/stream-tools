@@ -4609,10 +4609,13 @@ function Show-TelefoonKeuren {
         $lblStand.Text = ($regels -join "`r`n")
     }
     $bewaar = {
-        $t = Telefoon-Lees $script:TelefoonMap
-        $t.Aan = [bool]$chkAan.Checked; $t.VoorPosten = [bool]$chkVoor.Checked
-        if (-not [string]$t.Map) { $t.Map = $SocialsDir }
-        Telefoon-Bewaar $script:TelefoonMap $t
+        $slot = Telefoon-SlotOp
+        try {
+            $t = Telefoon-Lees $script:TelefoonMap
+            $t.Aan = [bool]$chkAan.Checked; $t.VoorPosten = [bool]$chkVoor.Checked
+            if (-not [string]$t.Map) { $t.Map = $SocialsDir }
+            Telefoon-Bewaar $script:TelefoonMap $t
+        } finally { Telefoon-SlotAf $slot }
         Write-Log ('Clips keuren op je telefoon: ' + $(if ($t.Aan) { 'aan' } else { 'uit' }) + $(if ($t.Aan -and $t.VoorPosten) { ', posten na goedkeuring' } else { '' }) + '.')
     }
     $chkAan.Add_Click({
