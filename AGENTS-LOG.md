@@ -69,3 +69,14 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 - Veranderd: oude links worden vervangen, een video die niet laadt geeft een melding met Opnieuw laden, en elke versie van een clip heeft een eigen plek in de opslag. Server-README bijgewerkt.
 - Agents: deze run geen agent aangepast. De voorstellen voor Wekelijks streamplan (run 13:11) en Socials (run 17:12) wachten nog op Freddy.
 - Kon niet: andere projecten koppelen (add_repo ontbreekt) en de mappen op de pc openen (niet gekoppeld in deze sessie).
+
+## 2026-12-21 (run 23:13)
+
+- Agent: Vacature-agent (nog niet eerder door deze agent bekeken). **Voorstel, niet doorgevoerd.** update_trigger is weer geweigerd: in een geplande run mag een andere geplande taak alleen gewijzigd worden na een bericht van Freddy zelf.
+  - De runs zelf lopen goed: de update van 21 december (31 vacatures, 1 klaargezet, reactie van Createment) staat netjes in het werkdocument.
+  - Werkdocument: is nu ongeveer 140.000 tekens en groeit elke dag. In deze run paste het al niet meer in één leesresultaat. Voorstel: dan het bewaarde bestand helemaal in delen lezen of erin zoeken op titel en bedrijf, en de controle op dubbelen nooit overslaan.
+  - Leeftijd: vast "28 jaar" klopt vanaf 30 april 2027 niet meer. Voorstel: uitrekenen uit de geboortedatum.
+  - Lopende sollicitaties: alleen Kalff stond erin. Createment (Eindhoven) heeft op 21 december uitgenodigd voor een online assessment. Voorstel: Createment noemen bij de reacties die zeker gemeld moeten worden, en vastleggen dat de agent nooit een assessment- of uploadlink opent of invult (extra veiligheidsregel, geen nieuw recht).
+  - Cv's: ook tabblad "CV IT-support en AI" noemt nog mbo Marketing en Lichtmatroos (nagekeken). Voorstel: de waarschuwing ook voor dat tabblad laten gelden.
+  - Freddy zelf: bovenaan "Dagelijkse updates" in het werkdocument staat "Elke ochtend om 8:45", maar de agent draait om 19:12. In een brief staat "F.B. Global", in de opdracht en het cv "BF Global".
+- Kon niet: andere projecten koppelen (add_repo ontbreekt) en de mappen op de pc openen (niet gekoppeld in deze sessie).
