@@ -165,6 +165,47 @@ class DodeStukken(unittest.TestCase):
         self.assertGreater(sum(an["rust"][45:75]), 25)
 
 
+def praat(*regels, tempo=0.3, pauze=0.4, p=0.9):
+    """Zinnen naar woorden met tijden, zoals Whisper ze geeft."""
+    uit, t = [], 0.2
+    for r in regels:
+        for w in r.split():
+            uit.append({"w": w, "s": round(t, 2), "e": round(t + tempo - 0.05, 2), "p": p}); t += tempo
+        t += pauze
+    return uit
+
+
+class Gesprek(unittest.TestCase):
+    GOED = ("Waarom heb jij mijn auto verkocht?", "Nee, serieus, dat was jouw idee gisteren!",
+            "Hoezo mijn idee?", "Jij zei letterlijk dat hij lelijk was.", "Wacht, wat kreeg je ervoor?",
+            "Twee broodjes kaas en een helikopter!")
+    SAAI = ("Ja, en dan is het zo dat we daar", "ook nog even in de auto en dan", "is het gewoon wel zo dat je er bent",
+            "en dan ben je er ook wel zo.")
+
+    def test_goed_gesprek(self):
+        w = praat(*self.GOED)
+        n = int(w[-1]["e"] * 10) + 1
+        laag = [1.0 if (k // 15) % 2 else 0.0 for k in range(n)]
+        r = viraal.gesprek_cijfer(w, laag, [1.0 - x for x in laag])
+        self.assertGreaterEqual(r["cijfer"], 7)
+        self.assertIn("vraag en antwoord", r["goed"])
+
+    def test_los_gepraat(self):
+        r = viraal.gesprek_cijfer(praat(*self.SAAI))
+        self.assertLess(r["cijfer"], 5)
+        self.assertIn("geen clou aan het eind", r["mist"])
+
+    def test_slecht_verstaan_of_te_kort(self):
+        self.assertIsNone(viraal.gesprek_cijfer(praat(*self.GOED, p=0.3))["cijfer"])
+        self.assertIsNone(viraal.gesprek_cijfer(praat("Kom maar mee."))["cijfer"])
+        self.assertIsNone(viraal.gesprek_cijfer([])["cijfer"])
+
+    def test_alleen_het_stuk_in_de_clip(self):
+        w = praat(*(self.GOED + self.SAAI + self.SAAI))
+        knip = w[len(" ".join(self.GOED).split())]["s"]
+        self.assertLess(viraal.gesprek_cijfer(w, start=knip)["cijfer"], viraal.gesprek_cijfer(w, eind=knip)["cijfer"])
+
+
 class Ondertitels(unittest.TestCase):
     def test_scheldwoorden(self):
         self.assertEqual(viraal.plak_af("kut!"), "k**!")

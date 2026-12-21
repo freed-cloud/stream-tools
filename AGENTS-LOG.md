@@ -35,3 +35,10 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 - Veranderd: de reden staat nu bij Overgeslagen, Viraal, Controle van de wachtrij en in de vraag bij met de hand posten. De score zelf is niet aangepast.
 - Agents: deze run geen agent aangepast.
 - Kon niet: de andere projecten (privacytool, Factcheckbot, welkom-terug, ict-portfolio, freed-cloud.github.io). Deze geplande taak heeft daar geen toegang toe.
+
+## 2026-12-21 (vraag van Freddy na de run van 15:12)
+
+- Project: Kliplab, branch `claude/verbeter-20261221-17`.
+- Gevraagd: gesprekken diep beoordelen, een conclusie erbij, en op Instagram nakijken of dat views oplevert.
+- Veranderd: cijfer en conclusie per gesprek, conclusie over Instagram (middelste Reel, uitschieters, gesprekken tegen actie), en de score leert daarvan.
+- Gezien op Instagram (alleen gelezen): 62 Reels met samen 16.845 weergaven, middelste 148. 9 Reels boven de 300 halen samen ongeveer de helft. 41 van de 67 berichten hebben dezelfde titel "Weer een moment uit de stream!".

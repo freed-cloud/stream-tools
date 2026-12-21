@@ -791,7 +791,7 @@ function New-Clip {
     return [pscustomobject]@{
         Key = ''; Game = ''; Title = ''; Text = ''; Mp4 = ''; Txt = ''; Bron = ''; Nr = 0
         Probleem = ''; MuziekNodig = $false; Gepost = $false; TikTok = $false; YouTubeId = ''; Instagram = $false
-        Score = -1; Label = ''; Soort = ''; Hook = ''; Zwak = $false; ZwakReden = ''
+        Score = -1; Label = ''; Soort = ''; Hook = ''; Zwak = $false; ZwakReden = ''; Conclusie = ''
         # Uit de .txt (zie Split-Stuurregels): niet meer posten na Tot, reclame ja/nee, en wanneer hij klaarkwam.
         Tot = $null; Reclame = $false; ReclameRegel = $null; Merk = ''; Toegevoegd = [datetime]::MinValue
     }
@@ -803,6 +803,7 @@ function Get-ZwakReden($info) {
     if (-not $info) { return '' }
     $menu = 0.0; try { if ($null -ne $info.menu -and [string]$info.menu -ne '') { $menu = [double]$info.menu } } catch { }
     if ($menu -ge 0.25) { return 'veel menu of laadscherm in beeld' }
+    if ([string]$info.gesprek -match '^\d+$') { return ('gesprek niet sterk genoeg, {0} van 10' -f [string]$info.gesprek) }
     if ([string]$info.keuze -eq 'rustig') { return 'geen lach, gil of harde roep gehoord' }
     if ([string]$info.claude -match '^[1-4]([.,]\d+)?$') { return ('Claude gaf een {0} van 10' -f [string]$info.claude) }
     return 'start en hoogtepunt niet sterk genoeg'
@@ -944,7 +945,7 @@ function Get-AllClips {
         $info = Get-ClipInfo $c.Key
         if ($info) {
             if ($null -ne $info.score -and [string]$info.score -ne '') { $c.Score = [int]$info.score }
-            $c.Label = [string]$info.label; $c.Soort = [string]$info.soort; $c.Hook = [string]$info.hook
+            $c.Label = [string]$info.label; $c.Soort = [string]$info.soort; $c.Hook = [string]$info.hook; $c.Conclusie = [string]$info.conclusie
             $min = [int]$script:Cfg.MinScore
             # Label Zwak telt ook (de grens ligt op 45, de minimale score staat meestal lager); 0 = alles posten.
             if ($min -gt 0 -and $c.Score -ge 0 -and ($c.Score -lt $min -or $c.Label -eq 'Zwak') -and -not $c.Gepost) { $c.Zwak = $true; $c.ZwakReden = Get-ZwakReden $info }
@@ -1999,7 +2000,7 @@ function Complete-Upload([string]$key, [string]$game, [string]$out, [string]$wan
     $s.youtube = $parts[1]; $s.kanaal = $parts[3]; $s.datum = (Get-Date -Format 'yyyy-MM-dd HH:mm')
     # Viraal-gegevens bij de post bewaren: dan kunnen de cijfers later laten zien wat werkt.
     $ci = Get-ClipInfo $key
-    if ($ci) { foreach ($n in 'score', 'label', 'soort', 'teaser', 'ondertitels', 'duur', 'hook', 'hooksoort', 'zoom', 'edits', 'stijl') { if ($ci.PSObject.Properties.Name -contains $n) { Set-Prop $s $n $ci.$n } } }
+    if ($ci) { foreach ($n in 'score', 'label', 'soort', 'teaser', 'ondertitels', 'duur', 'hook', 'hooksoort', 'zoom', 'edits', 'stijl', 'gesprek') { if ($ci.PSObject.Properties.Name -contains $n) { Set-Prop $s $n $ci.$n } } }
     Save-Status
     # Eerste geslaagde upload: dit kanaal onthouden, zodat een upload naar een ander kanaal later opvalt.
     if (-not $script:Cfg.KanaalId -and $parts[3]) {
@@ -2350,6 +2351,7 @@ function Update-CijfersWekelijks {
         $bleef = Get-BleefProcent $rows
         $kort = @()
         if ($bleef -ge 0) { $kort += ('{0} clips, {1}% bleef kijken.' -f @($rows).Count, $bleef) }
+        $ic = Get-InstaConclusie $rows; if ($ic) { $kort += ('Instagram: ' + ($ic.conclusie -join ' ')); Write-Log ('Conclusie Instagram: ' + ($ic.conclusie -join ' ')) }
         if ($bt) { $kort += ('Beste posttijd: ' + $bt + '.') }
         $kort += $geleerd
         if ((Get-KanaalProfiel).Doel -eq 'geld') {
@@ -2656,7 +2658,7 @@ function Get-YouTubeStats {
             $uur = -1; $dag = ''
             if ($s.datum) { try { $dt = [datetime]::ParseExact([string]$s.datum, 'yyyy-MM-dd HH:mm', [Globalization.CultureInfo]::InvariantCulture); $uur = $dt.Hour; $dag = $dt.ToString('ddd', [Globalization.CultureInfo]'nl-NL') } catch { } }
             $game = Get-GameFromText ([string]$v.snippet.description)
-            $row = [pscustomobject]@{ Key = [string]$ids[$v.id]; IgViews = 0; IgKijk = 0.0; Titel = $v.snippet.title; Game = $game; Uur = $uur; Dag = $dag; Views = [int]$v.statistics.viewCount; Likes = [int]$v.statistics.likeCount; Id = $v.id
+            $row = [pscustomobject]@{ Key = [string]$ids[$v.id]; IgViews = 0; IgKijk = 0.0; IgDelen = 0; Oud = $(if ($uur -ge 0) { ((Get-Date) - $dt).TotalDays } else { -1 }); Titel = $v.snippet.title; Game = $game; Uur = $uur; Dag = $dag; Views = [int]$v.statistics.viewCount; Likes = [int]$v.statistics.likeCount; Id = $v.id
                 AnViews = 0; Engaged = 0; Procent = 0.0; Delen = 0; Abonnees = 0
                 Soort = [string]$s.soort; Label = [string]$s.label; Score = $(if ($null -ne $s.score -and [string]$s.score -ne '') { [int]$s.score } else { -1 }); Gekozen = [bool]$s.gekozen
                 Start = $(if ($s.PSObject.Properties.Name -contains 'teaser') { if ($s.teaser) { 'hoogtepunt eerst' } else { 'direct bij de actie' } } else { '' })
@@ -2690,12 +2692,13 @@ function Get-InstaUitleg([string]$m) {
     return ('lukte nu niet (' + $m.Trim() + ').')
 }
 function Get-InstaReelCijfers([string]$token, [string]$basis, [string]$mediaId) {
-    $r = Invoke-RestMethod -TimeoutSec 60 -Uri ($basis + '/' + $MetaVersie + '/' + $mediaId + '/insights') -Body @{ metric = 'views,ig_reels_avg_watch_time'; access_token = $token }
-    $uit = @{ Views = 0; KijkSec = 0.0 }
+    $r = Invoke-RestMethod -TimeoutSec 60 -Uri ($basis + '/' + $MetaVersie + '/' + $mediaId + '/insights') -Body @{ metric = 'views,ig_reels_avg_watch_time,shares'; access_token = $token }
+    $uit = @{ Views = 0; KijkSec = 0.0; Delen = 0 }
     foreach ($m in @($r.data)) {
         $w = @($m.values)[0].value
         if ([string]$m.name -eq 'views') { $uit.Views = [int]$w }
         elseif ([string]$m.name -eq 'ig_reels_avg_watch_time') { $uit.KijkSec = [double]$w / 1000.0 }
+        elseif ([string]$m.name -eq 'shares') { $uit.Delen = [int]$w }
     }
     return $uit
 }
@@ -2707,17 +2710,80 @@ function Add-InstaCijfers($rows) {
     $token = Get-InstaToken
     if (-not $token) { return }
     $basis = Get-InstaBasis (Get-Koppeling $InstaFile)
-    foreach ($r in ($metInsta | Select-Object -First 50)) {
+    # De nieuwste 100. Een Reel die je zelf van Instagram haalde geeft een fout: die overslaan. Geen toestemming, of
+    # 3 fouten achter elkaar: stoppen.
+    $mis = 0
+    foreach ($r in ($metInsta | Sort-Object { [string]$script:Done[$_.Key].datum } -Descending | Select-Object -First 100)) {
         $s = $script:Done[$r.Key]
-        try { $c = Get-InstaReelCijfers $token $basis ([string]$s.instagram) }
-        catch { $script:InstaFout = Get-InstaUitleg ([string]$_.ErrorDetails.Message + ' ' + $_.Exception.Message); Write-Log ('Instagram-cijfers: ' + $script:InstaFout); break }
+        try { $c = Get-InstaReelCijfers $token $basis ([string]$s.instagram); $mis = 0 }
+        catch {
+            $uitleg = Get-InstaUitleg ([string]$_.ErrorDetails.Message + ' ' + $_.Exception.Message); $mis++
+            Write-Log ('Instagram-cijfers: ' + $uitleg)
+            if ($mis -ge 3 -or $uitleg -like 'nog geen toestemming*') { $script:InstaFout = $uitleg; break }
+            continue
+        }
         $duur = 0.0; if ($s.PSObject.Properties.Name -contains 'duur') { $duur = [double]$s.duur }
-        $r.IgViews = $c.Views; $r.IgKijk = [math]::Round($c.KijkSec, 1)
+        $r.IgViews = $c.Views; $r.IgKijk = [math]::Round($c.KijkSec, 1); if ($r.PSObject.Properties.Name -contains 'IgDelen') { $r.IgDelen = $c.Delen }
         if ($c.Views -gt 0 -and $duur -gt 0) {
             $deel = [math]::Min(1.0, $c.KijkSec / $duur)
             $r.AnViews += $c.Views; $r.Engaged += [int][math]::Round($c.Views * $deel)
         }
     }
+}
+
+# ---------------------------------------------------------------- conclusie: pak je views op Instagram, en met wat?
+# Bij een klein kanaal blijven de meeste Reels op ongeveer hetzelfde aantal hangen en halen een paar uitschieters
+# de helft van alle weergaven. Een gewoon gemiddelde zegt dan niets over een groep. Daarom: de middelste Reel, het
+# aantal uitschieters, en bij gesprekken tegen actie een vergelijking op verhouding (logaritme) met een controle
+# of het verschil groter is dan toeval.
+$InstaGesprek = @('praten met anderen', 'druk gesprek met elkaar')
+$InstaActie = @('lachen of gillen', 'dood met reactie')
+$InstaNodig = 8        # zoveel Reels per groep voor een oordeel
+$InstaMinDagen = 3     # jongere Reels lopen nog
+function Get-Middelste($getallen) {
+    $s = @(@($getallen) | ForEach-Object { [double]$_ } | Sort-Object)
+    if (-not $s.Count) { return 0 }
+    $h = [int][math]::Floor($s.Count / 2)
+    if ($s.Count % 2) { return $s[$h] } else { return ($s[$h - 1] + $s[$h]) / 2 }
+}
+function Get-LogStand($rijen) {
+    $l = @(@($rijen) | ForEach-Object { [math]::Log([double]$_.IgViews + 1) })
+    $gem = ($l | Measure-Object -Average).Average
+    $som = 0.0; foreach ($x in $l) { $som += ($x - $gem) * ($x - $gem) }
+    return @{ N = $l.Count; Gem = $gem; Fout2 = $(if ($l.Count -gt 1) { $som / ($l.Count - 1) / $l.Count } else { 0.0 }) }
+}
+function Get-InstaConclusie($rows) {
+    $ig = @(@($rows) | Where-Object { [int]$_.IgViews -gt 0 -and [double]$_.Oud -ge $InstaMinDagen })
+    if (-not $ig.Count) { return $null }
+    $mid = Get-Middelste @($ig | ForEach-Object { $_.IgViews })
+    $totaal = ($ig | Measure-Object IgViews -Sum).Sum
+    $uitsch = @($ig | Where-Object { [int]$_.IgViews -ge 2 * $mid } | Sort-Object IgViews -Descending)
+    $ges = @($ig | Where-Object { $InstaGesprek -contains [string]$_.Soort }); $act = @($ig | Where-Object { $InstaActie -contains [string]$_.Soort })
+    $t = New-Object System.Collections.Generic.List[string]
+    $t.Add(('Je middelste Reel haalt {0} weergaven ({1} Reels van {2} dagen of ouder, samen {3}).' -f [int]$mid, $ig.Count, $InstaMinDagen, (Format-Aantal ([int64]$totaal))))
+    if ($uitsch.Count) {
+        $deel = [int][math]::Round(100.0 * ($uitsch | Measure-Object IgViews -Sum).Sum / $totaal)
+        $t.Add(('{0} uitschieters (minstens 2 keer zoveel) halen samen {1}% van alle weergaven. De beste: "{2}" met {3}.' -f $uitsch.Count, $deel, [string]$uitsch[0].Titel, $uitsch[0].IgViews))
+    } else { $t.Add('Er zijn geen uitschieters: alle Reels blijven rond hetzelfde aantal hangen.') }
+    $oordeel = ''
+    if ($ges.Count -lt $InstaNodig -or $act.Count -lt $InstaNodig) {
+        $t.Add(('Gesprekken of actie: nog geen oordeel. Nodig zijn {0} Reels van elk (nu {1} gesprekken en {2} met een lach, gil of dood).' -f $InstaNodig, $ges.Count, $act.Count))
+    } else {
+        $a = Get-LogStand $ges; $b = Get-LogStand $act
+        $verh = [math]::Exp($a.Gem - $b.Gem); $fout = [math]::Sqrt($a.Fout2 + $b.Fout2)
+        $duidelijk = ([math]::Abs($a.Gem - $b.Gem) -ge 2 * $fout)
+        $getal = ('middelste gesprek {0}, middelste actieclip {1}' -f [int](Get-Middelste @($ges | ForEach-Object { $_.IgViews })), [int](Get-Middelste @($act | ForEach-Object { $_.IgViews })))
+        if ($duidelijk -and $verh -ge 1.25) { $oordeel = 'beter'; $t.Add(('Ja, met gesprekken pak je views: ze lopen beter dan actieclips ({0}). Kliplab geeft goede gesprekken nu een hogere score.' -f $getal)) }
+        elseif ($duidelijk -and $verh -le 0.8) { $oordeel = 'slechter'; $t.Add(('Nee, gesprekken lopen slechter dan actieclips ({0}). Kliplab is er nu strenger op.' -f $getal)) }
+        else { $oordeel = 'gelijk'; $t.Add(('Gesprekken en actieclips lopen ongeveer gelijk ({0}). Het verschil kan toeval zijn.' -f $getal)) }
+        $kg = @($ges | Where-Object { [double]$_.IgKijk -gt 0 }); $ka = @($act | Where-Object { [double]$_.IgKijk -gt 0 })
+        if ($kg.Count -and $ka.Count) {
+            $nl = [Globalization.CultureInfo]'nl-NL'
+            $t.Add(('Kijktijd: gesprekken {0} s, actieclips {1} s. Doorgestuurd: {2} en {3} keer.' -f ([math]::Round(($kg | Measure-Object IgKijk -Average).Average, 1)).ToString($nl), ([math]::Round(($ka | Measure-Object IgKijk -Average).Average, 1)).ToString($nl), [int]($ges | Measure-Object IgDelen -Sum).Sum, [int]($act | Measure-Object IgDelen -Sum).Sum))
+        }
+    }
+    return [ordered]@{ datum = (Get-Date).ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture); reels = $ig.Count; middelste = [int]$mid; uitschieters = $uitsch.Count
+        gesprekken = $ges.Count; acties = $act.Count; oordeel = $oordeel; conclusie = $t.ToArray() }
 }
 
 # "Bleef kijken": van alle keren dat een clip in beeld kwam, hoe vaak keek iemand verder dan het begin (in %).
@@ -2826,6 +2892,9 @@ function Update-Geleerd($rows) {
         # De populaire Shorts (Update-Trends) staan ook in geleerd.json: die laten staan.
         $oud = Lees-GeleerdBestand
         if ($oud -and $oud.trends) { $g['trends'] = $oud.trends }
+        # Instagram: de nieuwe conclusie, of (cijfers ophalen lukte nu niet) de vorige.
+        $ic = Get-InstaConclusie $rows
+        if ($ic) { $g['instagram'] = $ic } elseif ($oud -and $oud.instagram) { $g['instagram'] = $oud.instagram }
         Save-GeleerdBestand $g
     } catch { Write-Log ('Geleerd bewaren lukte niet: ' + $_.Exception.Message) }
     return $g
@@ -2988,6 +3057,11 @@ function Format-Stats($rows) {
     $rows = @($rows)
     $sb = New-Object System.Text.StringBuilder
     [void]$sb.AppendLine((('Cijfers van {0} clips die met ' + $MerkDe + ' zijn gepost:') -f $rows.Count))
+    $ic = Get-InstaConclusie $rows
+    if ($ic) {
+        [void]$sb.AppendLine(); [void]$sb.AppendLine('Conclusie Instagram:')
+        foreach ($r in $ic.conclusie) { [void]$sb.AppendLine('  ' + $r) }
+    }
     $advies = New-Object System.Collections.Generic.List[string]
     $metAn = @($rows | Where-Object { [int]$_.AnViews -gt 0 })
     if ($metAn.Count) {

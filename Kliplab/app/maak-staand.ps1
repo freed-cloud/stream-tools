@@ -638,7 +638,7 @@ function Vraag-Claude([string]$sleutel, [string]$pad, [double]$start, [double]$e
     if ($titelInfo) { $extra = ' De clip heet al "' + $titelInfo.Titel + '" en komt uit de game ' + $titelInfo.Game + '.' }
     $gezegdDeel = ''
     if ($gezegd) {
-        if ($gezegd.Length -gt 700) { $gezegd = $gezegd.Substring(0, 700) + '...' }
+        if ($gezegd.Length -gt 2500) { $gezegd = $gezegd.Substring(0, 2500) + '...' }
         $gezegdDeel = "`n`nDit wordt er in de clip gezegd (automatisch uitgeschreven, kan fouten bevatten): `"" + ($gezegd -replace '"', "'") + '"'
     }
     $vraag = @"
@@ -647,21 +647,23 @@ Dit zijn 6 beelden, verspreid over een clip van $([Math]::Round($eind - $start))
 Beoordeel of de clip geschikt is voor TikTok, Instagram Reels en YouTube Shorts. Saai (overslaan) is de clip als:
 - het grootste deel alleen een wachtrij-, laad-, menu-, PlayStation-menu-, telefoonmenu- of kaartscherm laat zien, of
 - er niets gebeurt (vrijwel hetzelfde beeld, geen actie), of er niemand achter de webcam zit en er ook in het spel niets gebeurt, of
-- er niets grappigs, spannends of verrassends gebeurt: geen lach, geen schrik, geen fail, geen ruzie of gekke actie, geen knappe actie, geen grappige opmerking, of
+- er niets grappigs, spannends of verrassends gebeurt: geen lach, geen schrik, geen fail, geen ruzie of gekke actie, geen knappe actie, geen grappige opmerking en ook geen goed gesprek, of
 - een onbekende kijker het zonder uitleg niet snapt: je moet de rest van de stream gezien hebben, of het is een grapje dat alleen vaste kijkers begrijpen, of
 - er geen duidelijke clou is: een goede clip heeft een aanleiding, loopt op, heeft een hoogtepunt en houdt daarna op, of
 - hij niet gezinsvriendelijk is (bloed, lijken, seksueel getinte scenes, grof taalgebruik).
-Twijfel je, noem hem dan saai: liever een clip minder dan een saaie clip. Alleen clips waar een onbekende kijker echt om lacht of van schrikt maken kans op views.
+Twijfel je, noem hem dan saai: liever een clip minder dan een saaie clip. Een clip zonder actie is NIET saai als het gesprek zelf goed is: een verrassend antwoord, een meningsverschil, een herkenbaar moment tussen papa en mama, een gek verhaal of een grappige opmerking. Lees daarvoor alles wat er gezegd wordt, van begin tot eind.
+
+Geef het gesprek apart een cijfer van 1 tot 10. Let op: snapt een onbekende kijker waar het over gaat, is er spanning of verrassing, reageren ze op elkaar, en komt er een clou? (1 = los gepraat zonder begin of eind, 6 = leuk genoeg om af te kijken, 10 = dit stuur je door.) Wordt er bijna niets gezegd, geef dan 1. Schrijf er een eerlijke conclusie bij: wat maakt het gesprek sterk of zwak.
 
 Schrijf ook een hooktekst: die staat groot in beeld in de eerste 3 seconden en moet kijkers laten blijven kijken. 3 tot 6 woorden, Nederlands, gezinsvriendelijk, zonder emoji en zonder hashtags. Maak hem clipbait-sterk, zoals de grote gaming-clipaccounts: een open lus waardoor je de clip MOET afkijken (bijvoorbeeld "Hij had dit NIET verwacht", "Wacht op het einde...", "Waarom deed ze dit?!"). Een woord in hoofdletters mag. Verklap de afloop niet, maar beloof alleen wat er echt in de clip gebeurt (geen nep). Speel in op wat de spelers tegen of met elkaar doen.
 $(Hook-Opdracht $hookSoort)$(Trend-Deel $(if ($titelInfo) { [string]$titelInfo.Game } else { '' }))
 Geef de clip ook een cijfer van 1 tot 10: hoe groot is de kans dat een onbekende kijker hem helemaal afkijkt en doorstuurt naar iemand? En apart een cijfer van 1 tot 10 voor hoe grappig of spannend het moment echt is (1 = er gebeurt niets bijzonders, 10 = iedereen ligt dubbel of schrikt zich rot). Wees streng.
 
 Antwoord ALLEEN met JSON, zonder uitleg eromheen:
-{"saai": true of false, "reden": "korte Nederlandse reden in eenvoudige taal (bij saai)", "game": "naam van de game", "tekst": "korte, grappige, gezinsvriendelijke Nederlandse onderschrift die past bij wat er gebeurt, mag 1 of 2 emoji bevatten, en eindigt met een korte vraag aan de kijker of een oproep om de clip door te sturen", "hashtags": "5 tot 8 hashtags met spaties ertussen, waaronder $(if ($kanaalTag) { $kanaalTag + ' en ' })de naam van de game", "hook": "hooktekst", "hooksoort": "vraag, schok, uitspraak of herkenning", "viraal": cijfer van 1 tot 10, "grappig": cijfer van 1 tot 10, "kernwoorden": "2 tot 5 losse woorden die letterlijk gezegd worden en het belangrijkst of grappigst zijn (die komen groot en in kleur in de ondertitels), met spaties ertussen; leeg als er niets gezegd wordt", "waarom": "een korte zin waarom die cijfers"}
+{"saai": true of false, "reden": "korte Nederlandse reden in eenvoudige taal (bij saai)", "game": "naam van de game", "tekst": "korte, grappige, gezinsvriendelijke Nederlandse onderschrift die past bij wat er gebeurt, mag 1 of 2 emoji bevatten, en eindigt met een korte vraag aan de kijker of een oproep om de clip door te sturen", "hashtags": "5 tot 8 hashtags met spaties ertussen, waaronder $(if ($kanaalTag) { $kanaalTag + ' en ' })de naam van de game", "hook": "hooktekst", "hooksoort": "vraag, schok, uitspraak of herkenning", "viraal": cijfer van 1 tot 10, "grappig": cijfer van 1 tot 10, "gesprek": cijfer van 1 tot 10, "conclusie": "een of twee korte zinnen over het gesprek, in eenvoudige taal", "kernwoorden": "2 tot 5 losse woorden die letterlijk gezegd worden en het belangrijkst of grappigst zijn (die komen groot en in kleur in de ondertitels), met spaties ertussen; leeg als er niets gezegd wordt", "waarom": "een korte zin waarom die cijfers"}
 "@
     $inhoud += @{ type = 'text'; text = $vraag }
-    $body = @{ model = $claudeModel; max_tokens = 700; messages = @(@{ role = 'user'; content = $inhoud }) } | ConvertTo-Json -Depth 10 -Compress
+    $body = @{ model = $claudeModel; max_tokens = 1000; messages = @(@{ role = 'user'; content = $inhoud }) } | ConvertTo-Json -Depth 10 -Compress
     try {
         $antwoord = Invoke-RestMethod -Method Post -Uri 'https://api.anthropic.com/v1/messages' -TimeoutSec 120 `
             -Headers @{ 'x-api-key' = $sleutel; 'anthropic-version' = '2023-06-01' } `
@@ -1219,6 +1221,41 @@ function Bereken-Score($vi, $oordeel) {
     else { $s = 0.35 * $hook + 0.30 * $piek + 0.15 * $spraak + 0.20 * $lengte }
     return [int][Math]::Round(100 * $s)
 }
+# Het cijfer voor het gesprek (0 tot 10): van Claude als die meekijkt, anders van Kliplab zelf (viraal.py, op basis
+# van wat er gezegd wordt). -1 = niet beoordeeld.
+function Gesprek-Cijfer($vi, $oordeel) {
+    if ($oordeel -and [string]$oordeel.gesprek -match '^\d+([.,]\d+)?$') { return [Math]::Max(0.0, [Math]::Min(10.0, [double](([string]$oordeel.gesprek) -replace ',', '.'))) }
+    if ($vi -and $vi.gesprek -and $null -ne $vi.gesprek.cijfer) { return [double]$vi.gesprek.cijfer }
+    return -1.0
+}
+# Is dit een clip waarin het gesprek telt? De zoeker koos hem om het praten, of er is geen lach of gil gevonden.
+$GesprekSoorten = @('praten met anderen', 'druk gesprek met elkaar')
+function Is-GesprekClip($vi, [string]$soort) {
+    return (($GesprekSoorten -contains $soort) -or ($vi -and [string]$vi.keuze -eq 'rustig'))
+}
+# Score voor een gesprek: vanaf 6 van de 10 is het label Goed. Zolang de Instagram-cijfers niet laten zien dat
+# gesprekken goed lopen, wordt een gesprek nooit Top (Top gaat op de beste posttijd voor).
+function Gesprek-Score([double]$cijfer, [string]$instagram = '') {
+    if ($cijfer -lt 0) { return -1 }
+    $s = 10 + 6 * $cijfer; $hoogste = 69
+    if ($instagram -eq 'beter') { $s += 8; $hoogste = 85 } elseif ($instagram -eq 'slechter') { $s -= 8 }
+    return [int][Math]::Round([Math]::Max(0, [Math]::Min($hoogste, $s)))
+}
+# De conclusie over een gesprek in gewone taal (staat bij de clip in Kliplab).
+function Gesprek-Conclusie([double]$cijfer, $vi, $oordeel) {
+    if ($cijfer -lt 0) {
+        if ($vi -and $vi.gesprek) { return 'Gesprek niet beoordeeld: te weinig goed verstaan.' }
+        return ''
+    }
+    $t = 'Gesprek: ' + [Math]::Round($cijfer).ToString() + ' van 10.'
+    if ($oordeel -and [string]$oordeel.gesprek -and [string]$oordeel.conclusie) { return ($t + ' ' + ([string]$oordeel.conclusie -replace '\s+', ' ').Trim()) }
+    if ($vi -and $vi.gesprek) {
+        $g = @($vi.gesprek.goed | Where-Object { $_ }); $m = @($vi.gesprek.mist | Where-Object { $_ })
+        if ($g.Count) { $t += ' Goed: ' + ($g -join ', ') + '.' }
+        if ($m.Count) { $t += ' Zwak: ' + ($m -join ', ') + '.' }
+    }
+    return $t
+}
 function Score-Label([int]$s) { if ($s -lt 0) { return '' } elseif ($s -ge 70) { return 'Top' } elseif ($s -ge 45) { return 'Goed' } else { return 'Zwak' } }
 
 # ---------- verwerkt.txt bijwerken ----------
@@ -1506,7 +1543,7 @@ foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $M
             if (-not $reden) { $reden = 'volgens Claude gebeurt er te weinig' }
         }
         # Streng op echt grappige of spannende momenten: een 1 of 2 gaat er niet in.
-        elseif ($oordeel -and $oordeel.PSObject.Properties.Name -contains 'grappig' -and [string]$oordeel.grappig -match '^\d+(\.\d+)?$' -and [double]$oordeel.grappig -le 2) {
+        elseif ($oordeel -and $oordeel.PSObject.Properties.Name -contains 'grappig' -and [string]$oordeel.grappig -match '^\d+(\.\d+)?$' -and [double]$oordeel.grappig -le 2 -and (Gesprek-Cijfer $null $oordeel) -lt 6) {
             $reden = 'volgens Claude niet grappig of spannend genoeg (' + [string]$oordeel.grappig + ' van 10)'
         }
     }
@@ -1523,6 +1560,15 @@ foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $M
         Zeg ('  Saai, overgeslagen: ' + $n + ' (' + $reden + ')'); continue
     }
     $score = Bereken-Score $vi $oordeel
+    # Gesprekken: de gewone score zoekt lachen en gillen. Is het gesprek zelf goed, dan telt die score.
+    $gesprek = -1.0; $conclusie = ''
+    if (Is-GesprekClip $vi $(if ($mi) { [string]$mi.Soort } else { '' })) {
+        $gesprek = Gesprek-Cijfer $vi $oordeel
+        $igOordeel = ''; $lg = Lees-Geleerd; if ($lg -and $lg.instagram) { $igOordeel = [string]$lg.instagram.oordeel }
+        $score = [Math]::Max($score, (Gesprek-Score $gesprek $igOordeel))
+        $conclusie = Gesprek-Conclusie $gesprek $vi $oordeel
+        if ($conclusie) { Zeg ('  ' + $conclusie) }
+    }
     if ($menuDeel -ge 0.25 -and $score -gt 40) { $score = 40 }   # veel menu in beeld: Zwak, gaat niet vanzelf online
     $label = Score-Label $score
     $hook = ''
@@ -1730,6 +1776,7 @@ foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $M
         claude = $(if ($oordeel -and $null -ne $oordeel.viraal) { [string]$oordeel.viraal } else { '' })
         grappig = $(if ($oordeel -and $oordeel.PSObject.Properties.Name -contains 'grappig') { [string]$oordeel.grappig } else { '' })
         waarom = $(if ($oordeel) { [string]$oordeel.waarom } else { '' })
+        gesprek = $(if ($gesprek -ge 0) { [string][Math]::Round($gesprek) } else { '' }); conclusie = $conclusie
         keuze = $(if ($vi) { [string]$vi.keuze } else { '' }); gemaakt = (Get-Date).ToString('yyyy-MM-dd HH:mm', $inv)
         twitch = $twitch
         rustig = [bool]$rustig; telefoon = $telKeuze; ronde = $telRonde

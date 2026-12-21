@@ -142,7 +142,12 @@ def analyseer(x):
     # Rustig: er wordt niet gepraat en het is duidelijk zachter dan gewoon praten (dus ook geen harde actie
     # in het spel). Zulke stukken mag de clip overslaan, zoals een clipper de dode lucht eruit knipt.
     rust = ((sp < 0.5) & (db5 < basis - 6.0)).astype(np.float32)
-    return {"interesse": [float(v) for v in interesse], "lach": [float(v) for v in glad(lach, PER_SEC)],
+    # Lage en hoge stem (zelfde grenzen als zoek_momenten.py): zo ziet het gesprek-cijfer of er twee mensen praten.
+    stem2 = sp_f & (harm > 0.5)
+    laag = (stem2 & (f0 < 165)).reshape(m, 5).mean(1)
+    hoog = (stem2 & (f0 > 185)).reshape(m, 5).mean(1)
+    return {"laag": [float(v) for v in laag], "hoog": [float(v) for v in hoog],
+            "interesse": [float(v) for v in interesse], "lach": [float(v) for v in glad(lach, PER_SEC)],
             "luid": [float(v) for v in luid], "sp": [float(v) for v in sp], "rust": [float(v) for v in rust],
             "spraakbron": bron}
 
@@ -355,6 +360,102 @@ def kenmerken_voor_score(a, plan):
     }
 
 
+# ----------------------------------------------------------------------------- gesprek
+# Een clip zonder lach of gil kan toch een goed gesprek zijn. Dit cijfer (0 tot 10) kijkt naar wat er gezegd
+# wordt en hoe: inhoud, vraag en antwoord, tegenspraak, twee stemmen, een sterk begin en een sterk einde.
+# Het zijn regels, geen begrip: of een grap echt leuk is weet alleen Claude (met een sleutel) of de streamer zelf.
+VULWOORDEN = {"uh", "uhm", "eh", "ehm", "hm", "hmm", "mm", "ah", "oh", "o", "ja", "ok", "oke", "oké", "nou", "dus", "zo",
+              "en", "maar", "of", "de", "het", "een", "is", "ik", "je", "jij", "we", "wij", "hij", "ze", "die", "dat", "dit",
+              "er", "in", "op", "te", "van", "met", "om", "aan", "ook", "wel", "nog", "al", "toch", "even", "gewoon", "he",
+              "hè", "hé", "ben", "bent", "heb", "hebt", "heeft", "was", "niet", "als", "dan", "voor", "naar", "bij"}
+VRAAGWOORDEN = {"wat", "waarom", "hoe", "wie", "waar", "wanneer", "welke", "hoezo", "waarvoor"}
+TEGENSPRAAK = {"nee", "neee", "nietes", "welles", "hoezo", "nooit", "onzin", "echt", "serieus", "waarom", "stop", "liegen",
+               "lieg", "beloofd", "schuld", "fout", "jouw", "zei", "zeg", "luister", "wacht"}
+STERK = {"help", "dood", "wow", "omg", "boem", "nooit", "kapot", "rennen", "schiet", "schieten", "nee", "stop", "wacht",
+         "gek", "serieus", "geheim", "bang", "ruzie", "betrapt", "vergeten", "raad"}
+
+
+def _vorm(w):
+    return re.sub(r"[^\w*]", "", w.lower())
+
+
+def zinnen(woorden):
+    """Woorden naar zinnen: een zin stopt bij . ! ? of bij een pauze van 0,8 s."""
+    uit, nu = [], []
+    for w in woorden:
+        if nu and w["s"] - nu[-1]["e"] >= 0.8:
+            uit.append(nu); nu = []
+        nu.append(w)
+        if re.search(r"[.!?\u2026]$", w["w"]):
+            uit.append(nu); nu = []
+    if nu:
+        uit.append(nu)
+    return uit
+
+
+def beurten(laag, hoog):
+    """Hoe vaak wisselt een lage en een hoge stem elkaar af (elke beurt minstens 0,4 s)?"""
+    reeks = []
+    for l, h in zip(laag, hoog):
+        k = "l" if l > max(h, 0.3) else "h" if h > max(l, 0.3) else None
+        if k is None:
+            continue
+        if reeks and reeks[-1][0] == k:
+            reeks[-1][1] += 1
+        else:
+            reeks.append([k, 1])
+    lang = [k for k, n in reeks if n >= 4]
+    return sum(1 for a, b in zip(lang, lang[1:]) if a != b)
+
+
+def gesprek_cijfer(woorden, laag=(), hoog=(), start=0.0, eind=None, reactie_eind=False):
+    """Cijfer 0-10 voor het gesprek tussen start en eind (seconden), met wat goed is en wat mist.
+    cijfer None = niet te beoordelen (te weinig verstaan)."""
+    eind = eind if eind is not None else (woorden[-1]["e"] if woorden else 0.0)
+    ws = [w for w in woorden if start - 0.05 <= w["s"] < eind]
+    if len(ws) < 12 or sum(w.get("p", 1.0) for w in ws) / len(ws) < 0.55:
+        return {"cijfer": None, "goed": [], "mist": ["niet goed genoeg te verstaan"]}
+    duur = max(1.0, eind - start)
+    zin = zinnen(ws)
+    vormen = [_vorm(w["w"]) for w in ws]
+    inhoud = {v for v in vormen if len(v) > 2 and v not in VULWOORDEN}
+    goed, mist, punten = [], [], 0.0
+
+    def tel(deel, gewicht, naam, zonder=""):
+        nonlocal punten
+        deel = max(0.0, min(1.0, deel))
+        punten += deel * gewicht
+        if deel >= 0.6:
+            goed.append(naam)
+        elif deel < 0.3 and zonder:
+            mist.append(zonder)
+
+    def is_vraag(z):
+        return z[-1]["w"].endswith("?") or (len(z) >= 3 and _vorm(z[0]["w"]) in VRAAGWOORDEN)
+
+    # Inhoud: genoeg eigen woorden en vlot gepraat (ongeveer 1 eigen woord per seconde is vol).
+    tel(len(inhoud) / duur, 2.0, "er wordt echt iets verteld", "weinig inhoud")
+    # Vraag en antwoord: een vraag waar binnen 3 seconden iemand op reageert.
+    va = sum(1 for a, b in zip(zin, zin[1:]) if is_vraag(a) and b[0]["s"] - a[-1]["e"] <= 3.0)
+    tel(va / 2.0, 2.0, "vraag en antwoord", "geen vraag met antwoord")
+    # Tegenspraak of verbazing.
+    tel(sum(1 for v in vormen if v in TEGENSPRAAK) / 4.0, 1.5, "tegenspraak of verbazing", "geen botsing of verrassing")
+    # Twee stemmen die elkaar afwisselen.
+    a0, a1 = int(start * PER_SEC), int(eind * PER_SEC)
+    tel(beurten(list(laag)[a0:a1], list(hoog)[a0:a1]) / 4.0, 1.5, "jullie wisselen elkaar af", "vooral een stem")
+
+    def pakkend(z):
+        return is_vraag(z) or z[-1]["w"].endswith("!") or any(_vorm(w["w"]) in STERK for w in z)
+
+    # Begin: in de eerste 3 seconden een vraag, uitroep of sterk woord. Direct praten telt half.
+    vroeg = [z for z in zin if z[0]["s"] - start <= 3.0]
+    tel(1.0 if any(pakkend(z) for z in vroeg) else 0.5 if ws[0]["s"] - start <= 1.0 else 0.0, 1.5,
+        "pakkend begin", "traag begin")
+    # Einde: de laatste zin is een vraag, uitroep of sterk woord, of er wordt aan het eind op gereageerd.
+    tel(1.0 if reactie_eind or pakkend(zin[-1]) else 0.0, 1.5, "sterk einde", "geen clou aan het eind")
+    return {"cijfer": int(round(punten)), "goed": goed, "mist": mist}
+
+
 # ----------------------------------------------------------------------------- ondertitels
 def is_verzinsel(tekst):
     t = tekst.strip().lower()
@@ -477,6 +578,10 @@ def main():
                 woorden = [dict(w, w=plak_af(w["w"])) for w in ruw if not is_verzinsel(w["w"])]
             else:
                 woorden, uit["ondertitel_model"] = schrijf_uit_veilig(x, a.model, a.taal, a.prompt)
+            p0, p1 = plan["start"], plan["eind"]
+            staart = an["interesse"][max(p0, p1 - 40):p1]
+            uit["gesprek"] = gesprek_cijfer(woorden, an["laag"], an["hoog"], p0 / PER_SEC, p1 / PER_SEC,
+                                            bool(staart) and max(staart) >= 0.25)
             uit["woorden"] = [dict(w, s=round(S + w["s"], 2), e=round(S + w["e"], 2)) for w in woorden]
         except Exception as e:
             uit["ondertitel_fout"] = ("%s: %s" % (type(e).__name__, e))[:300]

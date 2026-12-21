@@ -19,7 +19,9 @@ Nagekeken op de pc (21 december, alleen gelezen): 237 staande clips in `Clips vo
 ## 2. Betrouwbaarheid
 
 - [x] Clips met label Zwak: Kliplab zegt nu waarom (geen lach, gil of harde roep gehoord, veel menu, laag cijfer van Claude, of start en hoogtepunt niet sterk genoeg). Het tabblad Viraal zei ten onrechte dat ze allemaal onder het minimum van 30 zaten.
-- [ ] Keuze van Freddy: in `verwerkt.txt` is ongeveer 1 op de 4 scores Zwak (88 van 340, met opnieuw gemaakte clips erbij). De score kijkt vooral naar lachen en gillen, dus een clip met alleen een goed gesprek komt bijna nooit boven de 45. Moeten gesprekken een eerlijkere kans krijgen? Eerst vergelijken met de kijkcijfers (Cijfers).
+- [x] Freddy wil dat gesprekken diep beoordeeld worden: eigen cijfer (0 tot 10) met conclusie per clip, en een conclusie uit de Instagram-cijfers die de score bijstuurt.
+- [ ] Gesprek-cijfer ijken met echte uitgeschreven clips. De regels zonder Claude zijn nog maar op een echte clip nagekeken.
+- [ ] Clips die al klaarstaan krijgen pas een gesprek-cijfer als ze opnieuw gemaakt worden. Kan dat zonder de video opnieuw te maken?
 - [ ] Of de herkenning zelf lachen mist, is niet te meten aan de klare clips: het geluid daarin is al gelijkgetrokken. Daar zijn de originele opnames voor nodig.
 - [ ] Hooktekst bij een clip zonder hoogtepunt kan te veel beloven ("Deze lachbui in Arma Reforger..." bij score 33). Nakijken in `clip-titel.ps1`.
 - [x] Heel lange teksten: de clip werd elke minuut opnieuw geweigerd door de server. De telefoon krijgt nu een ingekorte tekst; het tekstbestand blijft heel.
