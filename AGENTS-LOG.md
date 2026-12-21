@@ -61,3 +61,11 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 - Veranderd: keuzes en vinkjes van tijdens een ronde blijven staan, keuzes van de telefoon worden eerst op de pc bewaard en dan pas afgemeld, en er is een vorige versie van `telefoon.json` als vangnet.
 - Agents: deze run geen agent aangepast.
 - Kon niet: andere projecten koppelen (een geplande run mag geen repo's toevoegen) en de mappen op de pc openen (niet gekoppeld in deze sessie).
+
+## 2026-12-21 (run 21:11)
+
+- Project: Kliplab (server en telefoonapp), zelfde branch en pull request (#63).
+- Gevonden: videolinks verlopen na 6 uur, maar de telefoonapp hield de oude link vast zolang hij open bleef. Nagebootst in een browser: na 7 uur bleef de link verlopen, ook na Vernieuwen. Kan een deel zijn van "de app toont geen filmpjes".
+- Veranderd: oude links worden vervangen, een video die niet laadt geeft een melding met Opnieuw laden, en elke versie van een clip heeft een eigen plek in de opslag. Server-README bijgewerkt.
+- Agents: deze run geen agent aangepast. De voorstellen voor Wekelijks streamplan (run 13:11) en Socials (run 17:12) wachten nog op Freddy.
+- Kon niet: andere projecten koppelen (add_repo ontbreekt) en de mappen op de pc openen (niet gekoppeld in deze sessie).

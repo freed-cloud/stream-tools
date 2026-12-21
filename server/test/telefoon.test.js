@@ -149,6 +149,65 @@ test('keuzes gaan als opdracht naar de pc; nieuwe versie is weer te keuren', asy
   assert.equal((await route(post('/telefoon/keuze', { naam: '../x', keuze: 'goed' }, s), env)).status, 400);
 });
 
+// Workers KV geeft na overschrijven of wissen nog een tijdje de oude waarde terug. Nagebootst: eenmaal gelezen = onthouden.
+function traagKV() {
+  const kv = nepKV(), gelezen = new Map();
+  return { ...kv, async get(k, type) { if (gelezen.has(k)) return gelezen.get(k); const v = await kv.get(k, type); if (v) gelezen.set(k, v); return v; } };
+}
+const eersteClip = async (env, s) => (await (await route(get('/telefoon/clips', s), env)).json()).clips[0];
+const beeld = async (env, link) => new Uint8Array(await (await route(get(link), env)).arrayBuffer());
+
+test('nieuwe versie van een clip: meteen de nieuwe video, ook als KV de oude nog onthoudt', async () => {
+  const kv = traagKV();
+  const env = { DB: nepD1(), ACCOUNT_SLEUTEL: sleutel, CLIPS_KV: kv };
+  const s = await sessie(env);
+  await route(upload(NAAM, s, mp4(3000, 1)), env);
+  assert.deepEqual(await beeld(env, (await eersteClip(env, s)).video), mp4(3000, 1));
+  await route(upload(NAAM, s, mp4(4000, 2)), env);
+  assert.deepEqual(await beeld(env, (await eersteClip(env, s)).video), mp4(4000, 2));
+  assert.equal(kv.data.size, 1);   // de vorige versie is opgeruimd
+  // Weggehaald en later opnieuw gestuurd: versie begint weer bij 1, maar het is een andere video.
+  await route(post('/telefoon/weg', { namen: [NAAM] }, s), env);
+  assert.equal(kv.data.size, 0);
+  await new Promise((r) => setTimeout(r, 5));
+  await route(upload(NAAM, s, mp4(5000, 3)), env);
+  const c = await eersteClip(env, s);
+  assert.equal(c.versie, 1);
+  assert.deepEqual(await beeld(env, c.video), mp4(5000, 3));
+});
+
+for (const [soort, maak] of [['R2', () => ({ CLIPS: nepR2() })], ['KV', () => ({ CLIPS_KV: nepKV() })]]) {
+  test(`video van voor de versienummers (${soort}): blijft afspeelbaar en wordt opgeruimd`, async () => {
+    const env = { DB: nepD1(), ACCOUNT_SLEUTEL: sleutel, ...maak() };
+    const data = (env.CLIPS || env.CLIPS_KV).data;
+    const s = await sessie(env);
+    await route(upload(NAAM, s, mp4(3000, 5)), env);
+    const oudeNaam = () => { const [k, v] = [...data][0]; data.clear(); data.set(k.replace(/-\d+-\d+\.mp4$/, '.mp4'), v); };
+    oudeNaam();
+    assert.match([...data.keys()][0], /^telefoon\/\d+\/[0-9a-f]{64}\.mp4$/);
+    assert.deepEqual(await beeld(env, (await eersteClip(env, s)).video), mp4(3000, 5));
+    await route(upload(NAAM, s, mp4(3500, 6)), env);
+    assert.equal(data.size, 1);
+    assert.deepEqual(await beeld(env, (await eersteClip(env, s)).video), mp4(3500, 6));
+    oudeNaam();
+    await route(post('/telefoon/weg', { namen: [NAAM] }, s), env);
+    assert.equal(data.size, 0);
+  });
+}
+
+test('app: een kaart met een oude videolink krijgt de nieuwe link, tenzij de video speelt', async () => {
+  const html = await (await route(get('/app'), {})).text();
+  const stuk = html.slice(html.indexOf('function linkTot('), html.indexOf('function chip('));
+  const linkOud = new Function(stuk + '; return linkOud;')();
+  const uur = 3600 * 1000, nu = 1800000000000;
+  const link = (t) => `${base}/telefoon/video?u=1&v=1&tot=${t}&sig=x`;
+  const kaart = (t, paused = true) => ({ querySelector: () => ({ paused, src: link(t) + '#t=0.1' }) });
+  assert.equal(linkOud(kaart(nu), link(nu + uur / 2)), false);     // net opgehaald: laten staan
+  assert.equal(linkOud(kaart(nu), link(nu + 7 * uur)), true);      // verlopen
+  assert.equal(linkOud(kaart(nu, false), link(nu + 7 * uur)), false);
+  assert.equal(linkOud({ querySelector: () => null }, link(nu)), true);   // video laadde niet: opnieuw proberen
+});
+
 test('een ander account ziet en wijzigt jouw clips niet', async () => {
   const env = { DB: nepD1(), ACCOUNT_SLEUTEL: sleutel, CLIPS: nepR2() };
   const a = await sessie(env, 'a@voorbeeld.nl');

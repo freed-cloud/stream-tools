@@ -14,7 +14,7 @@ Nagekeken op de pc (21 december, alleen gelezen): 237 staande clips in `Clips vo
 - [x] Sinds 1.23.0 blijft alles met label Zwak buiten de wachtrij. Van de 9 clips van 20 december zijn dat er 4 (moment 06, 07, 08 en 09).
 - [x] Staande clips met een naam die Kliplab niet herkent staan bij Overgeslagen met de reden.
 - [ ] Nog niet bevestigd, want instellingen in AppData mag de agent niet aanraken: welke versie er precies geïnstalleerd is (de clips van 20 december zijn met minstens 1.23.0 gemaakt), of keuren aan staat, en of `ClipsMap`, `EchoDatums` en `GameVerplicht` goed staan. Freddy ziet dit in Kliplab zelf.
-- [ ] Keuze van Freddy: moeten nieuwe clips eerder aan de beurt komen dan oude? Nu: oudste eerst.
+- [x] Nieuwste clips komen eerst aan de beurt (Kliplab 1.24.0, pull request #64).
 
 ## 2. Betrouwbaarheid
 
@@ -27,8 +27,11 @@ Nagekeken op de pc (21 december, alleen gelezen): 237 staande clips in `Clips vo
 - [x] Heel lange teksten: de clip werd elke minuut opnieuw geweigerd door de server. De telefoon krijgt nu een ingekorte tekst; het tekstbestand blijft heel.
 - [x] Server valt weg tijdens het sturen: Kliplab maakte dan voor elke andere wachtende clip toch een voorvertoning. Nu stopt de ronde meteen, met een melding.
 - [x] Afkeuring kwijt: een ronde van de clip-hulp duurt soms minuten en schreef daarna `telefoon.json` over. Wat Freddy intussen op de pc koos (afkeuren, goedkeuren, vinkjes) was dan weg, en een afgekeurde clip kon toch online. Nu blijft het staan. Ook als de pc uitvalt na een keuze op de telefoon, of als `telefoon.json` kapot is (dan de vorige versie).
-- [ ] Na pull request #61 (video's in Workers KV): een nieuwe versie van een clip krijgt dezelfde sleutel als de oude. KV kan de oude video nog zo'n minuut teruggeven, en de telefoon bewaart die dan een uur. Oplossing: versienummer in de sleutel, en de oude versie opruimen. Afgeleid uit de code, nog niet gezien in het echt.
-- [ ] `server/README.md` noemt de routes van de telefoonapp niet en zegt nog dat er niets wordt opgeslagen.
+- [x] Nieuwe versie van een clip: elke versie heeft nu een eigen plek in de opslag, dus de telefoon krijgt niet meer de vorige video uit Workers KV. De oude versie wordt opgeruimd.
+- [x] Telefoonapp lang open: een videolink is 6 uur geldig, maar de app hield de oude link vast. Daarna speelde geen enkele video meer, ook niet na Vernieuwen. Nu krijgt de kaart de nieuwe link.
+- [x] Een video die niet laadt was alleen een zwart vlak. Nu staat er "De video laadt niet" met een knop Opnieuw laden.
+- [x] `server/README.md` beschrijft de telefoonapp en wat er wordt opgeslagen.
+- [ ] Nakijken zodra de nieuwe server draait: spelen de clips op de echte telefoon? Alleen getest met Chromium en een nep-opslag, niet op een iPhone en niet op Cloudflare zelf.
 
 ## 3. Afwerking
 

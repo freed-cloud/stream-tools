@@ -78,7 +78,7 @@ async function clipOpslaan(request, env, g, url) {
   let info = {};
   try { info = JSON.parse(new TextDecoder().decode(unb64url(request.headers.get('x-kliplab-info') || ''))) || {}; } catch { info = {}; }
   info = schoonInfo(info);
-  const bestaand = await env.DB.prepare('SELECT versie FROM telefoon_clips WHERE user_id = ? AND naam = ?').bind(g.id, naam).first();
+  const bestaand = await env.DB.prepare('SELECT versie, gemaakt FROM telefoon_clips WHERE user_id = ? AND naam = ?').bind(g.id, naam).first();
   if (!bestaand) {
     const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM telefoon_clips WHERE user_id = ?').bind(g.id).first();
     if (n && Number(n.n) >= MAX_CLIPS) return fout('te_veel', `Er staan al ${MAX_CLIPS} clips klaar om te keuren. Keur eerst een paar clips.`, 409);
@@ -88,18 +88,21 @@ async function clipOpslaan(request, env, g, url) {
   if (data.length > maxVideo) return fout('te_groot', 'De voorvertoning is te groot.', 413);
   if (!isMp4(data)) return fout('invalid_request', 'Dit is geen mp4-video.');
   const versie = (bestaand ? Number(bestaand.versie) : 0) + 1;
-  const sleutel = await videoSleutel(g.id, naam);
+  const t = Date.now();
+  const gemaakt = bestaand ? Number(bestaand.gemaakt) : t;
+  const sleutel = await videoSleutel(g.id, naam, gemaakt, versie);
   if (env.CLIPS) await env.CLIPS.put(sleutel, data, { httpMetadata: { contentType: 'video/mp4' } });
   else await env.CLIPS_KV.put(sleutel, data);
-  const t = Date.now();
   if (bestaand) {
     // Een nieuwe versie (bijv. na Hook wisselen): opnieuw te keuren, oude opdracht is uitgevoerd.
     await env.DB.prepare("UPDATE telefoon_clips SET titel = ?, info = ?, versie = ?, status = 'keuren', opdracht = NULL, duim = '', grootte = ?, bijgewerkt = ? WHERE user_id = ? AND naam = ?")
       .bind(info.titel || '', JSON.stringify(info), versie, data.length, t, g.id, naam).run();
   } else {
     await env.DB.prepare("INSERT INTO telefoon_clips (user_id, naam, titel, info, versie, status, opdracht, nr, duim, grootte, gemaakt, bijgewerkt) VALUES (?, ?, ?, ?, ?, 'keuren', NULL, 0, '', ?, ?, ?)")
-      .bind(g.id, naam, info.titel || '', JSON.stringify(info), versie, data.length, t, t).run();
+      .bind(g.id, naam, info.titel || '', JSON.stringify(info), versie, data.length, gemaakt, t).run();
   }
+  // Pas nu de vorige versie weghalen: ging er hierboven iets mis, dan speelt de oude video nog.
+  if (bestaand) await videosWeg(env, g.id, naam, gemaakt, versie - 1);
   return json({ ok: true, versie });
 }
 
@@ -127,9 +130,10 @@ async function weg(env, g, b) {
   const namen = Array.isArray(b.namen) ? b.namen.map(normNaam).filter(Boolean).slice(0, 200) : [];
   let n = 0;
   for (const naam of namen) {
+    const rij = await env.DB.prepare('SELECT versie, gemaakt FROM telefoon_clips WHERE user_id = ? AND naam = ?').bind(g.id, naam).first();
+    if (!rij) continue;
     const r = await env.DB.prepare('DELETE FROM telefoon_clips WHERE user_id = ? AND naam = ?').bind(g.id, naam).run();
-    if (env.CLIPS) { try { await env.CLIPS.delete(await videoSleutel(g.id, naam)); } catch { /* al weg */ } }
-    else if (env.CLIPS_KV) { try { await env.CLIPS_KV.delete(await videoSleutel(g.id, naam)); } catch { /* al weg */ } }
+    await videosWeg(env, g.id, naam, Number(rij.gemaakt), Number(rij.versie));
     n += Number(r?.meta?.changes || 0);
   }
   return json({ ok: true, weg: n });
@@ -138,14 +142,14 @@ async function weg(env, g, b) {
 // ---------------------------------------------------------------- telefoon
 
 async function clipsLijst(env, g, url) {
-  const r = await env.DB.prepare('SELECT naam, titel, info, versie, status, opdracht, duim, bijgewerkt FROM telefoon_clips WHERE user_id = ? ORDER BY gemaakt DESC').bind(g.id).all();
+  const r = await env.DB.prepare('SELECT naam, titel, info, versie, status, opdracht, duim, gemaakt, bijgewerkt FROM telefoon_clips WHERE user_id = ? ORDER BY gemaakt DESC').bind(g.id).all();
   const tot = Date.now() + VIDEO_UREN * 3600 * 1000;
   const clips = [];
   for (const x of r.results || []) {
     let info = {};
     try { info = JSON.parse(x.info || '{}'); } catch { info = {}; }
-    const sig = await onderteken(env, `${g.id}|${x.naam}|${x.versie}|${tot}`);
-    const q = new URLSearchParams({ u: String(g.id), n: x.naam, v: String(x.versie), tot: String(tot), sig });
+    const sig = await onderteken(env, `${g.id}|${x.naam}|${x.versie}|${x.gemaakt}|${tot}`);
+    const q = new URLSearchParams({ u: String(g.id), n: x.naam, v: String(x.versie), g: String(x.gemaakt), tot: String(tot), sig });
     clips.push({
       naam: x.naam, titel: x.titel, info, versie: Number(x.versie), status: x.status, opdracht: x.opdracht || '', duim: x.duim || '',
       bijgewerkt: Number(x.bijgewerkt), video: heeftOpslag(env) && sig ? `${url.origin}/telefoon/video?${q}` : '',
@@ -175,14 +179,15 @@ async function keuze(env, g, b) {
 async function video(request, env, url) {
   if (!heeftOpslag(env)) return opslagFout();
   const u = Number(url.searchParams.get('u')), naam = normNaam(url.searchParams.get('n'));
-  const v = Number(url.searchParams.get('v')), tot = Number(url.searchParams.get('tot'));
+  const v = Number(url.searchParams.get('v')), gemaakt = Number(url.searchParams.get('g')), tot = Number(url.searchParams.get('tot'));
   const sig = url.searchParams.get('sig') || '';
-  if (!Number.isInteger(u) || !naam || !Number.isInteger(v) || !tot || tot < Date.now()) return new Response('Link verlopen.', { status: 403 });
-  const goed = await onderteken(env, `${u}|${naam}|${v}|${tot}`);
+  if (!Number.isInteger(u) || !naam || !Number.isInteger(v) || !gemaakt || !tot || tot < Date.now()) return new Response('Link verlopen.', { status: 403 });
+  const goed = await onderteken(env, `${u}|${naam}|${v}|${gemaakt}|${tot}`);
   if (!goed || !gelijk(goed, sig)) return new Response('Link klopt niet.', { status: 403 });
-  const sleutel = await videoSleutel(u, naam);
-  if (!env.CLIPS) return videoUitKv(request, env, sleutel);
-  const kop = await env.CLIPS.head(sleutel);
+  let sleutel = await videoSleutel(u, naam, gemaakt, v);
+  if (!env.CLIPS) return videoUitKv(request, env, sleutel, await oudeSleutel(u, naam));
+  let kop = await env.CLIPS.head(sleutel);
+  if (!kop) { sleutel = await oudeSleutel(u, naam); kop = await env.CLIPS.head(sleutel); }
   if (!kop) return new Response('Niet gevonden.', { status: 404 });
   const grootte = Number(kop.size);
   const headers = { 'content-type': 'video/mp4', 'accept-ranges': 'bytes', 'cache-control': 'private, max-age=3600' };
@@ -200,8 +205,8 @@ async function video(request, env, url) {
 }
 
 // Zelfde antwoord als hierboven, maar uit Workers KV: de hele video lezen (hoogstens 25 MiB) en het gevraagde stuk sturen.
-async function videoUitKv(request, env, sleutel) {
-  const buf = await env.CLIPS_KV.get(sleutel, 'arrayBuffer');
+async function videoUitKv(request, env, sleutel, oud) {
+  const buf = (await env.CLIPS_KV.get(sleutel, 'arrayBuffer')) || (await env.CLIPS_KV.get(oud, 'arrayBuffer'));
   if (!buf) return new Response('Niet gevonden.', { status: 404 });
   const d = new Uint8Array(buf);
   const grootte = d.length;
@@ -243,7 +248,19 @@ function schoonInfo(i) {
   };
 }
 function isMp4(d) { return d.length > 12 && d[4] === 0x66 && d[5] === 0x74 && d[6] === 0x79 && d[7] === 0x70; }   // "ftyp"
-async function videoSleutel(uid, naam) { return `telefoon/${uid}/${await sha256Hex(naam)}.mp4`; }
+// Elke versie krijgt een eigen plek in de opslag. Workers KV geeft na overschrijven of wissen nog ongeveer een minuut de
+// oude waarde terug; met een vaste plek zag je dan de vorige versie. "gemaakt" zit erin omdat versie weer bij 1 begint
+// als een clip is weggehaald en later opnieuw komt.
+async function videoSleutel(uid, naam, gemaakt, versie) { return `telefoon/${uid}/${await sha256Hex(naam)}-${gemaakt}-${versie}.mp4`; }
+// Zo heetten video's voor 21 december 2026. Die blijven afspeelbaar tot de clip vernieuwd of weggehaald wordt.
+async function oudeSleutel(uid, naam) { return `telefoon/${uid}/${await sha256Hex(naam)}.mp4`; }
+async function videosWeg(env, uid, naam, gemaakt, versie) {
+  const bak = env.CLIPS || env.CLIPS_KV;
+  if (!bak) return;
+  for (const k of [await videoSleutel(uid, naam, gemaakt, versie), await oudeSleutel(uid, naam)]) {
+    try { await bak.delete(k); } catch { /* al weg */ }
+  }
+}
 async function onderteken(env, tekst) {
   const raw = sleutelBytes(env.ACCOUNT_SLEUTEL);
   if (!raw) return '';
