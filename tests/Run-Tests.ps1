@@ -85,10 +85,22 @@ $q = @(Get-Queue $all)
 $i=0; foreach ($c in $q) { $i++; if ($i -le 14) { '{0,3}. [{1}] {2}   <{3}>' -f $i,$c.Game,$c.Title,$c.Key } }
 "   ... totaal in wachtrij: $($q.Count)"
 Check ($q[0].Game -eq 'GTA 6' -and $q[1].Game -eq 'Arma Reforger' -and $q[2].Game -ne $q[1].Game) 'om en om'
-$gta = @($q | ? Game -eq 'GTA 6'); $sorted = @($gta | Sort-Object Key)
-Check ((($gta.Key) -join ',') -eq (($sorted.Key) -join ',')) 'GTA oud naar nieuw'
-$arma = @($q | ? Game -eq 'Arma Reforger'); $s2=@($arma | Sort-Object Key)
-Check ((($arma.Key) -join ',') -eq (($s2.Key) -join ',')) 'Arma oud naar nieuw'
+# Per game: de nieuwste stream eerst, binnen een stream de momenten op volgorde.
+function Verwacht-NieuwEerst($rij) { @(@($rij | ? { Get-StreamVanClip $_ } | Sort-Object @{ E = { Get-StreamVanClip $_ }; Descending = $true }, @{ E = { Get-SortKey $_ } }) + @($rij | ? { -not (Get-StreamVanClip $_) } | Sort-Object { Get-SortKey $_ })) }
+$gta = @($q | ? Game -eq 'GTA 6'); $sorted = @(Verwacht-NieuwEerst $gta)
+Check ((($gta.Key) -join ',') -eq (($sorted.Key) -join ',')) 'GTA: nieuwste stream eerst, momenten op volgorde'
+Check (@($gta | % { Get-StreamVanClip $_ } | Select-Object -Unique).Count -ge 2) 'GTA heeft clips van meerdere streams (test zegt iets)'
+$arma = @($q | ? Game -eq 'Arma Reforger'); $s2=@(Verwacht-NieuwEerst $arma)
+Check ((($arma.Key) -join ',') -eq (($s2.Key) -join ',')) 'Arma: nieuwste stream eerst, momenten op volgorde'
+$eersteGta = (Get-StreamVanClip $gta[0]); $laatsteGta = (Get-StreamVanClip ($gta | ? { Get-StreamVanClip $_ } | Select-Object -Last 1))
+Check ($eersteGta -gt $laatsteGta) "GTA begint bij de nieuwste stream ($eersteGta voor $laatsteGta)"
+$script:Cfg.OudsteEerst = $true
+try {
+    $qOud = @(Get-Queue $all); $gtaOud = @($qOud | ? Game -eq 'GTA 6')
+    Check ((($gtaOud.Key) -join ',') -eq ((@($gtaOud | Sort-Object { Get-SortKey $_ }).Key) -join ',')) 'OudsteEerst: GTA weer oud naar nieuw'
+    Check ($qOud.Count -eq $q.Count) 'OudsteEerst: zelfde clips in de rij'
+} finally { $script:Cfg.OudsteEerst = $false }
+Check ($DefaultCfg.OudsteEerst -eq $false) 'standaard: nieuwste stream eerst'
 Check (@($q | ? { $_.MuziekNodig -or $_.Probleem -or $_.Gepost }).Count -eq 0) 'niets overgeslagens in de rij'
 Check (@($q.Key | Select-Object -Unique).Count -eq $q.Count) 'geen dubbele in de rij'
 
@@ -114,7 +126,14 @@ try {
     Check (@($qN | ? { $_.Key -like 'onbekend:*' }).Count -eq 0) 'clips met onbekende naam niet in de wachtrij'
     Check (@($allN | ? { $_.Key -like 'onbekend:*' -and -not $_.Probleem }).Count -eq 0) 'elke onbekende naam heeft een reden'
     $ck = @(Get-Checks $allN)
-    Check (@($ck -match 'staat op plek \d+ van \d+').Count -eq 1) 'controle zegt op welke plek de nieuwste clip staat'
+    $armaN = @($qN | ? Game -eq 'Arma Reforger')
+    Check ($armaN[0].Key -eq '2026-12-18 20-15-33 m03') 'nieuwe clip december staat vooraan bij Arma'
+    Check (@($ck -match 'staat op plek \d+ van \d+').Count -eq 0) 'nieuwste clip vooraan: geen melding over zijn plek'
+    $script:Cfg.OudsteEerst = $true
+    try {
+        $ckOud = @(Get-Checks $allN)
+        Check (@($ckOud -match 'staat op plek \d+ van \d+.*oudste clip eerst').Count -eq 1) 'OudsteEerst: controle zegt op welke plek de nieuwste clip staat'
+    } finally { $script:Cfg.OudsteEerst = $false }
     Check (@($ck -match '^Telefoon: .*staat uit').Count -eq 1) 'controle zegt waarom er niets op de telefoon staat (keuren uit)'
     $sdOud = $script:SocialsDir; $script:SocialsDir = Join-Path $sdOud 'bestaat niet'
     try { Check (@((Get-Checks @()) -match 'map met clips bestaat niet').Count -eq 1) 'controle meldt dat de clipsmap niet bestaat' } finally { $script:SocialsDir = $sdOud }
@@ -780,6 +799,57 @@ Check ((Get-InstaConclusie (@(Ig-Rijen (120, 130, 128, 140, 118, 150, 135, 1900)
 $ic = Get-InstaConclusie (@(Ig-Rijen $hoogV 'praten met anderen') + @(Ig-Rijen (120, 130) 'lachen of gillen') + @(Ig-Rijen (9999, 9999) 'lachen of gillen' 1))
 Check ($ic.oordeel -eq '' -and $ic.reels -eq 10 -and ($ic.conclusie -join ' ') -match 'nog geen oordeel.*nu 8 gesprekken en 2 met') 'te weinig Reels: geen oordeel, en Reels van gisteren tellen niet mee'
 Check ($null -eq (Get-InstaConclusie @([pscustomobject]@{ IgViews = 0 }))) 'zonder Instagram-cijfers geen conclusie'
+"== Leren ook van clips die alleen op Instagram staan (en zonder YouTube)"
+$script:Done = @{
+    'alleen-insta' = [pscustomobject]@{ instagram = '1901'; duur = 20.0; datum = ''; instaDatum = '2026-12-10 10:00'; hooksoort = 'vraag' }
+    'ook-youtube' = [pscustomobject]@{ youtube = 'y9'; instagram = '1902'; duur = 20.0; datum = '2026-12-11 10:00'; hooksoort = 'schok' }
+    'oude-post' = [pscustomobject]@{ youtube = 'al eerder gepost'; datum = '' }
+}
+function Reload-State { }
+function Get-AccessToken { throw 'YouTube is niet gekoppeld' }
+function Invoke-RestMethod { param($Uri, $Body, $Headers)
+    if ($Uri -match 'googleapis') { throw 'YouTube mag hier niet gevraagd worden' }
+    return [pscustomobject]@{ data = @([pscustomobject]@{ name = 'views'; values = @([pscustomobject]@{ value = 150 }) }, [pscustomobject]@{ name = 'ig_reels_avg_watch_time'; values = @([pscustomobject]@{ value = 5000 }) }) }
+}
+$ir = @(Get-YouTubeStats)
+Check ($ir.Count -eq 2 -and @($ir | ? Key -eq 'alleen-insta').Count -eq 1) "clip alleen op Instagram krijgt ook een rij ($($ir.Count) rijen)"
+$ai = $ir | ? Key -eq 'alleen-insta'
+Check ($ai.IgViews -eq 150 -and $ai.AnViews -eq 150 -and $ai.Engaged -eq 38 -and $ai.Hooksoort -eq 'vraag' -and $ai.Oud -gt 3) "Instagram-only: weergaven, wie bleef kijken, hooksoort en leeftijd ($($ai.AnViews)/$($ai.Engaged), $($ai.Hooksoort), $([int]$ai.Oud) dagen)"
+$gi = Update-Geleerd $ir
+Check ($gi.clips -eq 2) "leren telt de Instagram-clips mee, ook zonder YouTube ($($gi.clips) clips)"
+# Oudere posts zonder duur in de status: de lengte komt uit info.json van de clip.
+$script:Done = @{ 'zonder-duur' = [pscustomobject]@{ instagram = '1903'; datum = '2026-12-10 10:00' } }
+function Get-ClipInfo([string]$key) { [pscustomobject]@{ duur = 20.0; hooksoort = 'uitspraak'; stijl = 'chaos'; gemaakt = '2026-12-09 22:00'; game = 'GTA 6' } }
+$ir = @(Get-YouTubeStats)
+Check ($ir.Count -eq 1 -and $ir[0].AnViews -eq 150 -and $ir[0].Hooksoort -eq 'uitspraak' -and $ir[0].Stijl -eq 'chaos' -and $ir[0].Game -eq 'GTA 6' -and $ir[0].Lengte) 'oude post zonder duur: lengte, hooksoort, stijl en game uit info.json, telt mee bij leren'
+Check ($ir[0].Bewerking -eq 'oud') 'gemaakt voor 20 december: oude bewerking'
+Remove-Item function:Get-ClipInfo, function:Reload-State, function:Get-AccessToken
+# YouTube werkt niet en er staat niets op Instagram: de fout komt gewoon door (zoals voorheen).
+$script:Done = @{ 'yt' = [pscustomobject]@{ youtube = 'y1'; datum = '2026-12-10 10:00' } }
+function Reload-State { }
+function Get-AccessToken { throw 'YouTube is niet gekoppeld' }
+$fout = ''; try { [void](Get-YouTubeStats) } catch { $fout = $_.Exception.Message }
+Check ($fout -match 'niet gekoppeld') 'alleen YouTube en dat lukt niet: foutmelding blijft'
+Remove-Item function:Reload-State, function:Get-AccessToken
+
+"== Oude tegen nieuwe bewerking"
+Check ((Get-Bewerking ([pscustomobject]@{ kliplab = '1.24.0' }) $null) -eq 'nieuw') 'versie 1.24.0: nieuw'
+Check ((Get-Bewerking ([pscustomobject]@{ kliplab = '1.21.0'; menuWeg = 0 }) $null) -eq 'oud') 'versie 1.21.0: oud (versie gaat voor)'
+Check ((Get-Bewerking ([pscustomobject]@{}) ([pscustomobject]@{ menuWeg = 0.0; gemaakt = '2026-12-20 14:00' })) -eq 'nieuw') 'menuWeg in info.json (1.23 of later): nieuw'
+Check ((Get-Bewerking ([pscustomobject]@{ gemaakt = '2026-12-15 10:00' }) $null) -eq 'oud') 'gemaakt voor 20 december: oud'
+Check ((Get-Bewerking ([pscustomobject]@{ gemaakt = '2026-12-20 10:00' }) $null) -eq '') 'gemaakt op 20 december zonder versie: niet te zeggen'
+function Bw-Rijen($views, [string]$bw, [double]$oud = 10, [int]$yt = 0) { @($views) | % { [pscustomobject]@{ IgViews = $_; Views = $yt; Oud = $oud; Bewerking = $bw } } }
+$bv = Get-BewerkingVergelijking (@(Bw-Rijen (100, 110, 120, 130, 140, 150, 160, 900) 'oud') + @(Bw-Rijen (200, 210, 220, 230, 240, 250, 260, 270) 'nieuw'))
+Check ($bv.oordeel -eq 'beter' -and ($bv.conclusie -join ' ') -match 'Instagram: de nieuwe bewerking loopt beter: middelste clip 2[34]\d weergaven tegen 1[34]\d') "nieuwe bewerking duidelijk beter ($($bv.conclusie -join ' '))"
+$bv = Get-BewerkingVergelijking (@(Bw-Rijen (100, 110, 120, 130, 140, 150, 160, 170) 'oud') + @(Bw-Rijen (200, 210) 'nieuw') + @(Bw-Rijen (5000, 5000) 'nieuw' 1) + @(Bw-Rijen (9000) ''))
+Check ($bv.oordeel -eq '' -and ($bv.conclusie -join ' ') -match 'nog geen oordeel.*nu 8 met de oude en 2 met de nieuwe') 'te weinig nieuwe clips: geen oordeel; jonge en onbekende clips tellen niet mee'
+$bv = Get-BewerkingVergelijking (@(Bw-Rijen (100, 110, 120, 130, 140, 150, 160, 170) 'oud' 10 50) + @(Bw-Rijen (120, 110, 130, 140, 150, 160, 170, 100) 'nieuw' 10 40))
+Check ($bv.platforms.Contains('YouTube') -and $bv.platforms['Instagram'].middelsteNieuw -gt 0 -and ($bv.conclusie -join ' ') -match 'ongeveer gelijk') 'ongeveer gelijk, YouTube apart'
+Check ($null -eq (Get-BewerkingVergelijking @([pscustomobject]@{ IgViews = 100; Oud = 10; Bewerking = '' }))) 'zonder bekende bewerking geen vergelijking'
+$gb = Update-Geleerd (@(Bw-Rijen (100, 110, 120, 130, 140, 150, 160, 900) 'oud') + @(Bw-Rijen (200, 210, 220, 230, 240, 250, 260, 270) 'nieuw'))
+Check ($gb.bewerking.oordeel -eq 'beter' -and (Lees-GeleerdBestand).bewerking.oordeel -eq 'beter') 'vergelijking staat in geleerd.json (voor het tabblad Viraal)'
+Check ((Format-Stats (@(Bw-Rijen (100, 110, 120, 130, 140, 150, 160, 900) 'oud') + @(Bw-Rijen (200, 210, 220, 230, 240, 250, 260, 270) 'nieuw'))) -match 'Oude tegen nieuwe bewerking') 'vergelijking staat bij Cijfers'
+
 Remove-Item function:Invoke-RestMethod, function:Get-InstaToken
 $script:InstaFout = ''; $script:Done = $oudDone
 Remove-Item -LiteralPath $GeleerdFile -ErrorAction SilentlyContinue
@@ -1067,6 +1137,8 @@ if (-not $ffmpegCmd -or -not $ffprobeCmd -or -not $pyNumpy) {
     Check ($info -and $info.teaser -eq $true -and $info.ondertitels -eq $true -and $info.soort -eq 'lachen of gillen') 'info.json: hoogtepunt eerst, ondertitels, soort van de momenten-zoeker'
     Check ($info -and [int]$info.score -ge 0 -and $info.hook -eq 'Mama leert papa autorijden') "info.json: viraal-score $($info.score) en hooktekst (titel, want geen Claude-sleutel)"
     Check ([math]::Abs([double]$info.duur - $duur) -lt 0.6) 'lengte in info.json klopt met de video'
+    $appVersie = ''; foreach ($r in [IO.File]::ReadLines((Join-Path $repo 'Kliplab/app/Stream-app.ps1'))) { if ($r -match "^\`$KliplabVersie\s*=\s*'([\d.]+)'") { $appVersie = $Matches[1]; break } }
+    Check ($info -and $appVersie -and [string]$info.kliplab -eq $appVersie) "info.json: gemaakt met Kliplab $($info.kliplab) (voor oud tegen nieuw bij de cijfers)"
     Check ($info -and [int]$info.versie -eq 2 -and ([int]$info.zoom -ge 1) -eq $script:zoomVoorClip01 -and (@($info.edits) -contains 'zoom') -eq $script:zoomVoorClip01 -and @($info.edits) -contains 'teaser' -and @($info.edits) -contains 'hooktekst') "info.json: wat er gedaan is ($(@($info.edits) -join ', '))"
     Check ($info -and $info.hooksoort -eq 'titel' -and $info.game -eq 'GTA 6') 'info.json: hooksoort en game (om later te leren wat werkt)'
     # Twitch: wanneer gebeurde het stuk in echte tijd? Opname begon 2026-12-01 20:00:00, de clip zit op 100 s in de opname.

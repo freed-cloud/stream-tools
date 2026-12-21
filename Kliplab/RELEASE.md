@@ -2,7 +2,18 @@
 
 **Installeren:** download `Kliplab-Setup.exe` hieronder en dubbelklik. Geen beheerdersrechten nodig. Een eerdere versie van Kliplab wordt netjes bijgewerkt; je instellingen en koppelingen blijven staan.
 
-**Nieuw in 1.23.2: keuren is een extraatje, posten gaat door**
+**Nieuw in 1.24.0: verse clips eerst, en zien of de nieuwe bewerking werkt**
+- *De nieuwste clips gaan eerst online:* per game post Kliplab nu eerst de clips van je nieuwste stream (binnen een stream op volgorde van de momenten). Nieuwe clips zijn met de nieuwste bewerking gemaakt en hoeven niet meer weken achter een lange rij oude clips te wachten. De games blijven om en om gaan. Oude clips komen aan de beurt als er geen nieuwere zijn.
+- *Haalt de nieuwe bewerking meer views?* Bij Viraal (Wat werkt bij jouw kijkers) en bij Cijfers zie je de middelste clip met de oude bewerking naast die met de nieuwe (Kliplab 1.22 en later), apart voor Instagram en YouTube. Een oordeel komt pas bij 8 clips van elk die minstens 3 dagen online staan. Elke nieuwe clip onthoudt voortaan met welke versie hij gemaakt is.
+- *Leren ook van Instagram:* clips die alleen op Instagram staan tellen nu mee bij wat Kliplab leert (soort hooktekst, zoom, lengte, clipstijl), ook als YouTube niet gekoppeld is of niet lukt. Bij oudere posts haalt Kliplab de lengte en de soort hook uit de clip zelf, zodat ook die meetellen.
+
+**Ook in 1.24.0**
+- *Telefoon loopt niet meer vol:* geposte, gekeurde en oudere clips maken plaats voor nieuwe, en Kliplab zegt waarom er niets op je telefoon komt.
+- *Waarom is een clip Zwak?* De reden staat bij Overgeslagen, Viraal en Controle van de wachtrij.
+- *Gesprekken krijgen een eigen cijfer* met een korte conclusie, en Kliplab trekt uit je Instagram-cijfers een conclusie of gesprekken views opleveren.
+- *Geen lachbui beloven die er niet is:* titel en hooktekst noemen geen lach of gil meer als die niet gehoord is.
+
+**Ook in 1.23.2: keuren is een extraatje, posten gaat door**
 - *Vergeet je een clip te keuren, dan gaat hij gewoon op zijn posttijd online.* Alleen clips die je afkeurt, gaan nooit online. Het vinkje "Pas posten nadat ik een clip heb goedgekeurd" (Instellingen > Koppelingen > Clips keuren op je telefoon) staat voortaan standaard uit. Had je het al aan, dan blijft het aan tot je het zelf uitzet.
 
 **Ook in 1.23.1: clips ook op de pc keuren**
