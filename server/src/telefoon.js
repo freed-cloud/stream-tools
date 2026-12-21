@@ -9,7 +9,7 @@
 //   opnieuw   -> opnieuw maken met een andere stijl en hook (onbeperkt vaak)
 // plus een duim omhoog of omlaag. De keuze blijft hier staan als opdracht tot de pc hem ophaalt en uitvoert.
 //
-// Opslag: tabel telefoon_clips in D1 (binding DB), video's in R2 (binding CLIPS). Zonder CLIPS werkt alles
+// Opslag: tabel telefoon_clips in D1 (binding DB), video's in R2 (binding CLIPS) of Workers KV (binding CLIPS_KV). Zonder beide werkt alles
 // behalve de video's (503 opslag_niet_ingesteld), zodat de pc een duidelijke melding kan geven.
 //
 // Routes (Authorization: Bearer <sessie van /account/login/code>):
@@ -24,6 +24,9 @@
 import { sessieGebruiker, sleutelBytes } from './account.js';
 
 export const MAX_VIDEO = 40 * 1024 * 1024;   // voorvertoningen zijn klein (540x960); dit is ruim
+export const MAX_VIDEO_KV = 25 * 1024 * 1024 - 1;   // Workers KV: een waarde is hoogstens 25 MiB
+// Waar de video's staan: R2 (binding CLIPS) of, zonder R2, Workers KV (binding CLIPS_KV; gratis, geen betaalgegevens nodig).
+function heeftOpslag(env) { return !!(env.CLIPS || env.CLIPS_KV); }
 export const MAX_CLIPS = 80;                 // per account tegelijk op de server
 const VIDEO_UREN = 6;
 const KEUZES = new Set(['goed', 'afkeuren', 'hook', 'rustig', 'opnieuw', 'terug']);
@@ -66,11 +69,12 @@ export async function telefoon(request, env, pad) {
 // ---------------------------------------------------------------- pc
 
 async function clipOpslaan(request, env, g, url) {
-  if (!env.CLIPS) return opslagFout();
+  if (!heeftOpslag(env)) return opslagFout();
+  const maxVideo = env.CLIPS ? MAX_VIDEO : MAX_VIDEO_KV;
   const naam = normNaam(url.searchParams.get('naam'));
   if (!naam) return fout('invalid_request', 'naam klopt niet.');
   const lengte = Number(request.headers.get('content-length') || 0);
-  if (lengte > MAX_VIDEO) return fout('te_groot', 'De voorvertoning is te groot.', 413);
+  if (lengte > maxVideo) return fout('te_groot', 'De voorvertoning is te groot.', 413);
   let info = {};
   try { info = JSON.parse(new TextDecoder().decode(unb64url(request.headers.get('x-kliplab-info') || ''))) || {}; } catch { info = {}; }
   info = schoonInfo(info);
@@ -81,10 +85,12 @@ async function clipOpslaan(request, env, g, url) {
   }
   const data = new Uint8Array(await request.arrayBuffer());
   if (!data.length) return fout('invalid_request', 'Er zat geen video bij.');
-  if (data.length > MAX_VIDEO) return fout('te_groot', 'De voorvertoning is te groot.', 413);
+  if (data.length > maxVideo) return fout('te_groot', 'De voorvertoning is te groot.', 413);
   if (!isMp4(data)) return fout('invalid_request', 'Dit is geen mp4-video.');
   const versie = (bestaand ? Number(bestaand.versie) : 0) + 1;
-  await env.CLIPS.put(await videoSleutel(g.id, naam), data, { httpMetadata: { contentType: 'video/mp4' } });
+  const sleutel = await videoSleutel(g.id, naam);
+  if (env.CLIPS) await env.CLIPS.put(sleutel, data, { httpMetadata: { contentType: 'video/mp4' } });
+  else await env.CLIPS_KV.put(sleutel, data);
   const t = Date.now();
   if (bestaand) {
     // Een nieuwe versie (bijv. na Hook wisselen): opnieuw te keuren, oude opdracht is uitgevoerd.
@@ -123,6 +129,7 @@ async function weg(env, g, b) {
   for (const naam of namen) {
     const r = await env.DB.prepare('DELETE FROM telefoon_clips WHERE user_id = ? AND naam = ?').bind(g.id, naam).run();
     if (env.CLIPS) { try { await env.CLIPS.delete(await videoSleutel(g.id, naam)); } catch { /* al weg */ } }
+    else if (env.CLIPS_KV) { try { await env.CLIPS_KV.delete(await videoSleutel(g.id, naam)); } catch { /* al weg */ } }
     n += Number(r?.meta?.changes || 0);
   }
   return json({ ok: true, weg: n });
@@ -141,10 +148,10 @@ async function clipsLijst(env, g, url) {
     const q = new URLSearchParams({ u: String(g.id), n: x.naam, v: String(x.versie), tot: String(tot), sig });
     clips.push({
       naam: x.naam, titel: x.titel, info, versie: Number(x.versie), status: x.status, opdracht: x.opdracht || '', duim: x.duim || '',
-      bijgewerkt: Number(x.bijgewerkt), video: env.CLIPS && sig ? `${url.origin}/telefoon/video?${q}` : '',
+      bijgewerkt: Number(x.bijgewerkt), video: heeftOpslag(env) && sig ? `${url.origin}/telefoon/video?${q}` : '',
     });
   }
-  return json({ clips, opslag: !!env.CLIPS, email: g.email });
+  return json({ clips, opslag: heeftOpslag(env), email: g.email });
 }
 
 async function keuze(env, g, b) {
@@ -166,7 +173,7 @@ async function keuze(env, g, b) {
 
 // Video afspelen (met Range: iPhones vragen video's altijd in stukjes op).
 async function video(request, env, url) {
-  if (!env.CLIPS) return opslagFout();
+  if (!heeftOpslag(env)) return opslagFout();
   const u = Number(url.searchParams.get('u')), naam = normNaam(url.searchParams.get('n'));
   const v = Number(url.searchParams.get('v')), tot = Number(url.searchParams.get('tot'));
   const sig = url.searchParams.get('sig') || '';
@@ -174,6 +181,7 @@ async function video(request, env, url) {
   const goed = await onderteken(env, `${u}|${naam}|${v}|${tot}`);
   if (!goed || !gelijk(goed, sig)) return new Response('Link klopt niet.', { status: 403 });
   const sleutel = await videoSleutel(u, naam);
+  if (!env.CLIPS) return videoUitKv(request, env, sleutel);
   const kop = await env.CLIPS.head(sleutel);
   if (!kop) return new Response('Niet gevonden.', { status: 404 });
   const grootte = Number(kop.size);
@@ -189,6 +197,22 @@ async function video(request, env, url) {
   const obj = await env.CLIPS.get(sleutel);
   if (!obj) return new Response('Niet gevonden.', { status: 404 });
   return new Response(obj.body, { status: 200, headers: { ...headers, 'content-length': String(grootte) } });
+}
+
+// Zelfde antwoord als hierboven, maar uit Workers KV: de hele video lezen (hoogstens 25 MiB) en het gevraagde stuk sturen.
+async function videoUitKv(request, env, sleutel) {
+  const buf = await env.CLIPS_KV.get(sleutel, 'arrayBuffer');
+  if (!buf) return new Response('Niet gevonden.', { status: 404 });
+  const d = new Uint8Array(buf);
+  const grootte = d.length;
+  const headers = { 'content-type': 'video/mp4', 'accept-ranges': 'bytes', 'cache-control': 'private, max-age=3600' };
+  const bereik = leesRange(request.headers.get('range'), grootte);
+  if (bereik === false) return new Response(null, { status: 416, headers: { 'content-range': `bytes */${grootte}` } });
+  if (request.method === 'HEAD') return new Response(null, { status: 200, headers: { ...headers, 'content-length': String(grootte) } });
+  if (bereik) {
+    return new Response(d.slice(bereik.van, bereik.tot + 1), { status: 206, headers: { ...headers, 'content-length': String(bereik.tot - bereik.van + 1), 'content-range': `bytes ${bereik.van}-${bereik.tot}/${grootte}` } });
+  }
+  return new Response(d, { status: 200, headers: { ...headers, 'content-length': String(grootte) } });
 }
 
 // ---------------------------------------------------------------- hulpjes
@@ -246,7 +270,7 @@ function unb64url(s) {
   return Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 }
 async function leesJson(request) { try { return (await request.json()) || {}; } catch { return {}; } }
-function opslagFout() { return json({ error: 'opslag_niet_ingesteld', error_description: 'De opslag voor video\'s (R2-bucket met binding CLIPS) staat nog niet aan op de Kliplab-server.' }, 503); }
+function opslagFout() { return json({ error: 'opslag_niet_ingesteld', error_description: 'De opslag voor video\'s (R2-bucket met binding CLIPS, of KV met binding CLIPS_KV) staat nog niet aan op de Kliplab-server.' }, 503); }
 function fout(error, beschrijving, status = 400) { return json({ error, error_description: beschrijving }, status); }
 function json(obj, status = 200) {
   return new Response(JSON.stringify(obj), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
