@@ -153,6 +153,20 @@ function Telefoon-Info([string]$map, [string]$naam) {
     if (-not $i['titel']) { $i['titel'] = $naam }
     return $i
 }
+# De tekst gaat mee in een kopregel van het verzoek, en die mag niet te lang zijn (anders weigert de server de clip,
+# elke minuut opnieuw). Inkorten tot wat de server toch maar bewaart (schoonInfo in server/src/telefoon.js).
+function Telefoon-Kort([string]$s, [int]$max) {
+    if ($s.Length -le $max) { return $s }
+    if ([char]::IsHighSurrogate($s[$max - 1])) { $max-- }   # geen halve emoji
+    return $s.Substring(0, $max)
+}
+function Telefoon-KorteInfo($info) {
+    foreach ($k in @(@('tekst', 2200), @('titel', 200), @('hook', 200), @('game', 80), @('stijl', 30), @('hooksoort', 30), @('label', 40))) {
+        if ($null -ne $info[$k[0]]) { $info[$k[0]] = Telefoon-Kort ([string]$info[$k[0]]) $k[1] }
+    }
+    if ($null -ne $info['edits']) { $info['edits'] = @(@($info['edits']) | Select-Object -First 30 | ForEach-Object { Telefoon-Kort ([string]$_) 40 }) }
+    return $info
+}
 function ConvertTo-Base64UrlTekst([string]$s) { return [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($s)).TrimEnd('=').Replace('+', '-').Replace('/', '_') }
 
 # Kleine voorvertoning maken (540 breed, laag bitrate, snel te starten op de telefoon).
@@ -374,7 +388,7 @@ function Telefoon-DoeRonde {
         $tmp = Join-Path ([IO.Path]::GetTempPath()) ('kliplab-telefoon-' + [guid]::NewGuid().ToString('N') + '.mp4')
         try {
             if (-not (Telefoon-Voorvertoning $Ffmpeg $f.FullName $tmp)) { $log.Add('voorvertoning maken lukte niet: ' + $naam); [void](Telefoon-Fout ('Voorvertoning voor je telefoon maken lukte niet: ' + $naam)); continue }
-            $info = Telefoon-Info $SocialsMap $naam
+            $info = Telefoon-KorteInfo (Telefoon-Info $SocialsMap $naam)
             $info['ronde'] = [int]$c.Ronde
             $kop = @{ 'x-kliplab-info' = (ConvertTo-Base64UrlTekst (([pscustomobject]$info) | ConvertTo-Json -Compress -Depth 4)) }
             $u = Telefoon-Api $Server 'PUT' ('/telefoon/clip?naam=' + [Uri]::EscapeDataString($naam)) $null $sessie $tmp $kop
@@ -385,7 +399,8 @@ function Telefoon-DoeRonde {
             }
             if (-not $u.Ok) {
                 [void](Telefoon-Fout ('Clips naar je telefoon sturen lukte niet: ' + (Telefoon-Fouttekst $u)))
-                if ($u.Status -eq 503 -or $u.Status -eq 409) { $log.Add('naar de telefoon sturen: ' + (Telefoon-Fouttekst $u)); break }
+                # Vol, login verlopen, of server weg of in storing: dat geldt voor elke clip. Stoppen; over een minuut weer.
+                if ($u.Status -in 0, 401, 409 -or $u.Status -ge 500) { $log.Add('naar de telefoon sturen: ' + (Telefoon-Fouttekst $u)); break }
                 $log.Add('naar de telefoon sturen lukte niet (' + (Telefoon-Fouttekst $u) + '): ' + $naam); continue
             }
             # Al gekeurd op de pc voordat hij op de telefoon stond: die keuze blijft (ook op de telefoon).

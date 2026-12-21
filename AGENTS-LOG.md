@@ -16,3 +16,14 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 - Gevonden: de namen van de echte clips kloppen, dus de vorige verklaring (naam niet herkend) was niet de oorzaak. De telefoon loopt vol bij 80 clips en weigert daarna nieuwe clips.
 - Veranderd: telefoon maakt plaats voor nieuwe clips, keuringen blijven bewaard als de clipsmap even weg is, en Kliplab zegt waarom er niets op de telefoon komt en waar de nieuwste clip in de wachtrij staat.
 - Agents: deze run geen agent aangepast.
+
+## 2026-12-21 (run 13:11)
+
+- Agent: Wekelijks streamplan. **Voorstel, nog niet doorgevoerd.** Een geplande run mag geen andere geplande taak wijzigen zonder een bericht van Freddy zelf. Het voorstel staat in het bericht van deze run.
+  - Kanaalnaam: de opdracht zegt "waarschijnlijk DoubleTrouble"; het kanaal heet playingparentsnl.
+  - Affiliate-eisen: Twitch heeft ze in juni 2026 verlaagd (25 volgers, 4 uur, 4 dagen). Veel sites noemen nog de oude eisen.
+  - TwitchTracker en SullyGnome: rechtstreeks openen geeft een toestemmingsvraag waar niemand op antwoordt (de run staat dan minuten stil). Eerst zoeken en dan de gevonden link openen werkt wel. De pagina kan een oude kopie zijn, dus datum controleren.
+  - Het weekplan ook echt als bericht en melding sturen.
+- IT-scout Venlo: alleen gekeken of zijn lijst te openen is. Dat werkt, niets veranderd.
+- Kliplab, zelfde pull request als de vorige runs: clip met heel lange tekst komt nu op de telefoon, en de ronde stopt meteen als de server wegvalt.
+- Kon niet: andere repo's koppelen (add_repo is er niet in deze sessie) en de mappen op de pc openen (niet gekoppeld).

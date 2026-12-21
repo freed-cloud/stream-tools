@@ -18,7 +18,8 @@ Nagekeken op de pc (21 december, alleen gelezen): 237 staande clips in `Clips vo
 ## 2. Betrouwbaarheid
 
 - [ ] Clips met label Zwak: 6 van de 18 nagelezen clips. Kijken of de score klopt.
-- [ ] Nakijken of de voorvertoning op de telefoon ook met heel lange teksten werkt (info gaat mee in een header).
+- [x] Heel lange teksten: de clip werd elke minuut opnieuw geweigerd door de server. De telefoon krijgt nu een ingekorte tekst; het tekstbestand blijft heel.
+- [x] Server valt weg tijdens het sturen: Kliplab maakte dan voor elke andere wachtende clip toch een voorvertoning. Nu stopt de ronde meteen, met een melding.
 
 ## 3. Afwerking
 

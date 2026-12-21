@@ -2383,6 +2383,32 @@ if (-not $nodeOk -or -not $ffT) {
         $l = & $haal
         Check ($l.Count -eq 80 -and $l.naam -contains $n8) "server zit op 80 clips: de nieuwe clip komt er toch op ($($l.Count))"
         Check ((Telefoon-Waarom $tCfg (Telefoon-Lees $tCfg) $true) -eq '') 'venster: geen melding als alles loopt'
+        # Heel lange tekst: past niet in de kopregel van het verzoek (server weigert dan). De telefoon krijgt een ingekorte
+        # versie; het tekstbestand op de pc blijft heel.
+        $n10 = & $extra '10' 1
+        $langPad = Join-Path $tSoc ($n10 + ' - tekst.txt')
+        $lang = 'Lange tekst' + "`r`n" + ([char]::ConvertFromUtf32(0x1F3AE) * 10000)
+        [IO.File]::WriteAllText($langPad, $lang, (New-Object System.Text.UTF8Encoding($false)))
+        [void](& $sync)
+        $lc = @(& $haal | ? { $_.naam -eq $n10 })
+        Check ($lc.Count -eq 1 -and $lc[0].titel -eq 'Lange tekst' -and $lc[0].info.tekst.Length -ge 2100 -and $lc[0].info.tekst.Length -le 2200 -and -not $lc[0].info.tekst.Contains([string][char]0xFFFD)) 'heel lange tekst: de clip komt gewoon op de telefoon, met ingekorte tekst zonder kapotte emoji'
+        Check ([IO.File]::ReadAllText($langPad, [Text.Encoding]::UTF8) -eq $lang) 'heel lange tekst: het tekstbestand op de pc blijft heel'
+        # Server valt weg tijdens het sturen: stoppen, niet voor elke andere clip ook nog een voorvertoning maken
+        $n11 = & $extra '11' 1; $n12 = & $extra '12' 1
+        $echteApi = ${function:Telefoon-Api}; $echteVv = ${function:Telefoon-Voorvertoning}
+        $script:vvT = 0
+        try {
+            ${function:Telefoon-Voorvertoning} = { param($a, $b, $c) $script:vvT++; [IO.File]::WriteAllBytes($c, $vb); return $true }
+            foreach ($codeT in 0, 401, 500) {
+                $script:vvT = 0; $script:codeT = $codeT
+                ${function:Telefoon-Api} = { param($server, $methode, $pad, $body, $sessie, $bestand, $kop) if ($methode -eq 'PUT') { return @{ Ok = $false; Status = $script:codeT; Data = $null; Fout = 'test' } }; return (& $echteApi $server $methode $pad $body $sessie $bestand $kop) }
+                $sv = & $sync
+                Check ($script:vvT -eq 1 -and $sv -match 'naar de telefoon sturen') "server valt weg tijdens het sturen (code $codeT): stopt na een clip en meldt het ($($script:vvT))"
+            }
+        } finally { ${function:Telefoon-Api} = $echteApi; ${function:Telefoon-Voorvertoning} = $echteVv }
+        [void](& $sync)
+        $l = & $haal
+        Check ($l.naam -contains $n11 -and $l.naam -contains $n12) 'server weer terug: de clips komen er alsnog op'
         # Clipsmap weg: melden, en geen keuringen kwijtraken
         $voor = @((Telefoon-Lees $tCfg).Clips.PSObject.Properties).Count
         $sw = Telefoon-Sync -CfgMap $tCfg -SocialsMap (Join-Path $tRoot 'weg') -HulpMap $tHulp -Server $srv -Ffmpeg $ffT
