@@ -1096,7 +1096,7 @@ function Get-Checks($all) {
     }
     foreach ($c in ($all | Where-Object { $_.Probleem })) { $msgs.Add(('Overgeslagen: {0} ({1})' -f (Split-Path $c.Mp4 -Leaf), $c.Probleem)) }
     $m = @($all | Where-Object { $_.MuziekNodig -and -not $_.Gepost })
-    if ($m.Count) { $msgs.Add(('{0} clips van een stream met slecht geluid worden overgeslagen tot er muziek onder zit (Posten > Meer > Muziek onder clips zetten).' -f $m.Count)) }
+    if ($m.Count) { $msgs.Add(('{0} clips van een stream met slecht geluid worden overgeslagen tot er muziek onder zit (Clips > Hele wachtrij > Muziek onder clips zetten).' -f $m.Count)) }
     $zw = @($all | Where-Object { $_.Zwak -and -not $_.Gepost -and -not $_.Probleem })
     if ($zw.Count) {
         $waarom = (@($zw | Where-Object { $_.ZwakReden } | Group-Object ZwakReden | Sort-Object Count -Descending | ForEach-Object { '{0} keer {1}' -f $_.Count, $_.Name }) -join ', ')
@@ -1884,7 +1884,7 @@ function Send-InstaAuto($c, $ki) {
     if ($iout -notlike 'OK|*') {
         Reload-State; $p = [int](Get-State $c.Key).instaPogingen
         if ($p -ge $script:InstaMaxPogingen) {
-            $m = ('Instagram lukte {0} keer niet voor "{1}". Kliplab probeert het niet meer: zet hem zelf op Instagram (knop Alleen op > Instagram).' -f $p, $c.Title)
+            $m = ('Instagram lukte {0} keer niet voor "{1}". Kliplab probeert het niet meer: zet hem zelf op Instagram (Clips > Posten > Instagram).' -f $p, $c.Title)
             Write-Log $m; Send-Phone ($Merk + ': Instagram opgegeven') $m 'high'
         } else { Write-Log ('Instagram: bij de volgende posttijd nog een keer (poging {0} van {1}).' -f ($p + 1), $script:InstaMaxPogingen) }
     }
@@ -2244,7 +2244,7 @@ function Test-FileReady([string]$path) {
 function Get-GeenGameTekst($all) {
     $n = @($all | Where-Object { -not $_.Gepost -and ([string]$_.Probleem) -like 'game onbekend*' }).Count
     if (-not $n) { return '' }
-    return (' {0} clips wachten op een game: kies die bij Posten > Overgeslagen > kies een clip > Meer > Game kiezen.' -f $n)
+    return (' {0} clips wachten op een game: kies die bij Clips > Overgeslagen > kies een clip > Aanpassen > Game kiezen.' -f $n)
 }
 # Bijna geen clips meer? Een keer per dag een melding op de telefoon, voordat de wachtrij echt leeg is.
 function Send-VoorraadLaag($all, $q) {
@@ -2288,7 +2288,7 @@ function Invoke-AutoPost {
         $extraZwak = ''; if ($zw) { $extraZwak = (' ({0} zwakke clips overgeslagen: die kun je met de hand posten.)' -f $zw) }
         $extraZwak += (Get-GeenGameTekst $all)
         $wachtTel = @($all | Where-Object { -not $_.Gepost -and [string]$_.Probleem -match 'goedkeuring' }).Count
-        if ($wachtTel) { $extraZwak += (' {0} clip(s) wachten op je keuring (Posten > Te keuren, of op je telefoon).' -f $wachtTel) }
+        if ($wachtTel) { $extraZwak += (' {0} clip(s) wachten op je keuring (Clips > Te keuren, of op je telefoon).' -f $wachtTel) }
         Write-Log ('Geen clips meer in de wachtrij. Zet nieuwe clips klaar.' + $extraZwak)
         $vandaag = Get-Date -Format 'yyyy-MM-dd'
         if ([string]$script:Cfg.LeegGemeld -ne $vandaag) { Send-Phone ($Merk + ': wachtrij leeg') ('Er staan geen clips meer klaar om te posten. Zet nieuwe clips klaar.' + $extraZwak) 'high'; Set-Prop $script:Cfg 'LeegGemeld' $vandaag; Save-Cfg }

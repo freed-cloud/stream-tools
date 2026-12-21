@@ -2,7 +2,16 @@
 
 **Installeren:** download `Kliplab-Setup.exe` hieronder en dubbelklik. Geen beheerdersrechten nodig. Een eerdere versie van Kliplab wordt netjes bijgewerkt; je instellingen en koppelingen blijven staan.
 
-**Nieuw in 1.23.2: keuren is een extraatje, posten gaat door**
+**Nieuw in 1.24.0: veel minder knoppen**
+- *Vier tabbladen in plaats van zes:* Overzicht, Clips, Viraal en Instellingen. Clips en Posten zijn samen een tabblad *Clips*: al je clips, keuren en posten op een plek. Sneltoetsen: Ctrl+1 t/m Ctrl+4.
+- *Per clip hooguit vier knoppen:* *Goedkeuren* en *Afkeuren* (als Clips keuren aan staat), *Aanpassen* (Pro-bewerking, Hook wisselen, Effecten minder, Opnieuw maken, Game kiezen, Afspelen) en *Posten* (nu op alle socials, of op een platform). Dubbelklik op een clip speelt hem af.
+- *Hele wachtrij:* wat voor alle clips tegelijk geldt staat in een menu: volgende clip nu posten, TikTok-ronde, Pro-bewerking voor de hele wachtrij, oude clips opnieuw maken, muziek, controle en opruimen. De bestanden zelf (mappen, kluis, prullenbak) vind je daar ook.
+- *Overzicht met twee knoppen:* Bekijk de clips en Check alles. De clip-hulp zet je aan of uit met een klik op de pil rechtsboven. OBS koppelen staat er alleen zolang dat nog moet.
+- *Viraal met een knop:* bovenaan staat wat werkt bij jouw kijkers. Het clip-recept wordt meteen bewaard als je iets verandert; de knop Recept opslaan is weg. De viraal-score staat als kolom bij Clips.
+- *Instellingen:* mapvakken kies je met een dubbelklik (geen knoppen Bladeren meer), en Opslag, Logboek en opnieuw installeren staan samen onder *Onderhoud*.
+- Er is geen functie verdwenen: alles wat je zelden gebruikt staat in een menu.
+
+**Ook in 1.23.2: keuren is een extraatje, posten gaat door**
 - *Vergeet je een clip te keuren, dan gaat hij gewoon op zijn posttijd online.* Alleen clips die je afkeurt, gaan nooit online. Het vinkje "Pas posten nadat ik een clip heb goedgekeurd" (Instellingen > Koppelingen > Clips keuren op je telefoon) staat voortaan standaard uit. Had je het al aan, dan blijft het aan tot je het zelf uitzet.
 
 **Ook in 1.23.1: clips ook op de pc keuren**

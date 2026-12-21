@@ -2219,8 +2219,12 @@ $recept = $saAst.Find({ param($x) $x -is [System.Management.Automation.Language.
 $receptTekst = $(if ($recept) { $recept.Body.Extent.Text } else { '' })
 $receptMis = @('SterkeStart', 'Hooktekst', 'Ondertitels', 'AutoZoom', 'ClipStijl', 'StiltesKnippen', 'ProBewerking', 'MinScore' | Where-Object { $receptTekst -notmatch ('\$n\.' + $_ + '\s*=') })
 Check ($recept -and $receptMis.Count -eq 0 -and $receptTekst -notmatch 'herstart|\.Close\(' -and $receptTekst -match 'Lees-Instellingen' -and $receptTekst -match 'Zet-MinScore') ('Viraal > Recept opslaan bewaart het hele recept (ontbreekt: ' + ($receptMis -join ', ') + ') vanuit het bestand, zonder herstart')
-Check ($bron -match "'Posten', 'Viraal', 'Instellingen'\) \{" -and $bron -match "'Viraal' \{ Ververs-Viraal \}" -and $bron -match "'D5' = 'Viraal'") 'tabblad Viraal staat in het menu (tussen Posten en Instellingen), ververst bij openen en heeft Ctrl+5'
-Check ($bron -notmatch '\$kInstKoppel, \$kInstViraal' -and $bron -match 'foreach \(\$k in \$kInstViraal, \$kViraalClips') 'het clip-recept staat op Viraal en niet meer bij Instellingen'
+Check ($bron -match "'Posten', 'Viraal', 'Instellingen'\) \{" -and $bron -match "'Viraal' \{ Ververs-Viraal \}" -and $bron -match "'D3' = 'Viraal'") 'tabblad Viraal staat in het menu (tussen Clips en Instellingen), ververst bij openen en heeft Ctrl+3'
+# 1.24.0: minder knoppen. Vier tabbladen (de pagina Posten heet Clips), Viraal zonder eigen cliplijst, geen Bladeren-knoppen.
+Check ($bron -match "NavTekst = @\{ 'Posten' = 'Clips' \}" -and $bron -match 'foreach \(\$naam in ''Aan de slag'', ''Overzicht'', ''Posten'', ''Viraal'', ''Instellingen''\)') 'minder knoppen: vier tabbladen, Posten heet Clips in het menu'
+Check ($bron -notmatch "Knop 'Bladeren'" -and $bron -notmatch "Knop 'Recept opslaan'" -and $bron -notmatch "Knop 'Post volgende clip'" -and $bron -notmatch "Knop 'Pro-bewerking'" -and $bron -notmatch 'lvViraal') 'minder knoppen: Bladeren, Recept opslaan, Post volgende clip, losse Pro-bewerking en de scorelijst bij Viraal zijn weg'
+Check ($bron -match 'receptKlok' -and $bron -match "Bewaar-Recept -Stil") 'Viraal: het recept wordt vanzelf bewaard na een wijziging'
+Check ($bron -notmatch '\$kInstKoppel, \$kInstViraal' -and $bron -match 'foreach \(\$k in \$kViraalLeer, \$kInstViraal, \$kViraalTrend') 'het clip-recept staat op Viraal en niet meer bij Instellingen'
 Check ($bron -match 'catch \{\s*# Gaat er iets mis in de beweging[\s\S]{0,200}\$form\.Opacity = 1\.0') 'fout in de beweging: venster wordt altijd zichtbaar (geen onzichtbaar venster)'
 # 1.18.0: rust in het venster. Niets beweegt vanzelf (geen lichtje over de lijnen, glans over knoppen, scanlijn,
 # ademend logo of bewegende aurora) en een andere pagina wordt in een keer getekend.
@@ -2472,7 +2476,7 @@ if (-not $nodeOk -or -not $ffT) {
 $cpBron = Get-Content -Raw -LiteralPath $src
 Check ($cpBron -match "telefoon\.ps1" -and $cpBron -match 'Telefoon-Reden \$tel \$SocialsDir' -and $cpBron -match 'Telefoon-IsGoed \$tel') 'Clip-poster gebruikt de keuring bij de wachtrij'
 Check ($bron -match "'Clips keuren op je telefoon' \{ Poster-Doe \{ Show-TelefoonKeuren \}") 'Instellingen > Koppelingen heeft "Clips keuren op je telefoon"'
-Check ($bron -match "Knop 'Goedkeuren' 'gewoon' \{ Poster-Doe \{ Invoke-Keuren 'goed' \}" -and $bron -match "Knop 'Afkeuren' 'gewoon' \{ Poster-Doe \{ Invoke-Keuren 'afkeuren' \}" -and $bron -match ("Menu-Knop 'Aanpassen' " + '\$menuAanpassen') -and $bron -match 'Telefoon-PcKeuze \$script:TelefoonMap \$SocialsDir \$hulp') 'Posten: Goedkeuren, Afkeuren en Aanpassen bij de gekozen clip'
+Check ($bron -match "Knop 'Goedkeuren' 'hoofd' \{ Poster-Doe \{ Invoke-Keuren 'goed' \}" -and $bron -match "Knop 'Afkeuren' 'gewoon' \{ Poster-Doe \{ Invoke-Keuren 'afkeuren' \}" -and $bron -match ("Menu-Knop 'Aanpassen' " + '\$menuAanpassen') -and $bron -match 'Telefoon-PcKeuze \$script:TelefoonMap \$SocialsDir \$hulp') 'Posten: Goedkeuren, Afkeuren en Aanpassen bij de gekozen clip'
 Check ($bron -match "'Alles', 'Te keuren'\)" -and $bron -match '4 \{ \$script:Shown = @\(\$script:All \| Where-Object \{ Is-TeKeuren') 'Posten: lijst "Te keuren"'
 $chBron = Get-Content -Raw -LiteralPath (Join-Path $repo 'Kliplab/app/clip-hulp.ps1')
 Check ($chBron -match "telefoon\.ps1" -and $chBron -match 'try \{ Volg-Telefoon \}') 'de clip-hulp houdt de telefoon elke minuut bij'
