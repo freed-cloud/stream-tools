@@ -1070,6 +1070,7 @@ function Select-Volgende($q, [datetime]$nu) {
 # Controle: klopt de volgorde, zijn er dubbele of kapotte clips?
 function Get-Checks($all) {
     $msgs = New-Object System.Collections.Generic.List[string]
+    if (-not (Test-Path -LiteralPath $SocialsDir)) { $msgs.Add(('De map met clips bestaat niet: {0}. Kliplab ziet daardoor geen clips. Kies de goede map bij Instellingen.' -f $SocialsDir)) }
     # Volgorde in Vandaag posten: oplopende nummers moeten ook oud-naar-nieuw zijn.
     $v = @($all | Where-Object { $_.Bron -eq 'Vandaag posten' -and $_.Nr -gt 0 } | Sort-Object Nr)
     for ($i = 1; $i -lt $v.Count; $i++) {
@@ -1089,6 +1090,17 @@ function Get-Checks($all) {
     $per = @{}
     foreach ($c in @(Get-Queue $all)) { if (-not $per.ContainsKey($c.Game)) { $per[$c.Game] = 0 }; $per[$c.Game]++ }
     $perDag = [math]::Max(1, @($script:Cfg.Tijden).Count)
+    # Nieuwe clips staan wel in de wachtrij, maar achteraan (oud naar nieuw per game). Zeg waar de nieuwste staat.
+    $rij = @(Get-Queue $all)
+    $nieuwste = @($rij | Where-Object { $_.Bron -eq 'Socials' } | Sort-Object { [datetime]$_.Toegevoegd } -Descending) | Select-Object -First 1
+    if ($nieuwste -and -not (Get-KanaalProfiel).NieuwsteEerst) {
+        $plek = 1 + [Array]::IndexOf([string[]]@($rij | ForEach-Object { [string]$_.Key }), [string]$nieuwste.Key)
+        if ($plek -gt $perDag) { $msgs.Add(('Je nieuwste clip in de wachtrij ("{0}") staat op plek {1} van {2} en is over ongeveer {3} dagen aan de beurt: Kliplab post per game de oudste clip eerst. Eerder posten? Kies de clip in de lijst en klik op posten.' -f $nieuwste.Title, $plek, $rij.Count, [math]::Ceiling($plek / $perDag))) }
+    }
+    if (-not $script:KanaalSlug) {
+        $tw = Telefoon-Waarom $script:TelefoonMap (Telefoon-Lees $script:TelefoonMap) ([bool](Telefoon-Sessie $script:TelefoonMap))
+        if ($tw) { $msgs.Add('Telefoon: ' + $tw) }
+    }
     $rotatie = @(Get-Rotatie)
     if (-not $rotatie.Count) {
         $n = @(Get-Queue $all).Count
@@ -4502,6 +4514,7 @@ function Show-TelefoonKeuren {
         $btnStuur.Enabled = [bool]$script:Cfg.NtfyTopic
         $regels = @()
         if (-not $s.Ingelogd) { $regels += 'Let op: log in Kliplab in met je Kliplab-account (dat vraagt Kliplab bij het openen). Zonder account kan je pc geen clips naar je telefoon sturen.' }
+        elseif ($s.T.Aan) { $w = Telefoon-Waarom $script:TelefoonMap $s.T $true; if ($w) { $regels += ('Let op: ' + $w) } }
         if ($s.T.Aan) { $regels += ('Nu: {0} te keuren, {1} goedgekeurd, {2} afgekeurd, {3} in de maak. Nieuwe clips gaan elke minuut mee met de clip-hulp (die moet dus aan staan).' -f ($s.Tel.keuren + $s.Tel.nieuw), $s.Tel.goed, $s.Tel.afgekeurd, $s.Tel.bezig) }
         if (-not $script:Cfg.NtfyTopic) { $regels += 'Tip: zet ook Meldingen op je telefoon aan, dan krijg je een melding als er clips klaarstaan om te keuren.' }
         $lblStand.Text = ($regels -join "`r`n")

@@ -4,18 +4,21 @@ Bovenste open taak eerst. Afgevinkt = klaar en in een pull request.
 
 ## 1. Nieuwe clips komen niet in de wachtrij, telefoon toont geen filmpjes
 
-- [x] Staande clips met een naam die Kliplab niet herkent werden stil overgeslagen (`Get-AllClips`, `continue` zonder melding). Nu staan ze bij Overgeslagen met de reden ("naam niet herkend ...", "dubbel ..."). Branch `claude/verbeter-20261220-23`.
-- [ ] Op de pc nakijken (kon deze run niet: de mappen waren niet aan de sessie gekoppeld):
-  - welke versie er geïnstalleerd is (`Kliplab\versie.txt` in de installatiemap) tegenover `Kliplab/versie.txt` in de repo;
-  - de echte namen van de nieuwe clips in `Clips voor socials` (precies `Kliplab JJJJ-MM-DD UU-MM-SS moment NN - staand.mp4`?);
-  - of `ClipsMap` in de instellingen naar dezelfde map wijst als de map van de telefoon-keuring;
-  - wat er bij Overgeslagen staat na deze wijziging.
-- [ ] Telefoon toont niets: `Telefoon-Sync` stopt zonder melding als keuren uit staat (`Aan` is false). Laat het venster zichtbaar melden dat keuren uit staat en dat er dan niets naar de telefoon gaat.
-- [ ] Clipsmap bestaat niet: `Get-AllClips` geeft dan een lege lijst zonder melding. Laat Kliplab melden dat de map niet bestaat.
+Nagekeken op de pc (21 december, alleen gelezen): 237 staande clips in `Clips voor socials`, waarvan 9 van 20 december. Alle namen kloppen. Van de 18 clips die zijn nagelezen (17 tot en met 20 december) zijn ook tekst, hashtag en game in orde. De naam was dus niet de oorzaak.
+
+- [x] Telefoon vol: de server bewaart 80 clips en ook gekeurde en geposte clips hielden een plek bezet. Nieuwe clips werden dan elke minuut geweigerd, alleen zichtbaar in het logboek. Nu maken geposte, gekeurde en oudere clips plaats.
+- [x] Clipsmap onbereikbaar: de sync wiste dan alle keuringen (ook afgekeurd). Nu gebeurt er niets en komt er een melding.
+- [x] Telefoon toont niets: het venster (Clips keuren op je telefoon) en Posten > Meer > Controle van de wachtrij zeggen waarom.
+- [x] Clipsmap bestaat niet: staat nu bij Controle van de wachtrij.
+- [x] Nieuwe clips staan achteraan in de wachtrij (oudste eerst per game). Controle van de wachtrij zegt op welke plek de nieuwste staat.
+- [x] Staande clips met een naam die Kliplab niet herkent staan bij Overgeslagen met de reden.
+- [ ] Nog niet bevestigd, want instellingen in AppData mag de agent niet aanraken: welke versie er geïnstalleerd is, of keuren aan staat, en of `ClipsMap`, `EchoDatums` en `GameVerplicht` goed staan. Freddy ziet dit in Kliplab zelf.
+- [ ] Keuze van Freddy: moeten nieuwe clips eerder aan de beurt komen dan oude? Nu: oudste eerst.
 
 ## 2. Betrouwbaarheid
 
-- [ ] Nog niet onderzocht.
+- [ ] Clips met label Zwak: 6 van de 18 nagelezen clips. Kijken of de score klopt.
+- [ ] Nakijken of de voorvertoning op de telefoon ook met heel lange teksten werkt (info gaat mee in een header).
 
 ## 3. Afwerking
 

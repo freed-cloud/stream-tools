@@ -113,6 +113,11 @@ try {
     Check ($anders.Count -eq 1 -and $anders[0].Probleem -like '*begint niet met "Kliplab "*') 'naam zonder Kliplab: zichtbaar met reden'
     Check (@($qN | ? { $_.Key -like 'onbekend:*' }).Count -eq 0) 'clips met onbekende naam niet in de wachtrij'
     Check (@($allN | ? { $_.Key -like 'onbekend:*' -and -not $_.Probleem }).Count -eq 0) 'elke onbekende naam heeft een reden'
+    $ck = @(Get-Checks $allN)
+    Check (@($ck -match 'staat op plek \d+ van \d+').Count -eq 1) 'controle zegt op welke plek de nieuwste clip staat'
+    Check (@($ck -match '^Telefoon: .*staat uit').Count -eq 1) 'controle zegt waarom er niets op de telefoon staat (keuren uit)'
+    $sdOud = $script:SocialsDir; $script:SocialsDir = Join-Path $sdOud 'bestaat niet'
+    try { Check (@((Get-Checks @()) -match 'map met clips bestaat niet').Count -eq 1) 'controle meldt dat de clipsmap niet bestaat' } finally { $script:SocialsDir = $sdOud }
     Check ((Get-ClipnaamProbleem 'Kliplab 2026-12-18 20-15-33 moment 03 - staand' '2026-12-18 20-15-33 m03' @{}) -eq '') 'goede naam: geen probleem'
     Check ((Get-ClipnaamProbleem 'Kliplab 2026-12-18 20-15-33 moment 03 - staand' '2026-12-18 20-15-33 m03' @{ '2026-12-18 20-15-33 m03' = $true }) -like 'dubbel*') 'zelfde moment twee keer: dubbel gemeld'
 } finally {
@@ -2343,12 +2348,54 @@ if (-not $nodeOk -or -not $ffT) {
         $lijst = (Invoke-RestMethod -Uri "$srv/telefoon/clips" -Headers @{ Authorization = "Bearer $sessieT" })
         $tc = Telefoon-Lees $tCfg
         Check (@($lijst.clips | ? { $_.naam -eq $n4 })[0].status -eq 'afgekeurd' -and [string]$tc.Clips.$n4.Status -eq 'afgekeurd' -and $script:meldingT -eq 0) 'op de pc afgekeurd voor hij op de telefoon stond: blijft afgekeurd, ook op de telefoon'
+        # Telefoon vol: nieuwe clips gaan voor, gekeurde clips maken plaats en houden hun keuze op de pc
+        $haal = { @((Invoke-RestMethod -Uri "$srv/telefoon/clips" -Headers @{ Authorization = "Bearer $sessieT" }).clips) }
+        $extra = { param([string]$nr, [int]$min)
+            $en = 'Kliplab 2026-12-19 20-00-00 moment ' + $nr; $ep = Join-Path $tSoc ($en + ' - staand.mp4')
+            Copy-Item -LiteralPath $mp4 -Destination $ep
+            (Get-Item -LiteralPath $ep).LastWriteTime = (Get-Date).AddMinutes(-$min); (Get-Item -LiteralPath $ep).CreationTime = (Get-Date).AddMinutes(-$min)
+            return $en }
+        $sync = { param($gepost = @{}) Telefoon-Sync -CfgMap $tCfg -SocialsMap $tSoc -HulpMap $tHulp -Server $srv -Ffmpeg $ffT -Gepost $gepost }
+        $script:TelefoonMaxOpServer = 3
+        $n5 = & $extra '05' 4
+        [void](& $sync)
+        $l = & $haal; $tc = Telefoon-Lees $tCfg
+        $af = @($tc.Clips.PSObject.Properties | ? { $_.Value.PSObject.Properties.Name -contains 'VanTelefoon' })
+        Check ($l.Count -eq 3 -and $l.naam -contains $n5 -and $af.Count -eq 1 -and $af[0].Value.Status -match '^(goed|afgekeurd)$') "vol: nieuwe clip komt erop, een gekeurde clip eraf ($($l.naam -join ', '))"
+        Check ((& $sync) -eq '' -and (& $haal).Count -eq 3) 'vol: daarna rust, geen heen en weer sturen'
+        $n6 = & $extra '06' 3; $n7 = & $extra '07' 2
+        [void](& $sync)
+        $l = & $haal; $tc = Telefoon-Lees $tCfg
+        Check ($l.Count -eq 3 -and $l.naam -contains $n5 -and $l.naam -contains $n6 -and $l.naam -contains $n7) "vol: de nieuwste drie staan op de telefoon ($($l.naam -join ', '))"
+        Check ((Telefoon-Reden $tc $tSoc $n4) -match 'afgekeurd') 'van de telefoon gehaald: afgekeurd blijft afgekeurd'
+        $n9 = & $extra '09' 600
+        Check ((& $sync) -eq '' -and -not ((& $haal).naam -contains $n9)) 'vol met nieuwere clips: een oudere clip verdringt niets'
+        [void](& $sync @{ '2026-12-19 20-00-00 m07' = $true })
+        $l = & $haal
+        Check (-not ($l.naam -contains $n7) -and $l.naam -contains $n9) 'gepost (nog in de clipsmap): van de telefoon, en de volgende clip krijgt de plek'
+        Remove-Item -LiteralPath (Join-Path $tSoc ($n7 + ' - staand.mp4'))
+        # De server is voller dan de pc weet (409): plaats maken en nog een keer
+        $script:TelefoonMaxOpServer = 80
+        $vulPad = Join-Path $tRoot 'vul.mp4'; [IO.File]::WriteAllBytes($vulPad, $vb)
+        for ($i = (& $haal).Count; $i -lt 80; $i++) { [void](Telefoon-Api $srv 'PUT' ('/telefoon/clip?naam=' + [Uri]::EscapeDataString('Kliplab vul ' + $i)) $null $sessieT $vulPad) }
+        $n8 = & $extra '08' 1
+        [void](& $sync)
+        $l = & $haal
+        Check ($l.Count -eq 80 -and $l.naam -contains $n8) "server zit op 80 clips: de nieuwe clip komt er toch op ($($l.Count))"
+        Check ((Telefoon-Waarom $tCfg (Telefoon-Lees $tCfg) $true) -eq '') 'venster: geen melding als alles loopt'
+        # Clipsmap weg: melden, en geen keuringen kwijtraken
+        $voor = @((Telefoon-Lees $tCfg).Clips.PSObject.Properties).Count
+        $sw = Telefoon-Sync -CfgMap $tCfg -SocialsMap (Join-Path $tRoot 'weg') -HulpMap $tHulp -Server $srv -Ffmpeg $ffT
+        Check ($sw -match 'bestaat niet' -and $voor -gt 0 -and @((Telefoon-Lees $tCfg).Clips.PSObject.Properties).Count -eq $voor -and (& $haal).Count -eq 80) 'clipsmap onbereikbaar: melding, keuringen en telefoon blijven zoals ze waren'
+        Check ((Telefoon-Waarom $tCfg (Telefoon-Lees $tCfg) $true) -match 'bestaat niet') 'venster: zegt dat de clipsmap niet bestaat'
+        $tc = Telefoon-Lees $tCfg
         # Uit: niets meer
         $tc.Aan = $false; Telefoon-Bewaar $tCfg $tc
         Check ((Telefoon-Sync -CfgMap $tCfg -SocialsMap $tSoc -HulpMap $tHulp -Server $srv -Ffmpeg $ffT) -eq '') 'uitgezet: de sync doet niets'
         # Verlopen login
         $tc.Aan = $true; Telefoon-Bewaar $tCfg $tc; $env:KLIPLAB_TELEFOON_SESSIE = 'verlopen-sessie'
         Check ((Telefoon-Sync -CfgMap $tCfg -SocialsMap $tSoc -HulpMap $tHulp -Server $srv -Ffmpeg $ffT) -match 'opnieuw in') 'verlopen Kliplab-login: duidelijke melding'
+        Check ((Telefoon-Waarom $tCfg (Telefoon-Lees $tCfg) $true) -match 'opnieuw in' -and (Telefoon-Waarom $tCfg (Telefoon-Lees $tCfg) $false) -match 'niet ingelogd') 'venster: zegt waarom er niets op de telefoon komt'
     } catch { Check $false ('telefoon-sync-test: ' + $_.Exception.Message + ' (regel ' + $_.InvocationInfo.ScriptLineNumber + ')') }
     finally {
         Remove-Item Env:KLIPLAB_TELEFOON_SESSIE -ErrorAction SilentlyContinue
