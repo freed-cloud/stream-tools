@@ -355,14 +355,14 @@ try {
             if ($aan.Checked -or $voor.Enabled) { throw 'standaard hoort keuren uit te staan (en het tweede vinkje grijs)' }
             [void]$klik.Invoke($aan, @([EventArgs]::Empty)); [System.Windows.Forms.Application]::DoEvents()
             $t = Telefoon-Lees $script:TelefoonMap
-            if (-not $t.Aan -or -not $t.VoorPosten -or -not $voor.Enabled -or -not $voor.Checked) { throw 'aanzetten werd niet bewaard, of "pas posten na goedkeuring" staat niet standaard aan' }
+            if (-not $t.Aan -or $t.VoorPosten -or -not $voor.Enabled -or $voor.Checked) { throw 'aanzetten werd niet bewaard, of "pas posten na goedkeuring" staat niet standaard uit (posten moet gewoon doorgaan)' }
             if ([string]$t.Map -ne $SocialsDir) { throw ('verkeerde clipsmap bewaard: ' + $t.Map) }
-            $script:klikRegels.Add('TELEFOON   Clips keuren aan: bewaard, "pas posten na goedkeuring" staat aan, clipsmap ' + $t.Map)
+            $script:klikRegels.Add('TELEFOON   Clips keuren aan: bewaard, "pas posten na goedkeuring" staat standaard uit, clipsmap ' + $t.Map)
             [void]$klik.Invoke($voor, @([EventArgs]::Empty)); [System.Windows.Forms.Application]::DoEvents()
-            if ((Telefoon-Lees $script:TelefoonMap).VoorPosten) { throw '"pas posten na goedkeuring" uitzetten werd niet bewaard' }
+            if (-not (Telefoon-Lees $script:TelefoonMap).VoorPosten) { throw '"pas posten na goedkeuring" aanzetten werd niet bewaard' }
             [void]$klik.Invoke($voor, @([EventArgs]::Empty)); [System.Windows.Forms.Application]::DoEvents()
-            if (-not (Telefoon-Lees $script:TelefoonMap).VoorPosten) { throw '"pas posten na goedkeuring" weer aanzetten werd niet bewaard' }
-            $script:klikRegels.Add('TELEFOON   vinkje "pas posten na goedkeuring" uit en weer aan: bewaard')
+            if ((Telefoon-Lees $script:TelefoonMap).VoorPosten) { throw '"pas posten na goedkeuring" weer uitzetten werd niet bewaard' }
+            $script:klikRegels.Add('TELEFOON   vinkje "pas posten na goedkeuring" aan en weer uit: bewaard')
             (Zoek-Ctl $f 'Link kopiëren').PerformClick(); [System.Windows.Forms.Application]::DoEvents()
             $kb = ''; try { $kb = [System.Windows.Forms.Clipboard]::GetText() } catch { }
             if ($kb -notmatch '/app$') { throw ('Link kopiëren zette geen app-link op het klembord: ' + $kb) }
@@ -379,7 +379,7 @@ try {
     if (-not $script:tkGedaan) { $script:klikFouten.Add('Clips keuren op je telefoon: venster ging niet open') }
     if ($script:tkFout) { $script:klikFouten.Add('Clips keuren op je telefoon: ' + $script:tkFout) }
     Ververs-Koppelingen
-    if ($lKoppel.Text -notlike '*Clips keuren op je telefoon: aan (posten na goedkeuring*') { $script:klikFouten.Add('Instellingen: koppelingen tonen Clips keuren niet als aan: ' + $lKoppel.Text) }
+    if ($lKoppel.Text -notlike '*Clips keuren op je telefoon: aan (posten gaat door, afgekeurde clips niet*') { $script:klikFouten.Add('Instellingen: koppelingen tonen Clips keuren niet als aan: ' + $lKoppel.Text) }
     else { $script:klikRegels.Add('TELEFOON   Instellingen > Koppelingen toont: Clips keuren op je telefoon aan') }
 } catch { $script:klikFouten.Add('Clips keuren op je telefoon: ' + $_.Exception.Message + ' (regel ' + $_.InvocationInfo.ScriptLineNumber + ')') }
 finally {
@@ -661,6 +661,18 @@ try {
         if ($cmbBeeld.SelectedIndex -ne 4 -or $gk -ne [string]$tw.Tag.Clip.Mp4) { $script:klikFouten.Add('Overzicht: rechtsklik op een clip die wacht op keuring opent Posten niet met die clip') }
         else { $script:klikRegels.Add('KLIK ok    Overzicht > rechtsklik op "Wacht op keuring": Posten > Te keuren met die clip gekozen') }
     } else { $script:klikRegels.Add('NIET       Overzicht > rechtsklik op "Wacht op keuring": geen tegel met dat label') }
+    # Standaard (1.23.2) gaat posten door: ongekeurde clips staan in de wachtrij en ook bij Te keuren.
+    $tk = Telefoon-Lees $script:TelefoonMap; $tk.VoorPosten = $false; Telefoon-Bewaar $script:TelefoonMap $tk
+    $cmbBeeld.SelectedIndex = 0; Refresh-List; [System.Windows.Forms.Application]::DoEvents()
+    $wq = @($script:Shown | Where-Object { $_.Bron -eq 'Socials' }).Count
+    $cmbBeeld.SelectedIndex = 4; [System.Windows.Forms.Application]::DoEvents()
+    $wk = $lvPost.Items.Count
+    if ($wq -lt 1 -or $wk -lt 1) { $script:klikFouten.Add(('Posten: zonder "pas posten na goedkeuring" horen ongekeurde clips in de wachtrij en bij Te keuren ({0} in de wachtrij, {1} te keuren)' -f $wq, $wk)) }
+    else {
+        [void](& $kies 0)
+        if (-not $knopGoed.Visible) { $script:klikFouten.Add('Posten: zonder "pas posten na goedkeuring" is Goedkeuren weg') }
+        else { $script:klikRegels.Add(('KEUREN     posten gaat door: {0} clips uit de clipsmap in de wachtrij, {1} nog te keuren, knoppen staan er' -f $wq, $wk)) }
+    }
 } catch { $script:klikFouten.Add('Posten: clips keuren op de pc: ' + $_.Exception.Message + ' (regel ' + $_.InvocationInfo.ScriptLineNumber + ')') }
 finally {
     foreach ($b in $keurBriefjes) { Remove-Item -LiteralPath $b -Force -ErrorAction SilentlyContinue }

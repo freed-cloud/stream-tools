@@ -2,7 +2,10 @@
 
 **Installeren:** download `Kliplab-Setup.exe` hieronder en dubbelklik. Geen beheerdersrechten nodig. Een eerdere versie van Kliplab wordt netjes bijgewerkt; je instellingen en koppelingen blijven staan.
 
-**Nieuw in 1.23.1: clips ook op de pc keuren**
+**Nieuw in 1.23.2: keuren is een extraatje, posten gaat door**
+- *Vergeet je een clip te keuren, dan gaat hij gewoon op zijn posttijd online.* Alleen clips die je afkeurt, gaan nooit online. Het vinkje "Pas posten nadat ik een clip heb goedgekeurd" (Instellingen > Koppelingen > Clips keuren op je telefoon) staat voortaan standaard uit. Had je het al aan, dan blijft het aan tot je het zelf uitzet.
+
+**Ook in 1.23.1: clips ook op de pc keuren**
 - *Keuren zonder telefoon:* staat Clips keuren aan, dan zie je bij Posten onder de gekozen clip de knoppen *Goedkeuren* en *Afkeuren*, en bij *Aanpassen* dezelfde keuzes als op je telefoon: *Hook wisselen*, *Effecten minder*, *Opnieuw maken* en *Toch weer keuren*.
 - *Alle clips die wachten op een bij elkaar:* kies bovenaan de lijst *Te keuren*. Rechtsklik op een tegel met "Wacht op keuring" op het Overzicht opent de clip daar meteen.
 - *Pc en telefoon lopen gelijk:* wat je op de pc kiest, zie je binnen een minuut ook in de telefoonapp, en andersom. Keuzes op de pc tellen ook mee voor wat Kliplab leert.
