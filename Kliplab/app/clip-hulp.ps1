@@ -398,7 +398,7 @@ function Herken-Games {
         if ((Get-ChildItem -LiteralPath $knippen -Filter ($v.Stream + '.txt') -File -ErrorAction SilentlyContinue)) { continue }
         $wanneer = $v.Stream
         try { $wanneer = ([datetime]::ParseExact($v.Stream, 'yyyy-MM-dd HH-mm-ss', $inv)).ToString('d MMM HH:mm', [Globalization.CultureInfo]::GetCultureInfo('nl-NL')) } catch { }
-        $m = ('Welke game speelde je in de stream van ' + $wanneer + '? ' + $v.Aantal + ' clip(s) wachten daarop en worden tot dan niet gepost. Kies het in Kliplab: Posten > lijst Overgeslagen > kies een clip > Meer > Game kiezen.')
+        $m = ('Welke game speelde je in de stream van ' + $wanneer + '? ' + $v.Aantal + ' clip(s) wachten daarop en worden tot dan niet gepost. Kies het in Kliplab: Clips > lijst Overgeslagen > kies een clip > Aanpassen > Game kiezen.')
         Zeg $m
         if ($r.Ntfy) {
             try {
