@@ -108,3 +108,11 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
   - Veiligheidsregels (geen contact, niets versturen, geen persoonsgegevens, bestaande rijen niet wijzigen) blijven ongewijzigd.
 - Kliplab: deze run niet aangeraakt (agent was aan de beurt).
 - Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld aan deze sessie).
+
+## 2026-12-22 (run 17:11)
+
+- Project: Kliplab, zelfde branch en pull request (#63). De andere projecten waren aan de beurt, maar daar heeft deze geplande taak geen toegang toe.
+- Gevonden: het plaatje "Zo werkt Kliplab" in de README zei "De beste gaan eerst" en "zwakke clips wachten tot jij kiest". Sinds 1.24.0 gaat per game de nieuwste stream eerst, en zwakke clips gaan niet vanzelf online. De README zei ook nog "Alleen de clips die je post gaan naar YouTube", direct boven de regel over voorvertoningen op de server.
+- Veranderd: plaatje opnieuw gemaakt met de juiste tekst bij stap 4 en 5 (bron nu in `docs/img/bron/hoe-het-werkt.html`), README-regel aangepast, takenlijst bijgewerkt (keuze nieuwste eerst staat afgevinkt).
+- Agents: deze run geen agent aangepast. De voorstellen voor Wekelijks streamplan, Socials, de Vacature-agent en IT-scout Venlo wachten nog op Freddy.
+- Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld aan deze sessie), dus de geïnstalleerde versie en instellingen niet nagekeken.

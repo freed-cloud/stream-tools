@@ -51,7 +51,7 @@ Er zijn geen beheerdersrechten nodig. Een nieuwe versie installeer je over de ou
 
 ![Wat blijft op je pc en wat gaat online: opnames, spraakherkenning, clips maken, sleutels en de originele clips blijven op je pc; geposte clips, kijkcijfers, inloggen, voorvertoningen om te keuren, meldingen en updates gaan online; Claude is optioneel](docs/img/wat-blijft-waar.png)
 
-- Je opnames en clips blijven op je eigen pc. Alleen de clips die je post gaan naar YouTube, Instagram of TikTok.
+- Je opnames en clips blijven op je eigen pc. De clips die je post gaan naar YouTube, Instagram of TikTok. Met keuren aan gaat er ook een voorvertoning naar de Kliplab-server (zie hieronder).
 - Zet je *Clips keuren op je telefoon* aan, dan gaat van elke clip die klaarstaat een kleine voorvertoning (540 pixels breed) met titel en tekst naar de Kliplab-server. Staat de clip op YouTube, dan haalt Kliplab die weer weg. Zet je keuren uit, dan haalt Kliplab alle voorvertoningen binnen een paar minuten van de server.
 - Inlogsleutels worden versleuteld opgeslagen en zijn alleen leesbaar voor je eigen Windows-account.
 - Kliplab vraagt alleen de rechten die nodig zijn: uploaden en je eigen cijfers lezen. Het kan niets verwijderen.
