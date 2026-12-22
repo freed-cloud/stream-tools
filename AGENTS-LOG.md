@@ -88,3 +88,11 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 - Veranderd: README (functie, privacy, map `server`, `npm test`), SECURITY.md en een nieuw plaatje met de regel Clips keuren. De bron van het plaatje staat nu in de repo.
 - Agents: deze run geen agent aangepast. De voorstellen voor Wekelijks streamplan, Socials en de Vacature-agent wachten nog op Freddy.
 - Kon niet: andere projecten koppelen (een geplande run mag geen repo's toevoegen), de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld) en PowerShell-tests draaien (geen PowerShell in deze omgeving).
+
+## 2026-12-22 (run 13:12)
+
+- Project: Kliplab, zelfde branch en pull request (#63). Volgens de beurt was een ander project aan de beurt, maar daar heeft deze geplande taak geen toegang toe.
+- Gevonden: keuren uitzetten liet tot 80 voorvertoningen op de server staan. De telefoon toonde die clips nog, en de knoppen deden niets meer.
+- Veranderd: staat keuren uit, dan haalt de clip-hulp een keer de keuzes op die nog wachten en daarna de clips van de server. De keuringen blijven op de pc. Weer aanzetten stuurt de clips opnieuw, met hun keuze. README en de tekst bij het uitvinken zeggen dit.
+- Agents: deze run geen agent aangepast. De voorstellen voor Wekelijks streamplan, Socials en de Vacature-agent wachten nog op Freddy.
+- Kon niet: PowerShell in deze omgeving installeren (geweigerd), dus alleen getest via de GitHub-tests. De mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld).

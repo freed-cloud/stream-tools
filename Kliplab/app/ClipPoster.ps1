@@ -4728,7 +4728,7 @@ function Show-TelefoonKeuren {
     $chkAan.Add_Click({
         & $bewaar; & $ververs
         $lblSt.ForeColor = $Kleur.Text
-        $lblSt.Text = $(if ($chkAan.Checked) { 'Aan. Je pc stuurt de clips uit de wachtrij binnen een paar minuten naar je telefoon.' } else { 'Uit. Clips gaan weer zonder keuring de wachtrij in.' })
+        $lblSt.Text = $(if ($chkAan.Checked) { 'Aan. Je pc stuurt de clips uit de wachtrij binnen een paar minuten naar je telefoon.' } else { 'Uit. Clips gaan weer zonder keuring de wachtrij in. Binnen een paar minuten verdwijnen ze van je telefoon.' })
     })
     $chkVoor.Add_Click({ & $bewaar; & $ververs })
     $btnKopie.Add_Click({ try { Set-Clipboard -Value $link; $lblSt.Text = 'De link staat op je klembord.' } catch { $lblSt.Text = $link } })

@@ -2567,9 +2567,29 @@ if (-not $nodeOk -or -not $ffT) {
         Check ($script:bijAfmelden -eq 'afgekeurd' -and (Telefoon-Reden (Telefoon-Lees $tCfg) $tSoc $n11) -match 'afgekeurd') 'pc valt uit na een afkeuring op de telefoon: de clip blijft afgekeurd'
         [void](& $sync)
         $tc = Telefoon-Lees $tCfg
-        # Uit: niets meer
+        # Uit: een keer de clips van de telefoon halen (eerst de laatste keuzes ophalen), daarna niets meer
+        $voorUit = (& $haal).Count
+        $null = & $kies $n12 'goed'
         $tc.Aan = $false; Telefoon-Bewaar $tCfg $tc
-        Check ((Telefoon-Sync -CfgMap $tCfg -SocialsMap $tSoc -HulpMap $tHulp -Server $srv -Ffmpeg $ffT) -eq '') 'uitgezet: de sync doet niets'
+        $su = Telefoon-Sync -CfgMap $tCfg -SocialsMap $tSoc -HulpMap $tHulp -Server $srv -Ffmpeg $ffT
+        $tc = Telefoon-Lees $tCfg
+        Check ($voorUit -gt 0 -and (& $haal).Count -eq 0 -and $su -match 'staat uit' -and $su -match 'van je telefoon gehaald') "uitgezet: de clips gaan van de telefoon ($voorUit, $su)"
+        Check ([string]$tc.Clips.$n12.Status -eq 'goed' -and [string]$tc.Clips.$n11.Status -eq 'afgekeurd' -and -not [string]$tc.Clips.$n12.Versie) 'uitgezet: een keuze van vlak ervoor is uitgevoerd, keuringen blijven op de pc'
+        $script:apiT = 0
+        try {
+            ${function:Telefoon-Api} = { param($server, $methode, $pad, $body, $sessie, $bestand, $kop) $script:apiT++; return (& $echteApi $server $methode $pad $body $sessie $bestand $kop) }
+            $su2 = Telefoon-Sync -CfgMap $tCfg -SocialsMap $tSoc -HulpMap $tHulp -Server $srv -Ffmpeg $ffT
+        } finally { ${function:Telefoon-Api} = $echteApi }
+        Check ($su2 -eq '' -and $script:apiT -eq 0) 'uitgezet en opgeruimd: de sync doet niets meer'
+        # Weer aan: de clips komen terug, met hun keuze
+        $tc.Aan = $true; Telefoon-Bewaar $tCfg $tc
+        [void](& $sync)
+        $l = & $haal
+        Check ($l.Count -gt 0 -and @($l | ? { $_.status -eq 'keuren' -or $_.status -eq 'goed' -or $_.status -eq 'afgekeurd' }).Count -eq $l.Count) "weer aangezet: de clips gaan weer naar de telefoon ($($l.Count))"
+        $tc = Telefoon-Lees $tCfg
+        $tc.Aan = $false; Telefoon-Bewaar $tCfg $tc
+        [void](Telefoon-Sync -CfgMap $tCfg -SocialsMap $tSoc -HulpMap $tHulp -Server $srv -Ffmpeg $ffT)
+        $tc = Telefoon-Lees $tCfg
         # Verlopen login
         $tc.Aan = $true; Telefoon-Bewaar $tCfg $tc; $env:KLIPLAB_TELEFOON_SESSIE = 'verlopen-sessie'
         Check ((Telefoon-Sync -CfgMap $tCfg -SocialsMap $tSoc -HulpMap $tHulp -Server $srv -Ffmpeg $ffT) -match 'opnieuw in') 'verlopen Kliplab-login: duidelijke melding'

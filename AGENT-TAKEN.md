@@ -37,6 +37,6 @@ Nagekeken op de pc (21 december, alleen gelezen): 237 staande clips in `Clips vo
 
 - [x] README, SECURITY.md en het plaatje "Wat blijft op je pc, wat gaat online" noemden Clips keuren op je telefoon niet. De README zei zelfs dat alleen geposte clips online gaan. Nu staat erin wat er naar de server gaat en wanneer het weer weg is. De bron van het plaatje staat in `docs/img/bron`.
 - [x] README: map `server` en `npm test` stonden niet bij Voor ontwikkelaars.
-- [ ] Keuren uitzetten laat de voorvertoningen op de server staan (tot 80 clips), en de telefoon toont dan nog clips waarvan de knoppen niets meer doen. Opruimen bij uitzetten, maar eerst de keuzes die nog op de server wachten ophalen. Raakt `telefoon.ps1` en de tests; niet gedaan omdat PowerShell in deze omgeving niet te testen was.
+- [x] Keuren uitzetten liet de voorvertoningen op de server staan (tot 80), en de telefoon toonde clips waarvan de knoppen niets meer deden. Nu haalt de clip-hulp eerst de laatste keuzes op en daarna de clips van de server. De keuringen blijven op de pc; weer aanzetten stuurt de clips opnieuw. Getest in CI (PowerShell), niet op de echte pc.
 - [ ] Plaatje "Zo werkt Kliplab": stap 4 zegt "De beste gaan eerst", maar sinds 1.24.0 komen de nieuwste clips eerst. Onderaan staat "gratis", terwijl de server een abonnement kent. Freddy: klopt dit nog?
 - [ ] Teksten met menupaden ("Posten > Meer > Controle van de wachtrij", "Instellingen > Koppelingen") nalopen zodra 1.25.0 (pull request #62, minder knoppen) is samengevoegd.

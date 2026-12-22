@@ -9,6 +9,7 @@
 #  2. Stuurt van elke nieuwe of vernieuwde clip in de clipsmap een kleine voorvertoning (540x960) naar de server.
 #  3. Haalt clips die gepost of weg zijn van de server.
 #  4. Schrijft telefoon-geleerd.json: wat Kliplab van je keuzes leert (rustiger, stijl en hook die je goedkeurt).
+#  Staat keuren uit, dan haalt hij een keer de clips van de server (Telefoon-Opruimen) en doet daarna niets meer.
 #
 # Bestanden in de Kliplab-gegevensmap (%APPDATA%\Kliplab):
 #   telefoon.json          { Aan, VoorPosten, Map, Clips: { naam: { Versie, Status, Nr, Ronde, Sinds } }, Keuzes: [...] }
@@ -361,6 +362,61 @@ function Telefoon-MaakPlaats($t, [string[]]$volgorde, [string]$nieuw, [string]$s
     return $true
 }
 
+# Keuzes die op de server wachten ophalen en uitvoeren. Elke keuze eerst hier bewaren, dan pas afmelden: valt de pc
+# daarna uit, dan is een afkeuring niet kwijt. Geeft @{ Ok; Status; Fout; Merk }.
+function Telefoon-HaalKeuzes([string]$CfgMap, $t, $merk, [string]$SocialsMap, [string]$HulpMap, [string]$Server, [string]$sessie, $log) {
+    $r = Telefoon-Api $Server 'GET' '/telefoon/opdrachten' $null $sessie
+    if (-not $r.Ok) { return @{ Ok = $false; Status = $r.Status; Fout = (Telefoon-Fouttekst $r); Merk = $merk } }
+    foreach ($o in @($r.Data.opdrachten)) {
+        if (-not $o -or -not [string]$o.naam) { continue }
+        $naam = [string]$o.naam
+        $u = Telefoon-VoerUit $t $naam ([string]$o.opdracht) ([string]$o.duim) $SocialsMap $HulpMap
+        $c = Telefoon-Clip $t $naam
+        $c.Nr = [int]$o.nr
+        if ($c.PSObject.Properties.Name -contains 'Doorgeven') { $c.PSObject.Properties.Remove('Doorgeven') }   # de keuze op de telefoon is nieuwer
+        if ($u.Log) { $log.Add($u.Log) }
+        $merk = Telefoon-BewaarRonde $CfgMap $t $merk
+        [void](Telefoon-Api $Server 'POST' '/telefoon/klaar' @{ naam = $naam; nr = [int]$o.nr; status = $u.Status } $sessie)
+    }
+    return @{ Ok = $true; Status = $r.Status; Fout = ''; Merk = $merk }
+}
+
+# Keuren uitgezet: de clips van de telefoon halen. Anders blijven ze daar staan (tot 80) en doen de knoppen niets meer.
+# Eerst de keuzes ophalen die nog op de server wachten, dan is een afkeuring van vlak voor het uitzetten niet kwijt.
+# De keuringen blijven op de pc bewaard. Versie wordt leeg: zet je keuren weer aan, dan gaan de clips opnieuw naar je
+# telefoon, met hun keuze. Lukt het niet (geen internet), dan over een minuut weer. Daarna doet het niets meer.
+function Telefoon-Opruimen([string]$CfgMap, $t, [string]$SocialsMap, [string]$HulpMap, [string]$Server) {
+    $namen = @($t.Clips.PSObject.Properties | Where-Object { Telefoon-OpServer $_.Value } | ForEach-Object { $_.Name })
+    if (-not $namen.Count) { return '' }
+    if (-not $SocialsMap -or -not (Test-Path -LiteralPath $SocialsMap)) { return '' }   # eerst de map terug, anders kunnen keuzes niet goed uitgevoerd worden
+    $sessie = Telefoon-Sessie $CfgMap
+    if (-not $sessie) { return '' }
+    $merk = Telefoon-Merk $t
+    $log = New-Object System.Collections.Generic.List[string]
+    $nog = 'Clips keuren op je telefoon staat uit, maar de clips op je telefoon weghalen lukte nog niet: '
+    $k = Telefoon-HaalKeuzes $CfgMap $t $merk $SocialsMap $HulpMap $Server $sessie $log
+    if (-not $k.Ok) { return ($nog + $k.Fout + '. Kliplab probeert het over een minuut weer.') }
+    $merk = $k.Merk
+    $fout = ''; $weg = 0
+    for ($i = 0; $i -lt $namen.Count; $i += 100) {
+        $deel = @($namen | Select-Object -Skip $i -First 100)
+        $w = Telefoon-Api $Server 'POST' '/telefoon/weg' @{ namen = $deel } $sessie
+        if (-not $w.Ok) { $fout = Telefoon-Fouttekst $w; break }
+        foreach ($n in $deel) {
+            $p = $t.Clips.PSObject.Properties[$n]
+            if (-not $p) { continue }
+            $p.Value.Versie = ''
+            foreach ($x in 'VanTelefoon', 'Doorgeven') { if ($p.Value.PSObject.Properties.Name -contains $x) { $p.Value.PSObject.Properties.Remove($x) } }
+            $weg++
+        }
+    }
+    [void](Telefoon-BewaarRonde $CfgMap $t $merk)
+    [void](Telefoon-Leer $CfgMap $t)
+    if ($weg) { $log.Add($(if ($weg -eq 1) { '1 clip van je telefoon gehaald' } else { [string]$weg + ' clips van je telefoon gehaald' })) }
+    if ($fout) { $log.Add('de rest lukte nog niet (' + $fout + '), over een minuut weer') }
+    return ('Clips keuren op je telefoon staat uit: ' + ($log -join '; ') + '.')
+}
+
 # ---------------------------------------------------------------- de ronde (elke minuut vanuit de clip-hulp)
 # Geeft een korte tekst voor het logboek ('' = niets gebeurd). Gooit niet.
 # $Gepost: sleutels van momenten die al op YouTube staan (die hoeven niet meer gekeurd te worden).
@@ -377,7 +433,7 @@ function Telefoon-Fout([string]$tekst) { $script:TelefoonMis = $tekst; return $t
 function Telefoon-DoeRonde {
     param([string]$CfgMap, [string]$SocialsMap, [string]$HulpMap, [string]$Server, [string]$Ffmpeg, [scriptblock]$Melding = $null, [int]$Max = $script:TelefoonMaxUpload, [hashtable]$Gepost = @{})
     $t = Telefoon-Lees $CfgMap
-    if (-not $t.Aan) { return '' }
+    if (-not $t.Aan) { return (Telefoon-Opruimen $CfgMap $t $SocialsMap $HulpMap $Server) }
     # Map weg (schijf los, map hernoemd): niets doen. Anders lijkt elke clip weg en raken al je keuringen kwijt.
     if (-not $SocialsMap -or -not (Test-Path -LiteralPath $SocialsMap)) { return (Telefoon-Fout ('Clips keuren op je telefoon: de map met clips bestaat niet: ' + $SocialsMap)) }
     $sessie = Telefoon-Sessie $CfgMap
@@ -388,21 +444,10 @@ function Telefoon-DoeRonde {
     $opnieuwMap = Join-Path $HulpMap 'opnieuw'
 
     # 1. Keuzes van de telefoon
-    $r = Telefoon-Api $Server 'GET' '/telefoon/opdrachten' $null $sessie
-    if ($r.Status -eq 401) { return (Telefoon-Fout 'Clips keuren op je telefoon: je Kliplab-login op deze pc is verlopen. Open Kliplab en log opnieuw in.') }
-    if (-not $r.Ok) { return (Telefoon-Fout ('Clips keuren op je telefoon: ' + (Telefoon-Fouttekst $r) + '.')) }
-    foreach ($o in @($r.Data.opdrachten)) {
-        if (-not $o -or -not [string]$o.naam) { continue }
-        $naam = [string]$o.naam
-        $u = Telefoon-VoerUit $t $naam ([string]$o.opdracht) ([string]$o.duim) $SocialsMap $HulpMap
-        $c = Telefoon-Clip $t $naam
-        $c.Nr = [int]$o.nr
-        if ($c.PSObject.Properties.Name -contains 'Doorgeven') { $c.PSObject.Properties.Remove('Doorgeven') }   # de keuze op de telefoon is nieuwer
-        if ($u.Log) { $log.Add($u.Log) }
-        # Eerst hier bewaren, dan pas afmelden: valt de pc daarna uit, dan is een afkeuring niet kwijt.
-        $merk = Telefoon-BewaarRonde $CfgMap $t $merk
-        [void](Telefoon-Api $Server 'POST' '/telefoon/klaar' @{ naam = $naam; nr = [int]$o.nr; status = $u.Status } $sessie)
-    }
+    $k = Telefoon-HaalKeuzes $CfgMap $t $merk $SocialsMap $HulpMap $Server $sessie $log
+    if ($k.Status -eq 401) { return (Telefoon-Fout 'Clips keuren op je telefoon: je Kliplab-login op deze pc is verlopen. Open Kliplab en log opnieuw in.') }
+    if (-not $k.Ok) { return (Telefoon-Fout ('Clips keuren op je telefoon: ' + $k.Fout + '.')) }
+    $merk = $k.Merk
 
     # 1b. Keuzes die je op de pc maakte (Posten > Keuren): ook op de telefoon laten zien.
     foreach ($pr in @($t.Clips.PSObject.Properties)) {
