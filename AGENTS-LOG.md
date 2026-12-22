@@ -96,3 +96,15 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 - Veranderd: staat keuren uit, dan haalt de clip-hulp een keer de keuzes op die nog wachten en daarna de clips van de server. De keuringen blijven op de pc. Weer aanzetten stuurt de clips opnieuw, met hun keuze. README en de tekst bij het uitvinken zeggen dit.
 - Agents: deze run geen agent aangepast. De voorstellen voor Wekelijks streamplan, Socials en de Vacature-agent wachten nog op Freddy.
 - Kon niet: PowerShell in deze omgeving installeren (geweigerd), dus alleen getest via de GitHub-tests. De mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld).
+
+## 2026-12-22 (run 15:12)
+
+- Agent: IT-scout Venlo. **Voorstel, niet doorgevoerd.** update_trigger is geweigerd: in een geplande run mag een andere geplande taak alleen gewijzigd worden na een bericht van Freddy zelf.
+  - Gecontroleerd: de lijst opent goed (49 bedrijven, 10 tot en met 19 december, de laatste 5 op 19 december). Stap 1 met `topic.sheets` werkt.
+  - Gevonden: de opdracht zegt "wissel elke dag van sector en plaats", maar de taak draait nu een keer per week (zaterdag 18:45). Voorstel: elke run de sectoren en plaatsen kiezen die het minst in de lijst staan.
+  - Gevonden: de samenvatting gaat alleen via SendUserMessage en er staat geen pushmelding aan. Freddy merkt een run dus niet op zijn telefoon. Voorstel: ook een PushNotification met het aantal bedrijven en de beste kans, en een melding als de run mislukt.
+  - Gevonden: de keuzelijst in kolom H (Nieuw, Interessant, Benaderd, Klant, Niet geschikt) loopt tot rij 50. Nieuwe rijen krijgen dan alleen tekst. Voorstel: niets aanpassen, wel melden. Freddy kan de keuzelijst in de Sheet zelf doortrekken.
+  - Ook voorgesteld: dubbelen ook op website-domein vergelijken, WebFetch alleen voor links uit zoekresultaten (anders blijft de run hangen op een toestemmingsvraag), nieuwe rijen teruglezen, en stoppen met een melding als de lijst niet opent.
+  - Veiligheidsregels (geen contact, niets versturen, geen persoonsgegevens, bestaande rijen niet wijzigen) blijven ongewijzigd.
+- Kliplab: deze run niet aangeraakt (agent was aan de beurt).
+- Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld aan deze sessie).
