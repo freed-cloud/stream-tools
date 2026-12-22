@@ -143,6 +143,35 @@ try {
     foreach ($n in $nieuwe) { foreach ($s in ' - staand.mp4', ' - tekst.txt') { Remove-Item -LiteralPath (Join-Path $SocialsDir ($n[0] + $s)) -ErrorAction SilentlyContinue } }
 }
 
+"== Bestanden die Kliplab anders stil zou overslaan: lege video, tekst zonder video, afwijkende naam"
+$los = @{
+    leeg = 'Kliplab 2026-12-21 21-00-00 moment 01'; tekst = 'Kliplab 2026-12-21 21-00-00 moment 02'
+    gepost = 'Kliplab 2026-12-21 21-00-00 moment 03'; afwijkend = 'Kliplab 2026-12-21 21-00-00 moment 04 - staand (1).mp4'
+}
+$losPaden = @(
+    (Join-Path $SocialsDir ($los.leeg + ' - staand.mp4')), (Join-Path $SocialsDir ($los.leeg + ' - tekst.txt')),
+    (Join-Path $SocialsDir ($los.tekst + ' - tekst.txt')), (Join-Path $SocialsDir ($los.gepost + ' - tekst.txt')),
+    (Join-Path $GepostDir ($los.gepost + ' - staand.mp4')), (Join-Path $SocialsDir $los.afwijkend)
+)
+try {
+    if (-not (Test-Path -LiteralPath $GepostDir)) { New-Item -ItemType Directory -Force $GepostDir | Out-Null }
+    [IO.File]::WriteAllBytes($losPaden[0], [byte[]]@())
+    foreach ($p in $losPaden[1], $losPaden[2], $losPaden[3]) { [IO.File]::WriteAllText($p, "Wat een moment`n#armareforger", [Text.Encoding]::UTF8) }
+    [IO.File]::WriteAllBytes($losPaden[4], [byte[]](1..10)); [IO.File]::WriteAllBytes($losPaden[5], [byte[]](1..10))
+    $allL = @(Get-AllClips); $qL = @(Get-Queue $allL); $ckL = @(Get-Checks $allL)
+    $leeg = @($allL | ? Key -eq '2026-12-21 21-00-00 m01')
+    Check ($leeg.Count -eq 1 -and $leeg[0].Probleem -like 'video is leeg*') "lege video: overgeslagen met reden ($($leeg.Probleem))"
+    Check (@($qL | ? Key -eq '2026-12-21 21-00-00 m01').Count -eq 0) 'lege video niet in de wachtrij'
+    $mt = @($ckL -match 'tekst\(en\) zonder staande video')
+    Check ($mt.Count -eq 1 -and $mt[0] -match 'moment 02 - tekst\.txt' -and $mt[0] -notmatch 'moment 03' -and $mt[0] -notmatch 'moment 01') "tekst zonder video gemeld, niet als de video in Gepost of in de map staat ($mt)"
+    Check (@($ckL -match 'afwijkende naam: .*moment 04 - staand \(1\)\.mp4').Count -eq 1) 'video met afwijkende naam gemeld'
+    Check (@($ckL -match 'afwijkende naam: .* - staand\.mp4\.').Count -eq 0) 'gewone staande clips niet als afwijkend gemeld'
+    Check (@(Telefoon-ClipsOpPc $SocialsDir | ? { $_.Length -eq 0 }).Count -eq 0) 'lege video gaat niet naar de telefoon'
+    Check (@(Get-LosseBestanden (Join-Path $SocialsDir 'bestaat niet') $GepostDir).Count -eq 0) 'losse bestanden: map bestaat niet geeft geen fout'
+} finally {
+    foreach ($p in $losPaden) { Remove-Item -LiteralPath $p -ErrorAction SilentlyContinue }
+}
+
 "== Volgende na Arma begint met GTA en omgekeerd"
 $script:Cfg.LaatsteGame = 'GTA 6'; $q2 = @(Get-Queue $all); Check ($q2[0].Game -eq 'Arma Reforger') 'na GTA komt Arma'
 $script:Cfg.LaatsteGame = 'Arma Reforger'; $q3 = @(Get-Queue $all); Check ($q3[0].Game -ne 'Arma Reforger') 'na Arma geen Arma'

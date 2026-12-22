@@ -124,3 +124,11 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 - Veranderd: plaatje opnieuw gemaakt in dezelfde opmaak, met de juiste tekst bij Game eronder, Chaos en Filmisch (geen zoom, tot 45 seconden). Bron staat nu in `docs/img/bron/clip-opbouw.html`.
 - Agents: deze run geen agent aangepast. De voorstellen voor Wekelijks streamplan, Socials, de Vacature-agent en IT-scout Venlo wachten nog op Freddy.
 - Kon niet: de mappen op de pc openen. Ze staan in de opdracht, maar waren niet gekoppeld aan deze sessie. Daardoor ook de geïnstalleerde versie en de nieuwste clips niet nagekeken.
+
+## 2026-12-22 (run 21:11)
+
+- Project: Kliplab, zelfde branch en pull request (#63).
+- Gevonden: drie gevallen waarin een clip nog zonder enige melding buiten de wachtrij bleef: een `- tekst.txt` zonder video ernaast (maken mislukt of video verplaatst), een video met een net andere naam (`- staand (1).mp4`), en een lege video van 0 bytes (uploaden mislukte dan elke keer, pas na 3 keer zichtbaar).
+- Veranderd: alle drie staan nu bij Controle van de wachtrij of bij Overgeslagen, met wat Freddy kan doen. Een lege video gaat ook niet meer naar de telefoon.
+- Agents: deze run geen agent aangepast.
+- Kon niet: de mappen op de pc openen (niet gekoppeld in deze sessie, dus niet nagekeken of zulke bestanden er echt staan) en andere projecten koppelen (add_repo ontbreekt).

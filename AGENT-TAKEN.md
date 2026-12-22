@@ -15,6 +15,7 @@ Nagekeken op de pc (21 december, alleen gelezen): 237 staande clips in `Clips vo
 - [x] Staande clips met een naam die Kliplab niet herkent staan bij Overgeslagen met de reden.
 - [ ] Nog niet bevestigd, want instellingen in AppData mag de agent niet aanraken: welke versie er precies geïnstalleerd is (de clips van 20 december zijn met minstens 1.23.0 gemaakt), of keuren aan staat, en of `ClipsMap`, `EchoDatums` en `GameVerplicht` goed staan. Freddy ziet dit in Kliplab zelf.
 - [x] Nieuwste clips komen eerst aan de beurt (Kliplab 1.24.0, pull request #64).
+- [x] Bestanden die Kliplab nog stil oversloeg: een lege video (0 bytes) staat nu bij Overgeslagen en gaat niet naar de telefoon; een `- tekst.txt` zonder `- staand.mp4` en een video met een net andere naam (`- staand (1).mp4`) staan bij Controle van de wachtrij.
 
 ## 2. Betrouwbaarheid
 

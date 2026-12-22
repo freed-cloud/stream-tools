@@ -591,6 +591,30 @@ function Get-ClipnaamProbleem([string]$base, [string]$key, $bekend) {
     return ''
 }
 
+# Bestanden in de clipsmap die Kliplab nooit als clip ziet, en waar anders niets over gezegd wordt:
+#  - een "- tekst.txt" zonder "- staand.mp4" ernaast (en ook niet in Gepost): de video ontbreekt;
+#  - een staande video met een net andere naam ("- staand (1).mp4", "-staand.mp4", ".MP4" ...).
+# Geeft meldingen voor Controle van de wachtrij. Leeg = niets gevonden.
+function Get-LosseBestanden([string]$map, [string]$gepost) {
+    $uit = New-Object System.Collections.Generic.List[string]
+    if (-not $map -or -not (Test-Path -LiteralPath $map)) { return $uit.ToArray() }
+    $files = @(Get-ChildItem -LiteralPath $map -File -ErrorAction SilentlyContinue)
+    $namen = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
+    foreach ($f in $files) { [void]$namen.Add($f.Name) }
+    $zonder = @($files | Where-Object { $_.Name -match '^(Kliplab|Replay) .* - tekst\.txt$' } | Where-Object {
+        $v = ($_.Name -replace ' - tekst\.txt$', '') + ' - staand.mp4'
+        -not $namen.Contains($v) -and -not ($gepost -and (Test-Path -LiteralPath (Join-Path $gepost $v)))
+    } | Sort-Object Name)
+    if ($zonder.Count) {
+        $lijst = (@($zonder | Select-Object -First 3 | ForEach-Object { $_.Name }) -join ', ') + $(if ($zonder.Count -gt 3) { (' en nog {0}' -f ($zonder.Count - 3)) } else { '' })
+        $uit.Add(('{0} tekst(en) zonder staande video: {1}. Zonder "- staand.mp4" met dezelfde naam komt zo''n clip niet in de wachtrij en niet op je telefoon. Is het maken mislukt of nog bezig, of is de video verplaatst of hernoemd?' -f $zonder.Count, $lijst))
+    }
+    foreach ($f in @($files | Where-Object { $_.Name -match '(?i)staand' -and $_.Extension -ieq '.mp4' -and $_.Name -notmatch ' - staand\.mp4$' } | Sort-Object Name)) {
+        $uit.Add(('Video met een afwijkende naam: {0}. Kliplab ziet alleen staande clips die eindigen op " - staand.mp4". Hernoem hem, dan komt hij in de wachtrij.' -f $f.Name))
+    }
+    return $uit.ToArray()
+}
+
 # Titel uit een bestandsnaam: zonder volgnummer en zonder "- MUZIEK" / "- staand" / "- tekst".
 function Get-CleanTitle([string]$base) {
     $t = $base -replace '^\d+\s*-\s*', ''
@@ -914,6 +938,8 @@ function Get-AllClips {
         $c.Txt = Join-Path $f.DirectoryName (($f.BaseName -replace '\s*-\s*staand$', '') + ' - tekst.txt')
         $raw = Read-Text $c.Txt
         if ($null -eq $raw) { $c.Probleem = 'geen tekst.txt'; $raw = '' }
+        # Een lege video (0 bytes) is mislukt of nog niet klaar: uploaden mislukt dan elke keer.
+        if ($f.Length -eq 0 -and -not $c.Probleem) { $c.Probleem = 'video is leeg (0 bytes): het maken is mislukt of nog bezig' }
         $parts = Split-ClipTxt $raw
         $c.Text = $parts.Text
         $c.Tot = $parts.Tot; $c.ReclameRegel = $parts.Reclame; $c.Merk = [string]$parts.Merk; $c.Toegevoegd = $f.LastWriteTime
@@ -1113,6 +1139,7 @@ function Get-Checks($all) {
         $msgs.Add(('Vandaag posten: hetzelfde moment staat er {0} keer in ({1}). Haal er een weg; er wordt er maar één gepost.' -f $g.Count, (($g.Group | ForEach-Object { Split-Path $_.Mp4 -Leaf }) -join ', ')))
     }
     foreach ($c in ($all | Where-Object { $_.Probleem })) { $msgs.Add(('Overgeslagen: {0} ({1})' -f (Split-Path $c.Mp4 -Leaf), $c.Probleem)) }
+    foreach ($l in @(Get-LosseBestanden $SocialsDir $GepostDir)) { $msgs.Add($l) }
     $m = @($all | Where-Object { $_.MuziekNodig -and -not $_.Gepost })
     if ($m.Count) { $msgs.Add(('{0} clips van een stream met slecht geluid worden overgeslagen tot er muziek onder zit (Posten > Meer > Muziek onder clips zetten).' -f $m.Count)) }
     $zw = @($all | Where-Object { $_.Zwak -and -not $_.Gepost -and -not $_.Probleem })

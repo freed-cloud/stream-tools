@@ -189,7 +189,7 @@ function Telefoon-Versie([IO.FileInfo]$f) { return ('{0}-{1}' -f $f.Length, $f.L
 function Telefoon-ClipsOpPc([string]$map) {
     if (-not $map -or -not (Test-Path -LiteralPath $map)) { return @() }
     return @(Get-ChildItem -LiteralPath $map -File -Filter '* - staand.mp4' -ErrorAction SilentlyContinue |
-        Where-Object { $_.Name -match '^(Kliplab|Replay) ' } | Sort-Object LastWriteTime -Descending)
+        Where-Object { $_.Name -match '^(Kliplab|Replay) ' -and $_.Length -gt 0 } | Sort-Object LastWriteTime -Descending)   # 0 bytes = mislukt of nog bezig
 }
 function Telefoon-Info([string]$map, [string]$naam) {
     $i = [ordered]@{}
