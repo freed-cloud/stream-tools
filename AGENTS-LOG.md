@@ -80,3 +80,11 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
   - Cv's: ook tabblad "CV IT-support en AI" noemt nog mbo Marketing en Lichtmatroos (nagekeken). Voorstel: de waarschuwing ook voor dat tabblad laten gelden.
   - Freddy zelf: bovenaan "Dagelijkse updates" in het werkdocument staat "Elke ochtend om 8:45", maar de agent draait om 19:12. In een brief staat "F.B. Global", in de opdracht en het cv "BF Global".
 - Kon niet: andere projecten koppelen (add_repo ontbreekt) en de mappen op de pc openen (niet gekoppeld in deze sessie).
+
+## 2026-12-22 (run 10:56)
+
+- Project: Kliplab, zelfde branch en pull request (#63).
+- Gevonden: README, SECURITY.md en het privacyplaatje noemden Clips keuren op je telefoon niet. De README zei "alleen de clips die je post gaan naar YouTube, Instagram of TikTok", maar met keuren aan gaat er van elke klare clip een voorvertoning met titel en tekst naar de Kliplab-server. Ook gevonden: keuren uitzetten laat die voorvertoningen op de server staan (op de takenlijst gezet, niet opgelost).
+- Veranderd: README (functie, privacy, map `server`, `npm test`), SECURITY.md en een nieuw plaatje met de regel Clips keuren. De bron van het plaatje staat nu in de repo.
+- Agents: deze run geen agent aangepast. De voorstellen voor Wekelijks streamplan, Socials en de Vacature-agent wachten nog op Freddy.
+- Kon niet: andere projecten koppelen (een geplande run mag geen repo's toevoegen), de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld) en PowerShell-tests draaien (geen PowerShell in deze omgeving).

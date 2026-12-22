@@ -1,0 +1,47 @@
+<!DOCTYPE html><html lang="nl"><head><meta charset="utf-8"><style>
+@font-face{font-family:Unb;src:url(../../../Kliplab/app/Unbounded-SemiBold.ttf)}
+*{box-sizing:border-box;margin:0}
+body{width:1600px;background:#05060C;font-family:Inter,sans-serif;color:#F1F3FA}
+.doek{position:relative;padding:66px 72px 52px;background:radial-gradient(60% 40% at 0% 0%,rgba(200,245,96,.07),transparent 70%),radial-gradient(50% 40% at 100% 100%,rgba(56,225,240,.06),transparent 70%),#05060C}
+.kop{display:flex;align-items:center;gap:22px}
+.logo{width:54px;height:54px;border-radius:12px;background:#C8F560;display:flex;align-items:center;justify-content:center}
+.logo:after{content:"";border-left:20px solid #05060C;border-top:13px solid transparent;border-bottom:13px solid transparent;margin-left:5px}
+h1{font-family:Unb;font-size:48px;letter-spacing:-.5px;font-weight:600}
+.g{color:#C8F560}.c{color:#38E1F0}.p{color:#A78BFA}
+.sub{margin:14px 0 0 76px;font-size:21px;color:#B4BAD4}
+.rij{display:grid;grid-template-columns:760px 660px;gap:36px;margin-top:44px}
+.vak{border-radius:22px;padding:32px 32px 30px}
+.pc{border:1.5px solid #3B4A1E;background:linear-gradient(180deg,#0E140F,#0B0E0E)}
+.on{border:1.5px solid #1E4A50;background:linear-gradient(180deg,#0A161A,#090F14)}
+h2{font-family:Unb;font-size:30px;font-weight:600}
+.vak>p{font-size:18px;color:#B4BAD4;margin:8px 0 18px}
+.item{border-top:1px solid #23283A;padding:16px 0 14px}
+.item b{display:block;font-size:19px;font-weight:600;margin-bottom:6px}
+.item span{font-size:18px;color:#B4BAD4;line-height:1.42}
+.claude{margin-top:28px;border:1.5px dashed #4A3F7A;border-radius:18px;padding:20px 26px;background:#0D0B1A}
+.claude h3{font-family:Unb;font-size:20px;font-weight:600;color:#A78BFA;margin-bottom:6px}
+.claude p{font-size:17px;color:#B4BAD4;line-height:1.4}
+.voet{display:flex;justify-content:space-between;margin-top:40px;font-size:16px;color:#7D84A3}
+</style></head><body><div class="doek">
+<div class="kop"><div class="logo"></div><h1>Wat blijft <span class="g">op je pc</span>, wat gaat <span class="c">online</span></h1></div>
+<p class="sub">Kliplab doet het zware werk op je eigen computer. Alleen wat echt nodig is gaat het internet op.</p>
+<div class="rij">
+<div class="vak pc"><h2 class="g">Op je eigen pc</h2><p>Niemand anders kan hierbij.</p>
+<div class="item"><b>Je stream-opnames</b><span>Blijven in je eigen map. Worden nooit geüpload.</span></div>
+<div class="item"><b>Momenten zoeken en ondertitels</b><span>Spraakherkenning (faster-whisper) draait lokaal, zonder internet.</span></div>
+<div class="item"><b>Clips maken</b><span>Knippen, staand maken en ondertitels inbranden met ffmpeg.</span></div>
+<div class="item"><b>Game herkennen aan het beeld</b><span>Met de tekstlezer van Windows, zonder internet.</span></div>
+<div class="item"><b>Je inlogsleutels</b><span>Versleuteld met Windows (DPAPI), alleen leesbaar voor jouw Windows-account.</span></div>
+<div class="item"><b>Je originele clips</b><span>Ook als je ze op je telefoon keurt: daar gaat alleen een kleine voorvertoning heen.</span></div>
+</div>
+<div class="vak on"><h2 class="c">Gaat online</h2><p>Alleen wat nodig is, met zo min mogelijk rechten.</p>
+<div class="item"><b>De clips die je post</b><span>Naar YouTube, Instagram en TikTok. Kliplab kan daar niets verwijderen.</span></div>
+<div class="item"><b>Je kijkcijfers</b><span>Kliplab leest ze terug om te leren wat werkt.</span></div>
+<div class="item"><b>Inloggen en Twitch-game</b><span>Via een kleine eigen Kliplab-server, met wachtwoord en code uit een authenticator-app.</span></div>
+<div class="item"><b>Clips keuren (optioneel)</b><span>Een kleine voorvertoning met titel en tekst naar de Kliplab-server, voor de webapp op je telefoon. Staat de clip op YouTube, dan haalt Kliplab hem weg.</span></div>
+<div class="item"><b>Meldingen (optioneel)</b><span>Een seintje op je telefoon via de app ntfy.</span></div>
+<div class="item"><b>Updates</b><span>Kliplab installeert een nieuwe versie pas na een controle van het bestand (SHA256).</span></div>
+</div></div>
+<div class="claude"><h3>Optioneel: Claude</h3><p>Vul je zelf een Claude-sleutel in, dan stuurt Kliplab per clip een paar beelden en wat er gezegd wordt naar Claude. Claude helpt dan met de keuze, de hooktekst en de kernwoorden. Zonder sleutel werkt Kliplab gewoon, en gaat dit niet online.</p></div>
+<div class="voet"><span>Meer details: SECURITY.md</span><span>github.com/freed-cloud/stream-tools</span></div>
+</div></body></html>
