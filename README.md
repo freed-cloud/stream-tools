@@ -45,7 +45,7 @@
 
 Daarna hoef je niets meer te doen: streamen, en Kliplab doet de rest. Je clips staan in *Video's\Kliplab*.
 
-Er zijn geen beheerdersrechten nodig. Een nieuwe versie installeer je over de oude heen; je instellingen en koppelingen blijven staan.
+Er zijn geen beheerdersrechten nodig. Een nieuwe versie installeer je over de oude heen; je instellingen en koppelingen blijven staan. Kliplab kijkt bij de start en daarna elke 6 uur of er een nieuwe versie is. Die staat dan bovenin; klik erop om bij te werken. Zelf zoeken kan bij Instellingen > Onderhoud > Nieuwe versie zoeken.
 
 ## Privacy en veiligheid
 

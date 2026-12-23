@@ -1127,6 +1127,8 @@ function Select-Volgende($q, [datetime]$nu) {
 function Get-Checks($all) {
     $msgs = New-Object System.Collections.Generic.List[string]
     if (-not (Test-Path -LiteralPath $SocialsDir)) { $msgs.Add(('De map met clips bestaat niet: {0}. Kliplab ziet daardoor geen clips. Kies de goede map bij Instellingen > Mappen en programma''s.' -f $SocialsDir)) }
+    # Een oudere Kliplab kan verklaren waarom een clip niet doet wat je verwacht (gezet door Stream-app.ps1).
+    if ([string]$script:UpdateRegel) { $msgs.Add([string]$script:UpdateRegel) }
     # Volgorde in Vandaag posten: oplopende nummers moeten ook oud-naar-nieuw zijn.
     $v = @($all | Where-Object { $_.Bron -eq 'Vandaag posten' -and $_.Nr -gt 0 } | Sort-Object Nr)
     for ($i = 1; $i -lt $v.Count; $i++) {

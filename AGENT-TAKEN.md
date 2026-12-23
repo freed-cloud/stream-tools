@@ -15,6 +15,11 @@ Nagekeken op de pc (21 december, alleen gelezen): 237 staande clips in `Clips vo
 - [x] Staande clips met een naam die Kliplab niet herkent staan bij Overgeslagen met de reden.
 - [ ] Nog niet bevestigd, want instellingen in AppData mag de agent niet aanraken: welke versie er precies geïnstalleerd is (de clips van 20 december zijn met minstens 1.23.0 gemaakt), of keuren aan staat, en of `ClipsMap`, `EchoDatums` en `GameVerplicht` goed staan. Freddy ziet dit in Kliplab zelf.
 - [x] Nieuwste clips komen eerst aan de beurt (Kliplab 1.24.0, pull request #64).
+- [x] Nagekeken op de pc (24 december, alleen gelezen): de clips van 21 en 22 december zijn nog gemaakt met een Kliplab van voor 1.24.0. In hun `info.json` ontbreken `kliplab` (de versie) en `gesprek`, die er sinds 1.24.0 altijd in staan. 1.25.0 stond toen al klaar (22 december 22:02). Met de teksten van 19 van die clips nagespeeld tussen oude testclips: in 1.23.1 staan ze achteraan (plek 66 tot 90 van 99), in de nieuwe versie vooraan (plek 2 tot 28). Van de 19 zijn er 6 Zwak, die gaan niet vanzelf online.
+- [x] Kliplab keek alleen bij het openen van het venster naar een nieuwe versie, en na een keer Nee nooit meer voor die versie. Nu elke 6 uur; de nieuwe versie staat bovenin en bij Controle van de wachtrij, en je kunt zelf zoeken via Onderhoud.
+- [ ] Freddy: bijwerken naar 1.25.0 en kijken of de nieuwste clips dan vooraan staan. Of de clip-hulp al is bijgewerkt, zie je aan een nieuwe clip: in `info.json` staat dan `kliplab`.
+- [ ] Draait alleen de clip-hulp (opstarten met Windows) en gaat het venster nooit open, dan ziet niemand dat er een nieuwe versie is.
+- [ ] Twee F9-clips kunnen hetzelfde moment laten zien. Voorbeeld: 22 december 23-21-29 en 23-22-02 overlappen ongeveer 5 seconden (tijden onder `twitch` in `info.json`). Controle van de wachtrij zegt dan toch "geen dubbele clips". Voorstel: overlap melden, niet zelf weglaten.
 - [x] Bestanden die Kliplab nog stil oversloeg: een lege video (0 bytes) staat nu bij Overgeslagen en gaat niet naar de telefoon; een `- tekst.txt` zonder `- staand.mp4` en een video met een net andere naam (`- staand (1).mp4`) staan bij Controle van de wachtrij.
 
 ## 2. Betrouwbaarheid

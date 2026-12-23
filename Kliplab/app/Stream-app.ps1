@@ -68,7 +68,7 @@ function Standaard-Instellingen {
         NamenOmgezet = $false     # oude clipnamen "Replay ..." zijn omgezet naar "Kliplab ..." (kliplab-namen.ps1)
         Animaties  = $true        # beweging in het venster (kaarten die oplichten, hover); uit bij Instellingen > Deze pc
         Venster    = ''           # plek en maat van het venster bij het sluiten (x,y,breed,hoog,max); zo opent Kliplab weer
-        UpdateOvergeslagen = ''   # versie waarvoor de gebruiker 'Nee' zei bij bijwerken (dan pas weer bij een nog nieuwere)
+        UpdateOvergeslagen = ''   # versie waarvoor de gebruiker 'Nee' zei bij bijwerken (geen vraag meer bij de start; hij blijft wel bovenin staan)
     }
 }
 # Wat Kliplab uit je cijfers van YouTube en Instagram geleerd heeft (geleerd.json, gemaakt bij het wekelijks ophalen van de cijfers).
@@ -1294,8 +1294,10 @@ $zijKop.Add_Paint({
 })
 $merk = Label-Maak 'kliplab' $fGroot $cTekst; $merk.Location = '46,16'; $merk.BackColor = [System.Drawing.Color]::Transparent; $zijKop.Controls.Add($merk)
 $zij.Controls.Add($zijKop)
-$werk = Label-Maak (($(if ($Inst.Kanaal) { '@' + $Inst.Kanaal + '  ' + [char]0x00B7 + '  ' } else { '' })) + 'Kliplab ' + $KliplabVersie) $fKlein $cZacht
+$script:werkTekst = ($(if ($Inst.Kanaal) { '@' + $Inst.Kanaal + '  ' + [char]0x00B7 + '  ' } else { '' })) + 'Kliplab ' + $KliplabVersie
+$script:werk = Label-Maak $werkTekst $fKlein $cZacht
 $werk.BackColor = [System.Drawing.Color]::Transparent; $werk.AutoSize = $true
+$werk.Add_Click({ if ($script:updateNieuw) { Vraag-Update $script:updateNieuw } })   # alleen als er een nieuwe versie klaarstaat (zie Toon-Update)
 $zij.Controls.Add($werk)
 
 # Status van de clip-hulp: ronde pil rechtsboven met een gekleurde stip (aan of uit).
@@ -3365,6 +3367,7 @@ $script:menuOnderhoud = Nieuw-Menu
 [void](Menu-Item $menuOnderhoud 'Kliplab-map openen' { Open-Map (Kliplab-Hoofdmap) })
 [void](Menu-Item $menuOnderhoud 'Alle clipbestanden (mappen, kluis, prullenbak)' { Toon-Pagina 'Clips' })
 [void](Menu-Item $menuOnderhoud '-' $null)
+[void](Menu-Item $menuOnderhoud 'Nieuwe versie zoeken' { Zoek-UpdateNu })
 [void](Menu-Item $menuOnderhoud 'OBS opnieuw koppelen' { Invoke-ObsKoppelen })
 [void](Menu-Item $menuOnderhoud 'Onderdelen opnieuw installeren (ongeveer 300 MB)' { Start-Zoeker-Installatie; Ververs-Instellingen })
 [void](Regel $kInstPc (Knoppenrij @((Menu-Knop 'Onderhoud' $menuOnderhoud))))
@@ -3814,16 +3817,22 @@ $inhoud.BringToFront()
 & $zetBoven; & $zetDok
 
 
-# ---------- bijwerken: bij de start op de achtergrond kijken of er een nieuwere Kliplab is ----------
-$script:updateJob = $null
+# ---------- bijwerken: bij de start en daarna elke 6 uur op de achtergrond kijken of er een nieuwere Kliplab is ----------
+# Bij de start komt er een vraag. Blijft Kliplab open (of zei je Nee), dan staat de nieuwe versie bovenin, naast de
+# clip-hulp, en bij Controle van de wachtrij. Er komt dan geen melding in beeld: je kunt aan het streamen zijn.
+$script:updateJob = $null; $script:updateNieuw = $null; $script:updateSoort = 'start'
+$script:updateLaatst = [datetime]::MinValue; $script:updateMislukt = $false
 $script:updateTimer = New-Object System.Windows.Forms.Timer
 $script:updateTimer.Interval = 1000
 function Schrijf-UpdateFout($fout) {
     $t = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss') + '  Bijwerken: ' + [string]$fout
     try { Add-Content -LiteralPath $script:foutLog -Value $t -Encoding UTF8 } catch { }
 }
-function Start-UpdateCheck {
+# $soort: 'start' (vraag tonen), 'stil' (alleen bovenin) of 'knop' (altijd antwoord geven).
+function Start-UpdateCheck([string]$soort = 'start') {
     if ($env:KLIPLAB_GEEN_UPDATECHECK) { return }
+    if ($script:updateJob) { if ($soort -eq 'knop') { $script:updateSoort = 'knop' }; return }
+    $script:updateSoort = $soort; $script:updateLaatst = Get-Date; $script:updateMislukt = $false
     try {
         $script:updateJob = Start-Job -ArgumentList (Join-Path $app 'bijwerken.ps1'), $KliplabVersie -ScriptBlock {
             param($bestand, $versie)
@@ -3831,18 +3840,25 @@ function Start-UpdateCheck {
             Zoek-KliplabUpdate $versie
         }
         $script:updateTimer.Start()
-    } catch { Schrijf-UpdateFout $_ }
+    } catch { $script:updateMislukt = $true; Schrijf-UpdateFout $_; if ($soort -eq 'knop') { Meld ('Zoeken naar een nieuwe versie lukte niet: ' + $_.Exception.Message) } }
 }
-$script:updateTimer.Add_Tick({
-    if (-not $script:updateJob) { $script:updateTimer.Stop(); return }
-    if ($script:updateJob.State -eq 'Running' -or $script:updateJob.State -eq 'NotStarted') { return }
-    $script:updateTimer.Stop()
-    $u = $null
-    try { $u = Receive-Job $script:updateJob -ErrorAction Stop | Select-Object -Last 1 } catch { Schrijf-UpdateFout $_ }
-    try { Remove-Job $script:updateJob -Force } catch { }
-    $script:updateJob = $null
-    if (-not $u -or -not $u.Versie -or [string]$Inst.UpdateOvergeslagen -eq [string]$u.Versie) { return }
-    $vraag = "Er is een nieuwe versie van Kliplab: $($u.Versie) (je hebt nu $KliplabVersie).`n`nNu bijwerken? Kliplab downloadt de installatie, controleert of die echt van Kliplab is en sluit daarna af. Je opnames, clips en instellingen blijven staan.`n`nNee = deze versie overslaan."
+# Instellingen > Onderhoud > Nieuwe versie zoeken.
+function Zoek-UpdateNu {
+    if ($env:KLIPLAB_GEEN_UPDATECHECK) { Meld 'Zoeken naar een nieuwe versie staat uit op deze pc.'; return }
+    if ($script:updateNieuw) { Vraag-Update $script:updateNieuw; return }
+    Start-UpdateCheck 'knop'
+}
+# De nieuwe versie bovenin zetten (aan te klikken) en doorgeven aan Controle van de wachtrij.
+function Toon-Update($u) {
+    $script:updateNieuw = $u
+    $script:UpdateRegel = Get-UpdateRegel $u $KliplabVersie
+    $werk.Text = $(if ($u) { 'Kliplab ' + $KliplabVersie + '  ' + [char]0x00B7 + '  Bijwerken naar ' + $u.Versie } else { $script:werkTekst })
+    $werk.ForeColor = $(if ($u) { $cAccent } else { $cZacht })
+    $werk.Cursor = $(if ($u) { 'Hand' } else { 'Default' })
+    & $zetBoven
+}
+function Vraag-Update($u) {
+    $vraag = "Er is een nieuwe versie van Kliplab: $($u.Versie) (je hebt nu $KliplabVersie).`n`nNu bijwerken? Kliplab downloadt de installatie, controleert of die echt van Kliplab is en sluit daarna af. Je opnames, clips en instellingen blijven staan.`n`nNee = later. Bovenin blijft staan dat er een nieuwe versie is; klik daarop om bij te werken."
     $a = [System.Windows.Forms.MessageBox]::Show($vraag, 'Kliplab bijwerken', 'YesNo', 'Information')
     if ($a -ne 'Yes') { $Inst.UpdateOvergeslagen = [string]$u.Versie; Bewaar-Instellingen $Inst; return }
     $form.Cursor = 'WaitCursor'
@@ -3854,6 +3870,22 @@ $script:updateTimer.Add_Tick({
         Schrijf-UpdateFout $_
         [void][System.Windows.Forms.MessageBox]::Show(('Bijwerken lukte niet:' + [Environment]::NewLine + $_.Exception.Message + [Environment]::NewLine + [Environment]::NewLine + 'Je kunt de nieuwe versie ook zelf downloaden:' + [Environment]::NewLine + $u.Pagina), 'Kliplab bijwerken', 'OK', 'Warning')
     } finally { $form.Cursor = 'Default' }
+}
+$script:updateTimer.Add_Tick({
+    if (-not $script:updateJob) { $script:updateTimer.Stop(); return }
+    if ($script:updateJob.State -eq 'Running' -or $script:updateJob.State -eq 'NotStarted') { return }
+    $script:updateTimer.Stop()
+    $u = $null; $fout = ''
+    try { $u = Receive-Job $script:updateJob -ErrorAction Stop | Select-Object -Last 1 } catch { $fout = $_.Exception.Message; Schrijf-UpdateFout $_ }
+    try { Remove-Job $script:updateJob -Force } catch { }
+    $script:updateJob = $null; $script:updateMislukt = [bool]$fout
+    $knop = ($script:updateSoort -eq 'knop')
+    # Mislukt (geen internet): laten staan wat we al wisten.
+    if ($fout) { if ($knop) { Meld ('Zoeken naar een nieuwe versie lukte niet. Is er internet?' + "`r`n`r`n" + $fout) }; return }
+    if ($u -and -not $u.Versie) { $u = $null }
+    Toon-Update $u
+    if (-not $u) { if ($knop) { Meld ('Je hebt de nieuwste versie: Kliplab ' + $KliplabVersie + '.') }; return }
+    if ($knop -or (Moet-UpdateVragen $u ([string]$Inst.UpdateOvergeslagen) ($script:updateSoort -eq 'start'))) { Vraag-Update $u }
 })
 
 $timer = New-Object System.Windows.Forms.Timer
@@ -3862,6 +3894,7 @@ $timer.Add_Tick({
     if ($paginas['Overzicht'].Visible) { try { Ververs-Start } catch { } }
     if ($paginas['Instellingen'].Visible -or $script:zoekerBezig) { try { Ververs-Instellingen } catch { } }
     if ($paginas['Logboek'].Visible) { try { Ververs-Log } catch { } }
+    if (-not $script:updateJob -and (Is-UpdateTijd $script:updateLaatst $script:updateMislukt)) { Start-UpdateCheck 'stil' }
 })
 # Geen Vernieuwen-knoppen meer: terug in het venster = lijsten bijwerken (de gekozen clips blijven gekozen).
 $form.Add_Activated({

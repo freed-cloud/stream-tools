@@ -1577,6 +1577,16 @@ $shaBytes = [System.Text.Encoding]::UTF8.GetBytes($shaTekst)
 Check ((Lees-Sha256 (Lees-Tekst $shaBytes) 'Kliplab-Setup-1.6.0.exe') -eq '8bb3706199098cc6ff633eb890876e149dc96de79a7b994a879865ef7cbf426a') 'controlecode gelezen uit bytes (download in PS 5.1)'
 Check ((Lees-Sha256 $shaTekst 'Kliplab-Setup-1.7.2.exe') -eq 'abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789') 'controlecode met * en hoofdletters gelezen'
 Check ($null -eq (Lees-Sha256 $shaTekst 'Kliplab-Setup-9.9.9.exe')) 'geen controlecode voor onbekend bestand'
+# Kliplab staat vaak dagen open: dan moet hij ook zien dat er een nieuwe versie is, zonder melding midden in een stream.
+Check ((Moet-UpdateVragen $u '' $true) -and -not (Moet-UpdateVragen $u '' $false)) 'nieuwe versie: vraag bij de start, later op de dag niet in beeld'
+Check (-not (Moet-UpdateVragen $u '1.7.2' $true) -and (Moet-UpdateVragen $u '1.7.1' $true) -and -not (Moet-UpdateVragen $null '' $true)) 'na Nee geen vraag meer voor die versie, wel voor een nieuwere'
+$nuU = [datetime]'2026-12-23 20:00'
+Check ((Is-UpdateTijd $nuU.AddHours(-6) $false $nuU) -and -not (Is-UpdateTijd $nuU.AddHours(-5) $false $nuU) -and (Is-UpdateTijd $nuU.AddHours(-1) $true $nuU)) 'elke 6 uur opnieuw kijken, na een mislukte poging na een uur'
+Check ((Get-UpdateRegel $u '1.6.0') -match '1\.6\.0.*1\.7\.2.*Nieuwe versie zoeken' -and (Get-UpdateRegel $null '1.6.0') -eq '') 'regel over de nieuwe versie (en geen regel als je bij bent)'
+$script:UpdateRegel = Get-UpdateRegel $u '1.6.0'
+Check (@((Get-Checks @()) -match '1\.7\.2 staat klaar').Count -eq 1) 'Controle van de wachtrij zegt dat je Kliplab verouderd is'
+$script:UpdateRegel = ''
+Check (@((Get-Checks @()) -match 'staat klaar\. Werkt').Count -eq 0) 'Controle zegt niets over een nieuwe versie als je bij bent'
 
 "=================== OBS koppelen ==================="
 & {

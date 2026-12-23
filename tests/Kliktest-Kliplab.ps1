@@ -210,6 +210,16 @@ foreach ($naam in @($navKnoppen.Keys)) {
 }
 $script:klikRegels.Add('MENU       zichtbaar: ' + ((@($navKnoppen.Keys | Where-Object { $navKnoppen[$_].Visible } | Sort-Object)) -join ', '))
 
+# Nieuwe versie van Kliplab: die moet bovenin te zien zijn (Kliplab staat vaak dagen open) en weer weggaan als je bij bent.
+Toon-Pagina 'Overzicht'
+Toon-Update ([pscustomobject]@{ Versie = '99.0.0' })
+[System.Windows.Forms.Application]::DoEvents()
+Bewaar-Scherm 'kliplab-nieuwe-versie'
+if ($werk.Visible -and $werk.Text -match 'Bijwerken naar 99\.0\.0' -and $werk.Right -le $zijStatus.Left -and $script:UpdateRegel -match '99\.0\.0') { $script:klikRegels.Add('UPDATE ok  bovenin: ' + $werk.Text) }
+else { $script:klikFouten.Add('Nieuwe versie staat niet (goed) bovenin: "' + $werk.Text + '", zichtbaar ' + $werk.Visible) }
+Toon-Update $null
+if ($werk.Text -match 'Bijwerken' -or $script:UpdateRegel) { $script:klikFouten.Add('De regel over een nieuwe versie blijft staan terwijl je bij bent') }
+
 # Clips: eerst een clip kiezen, dan doen de knoppen echt iets.
 $volgorde = @('Overzicht', 'Clips', 'Posten', 'Viraal', 'Instellingen', 'Opslag', 'Logboek', 'Aan de slag')
 foreach ($pagina in $volgorde) {

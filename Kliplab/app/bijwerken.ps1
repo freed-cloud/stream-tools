@@ -28,6 +28,21 @@ function Kies-KliplabUpdate($releases, [string]$huidig) {
     return $beste
 }
 
+# Moet Kliplab nu met een vraag in beeld komen? Alleen bij de start, en niet voor een versie waar je al Nee op zei.
+# Later op de dag nooit: een melding midden in een stream stoort. Dan staat de nieuwe versie alleen bovenin.
+function Moet-UpdateVragen($update, [string]$overgeslagen, [bool]$bijStart) {
+    return [bool]($bijStart -and $update -and [string]$update.Versie -and [string]$update.Versie -ne $overgeslagen)
+}
+# Is het tijd om weer te kijken? Kliplab staat vaak dagen open. Na een mislukte poging al na een uur.
+function Is-UpdateTijd([datetime]$laatst, [bool]$mislukt, [datetime]$nu = (Get-Date)) {
+    return (($nu - $laatst).TotalHours -ge $(if ($mislukt) { 1 } else { 6 }))
+}
+# Regel voor Controle van de wachtrij. Leeg = je hebt de nieuwste versie (of het is niet bekend).
+function Get-UpdateRegel($update, [string]$huidig) {
+    if (-not $update -or -not [string]$update.Versie) { return '' }
+    return ('Je gebruikt Kliplab {0}, maar {1} staat klaar. Werkt iets niet zoals je verwacht, werk dan eerst bij: Instellingen > Onderhoud > Nieuwe versie zoeken.' -f $huidig, $update.Versie)
+}
+
 # De SHA256-code voor $bestand uit de tekst van SHA256.txt (regels "<hash>  <naam>"). Geeft $null als hij er niet in staat.
 # Inhoud van een download als tekst: bytes (Windows PowerShell 5.1 bij octet-stream) of al tekst.
 function Lees-Tekst($inhoud) {

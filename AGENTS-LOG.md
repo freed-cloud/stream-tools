@@ -158,3 +158,13 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 - Hersteld: in dit logboek stonden bij de run van 21 december 23:13 persoonlijke gegevens over sollicitaties, terwijl deze repo openbaar is. Die zijn weggehaald. In de oudere commits van deze branch staan ze nog.
 - Afspraak voor volgende runs: geen gegevens over sollicitaties, mails of cv in dit logboek of in een pull request.
 - Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld aan deze sessie).
+
+## 2026-12-24 (run 00:26, met de hand gestart)
+
+- Project: Kliplab, zelfde branch en pull request (#63).
+- De mappen op de pc waren na een vraag om toegang te openen (alleen lezen). Voor het eerst sinds 21 december echt nagekeken.
+- Gevonden: de clips van 21 en 22 december zijn gemaakt met een Kliplab van voor 1.24.0, terwijl 1.25.0 op 22 december om 22:02 klaarstond. In die oude versie komen nieuwe clips achter alle oude in de wachtrij. De namen, teksten, hashtags en games van de 19 nagelezen clips zijn in orde; 6 ervan zijn Zwak.
+- Gevonden: Kliplab keek alleen bij het openen naar een nieuwe versie en vroeg er na een keer Nee nooit meer naar.
+- Veranderd: elke 6 uur kijken, de nieuwe versie bovenin en bij Controle van de wachtrij, en Nieuwe versie zoeken in het menu Onderhoud. Geen melding in beeld tijdens een stream.
+- Agents: deze run geen agent aangepast.
+- Kon niet: de instellingen in AppData bekijken (mag niet), dus welke versie er nu precies staat en of keuren op de telefoon aan staat is niet bevestigd. Geen opdrachtregel op de pc.
