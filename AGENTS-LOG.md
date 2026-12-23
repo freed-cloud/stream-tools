@@ -141,3 +141,11 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 - Agents: deze run geen agent aangepast.
 - Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld aan deze sessie).
 - Nog nooit bekeken: freed-cloud.github.io, ict-portfolio, Factcheckbot (pull request #2 staat open sinds oktober en heeft conflicten met main), welkom-terug.
+
+## 2026-12-23 (run 21:09)
+
+- Project: Kliplab, zelfde branch en pull request (#63).
+- Gevonden: na OBS koppelen met OBS open en de WebSocket-server uit, verdween de knop OBS koppelen en stond de stap op klaar, terwijl de Live-check OBS niet kon lezen. Kliplab zei daarna "klik opnieuw op OBS koppelen", maar die knop was nergens meer. Ook noemden meldingen knoppen die sinds 1.25.0 niet meer bestaan, zoals "YouTube instellen" als YouTube opnieuw moet inloggen.
+- Veranderd: de knop blijft staan met de reden, OBS opnieuw koppelen staat in het menu Onderhoud, en de meldingen wijzen de juiste plek aan. Het draaiboek voor de TikTok-aanvraag is ook bijgewerkt. Een nieuwe test vergelijkt elke verwijzing met het venster.
+- Agents: deze run geen agent aangepast.
+- Kon niet: de mappen op de pc openen. Ze staan in de opdracht en de pc was bereikbaar, maar er waren geen mappen gekoppeld aan deze sessie. Geïnstalleerde versie en clips dus niet nagekeken.

@@ -1,10 +1,10 @@
-﻿# Kliplab - game van een clip bepalen, per stream (draait in de clip-hulp, en via Posten > Meer).
+﻿# Kliplab - game van een clip bepalen, per stream (draait in de clip-hulp, en via Clips > Aanpassen).
 # De Clip-poster herkent de game aan de hashtag in "- tekst.txt" (#gta6, #armareforger ...). Zonder Claude-sleutel
 # of handmatige titel zet maak-staand daar geen game in, en dan blijft de clip bij Overgeslagen staan
 # ("game onbekend"). Een stream is (bijna altijd) een game. Daarom onthoudt Kliplab de game per stream
 # (Hulp\game-per-stream.json) en vult hij die aan bij alle clips van die stream die nog geen game hebben:
 #  - vanzelf, als andere clips van dezelfde stream de game al hebben (via Claude of een eigen tekst);
-#  - of als jij hem een keer kiest (Posten > Meer > Game kiezen). Kliplab vraagt dat met een telefoonmelding.
+#  - of als jij hem een keer kiest (Clips > Aanpassen > Game kiezen). Kliplab vraagt dat met een telefoonmelding.
 # Er wordt niets verwijderd; een tekst wordt alleen aangevuld. Geposte clips blijven zoals ze zijn.
 #  - of uit de Twitch-categorie die tijdens het opnemen live stond (via de Kliplab-server, zie Kliplab-VolgTwitch).
 # (Herkennen aan het beeld is getest op de echte clips en zat te vaak fout. Daarom niet.)

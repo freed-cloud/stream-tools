@@ -1613,7 +1613,61 @@ Check ($null -eq (Lees-Sha256 $shaTekst 'Kliplab-Setup-9.9.9.exe')) 'geen contro
     $b = [IO.File]::ReadAllBytes($wsPad)
     Check ($b[0] -eq [byte][char]'{') 'config.json zonder BOM (zoals OBS hem schrijft)'
     Check ((Obs-Profielmap (Join-Path $o 'bestaat-niet')) -eq $null) 'geen OBS-map: geen profiel'
+    # Knop OBS koppelen: er staat al een wachtwoord (OBS maakt dat zelf), maar de WebSocket staat uit. Dan blijft de knop nodig.
+    [IO.File]::WriteAllText($wsPad, '{"auth_required":true,"server_enabled":false,"server_password":"geheim123","server_port":4455}')
+    $lc = Join-Path $o 'livecheck.json'
+    Bewaar-ObsInLivecheck ([pscustomobject]@{ Websocket = (Lees-ObsWebsocket $o); ObsExe = '' }) $lc
+    $cfg = Get-Content -LiteralPath $lc -Raw | ConvertFrom-Json
+    $ww = Lees-LivecheckWachtwoord $cfg
+    Check ($cfg.PasswordEnc -and $ww -eq 'geheim123') 'wachtwoord van de Live-check is terug te lezen'
+    Check ((Obs-KoppelReden (Lees-ObsWebsocket $o) $cfg $ww) -match 'staat uit.*Sluit OBS') 'WebSocket uit, wachtwoord al bewaard: Kliplab vraagt nog steeds om OBS koppelen'
+    $ws = Zet-ObsWebsocketAan $o
+    Check ((Obs-KoppelReden $ws $cfg $ww) -eq '') 'WebSocket aan, zelfde poort en wachtwoord: OBS is gekoppeld'
+    $ws.Poort = 4460
+    Check ((Obs-KoppelReden $ws $cfg $ww) -match '4460.*4455') 'andere poort in OBS: opnieuw koppelen'
+    $ws.Poort = 4455; $ws.Wachtwoord = 'nieuw456'
+    Check ((Obs-KoppelReden $ws $cfg $ww) -match 'wachtwoord in OBS is veranderd') 'ander wachtwoord in OBS: opnieuw koppelen'
+    $ws.WachtwoordNodig = $false
+    Check ((Obs-KoppelReden $ws $cfg '') -eq '') 'OBS zonder wachtwoord: niets te koppelen'
+    Check ((Obs-KoppelReden $null $null) -match 'Eerste keer' -and (Obs-KoppelReden (Lees-ObsWebsocket (Join-Path $o 'leeg')) ([pscustomobject]@{ ObsPort = 4455 })) -match 'Eerste keer') 'nog nooit gekoppeld: eerste keer'
+    Check ((Lees-LivecheckWachtwoord ([pscustomobject]@{ PasswordEnc = 'kapot' })) -eq '') 'onleesbaar wachtwoord geeft geen fout'
     Remove-Item -Recurse -Force $o -ErrorAction SilentlyContinue
+}
+
+"=================== Verwijzingen naar menu's en knoppen ==================="
+# Een melding als "Instellingen > Koppelingen > YouTube koppelen" moet kloppen met wat er echt in het venster staat.
+& {
+    $appMap = Join-Path (Join-Path $repo 'Kliplab') 'app'
+    $venster = [IO.File]::ReadAllText((Join-Path $appMap 'Stream-app.ps1'), [Text.Encoding]::UTF8)
+    $namen = @('Te keuren', 'Overgeslagen', 'Nog naar TikTok', 'Wachtrij', 'Alles', 'Deze pc', 'Clip-recept', 'kies een clip')
+    foreach ($m in [regex]::Matches($venster, "(?:Menu-Item \$\w+|Menu-Knop|\bKnop|\bKaart|Nieuw-Vinkje|Veld \$\w+ '\w+') '((?:[^']|'')+)'")) { $namen += ($m.Groups[1].Value -replace "''", "'") }
+    $namen = @($namen | Where-Object { $_.Trim().Length -gt 2 } | ForEach-Object { $_; ($_ -replace ' \(.*$', ''); ($_ -replace ':.*$', '') } | Select-Object -Unique | Sort-Object Length -Descending)
+    # Menu's van OBS, Twitch, TikTok, Facebook en Meta: die staan niet in Kliplab.
+    $anderen = '^(Stream\b|Uitvoer|Geavanceerd|Bedrijfsintegraties|Beveiliging|Privacy|Gekoppelde accounts|Connecties|Geldige OAuth)'
+    $fout = @(); $aantal = 0
+    foreach ($f in Get-ChildItem -LiteralPath $appMap -Filter *.ps1) {
+        $nr = 0
+        foreach ($regel in [IO.File]::ReadAllLines($f.FullName, [Text.Encoding]::UTF8)) {
+            $nr++
+            if ($regel -match 'YouTube instellen') { $fout += ('{0}:{1} YouTube instellen' -f $f.Name, $nr) }
+            foreach ($m in [regex]::Matches($regel, '(?<!> )\b(Overzicht|Clips|Posten|Viraal|Instellingen) > ')) {
+                $rest = $regel.Substring($m.Index + $m.Length) -replace "''", "'"
+                if ($rest -cmatch $anderen) { continue }
+                $aantal++
+                if ($m.Groups[1].Value -eq 'Posten') { $fout += ('{0}:{1} de pagina heet Clips, niet Posten' -f $f.Name, $nr); continue }
+                while ($true) {
+                    $rest = $rest -replace '^lijst ', ''
+                    $n = $namen | Where-Object { $rest.StartsWith($_, [StringComparison]::Ordinal) } | Select-Object -First 1
+                    if (-not $n) { $fout += ('{0}:{1} > {2}' -f $f.Name, $nr, $rest.Substring(0, [math]::Min(50, $rest.Length))); break }
+                    $rest = $rest.Substring($n.Length)
+                    if (-not $rest.StartsWith(' > ')) { break }
+                    $rest = $rest.Substring(3)
+                }
+            }
+        }
+    }
+    Check ($aantal -gt 30 -and $fout.Count -eq 0) ('elke verwijzing naar een menu of knop bestaat ({0} nagekeken){1}' -f $aantal, $(if ($fout.Count) { ': ' + ($fout -join ' | ') } else { '' }))
+    Check ($venster -match "Menu-Item \`$menuOnderhoud 'OBS opnieuw koppelen'" -and $venster -match '\$Inst\.ObsGekoppeld = \[bool\]\$k\.Websocket\.Aan') 'OBS opnieuw koppelen kan altijd, en de stap is pas klaar als de WebSocket aan staat'
 }
 
 "=================== Alles in een Kliplab-map ==================="

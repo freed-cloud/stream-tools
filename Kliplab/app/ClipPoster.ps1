@@ -1126,7 +1126,7 @@ function Select-Volgende($q, [datetime]$nu) {
 # Controle: klopt de volgorde, zijn er dubbele of kapotte clips?
 function Get-Checks($all) {
     $msgs = New-Object System.Collections.Generic.List[string]
-    if (-not (Test-Path -LiteralPath $SocialsDir)) { $msgs.Add(('De map met clips bestaat niet: {0}. Kliplab ziet daardoor geen clips. Kies de goede map bij Instellingen.' -f $SocialsDir)) }
+    if (-not (Test-Path -LiteralPath $SocialsDir)) { $msgs.Add(('De map met clips bestaat niet: {0}. Kliplab ziet daardoor geen clips. Kies de goede map bij Instellingen > Mappen en programma''s.' -f $SocialsDir)) }
     # Volgorde in Vandaag posten: oplopende nummers moeten ook oud-naar-nieuw zijn.
     $v = @($all | Where-Object { $_.Bron -eq 'Vandaag posten' -and $_.Nr -gt 0 } | Sort-Object Nr)
     for ($i = 1; $i -lt $v.Count; $i++) {
@@ -1146,7 +1146,7 @@ function Get-Checks($all) {
     if ($zw.Count) {
         $waarom = (@($zw | Where-Object { $_.ZwakReden } | Group-Object ZwakReden | Sort-Object Count -Descending | ForEach-Object { '{0} keer {1}' -f $_.Count, $_.Name }) -join ', ')
         if ($waarom) { $waarom = ' Waarom: ' + $waarom + '.' }
-        $msgs.Add(('{0} zwakke clips (label Zwak of viraal-score onder {1}) gaan niet vanzelf online.{2} Wil je er toch een posten, kies hem dan bij Overgeslagen of keur hem goed op je telefoon.' -f $zw.Count, [int]$script:Cfg.MinScore, $waarom))
+        $msgs.Add(('{0} zwakke clips (label Zwak of viraal-score onder {1}) gaan niet vanzelf online.{2} Wil je er toch een posten, kies hem dan bij Clips > Overgeslagen of keur hem goed op je telefoon.' -f $zw.Count, [int]$script:Cfg.MinScore, $waarom))
     }
     $per = @{}
     foreach ($c in @(Get-Queue $all)) { if (-not $per.ContainsKey($c.Game)) { $per[$c.Game] = 0 }; $per[$c.Game]++ }
@@ -1188,7 +1188,7 @@ function Get-Checks($all) {
     $rc = @($open | Where-Object { $_.Reclame }).Count
     if ($rc) { $msgs.Add(('{0} video''s zijn reclame: Kliplab zet de reclamemelding aan op YouTube en #adv in de tekst. Zet op TikTok zelf "Inhoud bekendmaken" aan.' -f $rc)) }
     $klaar = @($all | Where-Object { $_.Gepost -and $_.TikTok })
-    if ($klaar.Count) { $msgs.Add(('{0} clips staan al op YouTube en TikTok. Klik "Opruimen" om ze naar de map Gepost te verplaatsen.' -f $klaar.Count)) }
+    if ($klaar.Count) { $msgs.Add(('{0} clips staan al op YouTube en TikTok. Verplaats ze naar de map Gepost met Clips > Hele wachtrij > Opruimen.' -f $klaar.Count)) }
     if (-not $msgs.Count) { $msgs.Add('Alles in orde: geen dubbele clips, volgorde klopt, alle teksten aanwezig.') }
     return $msgs.ToArray()
 }
@@ -1241,7 +1241,7 @@ function Get-ClientSecret {
         # Geen eigen Google-project: dan de centrale Kliplab-koppeling.
         $cfg = Get-CentraleConfig
         if ($cfg -and [string]$cfg.google_client_id) { return [pscustomobject]@{ client_id = [string]$cfg.google_client_id; Centraal = $true } }
-        throw 'YouTube is nog niet gekoppeld, of de Kliplab-server is niet bereikbaar. Klik op "YouTube instellen".'
+        throw 'YouTube is nog niet gekoppeld, of de Kliplab-server is niet bereikbaar. Klik bij Instellingen > Koppelingen op YouTube koppelen.'
     }
     $j = Get-Content -LiteralPath $pad -Raw | ConvertFrom-Json
     if ($j.installed) { return $j.installed }
@@ -1249,7 +1249,7 @@ function Get-ClientSecret {
 }
 
 function Invoke-Login($client) {
-    if (-not $script:HasGui) { throw ('Opnieuw inloggen nodig: open ' + $MerkDe + ' en klik op "YouTube instellen".') }
+    if (-not $script:HasGui) { throw ('Opnieuw inloggen nodig: open ' + $MerkDe + ' en klik bij Instellingen > Koppelingen op YouTube koppelen.') }
     $verifier  = New-RandomString 48
     $sha       = [Security.Cryptography.SHA256]::Create()
     $challenge = ConvertTo-Base64Url ($sha.ComputeHash([Text.Encoding]::ASCII.GetBytes($verifier)))
@@ -1306,7 +1306,7 @@ function Invoke-Login($client) {
             redirect_uri = $redirect; grant_type = 'authorization_code'; code_verifier = $verifier
         }
     }
-    if ([string]$tok.scope -notmatch 'youtube\.upload') { throw 'Je hebt bij Google het vinkje voor "video''s uploaden" uitgezet. Klik opnieuw op YouTube instellen en laat alle vinkjes aan staan.' }
+    if ([string]$tok.scope -notmatch 'youtube\.upload') { throw 'Je hebt bij Google het vinkje voor "video''s uploaden" uitgezet. Klik opnieuw op YouTube koppelen en laat alle vinkjes aan staan.' }
     if ($tok.refresh_token) { Set-Content -LiteralPath $TokenFile -Value (Protect-Text $tok.refresh_token) }
     return $tok.access_token
 }
@@ -2058,7 +2058,7 @@ function Complete-Upload([string]$key, [string]$game, [string]$out, [string]$wan
     $msg = 'Op YouTube gezet ({0}) op kanaal "{1}": https://youtube.com/shorts/{2}' -f $parts[2], $parts[4], $parts[1]
     if ($wantPrivacy -ne 'private' -and $parts[2] -eq 'private') {
         $script:Cfg.AutoGepauzeerd = $true
-        $script:Cfg.AutoReden = 'YouTube heeft de video op privé gezet. Dat doet YouTube bij uploads via een Google-project dat nog niet door YouTube is gecontroleerd (audit). Vraag de gratis audit aan; uitleg staat in de handleiding (knop YouTube koppelen).'
+        $script:Cfg.AutoReden = 'YouTube heeft de video op privé gezet. Dat doet YouTube bij uploads via een Google-project dat nog niet door YouTube is gecontroleerd (audit). Vraag de gratis audit aan; uitleg staat in de handleiding: https://freddydenhaan.com/clip-poster/handleiding.html'
         Save-Cfg
         $msg += "`nLET OP: " + $script:Cfg.AutoReden + ' Posten staat op pauze.'
         Send-Phone ($Merk + ': video op prive, op pauze') $msg 'high'
@@ -2612,7 +2612,7 @@ function Add-MusicToClip($c, [string]$ffmpeg) {
 # ($MusicLockFile staat per kanaal in Set-KanaalPaden.)
 function Invoke-MusicBatch([int]$max) {
     $ff = Find-Ffmpeg
-    if (-not $ff) { throw 'ffmpeg is nog niet geïnstalleerd. Klik op "Muziek eronder" in het venster om het te installeren.' }
+    if (-not $ff) { throw 'ffmpeg is nog niet geïnstalleerd. Installeren kan in Kliplab bij Instellingen > Onderhoud > Onderdelen opnieuw installeren.' }
     # Slot: het venster en de taak maken nooit tegelijk muziek (anders ontstaan dubbele clips).
     if (Test-Path -LiteralPath $MusicLockFile) {
         if (((Get-Date) - (Get-Item -LiteralPath $MusicLockFile).LastWriteTime).TotalMinutes -lt 60) { throw 'Er wordt al muziek toegevoegd (venster of taak). Probeer het later opnieuw.' }

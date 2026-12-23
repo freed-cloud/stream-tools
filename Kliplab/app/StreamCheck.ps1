@@ -175,7 +175,7 @@ function Connect-Obs {
     $script:Ws = New-Object System.Net.WebSockets.ClientWebSocket
     $uri = [Uri]("ws://127.0.0.1:{0}" -f $script:Cfg.ObsPort)
     try { $ok = $script:Ws.ConnectAsync($uri, [Threading.CancellationToken]::None).Wait(4000) }
-    catch { throw 'Geen verbinding met OBS. Staat de WebSocket-server aan in OBS (Tools > WebSocket-serverinstellingen)?' }
+    catch { throw 'Geen verbinding met OBS: de WebSocket-server staat waarschijnlijk uit. Sluit OBS en klik in Kliplab bij Instellingen > Onderhoud op OBS opnieuw koppelen, dan zet Kliplab hem aan.' }
     if (-not $ok) { throw 'OBS reageert niet op de WebSocket.' }
     $hello = Receive-Obs 4000
     if ($null -eq $hello -or $hello.op -ne 0) { throw 'OBS stuurde geen begroeting.' }
@@ -184,7 +184,7 @@ function Connect-Obs {
         $pw = Unprotect-Text $script:Cfg.PasswordEnc
         # Geen wachtwoord ingevuld: dan het wachtwoord uit de OBS-instellingen zelf gebruiken (OBS koppelen).
         if (-not $pw -and (Get-Command Lees-ObsWebsocket -ErrorAction SilentlyContinue)) { try { $pw = (Lees-ObsWebsocket).Wachtwoord } catch { } }
-        if (-not $pw) { throw 'OBS vraagt een wachtwoord. Klik in Kliplab op OBS koppelen, of vul het in via Instellingen.' }
+        if (-not $pw) { throw 'OBS vraagt een wachtwoord. Klik in Kliplab bij Instellingen > Onderhoud op OBS opnieuw koppelen, of vul het hier in bij Instellingen.' }
         $secret = Get-Sha256Base64 ($pw + $hello.d.authentication.salt)
         $identify.authentication = Get-Sha256Base64 ($secret + $hello.d.authentication.challenge)
     }
@@ -194,7 +194,7 @@ function Connect-Obs {
         $m = Receive-Obs 1000
         if ($m -and $m.op -eq 2) { return }
     }
-    throw 'OBS heeft de aanmelding niet geaccepteerd. Klopt het wachtwoord?'
+    throw 'OBS heeft het wachtwoord niet geaccepteerd. Klik in Kliplab bij Instellingen > Onderhoud op OBS opnieuw koppelen.'
 }
 
 function Disconnect-Obs {

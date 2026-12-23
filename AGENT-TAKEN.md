@@ -33,6 +33,8 @@ Nagekeken op de pc (21 december, alleen gelezen): 237 staande clips in `Clips vo
 - [x] Een video die niet laadt was alleen een zwart vlak. Nu staat er "De video laadt niet" met een knop Opnieuw laden.
 - [x] `server/README.md` beschrijft de telefoonapp en wat er wordt opgeslagen.
 - [ ] Nakijken zodra de nieuwe server draait: spelen de clips op de echte telefoon? Alleen getest met Chromium en een nep-opslag, niet op een iPhone en niet op Cloudflare zelf.
+- [x] OBS koppelen: stond de WebSocket-server van OBS uit terwijl OBS open was, dan zei Kliplab "klik opnieuw op OBS koppelen", maar die knop was al weg en de stap stond op klaar. Nu blijft de knop staan met de reden (server uit, andere poort, ander wachtwoord) en kan het altijd via Instellingen > Onderhoud > OBS opnieuw koppelen.
+- [ ] Nakijken met echte OBS: alleen getest met nagemaakte OBS-bestanden.
 
 ## 3. Afwerking
 
@@ -42,4 +44,5 @@ Nagekeken op de pc (21 december, alleen gelezen): 237 staande clips in `Clips vo
 - [x] Plaatje "Zo werkt Kliplab": stap 4 zei "De beste gaan eerst" en "zwakke clips wachten tot jij kiest". Nu: zwakke clips gaan niet vanzelf online, en stap 5 zegt per game de nieuwste stream eerst. De bron staat in `docs/img/bron/hoe-het-werkt.html`.
 - [ ] Onderaan het plaatje staat "gratis voor Windows 10 en 11". Volgens `server/README.md` is de basis gratis en vragen alleen betaalde uitbreidingen een abonnement. Freddy: laten staan of "gratis basis" maken?
 - [x] Plaatje "Zo ziet een Kliplab-clip eruit": Chaos beloofde "zoom met een schok en 1 seconde slow motion", maar zooms glijden (geen schok) en slow motion komt alleen zonder webcam. "Game eronder: korte zooms op het hoogtepunt" klopte niet voor clips met webcam: dan zoomt de webcam, niet het spel. Opnieuw gemaakt, bron in `docs/img/bron/clip-opbouw.html`. Indeling, hooktekst, voortgangsbalk (alleen Pro) en de andere stijlen kloppen met `maak-staand.ps1`.
-- [ ] Teksten met menupaden ("Posten > Meer > Controle van de wachtrij", "Instellingen > Koppelingen") nalopen zodra 1.25.0 (pull request #62, minder knoppen) is samengevoegd.
+- [x] Teksten met menupaden nagelopen na 1.25.0 (minder knoppen). Meldingen noemden knoppen die niet meer bestaan ("YouTube instellen", "Muziek eronder", Posten > ...). Een test in `tests/Run-Tests.ps1` controleert nu elke verwijzing als `Instellingen > Koppelingen` tegen het echte venster.
+- [ ] Losse knopnamen zonder `>` (zoals "klik op OBS koppelen") controleert die test niet.

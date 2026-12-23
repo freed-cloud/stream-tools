@@ -1677,7 +1677,8 @@ function Invoke-ObsKoppelen {
     }
     if ($k.Websocket.Aan) { $r += ($VINK + '  Live-check gekoppeld aan OBS (WebSocket, poort ' + $k.Websocket.Poort + ')') }
     if ($k.ReplayBuffer) { $r += ($VINK + '  Replay-buffer staat aan (F9-clips)') }
-    $Inst.ObsGekoppeld = $true
+    # Pas klaar als de Live-check ook echt bij OBS kan. Anders blijft de stap bij Aan de slag open.
+    $Inst.ObsGekoppeld = [bool]$k.Websocket.Aan
     try { Bewaar-Instellingen $Inst } catch { Meld ('Opslaan lukte niet: ' + $_.Exception.Message); return }
     $tekst = ($r -join "`r`n")
     if ($k.LetOp.Count -gt 0) { $tekst += "`r`n`r`nNog doen:`r`n" + (($k.LetOp | ForEach-Object { '-  ' + $_ }) -join "`r`n") }
@@ -1701,7 +1702,7 @@ $script:lblLive = Regel $liveLinks (Label-Maak '' $fKlein $cZacht)
 $liveKnoppen = New-Object System.Windows.Forms.FlowLayoutPanel
 $liveKnoppen.FlowDirection = 'TopDown'; $liveKnoppen.WrapContents = $false; $liveKnoppen.AutoSize = $true; $liveKnoppen.AutoSizeMode = 'GrowAndShrink'
 $liveKnoppen.Margin = '12,0,0,0'; $liveKnoppen.Padding = '0,0,0,0'
-# OBS koppelen staat er alleen zolang de Live-check nog niet aan OBS gekoppeld is (zie Ververs-Live); daarna kan het bij Aan de slag.
+# OBS koppelen staat er alleen als de Live-check niet bij OBS kan (zie Ververs-Live); verder kan het altijd via Instellingen > Onderhoud.
 $script:knopObs = Knop 'OBS koppelen' 'gewoon' { Invoke-ObsKoppelen }
 foreach ($k in @((Knop 'Check alles' 'hoofd' { Start-Tool 'StreamCheck.ps1' }), $knopObs)) { $k.AutoSize = $false; $k.Width = 150; $liveKnoppen.Controls.Add($k) }
 [void](Regel $kLive @($liveLinks, $liveKnoppen))
@@ -2299,9 +2300,10 @@ function Ververs-Live {
     $lblLiveGroot.Text = $(if ($obs) { 'OBS aan' } else { 'OBS uit' })
     $lblLiveGroot.ForeColor = $(if ($obs) { $script:Thema.A1 } else { $cTekst })
     $cfg = Lees-Json (Join-Path $checkApp 'config.json')
-    $obsNodig = (-not $cfg -or -not $cfg.PasswordEnc)
-    $knopObs.Visible = $obsNodig
-    if ($obsNodig) { $t += 'Eerste keer: klik op OBS koppelen, dan stelt Kliplab alles zelf in.' }
+    $obsReden = ''
+    try { $obsReden = Obs-KoppelReden (Lees-ObsWebsocket) $cfg (Lees-LivecheckWachtwoord $cfg) } catch { }
+    $knopObs.Visible = [bool]$obsReden
+    if ($obsReden) { $t += $obsReden }
     elseif (-not $obs) { $t += 'In de Live-check zit een knop Open OBS.' }
     try {
         $cv = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
@@ -2374,7 +2376,7 @@ function Toon-GameMenu {
     if (-not $c) { return }
     if ($c.Gepost) { Meld 'Deze clip staat al op YouTube.'; return }
     $games = @(@($script:Cfg.Games) | Where-Object { $_ -and [string]$_.Naam })
-    if (-not $games.Count) { Meld 'Er zijn nog geen games ingesteld (Instellingen > Posten > Games).'; return }
+    if (-not $games.Count) { Meld 'Er zijn nog geen games ingesteld (Instellingen > Koppelingen > Posttijden en regels).'; return }
     $m = Nieuw-Menu
     foreach ($g in $games) {
         $i = Menu-Item $m ([string]$g.Naam) { param($s, $e) Poster-Doe { Zet-GameKeuze ([string]$s.Tag) } }
@@ -2991,7 +2993,7 @@ function Post-Rest($c) {
         Reload-State; $st = Get-State $c.Key
         if (-not $st.tiktok) {
             if (Test-TikTokGekoppeld) { if (Show-TikTokPost $c) { $msg += 'Ook op TikTok gezet.' } }
-            else { Prepare-TikTok $c; $msg += 'TikTok staat klaar: sleep de video naar de uploadpagina en plak de tekst (Ctrl+V). Daarna: Posten > Staat al op TikTok.' }
+            else { Prepare-TikTok $c; $msg += 'TikTok staat klaar: sleep de video naar de uploadpagina en plak de tekst (Ctrl+V). Daarna: Clips > Posten > Staat al op TikTok.' }
         }
         Reload-State; $st = Get-State $c.Key
         $c.Gepost = [bool]([string]$st.youtube); $c.TikTok = [bool]$st.tiktok
@@ -3363,6 +3365,7 @@ $script:menuOnderhoud = Nieuw-Menu
 [void](Menu-Item $menuOnderhoud 'Kliplab-map openen' { Open-Map (Kliplab-Hoofdmap) })
 [void](Menu-Item $menuOnderhoud 'Alle clipbestanden (mappen, kluis, prullenbak)' { Toon-Pagina 'Clips' })
 [void](Menu-Item $menuOnderhoud '-' $null)
+[void](Menu-Item $menuOnderhoud 'OBS opnieuw koppelen' { Invoke-ObsKoppelen })
 [void](Menu-Item $menuOnderhoud 'Onderdelen opnieuw installeren (ongeveer 300 MB)' { Start-Zoeker-Installatie; Ververs-Instellingen })
 [void](Regel $kInstPc (Knoppenrij @((Menu-Knop 'Onderhoud' $menuOnderhoud))))
 foreach ($k in $kInstKanaal, $kInstKoppel, $kInstMappen, $kInstPc, $kInstZoeker, $kInstAccount) { [void](Regel $instRol $k) }

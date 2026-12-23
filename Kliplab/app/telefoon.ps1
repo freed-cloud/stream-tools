@@ -296,7 +296,7 @@ function Telefoon-VoerUit($t, [string]$naam, [string]$k, [string]$duim, [string]
     return @{ Status = $status; Log = $logRegel; Id = $id }
 }
 
-# Een clip keuren op de pc (Posten > Keuren). Zonder internet: de clip-hulp laat de keuze binnen een minuut ook op
+# Een clip keuren op de pc (Clips > Te keuren). Zonder internet: de clip-hulp laat de keuze binnen een minuut ook op
 # je telefoon zien (Doorgeven). Keuze: goed, afkeuren, hook, rustig, opnieuw, terug. Geeft de nieuwe status.
 $script:TelefoonKeuzes = @('goed', 'afkeuren', 'hook', 'rustig', 'opnieuw', 'terug')
 function Telefoon-PcKeuze([string]$CfgMap, [string]$SocialsMap, [string]$HulpMap, [string]$Naam, [string]$Keuze) {
@@ -449,7 +449,7 @@ function Telefoon-DoeRonde {
     if (-not $k.Ok) { return (Telefoon-Fout ('Clips keuren op je telefoon: ' + $k.Fout + '.')) }
     $merk = $k.Merk
 
-    # 1b. Keuzes die je op de pc maakte (Posten > Keuren): ook op de telefoon laten zien.
+    # 1b. Keuzes die je op de pc maakte (Clips > Te keuren): ook op de telefoon laten zien.
     foreach ($pr in @($t.Clips.PSObject.Properties)) {
         $c = $pr.Value
         if (-not ($c.PSObject.Properties.Name -contains 'Doorgeven') -or -not [string]$c.Doorgeven) { continue }
