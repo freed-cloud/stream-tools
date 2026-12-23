@@ -73,12 +73,8 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 ## 2026-12-21 (run 23:13)
 
 - Agent: Vacature-agent (nog niet eerder door deze agent bekeken). **Voorstel, niet doorgevoerd.** update_trigger is weer geweigerd: in een geplande run mag een andere geplande taak alleen gewijzigd worden na een bericht van Freddy zelf.
-  - De runs zelf lopen goed: de update van 21 december (31 vacatures, 1 klaargezet, reactie van Createment) staat netjes in het werkdocument.
-  - Werkdocument: is nu ongeveer 140.000 tekens en groeit elke dag. In deze run paste het al niet meer in één leesresultaat. Voorstel: dan het bewaarde bestand helemaal in delen lezen of erin zoeken op titel en bedrijf, en de controle op dubbelen nooit overslaan.
-  - Leeftijd: vast "28 jaar" klopt vanaf 30 april 2027 niet meer. Voorstel: uitrekenen uit de geboortedatum.
-  - Lopende sollicitaties: alleen Kalff stond erin. Createment (Eindhoven) heeft op 21 december uitgenodigd voor een online assessment. Voorstel: Createment noemen bij de reacties die zeker gemeld moeten worden, en vastleggen dat de agent nooit een assessment- of uploadlink opent of invult (extra veiligheidsregel, geen nieuw recht).
-  - Cv's: ook tabblad "CV IT-support en AI" noemt nog mbo Marketing en Lichtmatroos (nagekeken). Voorstel: de waarschuwing ook voor dat tabblad laten gelden.
-  - Freddy zelf: bovenaan "Dagelijkse updates" in het werkdocument staat "Elke ochtend om 8:45", maar de agent draait om 19:12. In een brief staat "F.B. Global", in de opdracht en het cv "BF Global".
+  - De runs zelf lopen goed. Voorstel: het lange werkdocument doorzoeken in plaats van helemaal lezen, verouderde feiten in de opdracht bijwerken, en een extra veiligheidsregel (nooit een assessment- of uploadlink openen of invullen).
+  - De details staan alleen in het bericht aan Freddy: deze repo is openbaar.
 - Kon niet: andere projecten koppelen (add_repo ontbreekt) en de mappen op de pc openen (niet gekoppeld in deze sessie).
 
 ## 2026-12-22 (run 10:56)
@@ -149,3 +145,16 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 - Veranderd: de knop blijft staan met de reden, OBS opnieuw koppelen staat in het menu Onderhoud, en de meldingen wijzen de juiste plek aan. Het draaiboek voor de TikTok-aanvraag is ook bijgewerkt. Een nieuwe test vergelijkt elke verwijzing met het venster.
 - Agents: deze run geen agent aangepast.
 - Kon niet: de mappen op de pc openen. Ze staan in de opdracht en de pc was bereikbaar, maar er waren geen mappen gekoppeld aan deze sessie. Geïnstalleerde versie en clips dus niet nagekeken.
+
+## 2026-12-23 (run 23:09)
+
+- Agent: Vacature-agent. **Voorstel, niet doorgevoerd.** update_trigger is geweigerd: een geplande run mag een andere geplande taak niet wijzigen zonder een bericht van Freddy zelf.
+  - Gevonden: klaargezette sollicitaties van eerdere dagen verdwijnen uit beeld, want het overzicht noemt alleen nieuwe. Voorstel: een kopje "Wacht nog op jou", met erbij of de vacature nog open staat.
+  - Gevonden: LinkedIn zette de zoekopdracht voor thuiswerk op 20 en 22 december zelf om naar Venlo. Voorstel: na het laden de plaats controleren en Nederland invullen.
+  - Gevonden: het Indeed-filter Thuiswerken werkt beter dan de zoeklink alleen, maar staat niet in de opdracht. Voorstel: toevoegen.
+  - Gevonden: Chrome was op 23 december niet verbonden en de agent ging meteen verder via het web. Voorstel: later in de run nog een keer proberen.
+  - Ook voorgesteld: in het werkdocument zoeken op bedrijf en functie (nagekeken, dat werkt), en oude brieven controleren voor het versturen. Extra veiligheidsregel: geen assessment- of uploadlinks openen. Geen bestaande veiligheidsregel aangepast.
+- De voorstellen voor Wekelijks streamplan, Socials en IT-scout Venlo staan nu in die opdrachten.
+- Hersteld: in dit logboek stonden bij de run van 21 december 23:13 persoonlijke gegevens over sollicitaties, terwijl deze repo openbaar is. Die zijn weggehaald. In de oudere commits van deze branch staan ze nog.
+- Afspraak voor volgende runs: geen gegevens over sollicitaties, mails of cv in dit logboek of in een pull request.
+- Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld aan deze sessie).
