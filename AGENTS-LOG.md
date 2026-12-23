@@ -132,3 +132,12 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 - Veranderd: alle drie staan nu bij Controle van de wachtrij of bij Overgeslagen, met wat Freddy kan doen. Een lege video gaat ook niet meer naar de telefoon.
 - Agents: deze run geen agent aangepast.
 - Kon niet: de mappen op de pc openen (niet gekoppeld in deze sessie, dus niet nagekeken of zulke bestanden er echt staan) en andere projecten koppelen (add_repo ontbreekt).
+
+## 2026-12-23 (run 19:41)
+
+- Project: privacytool (Vergeet Mij), voor het eerst. Branch `claude/verbeter-20261223-19` in die repo. De andere repo's zijn nu wel te bereiken en te pushen.
+- Gevonden: de scanstatus werd in de browser bewaard onder de hele zoeklink, met naam, e-mailadres en telefoonnummer erin, terwijl SECURITY.md zei van niet. Ook fouten in de scan, de termijn van een maand en de weergave op de telefoon.
+- Veranderd: alleen nog een code in de opslag, oude opslag wordt omgezet, fouten opgelost, 18 tests toegevoegd, `AGENT-TAKEN.md` gemaakt.
+- Agents: deze run geen agent aangepast.
+- Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld aan deze sessie).
+- Nog nooit bekeken: freed-cloud.github.io, ict-portfolio, Factcheckbot (pull request #2 staat open sinds oktober en heeft conflicten met main), welkom-terug.
