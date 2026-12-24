@@ -234,3 +234,13 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 - Veranderd: woorden worden weer heel, alleen afgemaakte zinnen worden een titel, en de 10 klaarstaande titels worden een keer hersteld zodra deze versie draait. De oude titel blijft in `info.json` staan.
 - Agents: deze run geen agent aangepast. Volgende beurt: een agent (Wekelijks streamplan of Socials), daarna Kliplab, daarna ict-portfolio (nog nooit bekeken).
 - Kon niet: Kliplab of git op de pc draaien (geen opdrachtregel).
+
+## 2026-12-24 (run 23:09)
+
+- Project: ict-portfolio, voor het eerst. Branch `claude/verbeter-20261224-23` in die repo. Alle projecten zijn nu minstens een keer bekeken.
+- Gevonden: het portfolio stond stil sinds 21 november. Kliplab ontbrak, en statussen en links waren verouderd.
+- Veranderd: bijgewerkt met alleen feiten uit de repo's, en `AGENT-TAKEN.md` gemaakt met vragen aan Freddy.
+- Agents: alle opdrachten gelezen, niets aangepast. De eerdere voorstellen voor Wekelijks streamplan en Socials staan erin. Aan Socials: weekrapport is nog steeds geen map gekoppeld, dus het dashboard wordt zondag niet bijgewerkt. Dat kan alleen Freddy instellen.
+- Kliplab: niet aan de code gewerkt.
+- Pc: bereikbaar, maar er waren geen mappen gekoppeld. Niet nodig voor deze run.
+- Volgende beurt: Kliplab, daarna een agent (Wekelijks streamplan of Socials).
