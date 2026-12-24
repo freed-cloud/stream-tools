@@ -54,6 +54,10 @@ Nagekeken op de pc (21 december, alleen gelezen): 237 staande clips in `Clips vo
 - [ ] Titels uit een halve zin ("Het is een ultra hardcore server en"): een zin die op een voegwoord eindigt niet als titel gebruiken.
 - [x] Twitch-clips: "Request rate limited" telde als fout van de clip, en na 3 fouten maakt Kliplab hem nooit meer. Op de pc 90 keer gebeurd sinds 20 december. Nu wacht Kliplab 20 seconden, en stopt anders tot de volgende posttijd.
 
+- [x] Uitspraken die je eerst zelf moet horen (discriminatie, bedreiging, misbruik, privegegevens): zo'n clip gaat niet vanzelf online, ook niet met een hoge score. Kliplab verwijdert niets. Gevraagd door Freddy op 24 december.
+- [ ] Clips van voor deze versie hebben dat veld niet. Ze krijgen het pas als ze opnieuw gemaakt worden.
+- [ ] Het is een woordenlijst: hij mist wat de spraakherkenning verkeerd verstaat en begrijpt geen context.
+
 ## 3. Afwerking
 
 - [x] README, SECURITY.md en het plaatje "Wat blijft op je pc, wat gaat online" noemden Clips keuren op je telefoon niet. De README zei zelfs dat alleen geposte clips online gaan. Nu staat erin wat er naar de server gaat en wanneer het weer weg is. De bron van het plaatje staat in `docs/img/bron`.

@@ -677,10 +677,20 @@ Check (-not ($q.Key -contains '2026-11-16 15-14-01 m01')) 'zwakke clip niet in d
 Check (($all | ? Key -eq '2026-11-17 21-23-08 m09').Hook -eq 'Hook van Replay 2026-11-17 21-23-08 moment 09') 'hooktekst gelezen'
 Check (@($all | ? { $_.Score -lt 0 }).Count -gt 10) 'clips zonder info.json: score onbekend, gewoon in de rij'
 Check ((Get-Checks $all) -match 'zwakke clips' ) 'controle meldt zwakke clips'
+# Een uitspraak die je eerst zelf moet horen: ook een Top-clip gaat dan niet vanzelf online.
+$nkPad = Join-Path $SocialsDir 'Replay 2026-11-17 21-23-08 moment 09 - info.json'
+$nkOud = [IO.File]::ReadAllText($nkPad)
+$nkObj = $nkOud | ConvertFrom-Json
+$nkObj | Add-Member -NotePropertyName nakijken -NotePropertyValue @('bedreiging')
+[IO.File]::WriteAllText($nkPad, ($nkObj | ConvertTo-Json), (New-Object System.Text.UTF8Encoding($false)))
+$nkAll = @(Get-AllClips); $nkClip = $nkAll | ? Key -eq '2026-11-17 21-23-08 m09'
+Check ($nkClip.Score -eq 92 -and $nkClip.Zwak -and $nkClip.ZwakReden -like 'eerst zelf luisteren*' -and -not (@(Get-Queue $nkAll).Key -contains '2026-11-17 21-23-08 m09')) 'Top-clip met een uitspraak om na te kijken: niet in de wachtrij, met de reden'
+[IO.File]::WriteAllText($nkPad, $nkOud, (New-Object System.Text.UTF8Encoding($false)))
 # Kliplab zegt ook waarom een clip zwak is (uit info.json, ook bij clips die er al stonden).
 Check ((Get-ZwakReden ([pscustomobject]@{ keuze = 'rustig'; menu = 0 })) -eq 'geen lach, gil of harde roep gehoord') 'reden zwak: geen hoogtepunt'
 Check ((Get-ZwakReden ([pscustomobject]@{ keuze = 'rustig'; menu = 0.4 })) -like 'veel menu*') 'reden zwak: menu in beeld'
 Check ((Get-ZwakReden ([pscustomobject]@{ keuze = 'teaser'; menu = 0; kaart = 1 })) -like '*landkaart*' -and (Get-ZwakReden ([pscustomobject]@{ keuze = 'rustig'; menu = 0; kaart = 0.3 })) -like 'geen lach*') 'reden zwak: bijna alleen de landkaart in beeld'
+Check ((Get-NakijkReden ([pscustomobject]@{ score = 100; nakijken = @('bedreiging') })) -match 'zelf luisteren.*bedreiging' -and (Get-NakijkReden ([pscustomobject]@{ nakijken = @() })) -eq '' -and (Get-NakijkReden ([pscustomobject]@{ score = 100 })) -eq '' -and (Get-NakijkReden $null) -eq '') 'eerst zelf luisteren: alleen als er iets gevonden is'
 Check ((Get-ZwakReden ([pscustomobject]@{ keuze = 'rustig'; gesprek = '4' })) -eq 'gesprek niet sterk genoeg, 4 van 10') 'reden zwak: gesprek'
 Check ((Get-ZwakReden ([pscustomobject]@{ keuze = 'direct'; claude = '3' })) -eq 'Claude gaf een 3 van 10') 'reden zwak: laag cijfer van Claude'
 Check ((Get-ZwakReden ([pscustomobject]@{ keuze = 'direct'; claude = '10' })) -like 'start en hoogtepunt*' -and (Get-ZwakReden $null) -eq '') 'reden zwak: anders de algemene reden, zonder gegevens leeg'

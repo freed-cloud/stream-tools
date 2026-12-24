@@ -1802,6 +1802,7 @@ foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $M
         grappig = $(if ($oordeel -and $oordeel.PSObject.Properties.Name -contains 'grappig') { [string]$oordeel.grappig } else { '' })
         waarom = $(if ($oordeel) { [string]$oordeel.waarom } else { '' })
         gesprek = $(if ($gesprek -ge 0) { [string][Math]::Round($gesprek) } else { '' }); conclusie = $conclusie
+        nakijken = @($(if ($vi -and $vi.nakijken) { $vi.nakijken }))
         keuze = $(if ($vi) { [string]$vi.keuze } else { '' }); gemaakt = (Get-Date).ToString('yyyy-MM-dd HH:mm', $inv); kliplab = (Get-KliplabVersie)
         twitch = $twitch
         rustig = [bool]$rustig; telefoon = $telKeuze; ronde = $telRonde

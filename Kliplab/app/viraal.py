@@ -474,6 +474,46 @@ def plak_af(woord):
     return woord
 
 
+# Uitspraken die je zelf moet horen voordat een clip online mag: discriminatie, bedreiging, misbruik en
+# privegegevens. Dit is een vangnet op losse woorden, geen oordeel: Kliplab gooit niets weg en zegt alleen
+# "nakijken". Bedreiging telt alleen tegen "je" of "jou"; "ik schiet hem neer" gaat in een game over het spel.
+_GROEP = (r"(?:marokk?aa?n\w*|mocro'?s?|tur(?:k|ken|kse?)|jo(?:o?d|den|odse?)|moslims?|islamiet\w*|buitenlanders?|"
+          r"allochton\w*|asielzoekers?|zwart(?:e|en|jes?)|chine(?:es|zen)|pol(?:en|akken?)|pool|surinam\w*|"
+          r"antillia\w*|zigeuners?|homo'?s?|flikkers?|lesbo'?s?|transgenders?|trannys?)")
+_NARE = r"(?:kanker|kut|tering|tyfus|kk|vieze?|vuile?|smerige?|stomme?|rot|fucking)"
+NAKIJKEN = (
+    ("discriminatie", re.compile(
+        r"\b(?:nikkers?|neger(?:s|tjes?)?|nigg(?:er|a|ah|uh)s?|zandnegers?|spleeto(?:og|gen)|roetmop\w*|"
+        r"kaffers?|makak\w*|faggots?|retards?|heil hitler|sieg heil|hitlergroet)\b"
+        r"|\b" + _NARE + r"[ -]?" + _GROEP + r"\b"
+        r"|\b(?:alle|die|weg met(?: de)?) " + _GROEP + r" (?:moeten|zijn allemaal|horen|dood|weg|vergas\w*)\b"
+        r"|\bjoden? (?:aan het |aan 't )?(?:gas|vergas\w*)\b")),
+    ("bedreiging", re.compile(
+        r"\bik (?:ga |zal |kom |wil |moet )?(?:je|jou|jullie) (?:\w+ ){0,2}?"
+        r"(?:dood\w*|vermoord\w*|afmaken|neersteken|neerschieten|kapot ?maken|verkrachten|opblazen)\b"
+        r"|\bik (?:maak|steek|schiet|sla) (?:je|jou|jullie) (?:\w+ )?(?:dood|neer|kapot|af)\b"
+        r"|\bik weet waar (?:je|jij|jullie) (?:woont|woon|wonen|slaapt)\b"
+        r"|\bi(?:'ll| will|'m gonna| am going to) (?:fucking )?(?:kill|stab|shoot|rape) (?:you|your)\b"
+        r"|\b(?:bomaanslag|aanslag plegen)\b")),
+    ("misbruik", re.compile(
+        r"\b(?:pedo\w*|kinderporno|verkracht\w*|aanrand\w*|child porn|minderjarige? (?:meisjes?|jongens?))\b")),
+    ("privegegevens", re.compile(
+        r"\b(?:mijn|ons|onze|je|jouw|zijn|haar) (?:adres|wachtwoord|pincode|telefoonnummer|bsn) is\b"
+        r"|\b06[ -]?\d(?:[ -]?\d){7}\b|\b\d{4} ?[a-z]{2}\b(?= (?:venlo|blerick|tegelen))")),
+)
+
+
+def nakijken(tekst):
+    """Welke soorten uitspraken moet iemand zelf nakijken? Lijst met soorten, leeg = niets gevonden.
+    De tekst is wat er echt gezegd is, dus van voor het afplakken van scheldwoorden."""
+    t = re.sub(r"[^\w' -]+", " ", (tekst or "").lower())
+    t = re.sub(r"\s+", " ", t)
+    return [soort for soort, patroon in NAKIJKEN if patroon.search(t)]
+
+
+# Wat er echt gezegd is, met de tijd: voor nakijken(). Gaat nooit naar buiten, ook niet naar info.json.
+ECHT_GEZEGD = []
+
 # Het model voor de ondertitels. Het grote verstaat Nederlands met spelgeluid erdoor veel beter dan het kleine;
 # het kleine is sneller en blijft de terugval.
 GROOT_MODEL = "large-v3-turbo"
@@ -505,6 +545,7 @@ def schrijf_uit_veilig(x, model, taal, prompt, uitschrijven=None):
 
 def woorden_uit(segmenten):
     woorden = []
+    del ECHT_GEZEGD[:]
     for seg in segmenten:
         if is_verzinsel(getattr(seg, "text", "")):
             continue
@@ -514,6 +555,7 @@ def woorden_uit(segmenten):
             t = (w.word or "").strip()
             if not t or w.probability < 0.15:
                 continue
+            ECHT_GEZEGD.append((float(w.start), t))
             woorden.append({"w": plak_af(t), "s": round(float(w.start), 2), "e": round(float(w.end), 2),
                             "p": round(float(w.probability), 2)})
     return woorden
@@ -577,6 +619,7 @@ def main():
             if test:
                 with open(test, encoding="utf-8") as f:
                     ruw = json.load(f)
+                ECHT_GEZEGD[:] = [(float(w["s"]), w["w"]) for w in ruw]
                 woorden = [dict(w, w=plak_af(w["w"])) for w in ruw if not is_verzinsel(w["w"])]
             else:
                 woorden, uit["ondertitel_model"] = schrijf_uit_veilig(x, a.model, a.taal, a.prompt)
@@ -584,6 +627,7 @@ def main():
             staart = an["interesse"][max(p0, p1 - 40):p1]
             uit["gesprek"] = gesprek_cijfer(woorden, an["laag"], an["hoog"], p0 / PER_SEC, p1 / PER_SEC,
                                             bool(staart) and max(staart) >= 0.25)
+            uit["nakijken"] = nakijken(" ".join(t for s, t in ECHT_GEZEGD if p0 / PER_SEC - 1 <= s <= p1 / PER_SEC + 1))
             uit["woorden"] = [dict(w, s=round(S + w["s"], 2), e=round(S + w["e"], 2)) for w in woorden]
         except Exception as e:
             uit["ondertitel_fout"] = ("%s: %s" % (type(e).__name__, e))[:300]

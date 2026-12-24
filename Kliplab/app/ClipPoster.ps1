@@ -841,6 +841,15 @@ function Get-ZwakReden($info) {
     return 'start en hoogtepunt niet sterk genoeg'
 }
 
+# Is er iets gezegd dat je eerst zelf moet horen (discriminatie, bedreiging, misbruik, privegegevens)? '' = nee.
+# Kliplab verwijdert niets: zo'n clip gaat alleen niet vanzelf online, welke score hij ook heeft.
+function Get-NakijkReden($info) {
+    if (-not $info -or -not ($info.PSObject.Properties.Name -contains 'nakijken')) { return '' }
+    $s = @(@($info.nakijken) | ForEach-Object { [string]$_ } | Where-Object { $_ })
+    if (-not $s.Count) { return '' }
+    return ('eerst zelf luisteren, mogelijk ' + ($s -join ' en '))
+}
+
 # Viraal-gegevens die Kliplab bij het maken van een staande clip bewaart ("Kliplab ... - info.json":
 # score, soort moment, hooktekst, sterke start, ondertitels). $null = geen (bijv. een oudere clip).
 function Get-ClipInfo([string]$key) {
@@ -984,6 +993,9 @@ function Get-AllClips {
             $min = [int]$script:Cfg.MinScore
             # Label Zwak telt ook (de grens ligt op 45, de minimale score staat meestal lager); 0 = alles posten.
             if ($min -gt 0 -and $c.Score -ge 0 -and ($c.Score -lt $min -or $c.Label -eq 'Zwak') -and -not $c.Gepost) { $c.Zwak = $true; $c.ZwakReden = Get-ZwakReden $info }
+            # Een uitspraak die je eerst zelf moet horen: ook met een hoge score, en ook als de minimale score op 0 staat.
+            $nk = Get-NakijkReden $info
+            if ($nk -and -not $c.Gepost) { $c.Zwak = $true; $c.ZwakReden = $nk }
         }
         # Clips keuren op je telefoon: goedgekeurd = mag (ook met een lage score), afgekeurd of nog niet gekeurd = wacht.
         if (-not $c.Gepost -and $c.Bron -eq 'Socials') {
