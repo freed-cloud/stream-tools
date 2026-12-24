@@ -208,3 +208,11 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 - Kliplab: deze run niet aan de code gewerkt.
 - Pc: bereikbaar, maar er waren geen mappen gekoppeld. Niet nodig voor deze run.
 - Nog nooit bekeken: ict-portfolio en Factcheckbot (pull request 2 heeft conflicten met main). Volgende beurt: Kliplab.
+
+## 2026-12-24 (run 17:09)
+
+- Project: Kliplab, zelfde branch en pull request (#67).
+- Gevonden: titels uit een halve zin. De oorzaak was groter dan een los voegwoord: de controle op slecht verstane zinnen werkte in de praktijk nooit, want `maak-staand.ps1` gaf de zekerheid per woord niet door (de tests gaven die wel mee). En na het wegknippen van stiltes zag de titelzoeker geen pauzes meer, waardoor zinnen aan elkaar konden plakken.
+- Veranderd: alleen hele, goed verstane zinnen worden een titel. Anders komt er een titel die past bij het soort moment. De ondertitels en de video veranderen niet.
+- Agents: deze run geen agent aangepast. Volgende beurt: een ander project (ict-portfolio of Factcheckbot, allebei nog nooit bekeken).
+- Kon niet: de clips op de pc nakijken (de pc was bereikbaar, maar er waren geen mappen gekoppeld).

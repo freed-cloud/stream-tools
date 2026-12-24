@@ -51,7 +51,8 @@ Nagekeken op de pc (21 december, alleen gelezen): 237 staande clips in `Clips vo
 - [ ] Heel ver ingezoomde kaart zonder coordinaten en met weinig plaatsnamen wordt niet herkend (21 december 18-40-04 moment 07).
 - [x] Engelse scheldwoorden stonden voluit in de ondertitels als het woord er niet mee begon ("motherfucking", in de Top-clip van 24 december 00-08-56 moment 01). Nu ook afgeplakt.
 - [ ] Clips die al klaarstaan houden hun ondertitels tot ze opnieuw gemaakt worden. Kliplab weet niet welke een scheldwoord bevatten.
-- [ ] Titels uit een halve zin ("Het is een ultra hardcore server en"): een zin die op een voegwoord eindigt niet als titel gebruiken.
+- [x] Titels uit een halve zin ("Het is een ultra hardcore server en"). Zinnen die niet af zijn, of die de clip halverwege afkapt, worden geen titel meer. Daarbij twee fouten hersteld: Kliplab gaf de zekerheid van de spraakherkenning niet door (slecht verstane zinnen werden toch titel), en na het wegknippen van stiltes werden losse zinnen aan elkaar geplakt.
+- [ ] Clips die al klaarstaan houden hun halve of slecht verstane titel tot ze opnieuw gemaakt worden. Nakijken op de pc hoeveel dat er zijn.
 - [x] Twitch-clips: "Request rate limited" telde als fout van de clip, en na 3 fouten maakt Kliplab hem nooit meer. Op de pc 90 keer gebeurd sinds 20 december. Nu wacht Kliplab 20 seconden, en stopt anders tot de volgende posttijd.
 
 ## 3. Afwerking

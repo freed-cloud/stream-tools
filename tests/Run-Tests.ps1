@@ -2327,6 +2327,19 @@ $ct2 = Kliplab-ClipTitel -Woorden $ctW -Kern @('schieten') -Game 'Arma Reforger'
 Check ($ct2.Bron -eq 'citaat' -and $ct2.Titel -match '^"Waar ging hij nou heen\?"') "citaat al gebruikt: de volgende zin ($($ct2.Titel))"
 $ct3 = Kliplab-ClipTitel -Woorden $ctW -Kern @('schieten') -Game 'Arma Reforger' -Soort 'dood met reactie' -Naam 'Kliplab 2026-12-16 23-31-19 moment 03' -Gebruikt $ctG
 Check ($ct3.Bron -eq 'soort' -and $ct3.Titel -notmatch '\*|zooi|tank|uh ja') "geen scheldwoord, geen twijfelachtige zin, geen vulwoorden: $($ct3.Titel)"
+# Een halve zin is geen titel (24 december: "Het is een ultra hardcore server en").
+function Ct-Bron($w) { return (Kliplab-ClipTitel -Woorden $w -Kern @() -Game 'Arma Reforger' -Soort 'algemeen' -Naam 'half' -Gebruikt @{}).Bron }
+foreach ($z in 'Het is een ultra hardcore server en', 'Die tank rijdt achter de...', 'We rennen snel weg omdat', 'Hij schiet gewoon door het') { Check ((Ct-Bron @(Ct-Woorden $z 0)) -eq 'soort') "halve zin is geen titel: $z" }
+foreach ($z in 'Het is een ultra hardcore server', 'Gaan we schieten of?', 'Ik ben alweer dood man', 'Kijk uit achter je!') { Check ((Ct-Bron @(Ct-Woorden $z 0)) -eq 'citaat') "hele zin mag wel: $z" }
+# Zoals maak-staand.ps1 het doet: de woorden uit viraal.py, met de clip van 10 tot 20 seconden.
+$cwAlle = @(Ct-Woorden 'Kom snel naar die grote brug' 9.4) + @(Ct-Woorden 'Daar rijdt een tank' 13) + @(Ct-Woorden 'Niemand heeft nog kogels' 16) + @(Ct-Woorden 'Straks gaan we allemaal kapot hier' 19.2)
+$cw = Clip-Woorden $cwAlle 10.0 20.0 2.0
+Check ($cw.Count -eq 15 -and $cw[0].w -eq 'naar' -and [Math]::Abs($cw[0].s - 2.0) -lt 0.01 -and $cw[0].p -eq 0.9) "woorden in de clip, met tijd en zekerheid ($($cw.Count))"
+foreach ($w in $cw) { $w.s = 2.0; $w.e = 2.1 }      # stiltes weggeknipt: aan de nieuwe tijden is geen pauze meer te zien
+$cz = @(ClipTitel-Citaten $cw @() | ForEach-Object { $_ })
+Check ($cz.Count -eq 2 -and (@($cz.Tekst | Sort-Object) -join '|') -ceq 'Daar rijdt een tank|Niemand heeft nog kogels') "na het wegknippen van stiltes: losse zinnen blijven los, half begin en eind vallen af ($(@($cz.Tekst) -join '|'))"
+Check ((Ct-Bron (Clip-Woorden @(Ct-Woorden 'Daar rijdt een grote tank' 1 0.3) 0 9 0)) -eq 'soort') 'slecht verstaan in de echte woorden: geen titel'
+Check ((Clip-Woorden @() 0 9 0).Count -eq 0 -and (Clip-Woorden $null 0 9 0).Count -eq 0) 'geen woorden: lege lijst'
 # 25 clips van dezelfde soort zonder woorden: allemaal een andere titel, nooit de oude vaste titel.
 $ctG = @{}
 $ctAlle = @(1..25 | ForEach-Object { (Kliplab-ClipTitel -Woorden @() -Kern @() -Game 'Arma Reforger' -Soort 'praten met anderen' -Naam ('Kliplab 2026-12-16 23-31-19 moment {0:D2}' -f $_) -Gebruikt $ctG).Titel })

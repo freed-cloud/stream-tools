@@ -1544,13 +1544,7 @@ foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $M
     $nieuweDuur = $teaserLen + ($plan.Eind - $plan.Start)
     # De woorden uit het verhaal, met de tijden in de nieuwe clip (na de teaser).
     $woorden = New-Object System.Collections.ArrayList
-    if ($vi -and $vi.woorden) {
-        foreach ($w in @($vi.woorden)) {
-            $ws = [double]$w.s; $we = [double]$w.e
-            if ($ws -lt $plan.Start - 0.05 -or $ws -ge $plan.Eind) { continue }
-            [void]$woorden.Add([pscustomobject]@{ w = [string]$w.w; s = $teaserLen + [Math]::Max(0.0, $ws - $plan.Start); e = $teaserLen + ([Math]::Min($plan.Eind, $we) - $plan.Start) })
-        }
-    }
+    if ($vi -and $vi.woorden) { $woorden = Clip-Woorden $vi.woorden $plan.Start $plan.Eind $teaserLen }
     $gezegd = (@($woorden | ForEach-Object { $_.w }) -join ' ')
 
     $titelInfo = Zoek-Titel $clip

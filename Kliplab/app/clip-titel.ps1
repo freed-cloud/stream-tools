@@ -4,7 +4,7 @@
 #
 # Zo komt de titel tot stand:
 #  1. Een zin die in de clip gezegd wordt (uit de ondertitels), zoals clipkanalen dat doen: "Nee, niet SCHIETEN!".
-#     Alleen zinnen die Whisper zeker verstond, zonder scheldwoorden, niet te lang en niet alleen "uh ja".
+#     Alleen hele zinnen die Whisper zeker verstond, zonder scheldwoorden, niet te lang en niet alleen "uh ja".
 #     Het belangrijkste woord (kernwoord of uitroep) in hoofdletters.
 #  2. Geen bruikbare zin: een titel die past bij wat er gebeurt (de soort moment uit de momentzoeker: dood met
 #     reactie, lachen of gillen, praten met andere spelers, druk gesprek), soms met de game erin.
@@ -20,6 +20,12 @@ $script:TitelVul = @('uh', 'uhm', 'eh', 'ehm', 'ehh', 'hm', 'hmm', 'mm', 'mmm', 
 # Woorden waar een clipper op let (uitroepen, schrik).
 $script:TitelSterk = @('help', 'dood', 'wow', 'omg', 'boem', 'nooit', 'kapot', 'rennen', 'ren', 'schiet', 'schieten', 'nee', 'neee',
     'nooo', 'jaaa', 'wat', 'waarom', 'hoe', 'wie', 'stop', 'wacht', 'weg', 'snel', 'auto', 'gek', 'serieus', 'echt')
+
+# Een zin die hierop eindigt is niet af ("Het is een ultra hardcore server en"). De tweede lijst telt alleen als er
+# ook geen ! of ? achter staat ("Ga je mee of?" en "Waar ga je naar toe?" zijn wel af).
+$script:TitelNooitEind = @('de', 'omdat', 'doordat', 'zodat', 'terwijl', 'hoewel', 'want', 'mijn', 'onze', 'tussen')
+$script:TitelHalfEind = @('en', 'maar', 'of', 'als', 'een', 'het', 'dus', 'om', 'te', 'met', 'voor', 'bij', 'naar', 'door', 'tegen',
+    'zonder', 'jouw', 'zijn', 'haar', 'dan', 'toen', 'die', 'uh', 'uhm', 'eh', 'ehm')
 
 # Vaste keuze per tekst (zelfde clip = zelfde keuze).
 function ClipTitel-Getal([string]$tekst) {
@@ -81,7 +87,33 @@ function ClipTitel-Emoji([string]$soort) {
     return [char]::ConvertFromUtf32($code)
 }
 
-# Zinnen uit de ondertitels: een zin stopt bij . ! ? of bij een pauze van 0,8 s of meer.
+# De woorden die in de clip vallen, met de tijden in de nieuwe clip (na de teaser). Elk woord houdt ook:
+#  p       : hoe zeker Whisper was (0 tot 1), als dat bekend is
+#  pauze   : seconden stilte voor dit woord in de opname. Kliplab knipt stiltes weg, dus aan de nieuwe tijden is
+#            later niet meer te zien waar een zin ophield.
+#  midden  : dit woord hoort bij de zin van het woord ervoor;  vervolg : na dit woord loopt de zin nog door.
+#            Begint of stopt de clip midden in een zin, dan is dat hieraan te zien.
+function Clip-Woorden($alle, [double]$start, [double]$eind, [double]$teaserLen) {
+    $uit = New-Object System.Collections.ArrayList
+    $alle = @(@($alle) | Where-Object { $null -ne $_ })
+    $stop = '[.!?' + [char]0x2026 + ']$'
+    $vorige = $null; $laatste = $null
+    foreach ($w in $alle) {
+        $ws = [double]$w.s; $we = [double]$w.e
+        $pauze = 99.0; if ($null -ne $vorige) { $pauze = [Math]::Round($ws - [double]$vorige.e, 2) }
+        $midden = ($null -ne $vorige -and $pauze -lt 0.8 -and ([string]$vorige.w).Trim() -notmatch $stop)
+        if ($null -ne $laatste) { $laatste.vervolg = $midden; $laatste = $null }
+        $vorige = $w
+        if ($ws -lt $start - 0.05 -or $ws -ge $eind) { continue }
+        $nieuw = [pscustomobject]@{ w = [string]$w.w; s = $teaserLen + [Math]::Max(0.0, $ws - $start); e = $teaserLen + ([Math]::Min($eind, $we) - $start)
+            p = $(if ($w.PSObject.Properties.Name -contains 'p') { $w.p } else { $null }); pauze = $pauze; midden = $midden; vervolg = $false }
+        [void]$uit.Add($nieuw); $laatste = $nieuw
+    }
+    return , $uit
+}
+
+# Zinnen uit de ondertitels: een zin stopt bij . ! ? of bij een pauze van 0,8 s of meer (in de opname, als die
+# bekend is; anders in de clip).
 function ClipTitel-Zinnen($woorden) {
     $uit = New-Object System.Collections.ArrayList
     $huidig = New-Object System.Collections.ArrayList
@@ -89,12 +121,26 @@ function ClipTitel-Zinnen($woorden) {
     foreach ($w in @($woorden)) {
         if ($null -eq $w) { continue }
         $t = ([string]$w.w).Trim(); if (-not $t) { continue }
-        if ($vorige -and $huidig.Count -and ([double]$w.s - [double]$vorige.e) -ge 0.8) { [void]$uit.Add(@($huidig.ToArray())); $huidig.Clear() }
+        $stil = 0.0
+        if ($vorige) { $stil = [double]$w.s - [double]$vorige.e }
+        if ($w.PSObject.Properties.Name -contains 'pauze') { $stil = [double]$w.pauze }
+        if ($vorige -and $huidig.Count -and $stil -ge 0.8) { [void]$uit.Add(@($huidig.ToArray())); $huidig.Clear() }
         [void]$huidig.Add($w); $vorige = $w
         if ($t -match '[.!?' + [char]0x2026 + ']$') { [void]$uit.Add(@($huidig.ToArray())); $huidig.Clear() }
     }
     if ($huidig.Count) { [void]$uit.Add(@($huidig.ToArray())) }
     return , @($uit.ToArray())
+}
+
+# Is dit een halve zin? De clip begint of stopt er middenin, of het laatste woord vraagt om een vervolg.
+function ClipTitel-IsHalf($zin) {
+    $zin = @($zin); if (-not $zin.Count) { return $true }
+    $a = $zin[0]; $z = $zin[$zin.Count - 1]
+    if ($a.PSObject.Properties.Name -contains 'midden' -and $a.midden) { return $true }
+    if ($z.PSObject.Properties.Name -contains 'vervolg' -and $z.vervolg) { return $true }
+    $eind = ''; foreach ($w in $zin) { $v = ClipTitel-Vorm ([string]$w.w); if ($v) { $eind = $v } }
+    if ($script:TitelNooitEind -contains $eind) { return $true }
+    return (([string]$z.w).Trim() -notmatch '[!?]$' -and $script:TitelHalfEind -contains $eind)
 }
 
 # De beste zinnen om als titel te gebruiken, de beste eerst. Elke zin: Tekst (al opgemaakt) en Score.
@@ -103,6 +149,7 @@ function ClipTitel-Citaten($woorden, $kern) {
     $kand = @()
     foreach ($zin in (ClipTitel-Zinnen $woorden)) {
         $zin = @($zin)
+        if (ClipTitel-IsHalf $zin) { continue }
         $ruw = @($zin | ForEach-Object { ([string]$_.w).Trim() })
         $tekst = ($ruw -join ' ').Trim()
         $vormen = @($ruw | ForEach-Object { ClipTitel-Vorm $_ } | Where-Object { $_ })
