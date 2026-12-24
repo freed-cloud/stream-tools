@@ -194,3 +194,53 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 - Veranderd: wachtrij en landkaart worden herkend, ook bij clips die al klaarstaan (die worden Zwak, met de reden erbij). Scheldwoorden midden in een woord worden afgeplakt.
 - Agents: deze run geen agent aangepast. Volgende beurt: een agent.
 - Kon niet: git of Kliplab op de pc draaien (geen opdrachtregel).
+
+## 2026-12-24 (run 15:09)
+
+- Agent: IT-scout Venlo. **Voorstel, niet doorgevoerd.** Eerdere runs kregen steeds een weigering (een geplande run mag een andere taak niet wijzigen zonder bericht van Freddy), dus nu niet opnieuw geprobeerd. De nieuwe tekst staat in het bericht van deze run.
+  - Gecontroleerd: de lijst opent goed en heeft 54 bedrijven. De run van 24 december voegde er 5 toe.
+  - Gevonden: bij alle bedrijven staat dat het Google Bedrijfsprofiel niet is gecontroleerd, terwijl het vaak wel als kans wordt genoemd.
+  - Gevonden: bedrijven waarvan niet zeker is of ze nog bestaan krijgen soms toch score 4.
+  - Gevonden: de opdracht zegt nog "wissel elke dag", maar de taak draait een keer per week.
+- Project: welkom-terug, voor het eerst. Branch `claude/verbeter-20261224-15` in die repo.
+  - Gevonden: vaste wensen kwamen niet in de keuken aan, de bewaartermijn werkte alleen bij het opstarten, en pincodes waren onbeperkt te raden via een nieuw profiel.
+  - Veranderd: opgelost, met 18 tests, en `AGENT-TAKEN.md` gemaakt.
+- Kliplab: deze run niet aan de code gewerkt.
+- Pc: bereikbaar, maar er waren geen mappen gekoppeld. Niet nodig voor deze run.
+- Nog nooit bekeken: ict-portfolio en Factcheckbot (pull request 2 heeft conflicten met main). Volgende beurt: Kliplab.
+
+## 2026-12-24 (run 17:09)
+
+- Project: Kliplab, zelfde branch en pull request (#67).
+- Gevonden: titels uit een halve zin. De oorzaak was groter dan een los voegwoord: de controle op slecht verstane zinnen werkte in de praktijk nooit, want `maak-staand.ps1` gaf de zekerheid per woord niet door (de tests gaven die wel mee). En na het wegknippen van stiltes zag de titelzoeker geen pauzes meer, waardoor zinnen aan elkaar konden plakken.
+- Veranderd: alleen hele, goed verstane zinnen worden een titel. Anders komt er een titel die past bij het soort moment. De ondertitels en de video veranderen niet.
+- Agents: deze run geen agent aangepast. Volgende beurt: een ander project (ict-portfolio of Factcheckbot, allebei nog nooit bekeken).
+- Kon niet: de clips op de pc nakijken (de pc was bereikbaar, maar er waren geen mappen gekoppeld).
+
+## 2026-12-24 (run 19:09)
+
+- Project: Factcheckbot, voor het eerst. Branch `claude/verbeter-20261224-19` in die repo, met alles van pull request 2 erin.
+- Gevonden: pull request 2 stond sinds oktober vast door conflicten. De bot las "Klopt helemaal niet" en "Klopt deels" als "Klopt", gaf ook zonder bronnen een oordeel, en de beloofde limiet per uur bestond niet.
+- Veranderd: opgelost, met 31 extra tests, en `AGENT-TAKEN.md` gemaakt.
+- Agents: deze run geen agent aangepast.
+- Pc: bereikbaar, maar er waren geen mappen gekoppeld. Niet nodig voor deze run.
+- Nog nooit bekeken: ict-portfolio. Volgende beurt: Kliplab, daarna een agent.
+
+## 2026-12-24 (run 21:09)
+
+- Project: Kliplab, zelfde branch en pull request (#67).
+- Pc: de clipsmap was na een vraag om toegang te lezen (alleen lezen). De titels van alle 41 klaarstaande clips met een citaat bekeken.
+- Gevonden: 10 van de 41 titels zijn niet af. Woorden met een streepje kregen een spatie ("knock -out", "Coastal B -shooting"), ook in de ondertitels, omdat `viraal.py` niet keek of Whisper een nieuw woord begon.
+- Veranderd: woorden worden weer heel, alleen afgemaakte zinnen worden een titel, en de 10 klaarstaande titels worden een keer hersteld zodra deze versie draait. De oude titel blijft in `info.json` staan.
+- Agents: deze run geen agent aangepast. Volgende beurt: een agent (Wekelijks streamplan of Socials), daarna Kliplab, daarna ict-portfolio (nog nooit bekeken).
+- Kon niet: Kliplab of git op de pc draaien (geen opdrachtregel).
+
+## 2026-12-24 (run 23:09)
+
+- Project: ict-portfolio, voor het eerst. Branch `claude/verbeter-20261224-23` in die repo. Alle projecten zijn nu minstens een keer bekeken.
+- Gevonden: het portfolio stond stil sinds 21 november. Kliplab ontbrak, en statussen en links waren verouderd.
+- Veranderd: bijgewerkt met alleen feiten uit de repo's, en `AGENT-TAKEN.md` gemaakt met vragen aan Freddy.
+- Agents: alle opdrachten gelezen, niets aangepast. De eerdere voorstellen voor Wekelijks streamplan en Socials staan erin. Aan Socials: weekrapport is nog steeds geen map gekoppeld, dus het dashboard wordt zondag niet bijgewerkt. Dat kan alleen Freddy instellen.
+- Kliplab: niet aan de code gewerkt.
+- Pc: bereikbaar, maar er waren geen mappen gekoppeld. Niet nodig voor deze run.
+- Volgende beurt: Kliplab, daarna een agent (Wekelijks streamplan of Socials).

@@ -256,6 +256,16 @@ class Ondertitels(unittest.TestCase):
         w = viraal.woorden_uit(segs)
         self.assertEqual([x["w"] for x in w], ["Nee", "joh,", "k**!"])
         self.assertEqual(w[2]["s"], 0.5)
+        # Een woord in stukken wordt weer heel, en pas daarna afgeplakt. Echt gezien: "knock -out", "B -shooting".
+        segs = [Seg("Een knock-out", [W("Een", 0, 0.1, 0.9), W(" knock", 0.2, 0.4, 0.8), W("-out", 0.4, 0.6, 0.6), W(" bull", 0.7, 0.8, 0.9),
+                         W("shit!", 0.8, 0.9, 0.9), W(" Nee.", 1.0, 1.1, 0.9), W("Ja", 1.1, 1.2, 0.9), W(" 3.", 1.3, 1.4, 0.9),
+                         W("5", 1.4, 1.5, 0.9), W(" -", 1.6, 1.7, 0.9), W(" m", 1.8, 1.9, 0.9), W("'n", 1.9, 2.0, 0.9)]),
+                Seg("Nieuw", [W("Nieuw", 3.0, 3.2, 0.9)])]
+        w = viraal.woorden_uit(segs)
+        self.assertEqual([x["w"] for x in w], ["Een", "knock-out", "b*******!", "Nee.", "Ja", "3.5", "-", "m'n", "Nieuw"])
+        self.assertEqual((w[1]["s"], w[1]["e"], w[1]["p"]), (0.2, 0.6, 0.71))
+        # Talen zonder spaties tussen de woorden: niets aan elkaar plakken.
+        self.assertEqual(len(viraal.woorden_uit([Seg("\u4f60\u597d", [W("\u4f60", 0, 0.1, 0.9), W("\u597d", 0.1, 0.2, 0.9)])])), 2)
 
 
 @unittest.skipUnless(HEEFT_NUMPY and FFMPEG, "numpy of ffmpeg ontbreekt")

@@ -1335,6 +1335,25 @@ if ($AlleenFuncties) { return }   # alleen de functies laden (voor de tests)
 # Clips in de wachtrij die nog de oude vaste titel hebben ("Weer een moment uit de stream!") krijgen een eigen titel.
 if (-not $Proef) {
     try { $vt = Kliplab-VervangOudeTitels $socials; if ($vt) { Zeg ('Titels: ' + $vt + ' clip(s) in de wachtrij hadden nog de vaste titel en kregen een eigen titel.') } } catch { }
+    # Halve zinnen als titel: ook herstellen, maar niet bij clips die je al goedkeurde of die al online staan.
+    try {
+        $blijft = @{}
+        $tj = Join-Path $cfgMap 'telefoon.json'
+        $keurOk = $true
+        if (Test-Path -LiteralPath $tj) {
+            try {
+                $tk = Get-Content -LiteralPath $tj -Raw -Encoding UTF8 | ConvertFrom-Json
+                if ($tk -and $tk.Clips) { foreach ($p in $tk.Clips.PSObject.Properties) { if ([string]$p.Value.Status -eq 'goed') { $blijft[$p.Name] = $true } } }
+            } catch { $keurOk = $false }      # niet te lezen: volgende ronde weer
+        }
+        if ($keurOk) {
+            $gp = GameHerkenning-Gepost ''
+            foreach ($f in @(Get-ChildItem -LiteralPath $socials -Filter '* - tekst.txt' -File -ErrorAction SilentlyContinue)) {
+                if ($f.Name -match '(\d{4}-\d{2}-\d{2} \d{2}-\d{2}-\d{2}) moment (\d+)' -and $gp.ContainsKey(('{0} m{1:D2}' -f $Matches[1], [int]$Matches[2]))) { $blijft[($f.Name -replace '\s-\stekst\.txt$', '')] = $true }
+            }
+            foreach ($x in @(Kliplab-HerstelHalveTitels $socials $blijft)) { Zeg ('Titel hersteld: ' + $x.Naam + ' had een halve zin als titel ("' + $x.Oud + '"), nu: ' + $x.Nieuw) }
+        }
+    } catch { }
 }
 
 # =====================================================================================
@@ -1544,13 +1563,7 @@ foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $M
     $nieuweDuur = $teaserLen + ($plan.Eind - $plan.Start)
     # De woorden uit het verhaal, met de tijden in de nieuwe clip (na de teaser).
     $woorden = New-Object System.Collections.ArrayList
-    if ($vi -and $vi.woorden) {
-        foreach ($w in @($vi.woorden)) {
-            $ws = [double]$w.s; $we = [double]$w.e
-            if ($ws -lt $plan.Start - 0.05 -or $ws -ge $plan.Eind) { continue }
-            [void]$woorden.Add([pscustomobject]@{ w = [string]$w.w; s = $teaserLen + [Math]::Max(0.0, $ws - $plan.Start); e = $teaserLen + ([Math]::Min($plan.Eind, $we) - $plan.Start) })
-        }
-    }
+    if ($vi -and $vi.woorden) { $woorden = Clip-Woorden $vi.woorden $plan.Start $plan.Eind $teaserLen }
     $gezegd = (@($woorden | ForEach-Object { $_.w }) -join ' ')
 
     $titelInfo = Zoek-Titel $clip

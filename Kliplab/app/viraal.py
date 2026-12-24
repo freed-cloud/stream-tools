@@ -543,6 +543,31 @@ def schrijf_uit_veilig(x, model, taal, prompt, uitschrijven=None):
         return uitschrijven(x, KLEIN_MODEL, taal, prompt), KLEIN_MODEL
 
 
+class HeelWoord:
+    def __init__(self, w):
+        self.word, self.start, self.end, self.probability = w.word or "", w.start, w.end, w.probability
+
+
+def hele_woorden(woorden):
+    """Whisper knipt een woord soms in stukken: " knock" en "-out". Alleen een stuk met een spatie ervoor is een nieuw
+    woord. Zonder dit stond er "knock -out" in de ondertitels en in de titel van de clip."""
+    uit = []
+    for w in woorden:
+        t = w.word or ""
+        vorige = uit[-1] if uit else None
+        # Alleen bij talen met spaties tussen de woorden, en niet na het einde van een zin ("Nee.Ja"), wel bij "3.5".
+        los = (not t.strip() or vorige is None or t[0].isspace() or vorige.word[-1:].isspace() or ord(t[0]) >= 0x250
+               or not vorige.word.strip() or (vorige.word[-1] in ".!?\u2026" and not t[0].isdigit()))
+        if los:
+            uit.append(HeelWoord(w))
+            continue
+        a, b = len(vorige.word.strip()), len(t.strip())
+        vorige.probability = (vorige.probability * a + w.probability * b) / (a + b)
+        vorige.word += t
+        vorige.end = w.end
+    return uit
+
+
 def woorden_uit(segmenten):
     woorden = []
     del ECHT_GEZEGD[:]
@@ -551,7 +576,7 @@ def woorden_uit(segmenten):
             continue
         if getattr(seg, "no_speech_prob", 0.0) > 0.8 and getattr(seg, "avg_logprob", 0.0) < -1.0:
             continue
-        for w in (getattr(seg, "words", None) or []):
+        for w in hele_woorden(getattr(seg, "words", None) or []):
             t = (w.word or "").strip()
             if not t or w.probability < 0.15:
                 continue

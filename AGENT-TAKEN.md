@@ -51,7 +51,12 @@ Nagekeken op de pc (21 december, alleen gelezen): 237 staande clips in `Clips vo
 - [ ] Heel ver ingezoomde kaart zonder coordinaten en met weinig plaatsnamen wordt niet herkend (21 december 18-40-04 moment 07).
 - [x] Engelse scheldwoorden stonden voluit in de ondertitels als het woord er niet mee begon ("motherfucking", in de Top-clip van 24 december 00-08-56 moment 01). Nu ook afgeplakt.
 - [ ] Clips die al klaarstaan houden hun ondertitels tot ze opnieuw gemaakt worden. Kliplab weet niet welke een scheldwoord bevatten.
-- [ ] Titels uit een halve zin ("Het is een ultra hardcore server en"): een zin die op een voegwoord eindigt niet als titel gebruiken.
+- [x] Titels uit een halve zin ("Het is een ultra hardcore server en"). Zinnen die niet af zijn, of die de clip halverwege afkapt, worden geen titel meer. Daarbij twee fouten hersteld: Kliplab gaf de zekerheid van de spraakherkenning niet door (slecht verstane zinnen werden toch titel), en na het wegknippen van stiltes werden losse zinnen aan elkaar geplakt.
+- [x] Klaarstaande clips met een halve titel (24 december, op de pc nagekeken): 41 van de 279 klaarstaande clips hebben een citaat als titel, 10 daarvan zijn niet af. Die krijgen een keer een passende titel. Goedgekeurde en geposte clips en zelf getypte titels blijven staan.
+- [x] Een citaat zonder punt, uitroepteken of vraagteken wordt geen titel meer: op de echte clips waren alle 7 zulke titels half of onzin.
+- [x] Whisper knipt woorden soms in stukken en Kliplab zette daar een spatie tussen ("knock -out" in titel en ondertitels). Nu weer een woord.
+- [ ] Slecht verstane titels van klaarstaande clips ("Dus voor hoppetjes.") zijn achteraf niet te herkennen: de zekerheid staat niet in `info.json`. Alleen op te lossen door de clip opnieuw te maken.
+- [ ] De telefoon toont bij een clip die al gestuurd is nog de oude titel: Kliplab stuurt alleen bij een nieuwe video opnieuw.
 - [x] Twitch-clips: "Request rate limited" telde als fout van de clip, en na 3 fouten maakt Kliplab hem nooit meer. Op de pc 90 keer gebeurd sinds 20 december. Nu wacht Kliplab 20 seconden, en stopt anders tot de volgende posttijd.
 
 - [x] Uitspraken die je eerst zelf moet horen (discriminatie, bedreiging, misbruik, privegegevens): zo'n clip gaat niet vanzelf online, ook niet met een hoge score. Kliplab verwijdert niets. Gevraagd door Freddy op 24 december.
