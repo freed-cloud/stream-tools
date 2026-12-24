@@ -194,3 +194,17 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 - Veranderd: wachtrij en landkaart worden herkend, ook bij clips die al klaarstaan (die worden Zwak, met de reden erbij). Scheldwoorden midden in een woord worden afgeplakt.
 - Agents: deze run geen agent aangepast. Volgende beurt: een agent.
 - Kon niet: git of Kliplab op de pc draaien (geen opdrachtregel).
+
+## 2026-12-24 (run 15:09)
+
+- Agent: IT-scout Venlo. **Voorstel, niet doorgevoerd.** Eerdere runs kregen steeds een weigering (een geplande run mag een andere taak niet wijzigen zonder bericht van Freddy), dus nu niet opnieuw geprobeerd. De nieuwe tekst staat in het bericht van deze run.
+  - Gecontroleerd: de lijst opent goed en heeft 54 bedrijven. De run van 24 december voegde er 5 toe.
+  - Gevonden: bij alle bedrijven staat dat het Google Bedrijfsprofiel niet is gecontroleerd, terwijl het vaak wel als kans wordt genoemd.
+  - Gevonden: bedrijven waarvan niet zeker is of ze nog bestaan krijgen soms toch score 4.
+  - Gevonden: de opdracht zegt nog "wissel elke dag", maar de taak draait een keer per week.
+- Project: welkom-terug, voor het eerst. Branch `claude/verbeter-20261224-15` in die repo.
+  - Gevonden: vaste wensen kwamen niet in de keuken aan, de bewaartermijn werkte alleen bij het opstarten, en pincodes waren onbeperkt te raden via een nieuw profiel.
+  - Veranderd: opgelost, met 18 tests, en `AGENT-TAKEN.md` gemaakt.
+- Kliplab: deze run niet aan de code gewerkt.
+- Pc: bereikbaar, maar er waren geen mappen gekoppeld. Niet nodig voor deze run.
+- Nog nooit bekeken: ict-portfolio en Factcheckbot (pull request 2 heeft conflicten met main). Volgende beurt: Kliplab.
