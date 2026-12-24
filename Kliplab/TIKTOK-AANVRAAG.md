@@ -52,9 +52,9 @@ Let op: TikTok keurt geen app goed die alleen bedoeld is om je eigen accounts te
 
 Neem het hele scherm op, zonder geluid of met Engelse tekst in beeld. Gebruik de sandbox-app (staat op SELF_ONLY, dat mag in de demo).
 
-1. **Kliplab openen.** Toon het hoofdscherm met de lijst clips onder *Posten*. (5 s)
+1. **Kliplab openen.** Toon het hoofdscherm met de lijst clips onder *Clips*. (5 s)
 2. **TikTok koppelen.** Ga naar *Instellingen*, klik *Koppelingen* > *Instagram en TikTok koppelen* > *TikTok koppelen*. De TikTok-inlogpagina opent in de browser met de naam van de app en de gevraagde rechten. Log in en klik *Authorize*. Terug in Kliplab staat "Gekoppeld als ..." met je TikTok-naam. (30 s)
-3. **Clip kiezen.** Ga naar *Posten*, selecteer een clip en klik *Alleen op* > *TikTok*. (5 s)
+3. **Clip kiezen.** Ga naar *Clips*, selecteer een clip en klik *Posten* > *TikTok*. (5 s)
 4. **Postscherm laten zien.** Wijs met de muis langs: TikTok-naam, videovoorbeeld, titel, privacy-keuze zonder standaard, de schakelaars voor reacties/duet/stitch, de commerciële-inhoud-melding en de toestemmingstekst. Laat zien dat *Posten* grijs blijft tot je een privacy kiest. (30 s)
 5. **Posten.** Kies *Alleen ik* (SELF_ONLY), klik *Posten*. Laat de statusmelding zien tot "Verwerkt". (20 s)
 6. **Resultaat in TikTok.** Open TikTok (app of web) en laat de geposte video zien in je profiel. (10 s)

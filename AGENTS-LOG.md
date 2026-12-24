@@ -53,3 +53,118 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
   - Freddy zelf: de map Desktop koppelen in de instellingen van die taak.
 - Kliplab, zelfde branch en pull request (#60): titel en hooktekst beloven geen lachbui meer als er geen lach of gil gehoord is.
 - Kon niet: andere projecten koppelen (add_repo ontbreekt) en de mappen op de pc openen (niet gekoppeld in deze sessie).
+
+## 2026-12-21 (run 19:11)
+
+- Project: Kliplab, branch `claude/verbeter-20261221-19`.
+- Gevonden: keuzes bij het keuren konden verdwijnen als de clip-hulp net een ronde draaide. Nagebootst in een test: een op de pc afgekeurde clip stond daarna weer op "te keuren" en mocht dus vanzelf online.
+- Veranderd: keuzes en vinkjes van tijdens een ronde blijven staan, keuzes van de telefoon worden eerst op de pc bewaard en dan pas afgemeld, en er is een vorige versie van `telefoon.json` als vangnet.
+- Agents: deze run geen agent aangepast.
+- Kon niet: andere projecten koppelen (een geplande run mag geen repo's toevoegen) en de mappen op de pc openen (niet gekoppeld in deze sessie).
+
+## 2026-12-21 (run 21:11)
+
+- Project: Kliplab (server en telefoonapp), zelfde branch en pull request (#63).
+- Gevonden: videolinks verlopen na 6 uur, maar de telefoonapp hield de oude link vast zolang hij open bleef. Nagebootst in een browser: na 7 uur bleef de link verlopen, ook na Vernieuwen. Kan een deel zijn van "de app toont geen filmpjes".
+- Veranderd: oude links worden vervangen, een video die niet laadt geeft een melding met Opnieuw laden, en elke versie van een clip heeft een eigen plek in de opslag. Server-README bijgewerkt.
+- Agents: deze run geen agent aangepast. De voorstellen voor Wekelijks streamplan (run 13:11) en Socials (run 17:12) wachten nog op Freddy.
+- Kon niet: andere projecten koppelen (add_repo ontbreekt) en de mappen op de pc openen (niet gekoppeld in deze sessie).
+
+## 2026-12-21 (run 23:13)
+
+- Agent: Vacature-agent (nog niet eerder door deze agent bekeken). **Voorstel, niet doorgevoerd.** update_trigger is weer geweigerd: in een geplande run mag een andere geplande taak alleen gewijzigd worden na een bericht van Freddy zelf.
+  - De runs zelf lopen goed. Voorstel: het lange werkdocument doorzoeken in plaats van helemaal lezen, verouderde feiten in de opdracht bijwerken, en een extra veiligheidsregel (nooit een assessment- of uploadlink openen of invullen).
+  - De details staan alleen in het bericht aan Freddy: deze repo is openbaar.
+- Kon niet: andere projecten koppelen (add_repo ontbreekt) en de mappen op de pc openen (niet gekoppeld in deze sessie).
+
+## 2026-12-22 (run 10:56)
+
+- Project: Kliplab, zelfde branch en pull request (#63).
+- Gevonden: README, SECURITY.md en het privacyplaatje noemden Clips keuren op je telefoon niet. De README zei "alleen de clips die je post gaan naar YouTube, Instagram of TikTok", maar met keuren aan gaat er van elke klare clip een voorvertoning met titel en tekst naar de Kliplab-server. Ook gevonden: keuren uitzetten laat die voorvertoningen op de server staan (op de takenlijst gezet, niet opgelost).
+- Veranderd: README (functie, privacy, map `server`, `npm test`), SECURITY.md en een nieuw plaatje met de regel Clips keuren. De bron van het plaatje staat nu in de repo.
+- Agents: deze run geen agent aangepast. De voorstellen voor Wekelijks streamplan, Socials en de Vacature-agent wachten nog op Freddy.
+- Kon niet: andere projecten koppelen (een geplande run mag geen repo's toevoegen), de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld) en PowerShell-tests draaien (geen PowerShell in deze omgeving).
+
+## 2026-12-22 (run 13:12)
+
+- Project: Kliplab, zelfde branch en pull request (#63). Volgens de beurt was een ander project aan de beurt, maar daar heeft deze geplande taak geen toegang toe.
+- Gevonden: keuren uitzetten liet tot 80 voorvertoningen op de server staan. De telefoon toonde die clips nog, en de knoppen deden niets meer.
+- Veranderd: staat keuren uit, dan haalt de clip-hulp een keer de keuzes op die nog wachten en daarna de clips van de server. De keuringen blijven op de pc. Weer aanzetten stuurt de clips opnieuw, met hun keuze. README en de tekst bij het uitvinken zeggen dit.
+- Agents: deze run geen agent aangepast. De voorstellen voor Wekelijks streamplan, Socials en de Vacature-agent wachten nog op Freddy.
+- Kon niet: PowerShell in deze omgeving installeren (geweigerd), dus alleen getest via de GitHub-tests. De mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld).
+
+## 2026-12-22 (run 15:12)
+
+- Agent: IT-scout Venlo. **Voorstel, niet doorgevoerd.** update_trigger is geweigerd: in een geplande run mag een andere geplande taak alleen gewijzigd worden na een bericht van Freddy zelf.
+  - Gecontroleerd: de lijst opent goed (49 bedrijven, 10 tot en met 19 december, de laatste 5 op 19 december). Stap 1 met `topic.sheets` werkt.
+  - Gevonden: de opdracht zegt "wissel elke dag van sector en plaats", maar de taak draait nu een keer per week (zaterdag 18:45). Voorstel: elke run de sectoren en plaatsen kiezen die het minst in de lijst staan.
+  - Gevonden: de samenvatting gaat alleen via SendUserMessage en er staat geen pushmelding aan. Freddy merkt een run dus niet op zijn telefoon. Voorstel: ook een PushNotification met het aantal bedrijven en de beste kans, en een melding als de run mislukt.
+  - Gevonden: de keuzelijst in kolom H (Nieuw, Interessant, Benaderd, Klant, Niet geschikt) loopt tot rij 50. Nieuwe rijen krijgen dan alleen tekst. Voorstel: niets aanpassen, wel melden. Freddy kan de keuzelijst in de Sheet zelf doortrekken.
+  - Ook voorgesteld: dubbelen ook op website-domein vergelijken, WebFetch alleen voor links uit zoekresultaten (anders blijft de run hangen op een toestemmingsvraag), nieuwe rijen teruglezen, en stoppen met een melding als de lijst niet opent.
+  - Veiligheidsregels (geen contact, niets versturen, geen persoonsgegevens, bestaande rijen niet wijzigen) blijven ongewijzigd.
+- Kliplab: deze run niet aangeraakt (agent was aan de beurt).
+- Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld aan deze sessie).
+
+## 2026-12-22 (run 17:11)
+
+- Project: Kliplab, zelfde branch en pull request (#63). De andere projecten waren aan de beurt, maar daar heeft deze geplande taak geen toegang toe.
+- Gevonden: het plaatje "Zo werkt Kliplab" in de README zei "De beste gaan eerst" en "zwakke clips wachten tot jij kiest". Sinds 1.24.0 gaat per game de nieuwste stream eerst, en zwakke clips gaan niet vanzelf online. De README zei ook nog "Alleen de clips die je post gaan naar YouTube", direct boven de regel over voorvertoningen op de server.
+- Veranderd: plaatje opnieuw gemaakt met de juiste tekst bij stap 4 en 5 (bron nu in `docs/img/bron/hoe-het-werkt.html`), README-regel aangepast, takenlijst bijgewerkt (keuze nieuwste eerst staat afgevinkt).
+- Agents: deze run geen agent aangepast. De voorstellen voor Wekelijks streamplan, Socials, de Vacature-agent en IT-scout Venlo wachten nog op Freddy.
+- Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld aan deze sessie), dus de geïnstalleerde versie en instellingen niet nagekeken.
+
+## 2026-12-22 (run 19:11)
+
+- Project: Kliplab, zelfde branch en pull request (#63). De andere projecten waren aan de beurt, maar daar heeft deze geplande taak geen toegang toe.
+- Gevonden: het plaatje "Zo ziet een Kliplab-clip eruit" in de README zei bij Chaos "zoom met een schok en 1 seconde slow motion". In `maak-staand.ps1` glijden zooms (geen schok) en komt slow motion alleen zonder webcam. Bij "Game eronder" stond "korte zooms op het hoogtepunt", maar met webcam zoomt de webcam in en niet het spel.
+- Veranderd: plaatje opnieuw gemaakt in dezelfde opmaak, met de juiste tekst bij Game eronder, Chaos en Filmisch (geen zoom, tot 45 seconden). Bron staat nu in `docs/img/bron/clip-opbouw.html`.
+- Agents: deze run geen agent aangepast. De voorstellen voor Wekelijks streamplan, Socials, de Vacature-agent en IT-scout Venlo wachten nog op Freddy.
+- Kon niet: de mappen op de pc openen. Ze staan in de opdracht, maar waren niet gekoppeld aan deze sessie. Daardoor ook de geïnstalleerde versie en de nieuwste clips niet nagekeken.
+
+## 2026-12-22 (run 21:11)
+
+- Project: Kliplab, zelfde branch en pull request (#63).
+- Gevonden: drie gevallen waarin een clip nog zonder enige melding buiten de wachtrij bleef: een `- tekst.txt` zonder video ernaast (maken mislukt of video verplaatst), een video met een net andere naam (`- staand (1).mp4`), en een lege video van 0 bytes (uploaden mislukte dan elke keer, pas na 3 keer zichtbaar).
+- Veranderd: alle drie staan nu bij Controle van de wachtrij of bij Overgeslagen, met wat Freddy kan doen. Een lege video gaat ook niet meer naar de telefoon.
+- Agents: deze run geen agent aangepast.
+- Kon niet: de mappen op de pc openen (niet gekoppeld in deze sessie, dus niet nagekeken of zulke bestanden er echt staan) en andere projecten koppelen (add_repo ontbreekt).
+
+## 2026-12-23 (run 19:41)
+
+- Project: privacytool (Vergeet Mij), voor het eerst. Branch `claude/verbeter-20261223-19` in die repo. De andere repo's zijn nu wel te bereiken en te pushen.
+- Gevonden: de scanstatus werd in de browser bewaard onder de hele zoeklink, met naam, e-mailadres en telefoonnummer erin, terwijl SECURITY.md zei van niet. Ook fouten in de scan, de termijn van een maand en de weergave op de telefoon.
+- Veranderd: alleen nog een code in de opslag, oude opslag wordt omgezet, fouten opgelost, 18 tests toegevoegd, `AGENT-TAKEN.md` gemaakt.
+- Agents: deze run geen agent aangepast.
+- Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld aan deze sessie).
+- Nog nooit bekeken: freed-cloud.github.io, ict-portfolio, Factcheckbot (pull request #2 staat open sinds oktober en heeft conflicten met main), welkom-terug.
+
+## 2026-12-23 (run 21:09)
+
+- Project: Kliplab, zelfde branch en pull request (#63).
+- Gevonden: na OBS koppelen met OBS open en de WebSocket-server uit, verdween de knop OBS koppelen en stond de stap op klaar, terwijl de Live-check OBS niet kon lezen. Kliplab zei daarna "klik opnieuw op OBS koppelen", maar die knop was nergens meer. Ook noemden meldingen knoppen die sinds 1.25.0 niet meer bestaan, zoals "YouTube instellen" als YouTube opnieuw moet inloggen.
+- Veranderd: de knop blijft staan met de reden, OBS opnieuw koppelen staat in het menu Onderhoud, en de meldingen wijzen de juiste plek aan. Het draaiboek voor de TikTok-aanvraag is ook bijgewerkt. Een nieuwe test vergelijkt elke verwijzing met het venster.
+- Agents: deze run geen agent aangepast.
+- Kon niet: de mappen op de pc openen. Ze staan in de opdracht en de pc was bereikbaar, maar er waren geen mappen gekoppeld aan deze sessie. Geïnstalleerde versie en clips dus niet nagekeken.
+
+## 2026-12-23 (run 23:09)
+
+- Agent: Vacature-agent. **Voorstel, niet doorgevoerd.** update_trigger is geweigerd: een geplande run mag een andere geplande taak niet wijzigen zonder een bericht van Freddy zelf.
+  - Gevonden: klaargezette sollicitaties van eerdere dagen verdwijnen uit beeld, want het overzicht noemt alleen nieuwe. Voorstel: een kopje "Wacht nog op jou", met erbij of de vacature nog open staat.
+  - Gevonden: LinkedIn zette de zoekopdracht voor thuiswerk op 20 en 22 december zelf om naar Venlo. Voorstel: na het laden de plaats controleren en Nederland invullen.
+  - Gevonden: het Indeed-filter Thuiswerken werkt beter dan de zoeklink alleen, maar staat niet in de opdracht. Voorstel: toevoegen.
+  - Gevonden: Chrome was op 23 december niet verbonden en de agent ging meteen verder via het web. Voorstel: later in de run nog een keer proberen.
+  - Ook voorgesteld: in het werkdocument zoeken op bedrijf en functie (nagekeken, dat werkt), en oude brieven controleren voor het versturen. Extra veiligheidsregel: geen assessment- of uploadlinks openen. Geen bestaande veiligheidsregel aangepast.
+- De voorstellen voor Wekelijks streamplan, Socials en IT-scout Venlo staan nu in die opdrachten.
+- Hersteld: in dit logboek stonden bij de run van 21 december 23:13 persoonlijke gegevens over sollicitaties, terwijl deze repo openbaar is. Die zijn weggehaald. In de oudere commits van deze branch staan ze nog.
+- Afspraak voor volgende runs: geen gegevens over sollicitaties, mails of cv in dit logboek of in een pull request.
+- Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld aan deze sessie).
+
+## 2026-12-24 (run 00:26, met de hand gestart)
+
+- Project: Kliplab, zelfde branch en pull request (#63).
+- De mappen op de pc waren na een vraag om toegang te openen (alleen lezen). Voor het eerst sinds 21 december echt nagekeken.
+- Gevonden: de clips van 21 en 22 december zijn gemaakt met een Kliplab van voor 1.24.0, terwijl 1.25.0 op 22 december om 22:02 klaarstond. In die oude versie komen nieuwe clips achter alle oude in de wachtrij. De namen, teksten, hashtags en games van de 19 nagelezen clips zijn in orde; 6 ervan zijn Zwak.
+- Gevonden: Kliplab keek alleen bij het openen naar een nieuwe versie en vroeg er na een keer Nee nooit meer naar.
+- Veranderd: elke 6 uur kijken, de nieuwe versie bovenin en bij Controle van de wachtrij, en Nieuwe versie zoeken in het menu Onderhoud. Geen melding in beeld tijdens een stream.
+- Agents: deze run geen agent aangepast.
+- Kon niet: de instellingen in AppData bekijken (mag niet), dus welke versie er nu precies staat en of keuren op de telefoon aan staat is niet bevestigd. Geen opdrachtregel op de pc.

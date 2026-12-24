@@ -591,6 +591,30 @@ function Get-ClipnaamProbleem([string]$base, [string]$key, $bekend) {
     return ''
 }
 
+# Bestanden in de clipsmap die Kliplab nooit als clip ziet, en waar anders niets over gezegd wordt:
+#  - een "- tekst.txt" zonder "- staand.mp4" ernaast (en ook niet in Gepost): de video ontbreekt;
+#  - een staande video met een net andere naam ("- staand (1).mp4", "-staand.mp4", ".MP4" ...).
+# Geeft meldingen voor Controle van de wachtrij. Leeg = niets gevonden.
+function Get-LosseBestanden([string]$map, [string]$gepost) {
+    $uit = New-Object System.Collections.Generic.List[string]
+    if (-not $map -or -not (Test-Path -LiteralPath $map)) { return $uit.ToArray() }
+    $files = @(Get-ChildItem -LiteralPath $map -File -ErrorAction SilentlyContinue)
+    $namen = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
+    foreach ($f in $files) { [void]$namen.Add($f.Name) }
+    $zonder = @($files | Where-Object { $_.Name -match '^(Kliplab|Replay) .* - tekst\.txt$' } | Where-Object {
+        $v = ($_.Name -replace ' - tekst\.txt$', '') + ' - staand.mp4'
+        -not $namen.Contains($v) -and -not ($gepost -and (Test-Path -LiteralPath (Join-Path $gepost $v)))
+    } | Sort-Object Name)
+    if ($zonder.Count) {
+        $lijst = (@($zonder | Select-Object -First 3 | ForEach-Object { $_.Name }) -join ', ') + $(if ($zonder.Count -gt 3) { (' en nog {0}' -f ($zonder.Count - 3)) } else { '' })
+        $uit.Add(('{0} tekst(en) zonder staande video: {1}. Zonder "- staand.mp4" met dezelfde naam komt zo''n clip niet in de wachtrij en niet op je telefoon. Is het maken mislukt of nog bezig, of is de video verplaatst of hernoemd?' -f $zonder.Count, $lijst))
+    }
+    foreach ($f in @($files | Where-Object { $_.Name -match '(?i)staand' -and $_.Extension -ieq '.mp4' -and $_.Name -notmatch ' - staand\.mp4$' } | Sort-Object Name)) {
+        $uit.Add(('Video met een afwijkende naam: {0}. Kliplab ziet alleen staande clips die eindigen op " - staand.mp4". Hernoem hem, dan komt hij in de wachtrij.' -f $f.Name))
+    }
+    return $uit.ToArray()
+}
+
 # Titel uit een bestandsnaam: zonder volgnummer en zonder "- MUZIEK" / "- staand" / "- tekst".
 function Get-CleanTitle([string]$base) {
     $t = $base -replace '^\d+\s*-\s*', ''
@@ -914,6 +938,8 @@ function Get-AllClips {
         $c.Txt = Join-Path $f.DirectoryName (($f.BaseName -replace '\s*-\s*staand$', '') + ' - tekst.txt')
         $raw = Read-Text $c.Txt
         if ($null -eq $raw) { $c.Probleem = 'geen tekst.txt'; $raw = '' }
+        # Een lege video (0 bytes) is mislukt of nog niet klaar: uploaden mislukt dan elke keer.
+        if ($f.Length -eq 0 -and -not $c.Probleem) { $c.Probleem = 'video is leeg (0 bytes): het maken is mislukt of nog bezig' }
         $parts = Split-ClipTxt $raw
         $c.Text = $parts.Text
         $c.Tot = $parts.Tot; $c.ReclameRegel = $parts.Reclame; $c.Merk = [string]$parts.Merk; $c.Toegevoegd = $f.LastWriteTime
@@ -1100,7 +1126,9 @@ function Select-Volgende($q, [datetime]$nu) {
 # Controle: klopt de volgorde, zijn er dubbele of kapotte clips?
 function Get-Checks($all) {
     $msgs = New-Object System.Collections.Generic.List[string]
-    if (-not (Test-Path -LiteralPath $SocialsDir)) { $msgs.Add(('De map met clips bestaat niet: {0}. Kliplab ziet daardoor geen clips. Kies de goede map bij Instellingen.' -f $SocialsDir)) }
+    if (-not (Test-Path -LiteralPath $SocialsDir)) { $msgs.Add(('De map met clips bestaat niet: {0}. Kliplab ziet daardoor geen clips. Kies de goede map bij Instellingen > Mappen en programma''s.' -f $SocialsDir)) }
+    # Een oudere Kliplab kan verklaren waarom een clip niet doet wat je verwacht (gezet door Stream-app.ps1).
+    if ([string]$script:UpdateRegel) { $msgs.Add([string]$script:UpdateRegel) }
     # Volgorde in Vandaag posten: oplopende nummers moeten ook oud-naar-nieuw zijn.
     $v = @($all | Where-Object { $_.Bron -eq 'Vandaag posten' -and $_.Nr -gt 0 } | Sort-Object Nr)
     for ($i = 1; $i -lt $v.Count; $i++) {
@@ -1113,13 +1141,14 @@ function Get-Checks($all) {
         $msgs.Add(('Vandaag posten: hetzelfde moment staat er {0} keer in ({1}). Haal er een weg; er wordt er maar één gepost.' -f $g.Count, (($g.Group | ForEach-Object { Split-Path $_.Mp4 -Leaf }) -join ', ')))
     }
     foreach ($c in ($all | Where-Object { $_.Probleem })) { $msgs.Add(('Overgeslagen: {0} ({1})' -f (Split-Path $c.Mp4 -Leaf), $c.Probleem)) }
+    foreach ($l in @(Get-LosseBestanden $SocialsDir $GepostDir)) { $msgs.Add($l) }
     $m = @($all | Where-Object { $_.MuziekNodig -and -not $_.Gepost })
     if ($m.Count) { $msgs.Add(('{0} clips van een stream met slecht geluid worden overgeslagen tot er muziek onder zit (Clips > Hele wachtrij > Muziek onder clips zetten).' -f $m.Count)) }
     $zw = @($all | Where-Object { $_.Zwak -and -not $_.Gepost -and -not $_.Probleem })
     if ($zw.Count) {
         $waarom = (@($zw | Where-Object { $_.ZwakReden } | Group-Object ZwakReden | Sort-Object Count -Descending | ForEach-Object { '{0} keer {1}' -f $_.Count, $_.Name }) -join ', ')
         if ($waarom) { $waarom = ' Waarom: ' + $waarom + '.' }
-        $msgs.Add(('{0} zwakke clips (label Zwak of viraal-score onder {1}) gaan niet vanzelf online.{2} Wil je er toch een posten, kies hem dan bij Overgeslagen of keur hem goed op je telefoon.' -f $zw.Count, [int]$script:Cfg.MinScore, $waarom))
+        $msgs.Add(('{0} zwakke clips (label Zwak of viraal-score onder {1}) gaan niet vanzelf online.{2} Wil je er toch een posten, kies hem dan bij Clips > Overgeslagen of keur hem goed op je telefoon.' -f $zw.Count, [int]$script:Cfg.MinScore, $waarom))
     }
     $per = @{}
     foreach ($c in @(Get-Queue $all)) { if (-not $per.ContainsKey($c.Game)) { $per[$c.Game] = 0 }; $per[$c.Game]++ }
@@ -1161,7 +1190,7 @@ function Get-Checks($all) {
     $rc = @($open | Where-Object { $_.Reclame }).Count
     if ($rc) { $msgs.Add(('{0} video''s zijn reclame: Kliplab zet de reclamemelding aan op YouTube en #adv in de tekst. Zet op TikTok zelf "Inhoud bekendmaken" aan.' -f $rc)) }
     $klaar = @($all | Where-Object { $_.Gepost -and $_.TikTok })
-    if ($klaar.Count) { $msgs.Add(('{0} clips staan al op YouTube en TikTok. Klik "Opruimen" om ze naar de map Gepost te verplaatsen.' -f $klaar.Count)) }
+    if ($klaar.Count) { $msgs.Add(('{0} clips staan al op YouTube en TikTok. Verplaats ze naar de map Gepost met Clips > Hele wachtrij > Opruimen.' -f $klaar.Count)) }
     if (-not $msgs.Count) { $msgs.Add('Alles in orde: geen dubbele clips, volgorde klopt, alle teksten aanwezig.') }
     return $msgs.ToArray()
 }
@@ -1214,7 +1243,7 @@ function Get-ClientSecret {
         # Geen eigen Google-project: dan de centrale Kliplab-koppeling.
         $cfg = Get-CentraleConfig
         if ($cfg -and [string]$cfg.google_client_id) { return [pscustomobject]@{ client_id = [string]$cfg.google_client_id; Centraal = $true } }
-        throw 'YouTube is nog niet gekoppeld, of de Kliplab-server is niet bereikbaar. Klik op "YouTube instellen".'
+        throw 'YouTube is nog niet gekoppeld, of de Kliplab-server is niet bereikbaar. Klik bij Instellingen > Koppelingen op YouTube koppelen.'
     }
     $j = Get-Content -LiteralPath $pad -Raw | ConvertFrom-Json
     if ($j.installed) { return $j.installed }
@@ -1222,7 +1251,7 @@ function Get-ClientSecret {
 }
 
 function Invoke-Login($client) {
-    if (-not $script:HasGui) { throw ('Opnieuw inloggen nodig: open ' + $MerkDe + ' en klik op "YouTube instellen".') }
+    if (-not $script:HasGui) { throw ('Opnieuw inloggen nodig: open ' + $MerkDe + ' en klik bij Instellingen > Koppelingen op YouTube koppelen.') }
     $verifier  = New-RandomString 48
     $sha       = [Security.Cryptography.SHA256]::Create()
     $challenge = ConvertTo-Base64Url ($sha.ComputeHash([Text.Encoding]::ASCII.GetBytes($verifier)))
@@ -1279,7 +1308,7 @@ function Invoke-Login($client) {
             redirect_uri = $redirect; grant_type = 'authorization_code'; code_verifier = $verifier
         }
     }
-    if ([string]$tok.scope -notmatch 'youtube\.upload') { throw 'Je hebt bij Google het vinkje voor "video''s uploaden" uitgezet. Klik opnieuw op YouTube instellen en laat alle vinkjes aan staan.' }
+    if ([string]$tok.scope -notmatch 'youtube\.upload') { throw 'Je hebt bij Google het vinkje voor "video''s uploaden" uitgezet. Klik opnieuw op YouTube koppelen en laat alle vinkjes aan staan.' }
     if ($tok.refresh_token) { Set-Content -LiteralPath $TokenFile -Value (Protect-Text $tok.refresh_token) }
     return $tok.access_token
 }
@@ -2031,7 +2060,7 @@ function Complete-Upload([string]$key, [string]$game, [string]$out, [string]$wan
     $msg = 'Op YouTube gezet ({0}) op kanaal "{1}": https://youtube.com/shorts/{2}' -f $parts[2], $parts[4], $parts[1]
     if ($wantPrivacy -ne 'private' -and $parts[2] -eq 'private') {
         $script:Cfg.AutoGepauzeerd = $true
-        $script:Cfg.AutoReden = 'YouTube heeft de video op privé gezet. Dat doet YouTube bij uploads via een Google-project dat nog niet door YouTube is gecontroleerd (audit). Vraag de gratis audit aan; uitleg staat in de handleiding (knop YouTube koppelen).'
+        $script:Cfg.AutoReden = 'YouTube heeft de video op privé gezet. Dat doet YouTube bij uploads via een Google-project dat nog niet door YouTube is gecontroleerd (audit). Vraag de gratis audit aan; uitleg staat in de handleiding: https://freddydenhaan.com/clip-poster/handleiding.html'
         Save-Cfg
         $msg += "`nLET OP: " + $script:Cfg.AutoReden + ' Posten staat op pauze.'
         Send-Phone ($Merk + ': video op prive, op pauze') $msg 'high'
@@ -2585,7 +2614,7 @@ function Add-MusicToClip($c, [string]$ffmpeg) {
 # ($MusicLockFile staat per kanaal in Set-KanaalPaden.)
 function Invoke-MusicBatch([int]$max) {
     $ff = Find-Ffmpeg
-    if (-not $ff) { throw 'ffmpeg is nog niet geïnstalleerd. Klik op "Muziek eronder" in het venster om het te installeren.' }
+    if (-not $ff) { throw 'ffmpeg is nog niet geïnstalleerd. Installeren kan in Kliplab bij Instellingen > Onderhoud > Onderdelen opnieuw installeren.' }
     # Slot: het venster en de taak maken nooit tegelijk muziek (anders ontstaan dubbele clips).
     if (Test-Path -LiteralPath $MusicLockFile) {
         if (((Get-Date) - (Get-Item -LiteralPath $MusicLockFile).LastWriteTime).TotalMinutes -lt 60) { throw 'Er wordt al muziek toegevoegd (venster of taak). Probeer het later opnieuw.' }
@@ -4716,16 +4745,19 @@ function Show-TelefoonKeuren {
         $lblStand.Text = ($regels -join "`r`n")
     }
     $bewaar = {
-        $t = Telefoon-Lees $script:TelefoonMap
-        $t.Aan = [bool]$chkAan.Checked; $t.VoorPosten = [bool]$chkVoor.Checked
-        if (-not [string]$t.Map) { $t.Map = $SocialsDir }
-        Telefoon-Bewaar $script:TelefoonMap $t
+        $slot = Telefoon-SlotOp
+        try {
+            $t = Telefoon-Lees $script:TelefoonMap
+            $t.Aan = [bool]$chkAan.Checked; $t.VoorPosten = [bool]$chkVoor.Checked
+            if (-not [string]$t.Map) { $t.Map = $SocialsDir }
+            Telefoon-Bewaar $script:TelefoonMap $t
+        } finally { Telefoon-SlotAf $slot }
         Write-Log ('Clips keuren op je telefoon: ' + $(if ($t.Aan) { 'aan' } else { 'uit' }) + $(if ($t.Aan -and $t.VoorPosten) { ', posten na goedkeuring' } else { '' }) + '.')
     }
     $chkAan.Add_Click({
         & $bewaar; & $ververs
         $lblSt.ForeColor = $Kleur.Text
-        $lblSt.Text = $(if ($chkAan.Checked) { 'Aan. Je pc stuurt de clips uit de wachtrij binnen een paar minuten naar je telefoon.' } else { 'Uit. Clips gaan weer zonder keuring de wachtrij in.' })
+        $lblSt.Text = $(if ($chkAan.Checked) { 'Aan. Je pc stuurt de clips uit de wachtrij binnen een paar minuten naar je telefoon.' } else { 'Uit. Clips gaan weer zonder keuring de wachtrij in. Binnen een paar minuten verdwijnen ze van je telefoon.' })
     })
     $chkVoor.Add_Click({ & $bewaar; & $ververs })
     $btnKopie.Add_Click({ try { Set-Clipboard -Value $link; $lblSt.Text = 'De link staat op je klembord.' } catch { $lblSt.Text = $link } })

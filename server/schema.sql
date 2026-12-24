@@ -35,7 +35,7 @@ CREATE TABLE IF NOT EXISTS abonnementen (
   tot TEXT,
   bijgewerkt INTEGER NOT NULL
 );
--- Clips keuren op de telefoon (/telefoon/...). De video's zelf staan in R2 (binding CLIPS).
+-- Clips keuren op de telefoon (/telefoon/...). De video's zelf staan in R2 (binding CLIPS) of Workers KV (binding CLIPS_KV).
 CREATE TABLE IF NOT EXISTS telefoon_clips (
   user_id INTEGER NOT NULL,
   naam TEXT NOT NULL,

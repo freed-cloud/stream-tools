@@ -143,6 +143,35 @@ try {
     foreach ($n in $nieuwe) { foreach ($s in ' - staand.mp4', ' - tekst.txt') { Remove-Item -LiteralPath (Join-Path $SocialsDir ($n[0] + $s)) -ErrorAction SilentlyContinue } }
 }
 
+"== Bestanden die Kliplab anders stil zou overslaan: lege video, tekst zonder video, afwijkende naam"
+$los = @{
+    leeg = 'Kliplab 2026-12-21 21-00-00 moment 01'; tekst = 'Kliplab 2026-12-21 21-00-00 moment 02'
+    gepost = 'Kliplab 2026-12-21 21-00-00 moment 03'; afwijkend = 'Kliplab 2026-12-21 21-00-00 moment 04 - staand (1).mp4'
+}
+$losPaden = @(
+    (Join-Path $SocialsDir ($los.leeg + ' - staand.mp4')), (Join-Path $SocialsDir ($los.leeg + ' - tekst.txt')),
+    (Join-Path $SocialsDir ($los.tekst + ' - tekst.txt')), (Join-Path $SocialsDir ($los.gepost + ' - tekst.txt')),
+    (Join-Path $GepostDir ($los.gepost + ' - staand.mp4')), (Join-Path $SocialsDir $los.afwijkend)
+)
+try {
+    if (-not (Test-Path -LiteralPath $GepostDir)) { New-Item -ItemType Directory -Force $GepostDir | Out-Null }
+    [IO.File]::WriteAllBytes($losPaden[0], [byte[]]@())
+    foreach ($p in $losPaden[1], $losPaden[2], $losPaden[3]) { [IO.File]::WriteAllText($p, "Wat een moment`n#armareforger", [Text.Encoding]::UTF8) }
+    [IO.File]::WriteAllBytes($losPaden[4], [byte[]](1..10)); [IO.File]::WriteAllBytes($losPaden[5], [byte[]](1..10))
+    $allL = @(Get-AllClips); $qL = @(Get-Queue $allL); $ckL = @(Get-Checks $allL)
+    $leeg = @($allL | ? Key -eq '2026-12-21 21-00-00 m01')
+    Check ($leeg.Count -eq 1 -and $leeg[0].Probleem -like 'video is leeg*') "lege video: overgeslagen met reden ($($leeg.Probleem))"
+    Check (@($qL | ? Key -eq '2026-12-21 21-00-00 m01').Count -eq 0) 'lege video niet in de wachtrij'
+    $mt = @($ckL -match 'tekst\(en\) zonder staande video')
+    Check ($mt.Count -eq 1 -and $mt[0] -match 'moment 02 - tekst\.txt' -and $mt[0] -notmatch 'moment 03' -and $mt[0] -notmatch 'moment 01') "tekst zonder video gemeld, niet als de video in Gepost of in de map staat ($mt)"
+    Check (@($ckL -match 'afwijkende naam: .*moment 04 - staand \(1\)\.mp4').Count -eq 1) 'video met afwijkende naam gemeld'
+    Check (@($ckL -match 'afwijkende naam: .* - staand\.mp4\.').Count -eq 0) 'gewone staande clips niet als afwijkend gemeld'
+    Check (@(Telefoon-ClipsOpPc $SocialsDir | ? { $_.Length -eq 0 }).Count -eq 0) 'lege video gaat niet naar de telefoon'
+    Check (@(Get-LosseBestanden (Join-Path $SocialsDir 'bestaat niet') $GepostDir).Count -eq 0) 'losse bestanden: map bestaat niet geeft geen fout'
+} finally {
+    foreach ($p in $losPaden) { Remove-Item -LiteralPath $p -ErrorAction SilentlyContinue }
+}
+
 "== Volgende na Arma begint met GTA en omgekeerd"
 $script:Cfg.LaatsteGame = 'GTA 6'; $q2 = @(Get-Queue $all); Check ($q2[0].Game -eq 'Arma Reforger') 'na GTA komt Arma'
 $script:Cfg.LaatsteGame = 'Arma Reforger'; $q3 = @(Get-Queue $all); Check ($q3[0].Game -ne 'Arma Reforger') 'na Arma geen Arma'
@@ -1548,6 +1577,16 @@ $shaBytes = [System.Text.Encoding]::UTF8.GetBytes($shaTekst)
 Check ((Lees-Sha256 (Lees-Tekst $shaBytes) 'Kliplab-Setup-1.6.0.exe') -eq '8bb3706199098cc6ff633eb890876e149dc96de79a7b994a879865ef7cbf426a') 'controlecode gelezen uit bytes (download in PS 5.1)'
 Check ((Lees-Sha256 $shaTekst 'Kliplab-Setup-1.7.2.exe') -eq 'abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789') 'controlecode met * en hoofdletters gelezen'
 Check ($null -eq (Lees-Sha256 $shaTekst 'Kliplab-Setup-9.9.9.exe')) 'geen controlecode voor onbekend bestand'
+# Kliplab staat vaak dagen open: dan moet hij ook zien dat er een nieuwe versie is, zonder melding midden in een stream.
+Check ((Moet-UpdateVragen $u '' $true) -and -not (Moet-UpdateVragen $u '' $false)) 'nieuwe versie: vraag bij de start, later op de dag niet in beeld'
+Check (-not (Moet-UpdateVragen $u '1.7.2' $true) -and (Moet-UpdateVragen $u '1.7.1' $true) -and -not (Moet-UpdateVragen $null '' $true)) 'na Nee geen vraag meer voor die versie, wel voor een nieuwere'
+$nuU = [datetime]'2026-12-23 20:00'
+Check ((Is-UpdateTijd $nuU.AddHours(-6) $false $nuU) -and -not (Is-UpdateTijd $nuU.AddHours(-5) $false $nuU) -and (Is-UpdateTijd $nuU.AddHours(-1) $true $nuU)) 'elke 6 uur opnieuw kijken, na een mislukte poging na een uur'
+Check ((Get-UpdateRegel $u '1.6.0') -match '1\.6\.0.*1\.7\.2.*Nieuwe versie zoeken' -and (Get-UpdateRegel $null '1.6.0') -eq '') 'regel over de nieuwe versie (en geen regel als je bij bent)'
+$script:UpdateRegel = Get-UpdateRegel $u '1.6.0'
+Check (@((Get-Checks @()) -match '1\.7\.2 staat klaar').Count -eq 1) 'Controle van de wachtrij zegt dat je Kliplab verouderd is'
+$script:UpdateRegel = ''
+Check (@((Get-Checks @()) -match 'staat klaar\. Werkt').Count -eq 0) 'Controle zegt niets over een nieuwe versie als je bij bent'
 
 "=================== OBS koppelen ==================="
 & {
@@ -1584,7 +1623,61 @@ Check ($null -eq (Lees-Sha256 $shaTekst 'Kliplab-Setup-9.9.9.exe')) 'geen contro
     $b = [IO.File]::ReadAllBytes($wsPad)
     Check ($b[0] -eq [byte][char]'{') 'config.json zonder BOM (zoals OBS hem schrijft)'
     Check ((Obs-Profielmap (Join-Path $o 'bestaat-niet')) -eq $null) 'geen OBS-map: geen profiel'
+    # Knop OBS koppelen: er staat al een wachtwoord (OBS maakt dat zelf), maar de WebSocket staat uit. Dan blijft de knop nodig.
+    [IO.File]::WriteAllText($wsPad, '{"auth_required":true,"server_enabled":false,"server_password":"geheim123","server_port":4455}')
+    $lc = Join-Path $o 'livecheck.json'
+    Bewaar-ObsInLivecheck ([pscustomobject]@{ Websocket = (Lees-ObsWebsocket $o); ObsExe = '' }) $lc
+    $cfg = Get-Content -LiteralPath $lc -Raw | ConvertFrom-Json
+    $ww = Lees-LivecheckWachtwoord $cfg
+    Check ($cfg.PasswordEnc -and $ww -eq 'geheim123') 'wachtwoord van de Live-check is terug te lezen'
+    Check ((Obs-KoppelReden (Lees-ObsWebsocket $o) $cfg $ww) -match 'staat uit.*Sluit OBS') 'WebSocket uit, wachtwoord al bewaard: Kliplab vraagt nog steeds om OBS koppelen'
+    $ws = Zet-ObsWebsocketAan $o
+    Check ((Obs-KoppelReden $ws $cfg $ww) -eq '') 'WebSocket aan, zelfde poort en wachtwoord: OBS is gekoppeld'
+    $ws.Poort = 4460
+    Check ((Obs-KoppelReden $ws $cfg $ww) -match '4460.*4455') 'andere poort in OBS: opnieuw koppelen'
+    $ws.Poort = 4455; $ws.Wachtwoord = 'nieuw456'
+    Check ((Obs-KoppelReden $ws $cfg $ww) -match 'wachtwoord in OBS is veranderd') 'ander wachtwoord in OBS: opnieuw koppelen'
+    $ws.WachtwoordNodig = $false
+    Check ((Obs-KoppelReden $ws $cfg '') -eq '') 'OBS zonder wachtwoord: niets te koppelen'
+    Check ((Obs-KoppelReden $null $null) -match 'Eerste keer' -and (Obs-KoppelReden (Lees-ObsWebsocket (Join-Path $o 'leeg')) ([pscustomobject]@{ ObsPort = 4455 })) -match 'Eerste keer') 'nog nooit gekoppeld: eerste keer'
+    Check ((Lees-LivecheckWachtwoord ([pscustomobject]@{ PasswordEnc = 'kapot' })) -eq '') 'onleesbaar wachtwoord geeft geen fout'
     Remove-Item -Recurse -Force $o -ErrorAction SilentlyContinue
+}
+
+"=================== Verwijzingen naar menu's en knoppen ==================="
+# Een melding als "Instellingen > Koppelingen > YouTube koppelen" moet kloppen met wat er echt in het venster staat.
+& {
+    $appMap = Join-Path (Join-Path $repo 'Kliplab') 'app'
+    $venster = [IO.File]::ReadAllText((Join-Path $appMap 'Stream-app.ps1'), [Text.Encoding]::UTF8)
+    $namen = @('Te keuren', 'Overgeslagen', 'Nog naar TikTok', 'Wachtrij', 'Alles', 'Deze pc', 'Clip-recept', 'kies een clip')
+    foreach ($m in [regex]::Matches($venster, "(?:Menu-Item \$\w+|Menu-Knop|\bKnop|\bKaart|Nieuw-Vinkje|Veld \$\w+ '\w+') '((?:[^']|'')+)'")) { $namen += ($m.Groups[1].Value -replace "''", "'") }
+    $namen = @($namen | Where-Object { $_.Trim().Length -gt 2 } | ForEach-Object { $_; ($_ -replace ' \(.*$', ''); ($_ -replace ':.*$', '') } | Select-Object -Unique | Sort-Object Length -Descending)
+    # Menu's van OBS, Twitch, TikTok, Facebook en Meta: die staan niet in Kliplab.
+    $anderen = '^(Stream\b|Uitvoer|Geavanceerd|Bedrijfsintegraties|Beveiliging|Privacy|Gekoppelde accounts|Connecties|Geldige OAuth)'
+    $fout = @(); $aantal = 0
+    foreach ($f in Get-ChildItem -LiteralPath $appMap -Filter *.ps1) {
+        $nr = 0
+        foreach ($regel in [IO.File]::ReadAllLines($f.FullName, [Text.Encoding]::UTF8)) {
+            $nr++
+            if ($regel -match 'YouTube instellen') { $fout += ('{0}:{1} YouTube instellen' -f $f.Name, $nr) }
+            foreach ($m in [regex]::Matches($regel, '(?<!> )\b(Overzicht|Clips|Posten|Viraal|Instellingen) > ')) {
+                $rest = $regel.Substring($m.Index + $m.Length) -replace "''", "'"
+                if ($rest -cmatch $anderen) { continue }
+                $aantal++
+                if ($m.Groups[1].Value -eq 'Posten') { $fout += ('{0}:{1} de pagina heet Clips, niet Posten' -f $f.Name, $nr); continue }
+                while ($true) {
+                    $rest = $rest -replace '^lijst ', ''
+                    $n = $namen | Where-Object { $rest.StartsWith($_, [StringComparison]::Ordinal) } | Select-Object -First 1
+                    if (-not $n) { $fout += ('{0}:{1} > {2}' -f $f.Name, $nr, $rest.Substring(0, [math]::Min(50, $rest.Length))); break }
+                    $rest = $rest.Substring($n.Length)
+                    if (-not $rest.StartsWith(' > ')) { break }
+                    $rest = $rest.Substring(3)
+                }
+            }
+        }
+    }
+    Check ($aantal -gt 30 -and $fout.Count -eq 0) ('elke verwijzing naar een menu of knop bestaat ({0} nagekeken){1}' -f $aantal, $(if ($fout.Count) { ': ' + ($fout -join ' | ') } else { '' }))
+    Check ($venster -match "Menu-Item \`$menuOnderhoud 'OBS opnieuw koppelen'" -and $venster -match '\$Inst\.ObsGekoppeld = \[bool\]\$k\.Websocket\.Aan') 'OBS opnieuw koppelen kan altijd, en de stap is pas klaar als de WebSocket aan staat'
 }
 
 "=================== Alles in een Kliplab-map ==================="
@@ -2328,6 +2421,15 @@ Telefoon-Bewaar $tCfg $tt
 $tt2 = Telefoon-Lees $tCfg
 Check ($tt2.Aan -and -not $tt2.VoorPosten -and (Telefoon-IsGoed $tt2 'Kliplab goed') -and [string]$tt2.Clips.'Kliplab af'.Status -eq 'afgekeurd') 'telefoon.json bewaren en teruglezen'
 "== Leren van je keuzes"
+# telefoon.json kapot (pc viel uit tijdens het schrijven): de vorige versie, niet leeg (dan zou keuren uit gaan)
+Telefoon-Bewaar $tCfg $tt2
+$jsonT = [IO.File]::ReadAllText((Telefoon-Pad $tCfg))
+foreach ($kapot in '', '{"Aan": tr') {
+    [IO.File]::WriteAllText((Telefoon-Pad $tCfg), $kapot)
+    $tk = Telefoon-Lees $tCfg
+    Check ($tk.Aan -and [string]$tk.Clips.'Kliplab af'.Status -eq 'afgekeurd') "telefoon.json onleesbaar ('$kapot'): keuringen uit de vorige versie"
+}
+[IO.File]::WriteAllText((Telefoon-Pad $tCfg), $jsonT)
 $lt = Telefoon-Lees (Join-Path $tRoot 'leeg')
 $lt.Keuzes = @(
     1..4 | % { [pscustomobject]@{ Keuze = 'goed'; Duim = 'op'; Stijl = 'filmisch'; Hooksoort = 'vraag' } }
@@ -2530,10 +2632,61 @@ if (-not $nodeOk -or -not $ffT) {
         $sw = Telefoon-Sync -CfgMap $tCfg -SocialsMap (Join-Path $tRoot 'weg') -HulpMap $tHulp -Server $srv -Ffmpeg $ffT
         Check ($sw -match 'bestaat niet' -and $voor -gt 0 -and @((Telefoon-Lees $tCfg).Clips.PSObject.Properties).Count -eq $voor -and (& $haal).Count -eq 80) 'clipsmap onbereikbaar: melding, keuringen en telefoon blijven zoals ze waren'
         Check ((Telefoon-Waarom $tCfg (Telefoon-Lees $tCfg) $true) -match 'bestaat niet') 'venster: zegt dat de clipsmap niet bestaat'
+        # Op de pc keuren terwijl de clip-hulp een ronde draait (voorvertoning maken duurt lang): niets kwijtraken
+        [void](Telefoon-Api $srv 'POST' '/telefoon/weg' @{ namen = @((& $haal).naam | ? { $_ -like 'Kliplab vul *' }) } $sessieT)
+        $nR = 'Kliplab 2026-12-20 23-00-00 moment 01'
+        Copy-Item -LiteralPath (Join-Path $tSoc ($namenT[1] + ' - staand.mp4')) -Destination (Join-Path $tSoc ($nR + ' - staand.mp4'))
+        (Get-Item -LiteralPath (Join-Path $tSoc ($nR + ' - staand.mp4'))).LastWriteTime = (Get-Date).AddMinutes(-3); (Get-Item -LiteralPath (Join-Path $tSoc ($nR + ' - staand.mp4'))).CreationTime = (Get-Date).AddMinutes(-3)
+        $kzR = @((Telefoon-Lees $tCfg).Keuzes).Count
+        $script:pcTijdens = $true
+        try {
+            ${function:Telefoon-Voorvertoning} = { param($a, $b, $c)
+                if ($script:pcTijdens) {
+                    $script:pcTijdens = $false
+                    [void](Telefoon-PcKeuze $tCfg $tSoc $tHulp $n12 'afkeuren'); [void](Telefoon-PcKeuze $tCfg $tSoc $tHulp $nR 'afkeuren')
+                    $tv = Telefoon-Lees $tCfg; $tv.VoorPosten = -not $tv.VoorPosten; $script:voorT = $tv.VoorPosten; Telefoon-Bewaar $tCfg $tv
+                }
+                [IO.File]::WriteAllBytes($c, $vb); return $true }
+            [void](& $sync)
+        } finally { ${function:Telefoon-Voorvertoning} = $echteVv }
         $tc = Telefoon-Lees $tCfg
-        # Uit: niets meer
+        Check (-not $script:pcTijdens -and [string]$tc.Clips.$n12.Status -eq 'afgekeurd' -and [string]$tc.Clips.$nR.Status -eq 'afgekeurd' -and (Telefoon-Reden $tc $tSoc $nR) -match 'afgekeurd') 'op de pc afgekeurd tijdens een ronde: blijft afgekeurd, ook de clip die net verstuurd werd'
+        Check (@($tc.Keuzes).Count -eq ($kzR + 2) -and [bool]$tc.VoorPosten -eq $script:voorT -and [string]$tc.Clips.$nR.Versie) 'tijdens een ronde: keuzes tellen mee, het vinkje blijft zoals je het zette, en de clip geldt als verstuurd'
+        [void](& $sync)
+        $l = & $haal
+        Check (@($l | ? naam -eq $n12)[0].status -eq 'afgekeurd' -and @($l | ? naam -eq $nR)[0].status -eq 'afgekeurd' -and -not [string](Telefoon-Lees $tCfg).Clips.$nR.Doorgeven) 'de ronde erna: ook op de telefoon afgekeurd'
+        # De pc valt uit vlak na een keuze op de telefoon: de keuze staat al op de pc voordat de server hem vergeet
+        $null = & $kies $n11 'afkeuren'
+        try {
+            ${function:Telefoon-Api} = { param($server, $methode, $pad, $body, $sessie, $bestand, $kop) if ($pad -eq '/telefoon/klaar') { $script:bijAfmelden = [string](Telefoon-Lees $tCfg).Clips.$n11.Status; throw 'pc valt uit' }; return (& $echteApi $server $methode $pad $body $sessie $bestand $kop) }
+            try { [void](& $sync) } catch { }
+        } finally { ${function:Telefoon-Api} = $echteApi }
+        Check ($script:bijAfmelden -eq 'afgekeurd' -and (Telefoon-Reden (Telefoon-Lees $tCfg) $tSoc $n11) -match 'afgekeurd') 'pc valt uit na een afkeuring op de telefoon: de clip blijft afgekeurd'
+        [void](& $sync)
+        $tc = Telefoon-Lees $tCfg
+        # Uit: een keer de clips van de telefoon halen (eerst de laatste keuzes ophalen), daarna niets meer
+        $voorUit = (& $haal).Count
+        $null = & $kies $n12 'goed'
         $tc.Aan = $false; Telefoon-Bewaar $tCfg $tc
-        Check ((Telefoon-Sync -CfgMap $tCfg -SocialsMap $tSoc -HulpMap $tHulp -Server $srv -Ffmpeg $ffT) -eq '') 'uitgezet: de sync doet niets'
+        $su = Telefoon-Sync -CfgMap $tCfg -SocialsMap $tSoc -HulpMap $tHulp -Server $srv -Ffmpeg $ffT
+        $tc = Telefoon-Lees $tCfg
+        Check ($voorUit -gt 0 -and (& $haal).Count -eq 0 -and $su -match 'staat uit' -and $su -match 'van je telefoon gehaald') "uitgezet: de clips gaan van de telefoon ($voorUit, $su)"
+        Check ([string]$tc.Clips.$n12.Status -eq 'goed' -and [string]$tc.Clips.$n11.Status -eq 'afgekeurd' -and -not [string]$tc.Clips.$n12.Versie) 'uitgezet: een keuze van vlak ervoor is uitgevoerd, keuringen blijven op de pc'
+        $script:apiT = 0
+        try {
+            ${function:Telefoon-Api} = { param($server, $methode, $pad, $body, $sessie, $bestand, $kop) $script:apiT++; return (& $echteApi $server $methode $pad $body $sessie $bestand $kop) }
+            $su2 = Telefoon-Sync -CfgMap $tCfg -SocialsMap $tSoc -HulpMap $tHulp -Server $srv -Ffmpeg $ffT
+        } finally { ${function:Telefoon-Api} = $echteApi }
+        Check ($su2 -eq '' -and $script:apiT -eq 0) 'uitgezet en opgeruimd: de sync doet niets meer'
+        # Weer aan: de clips komen terug, met hun keuze
+        $tc.Aan = $true; Telefoon-Bewaar $tCfg $tc
+        [void](& $sync)
+        $l = & $haal
+        Check ($l.Count -gt 0 -and @($l | ? { $_.status -eq 'keuren' -or $_.status -eq 'goed' -or $_.status -eq 'afgekeurd' }).Count -eq $l.Count) "weer aangezet: de clips gaan weer naar de telefoon ($($l.Count))"
+        $tc = Telefoon-Lees $tCfg
+        $tc.Aan = $false; Telefoon-Bewaar $tCfg $tc
+        [void](Telefoon-Sync -CfgMap $tCfg -SocialsMap $tSoc -HulpMap $tHulp -Server $srv -Ffmpeg $ffT)
+        $tc = Telefoon-Lees $tCfg
         # Verlopen login
         $tc.Aan = $true; Telefoon-Bewaar $tCfg $tc; $env:KLIPLAB_TELEFOON_SESSIE = 'verlopen-sessie'
         Check ((Telefoon-Sync -CfgMap $tCfg -SocialsMap $tSoc -HulpMap $tHulp -Server $srv -Ffmpeg $ffT) -match 'opnieuw in') 'verlopen Kliplab-login: duidelijke melding'

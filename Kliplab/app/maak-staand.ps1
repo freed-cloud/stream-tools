@@ -80,7 +80,7 @@ $hookAan     = Uit-CfgAan 'Hooktekst' $true
 $ondertitelsAan = Uit-CfgAan 'Ondertitels' $true
 $autoZoom    = Uit-CfgAan 'AutoZoom' $true
 $stiltesKnippen = Uit-CfgAan 'StiltesKnippen' $true    # dode stukken (lang stil, niets te beleven) uit de clip knippen
-# Pro-bewerking (knop "Pro-bewerking" bij Posten, of voor elke nieuwe clip met het vinkje bij Viraal > Clip-recept):
+# Pro-bewerking (Clips > Aanpassen > Pro-bewerking, of voor elke nieuwe clip met het vinkje bij Viraal > Clip-recept):
 # alles van een professionele clipper tegelijk. Zie Pro-Plan hieronder.
 $proAltijd = Uit-CfgAan 'ProBewerking' $false
 # Soort hooktekst: 'wissel' = om en om (zo kan Kliplab later meten welke soort het best werkt), of een vaste soort.
@@ -1415,7 +1415,7 @@ $sleutel = Lees-Sleutel
 New-Item -ItemType Directory -Force -Path $werk | Out-Null
 $momentInfo = Lees-Momentinfo
 $script:py = Zoek-Python
-if (-not $script:py) { Zeg '  Sterke start en ondertitels: Python met de momenten-zoeker niet gevonden (Kliplab > Instellingen > Installeren). Clips worden gemaakt zoals vroeger.' }
+if (-not $script:py) { Zeg '  Sterke start en ondertitels: Python met de momenten-zoeker niet gevonden (Kliplab > Instellingen > Onderhoud > Onderdelen opnieuw installeren). Clips worden gemaakt zoals vroeger.' }
 # Een paar woorden die Whisper helpen de juiste namen te schrijven.
 $whisperPrompt = ''
 $gameNamen = @(); try { $gameNamen = @($cfg.Games | Where-Object { $_ } | ForEach-Object { [string]$_ }) } catch { }

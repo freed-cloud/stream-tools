@@ -14,7 +14,13 @@ Nagekeken op de pc (21 december, alleen gelezen): 237 staande clips in `Clips vo
 - [x] Sinds 1.23.0 blijft alles met label Zwak buiten de wachtrij. Van de 9 clips van 20 december zijn dat er 4 (moment 06, 07, 08 en 09).
 - [x] Staande clips met een naam die Kliplab niet herkent staan bij Overgeslagen met de reden.
 - [ ] Nog niet bevestigd, want instellingen in AppData mag de agent niet aanraken: welke versie er precies geïnstalleerd is (de clips van 20 december zijn met minstens 1.23.0 gemaakt), of keuren aan staat, en of `ClipsMap`, `EchoDatums` en `GameVerplicht` goed staan. Freddy ziet dit in Kliplab zelf.
-- [ ] Keuze van Freddy: moeten nieuwe clips eerder aan de beurt komen dan oude? Nu: oudste eerst.
+- [x] Nieuwste clips komen eerst aan de beurt (Kliplab 1.24.0, pull request #64).
+- [x] Nagekeken op de pc (24 december, alleen gelezen): de clips van 21 en 22 december zijn nog gemaakt met een Kliplab van voor 1.24.0. In hun `info.json` ontbreken `kliplab` (de versie) en `gesprek`, die er sinds 1.24.0 altijd in staan. 1.25.0 stond toen al klaar (22 december 22:02). Met de teksten van 19 van die clips nagespeeld tussen oude testclips: in 1.23.1 staan ze achteraan (plek 66 tot 90 van 99), in de nieuwe versie vooraan (plek 2 tot 28). Van de 19 zijn er 6 Zwak, die gaan niet vanzelf online.
+- [x] Kliplab keek alleen bij het openen van het venster naar een nieuwe versie, en na een keer Nee nooit meer voor die versie. Nu elke 6 uur; de nieuwe versie staat bovenin en bij Controle van de wachtrij, en je kunt zelf zoeken via Onderhoud.
+- [ ] Freddy: bijwerken naar 1.25.0 en kijken of de nieuwste clips dan vooraan staan. Of de clip-hulp al is bijgewerkt, zie je aan een nieuwe clip: in `info.json` staat dan `kliplab`.
+- [ ] Draait alleen de clip-hulp (opstarten met Windows) en gaat het venster nooit open, dan ziet niemand dat er een nieuwe versie is.
+- [ ] Twee F9-clips kunnen hetzelfde moment laten zien. Voorbeeld: 22 december 23-21-29 en 23-22-02 overlappen ongeveer 5 seconden (tijden onder `twitch` in `info.json`). Controle van de wachtrij zegt dan toch "geen dubbele clips". Voorstel: overlap melden, niet zelf weglaten.
+- [x] Bestanden die Kliplab nog stil oversloeg: een lege video (0 bytes) staat nu bij Overgeslagen en gaat niet naar de telefoon; een `- tekst.txt` zonder `- staand.mp4` en een video met een net andere naam (`- staand (1).mp4`) staan bij Controle van de wachtrij.
 
 ## 2. Betrouwbaarheid
 
@@ -26,7 +32,22 @@ Nagekeken op de pc (21 december, alleen gelezen): 237 staande clips in `Clips vo
 - [x] Titel en hooktekst beloofden een lachbui terwijl er geen lach of gil gehoord was. Zo'n clip krijgt nu een neutrale tekst ("Zo spelen wij Arma Reforger"). Clips die al klaarstaan houden hun tekst tot ze opnieuw gemaakt worden.
 - [x] Heel lange teksten: de clip werd elke minuut opnieuw geweigerd door de server. De telefoon krijgt nu een ingekorte tekst; het tekstbestand blijft heel.
 - [x] Server valt weg tijdens het sturen: Kliplab maakte dan voor elke andere wachtende clip toch een voorvertoning. Nu stopt de ronde meteen, met een melding.
+- [x] Afkeuring kwijt: een ronde van de clip-hulp duurt soms minuten en schreef daarna `telefoon.json` over. Wat Freddy intussen op de pc koos (afkeuren, goedkeuren, vinkjes) was dan weg, en een afgekeurde clip kon toch online. Nu blijft het staan. Ook als de pc uitvalt na een keuze op de telefoon, of als `telefoon.json` kapot is (dan de vorige versie).
+- [x] Nieuwe versie van een clip: elke versie heeft nu een eigen plek in de opslag, dus de telefoon krijgt niet meer de vorige video uit Workers KV. De oude versie wordt opgeruimd.
+- [x] Telefoonapp lang open: een videolink is 6 uur geldig, maar de app hield de oude link vast. Daarna speelde geen enkele video meer, ook niet na Vernieuwen. Nu krijgt de kaart de nieuwe link.
+- [x] Een video die niet laadt was alleen een zwart vlak. Nu staat er "De video laadt niet" met een knop Opnieuw laden.
+- [x] `server/README.md` beschrijft de telefoonapp en wat er wordt opgeslagen.
+- [ ] Nakijken zodra de nieuwe server draait: spelen de clips op de echte telefoon? Alleen getest met Chromium en een nep-opslag, niet op een iPhone en niet op Cloudflare zelf.
+- [x] OBS koppelen: stond de WebSocket-server van OBS uit terwijl OBS open was, dan zei Kliplab "klik opnieuw op OBS koppelen", maar die knop was al weg en de stap stond op klaar. Nu blijft de knop staan met de reden (server uit, andere poort, ander wachtwoord) en kan het altijd via Instellingen > Onderhoud > OBS opnieuw koppelen.
+- [ ] Nakijken met echte OBS: alleen getest met nagemaakte OBS-bestanden.
 
 ## 3. Afwerking
 
-- [ ] Nog niet onderzocht.
+- [x] README, SECURITY.md en het plaatje "Wat blijft op je pc, wat gaat online" noemden Clips keuren op je telefoon niet. De README zei zelfs dat alleen geposte clips online gaan. Nu staat erin wat er naar de server gaat en wanneer het weer weg is. De bron van het plaatje staat in `docs/img/bron`.
+- [x] README: map `server` en `npm test` stonden niet bij Voor ontwikkelaars.
+- [x] Keuren uitzetten liet de voorvertoningen op de server staan (tot 80), en de telefoon toonde clips waarvan de knoppen niets meer deden. Nu haalt de clip-hulp eerst de laatste keuzes op en daarna de clips van de server. De keuringen blijven op de pc; weer aanzetten stuurt de clips opnieuw. Getest in CI (PowerShell), niet op de echte pc.
+- [x] Plaatje "Zo werkt Kliplab": stap 4 zei "De beste gaan eerst" en "zwakke clips wachten tot jij kiest". Nu: zwakke clips gaan niet vanzelf online, en stap 5 zegt per game de nieuwste stream eerst. De bron staat in `docs/img/bron/hoe-het-werkt.html`.
+- [ ] Onderaan het plaatje staat "gratis voor Windows 10 en 11". Volgens `server/README.md` is de basis gratis en vragen alleen betaalde uitbreidingen een abonnement. Freddy: laten staan of "gratis basis" maken?
+- [x] Plaatje "Zo ziet een Kliplab-clip eruit": Chaos beloofde "zoom met een schok en 1 seconde slow motion", maar zooms glijden (geen schok) en slow motion komt alleen zonder webcam. "Game eronder: korte zooms op het hoogtepunt" klopte niet voor clips met webcam: dan zoomt de webcam, niet het spel. Opnieuw gemaakt, bron in `docs/img/bron/clip-opbouw.html`. Indeling, hooktekst, voortgangsbalk (alleen Pro) en de andere stijlen kloppen met `maak-staand.ps1`.
+- [x] Teksten met menupaden nagelopen na 1.25.0 (minder knoppen). Meldingen noemden knoppen die niet meer bestaan ("YouTube instellen", "Muziek eronder", Posten > ...). Een test in `tests/Run-Tests.ps1` controleert nu elke verwijzing als `Instellingen > Koppelingen` tegen het echte venster.
+- [ ] Losse knopnamen zonder `>` (zoals "klik op OBS koppelen") controleert die test niet.

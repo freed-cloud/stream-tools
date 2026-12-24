@@ -2,9 +2,10 @@
 
 Kleine server (Cloudflare Worker) zodat klanten YouTube, Instagram en TikTok koppelen met alleen inloggen,
 zonder eigen developer-apps. De app doet het inloggen zelf (browser + 127.0.0.1); deze server houdt alleen
-de app-geheimen bij zich en ruilt inlogcodes om voor tokens. Er wordt niets opgeslagen of gelogd. De tokens
+de app-geheimen bij zich en ruilt inlogcodes om voor tokens. Van het koppelen en posten wordt niets opgeslagen of gelogd. De tokens
 blijven versleuteld op de pc van de klant, en de uploads gaan rechtstreeks van de pc naar het platform.
 Daardoor blijft de server gratis, ook bij veel gebruikers.
+Wel opgeslagen: Kliplab-accounts en, als je *Clips keuren op je telefoon* aanzet, een kleine voorvertoning van je clips (zie hieronder).
 
 | Route | Wat |
 |---|---|
@@ -24,6 +25,24 @@ de geheimen van de authenticator-app versleuteld met `ACCOUNT_SLEUTEL` (AES-GCM)
 alleen een SHA-256 opgeslagen. Na 5 mislukte pogingen gaat een account 15 minuten op slot; een gebruikte code werkt geen
 tweede keer. Andere routes controleren een sessie met `sessieGebruiker(request, env)` uit `src/account.js`.
 Posten en koppelen (`/google`, `/tiktok`, `/instagram`, `/config`) blijven werken zonder sessie.
+
+## Clips keuren op je telefoon
+
+De webapp op `/app` toont de clips die klaarstaan. De pc stuurt per clip een kleine voorvertoning met titel en tekst;
+de originele clip blijft op de pc. Alle routes vragen een sessie, behalve de app zelf en de ondertekende videolink.
+
+| Route | Wat |
+|---|---|
+| `GET /app` | De webapp (op het beginscherm te zetten); `/app/qr` geeft de QR-code voor het venster in Kliplab |
+| `PUT /telefoon/clip?naam=...` | Pc: voorvertoning (mp4) sturen. Dezelfde naam nog eens is een nieuwe versie |
+| `GET /telefoon/opdrachten`, `POST /telefoon/klaar` | Pc: keuzes van de telefoon ophalen en afmelden |
+| `POST /telefoon/weg` | Pc: clips en hun video van de server halen |
+| `GET /telefoon/clips`, `POST /telefoon/keuze` | Telefoon: de lijst met videolinks, en een keuze doorgeven |
+| `GET /telefoon/video` | De video, via een ondertekende link die 6 uur geldig is |
+
+De lijst staat in D1, de video's in R2 (binding `CLIPS`) of, zonder R2, in Workers KV (binding `CLIPS_KV`, video's tot 25 MiB).
+Hoogstens 80 clips per account. Elke versie krijgt een eigen plek in de opslag, want KV geeft na overschrijven nog ongeveer
+een minuut de oude video terug. Aanzetten: zie de uitleg onderaan `wrangler.toml`.
 
 Nog niet gebouwd (heeft e-mail versturen nodig): e-mailadres bevestigen en wachtwoord vergeten.
 

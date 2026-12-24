@@ -24,6 +24,7 @@
 | **Wat ga je posten?** | Per kanaal drie vragen (onderwerp, bron, doel). Kliplab past de YouTube-categorie, labels, regels, volgorde, stappen en kleur daarop aan, en leert per soort wat werkt. |
 | **Live-check** | Eén knop op het Overzicht controleert voor je live gaat of OBS, je geluid en je internet in orde zijn. |
 | **Cijfers** | Zie per clip hoeveel kijkers bleven kijken, en welke games en posttijden het best werken. Met Instagram gekoppeld trekt Kliplab een conclusie: pak je views, en lopen gesprekken beter of slechter dan actie? |
+| **Keuren op je telefoon** | Optioneel: bekijk nieuwe clips in de Kliplab-app op je telefoon en kies Goed, Afkeuren, Hook wisselen, Effecten minder of Opnieuw maken. Je pc doet de rest, en Kliplab leert van je keuzes. |
 | **Meldingen** | Optioneel een seintje op je telefoon bij elke post en als er iets misgaat. |
 
 ## Wat je nodig hebt
@@ -44,13 +45,14 @@
 
 Daarna hoef je niets meer te doen: streamen, en Kliplab doet de rest. Je clips staan in *Video's\Kliplab*.
 
-Er zijn geen beheerdersrechten nodig. Een nieuwe versie installeer je over de oude heen; je instellingen en koppelingen blijven staan.
+Er zijn geen beheerdersrechten nodig. Een nieuwe versie installeer je over de oude heen; je instellingen en koppelingen blijven staan. Kliplab kijkt bij de start en daarna elke 6 uur of er een nieuwe versie is. Die staat dan bovenin; klik erop om bij te werken. Zelf zoeken kan bij Instellingen > Onderhoud > Nieuwe versie zoeken.
 
 ## Privacy en veiligheid
 
-![Wat blijft op je pc en wat gaat online: opnames, spraakherkenning, clips maken en sleutels blijven op je pc; geposte clips, kijkcijfers, inloggen, meldingen en updates gaan online; Claude is optioneel](docs/img/wat-blijft-waar.png)
+![Wat blijft op je pc en wat gaat online: opnames, spraakherkenning, clips maken, sleutels en de originele clips blijven op je pc; geposte clips, kijkcijfers, inloggen, voorvertoningen om te keuren, meldingen en updates gaan online; Claude is optioneel](docs/img/wat-blijft-waar.png)
 
-- Je opnames en clips blijven op je eigen pc. Alleen de clips die je post gaan naar YouTube, Instagram of TikTok.
+- Je opnames en clips blijven op je eigen pc. De clips die je post gaan naar YouTube, Instagram of TikTok. Met keuren aan gaat er ook een voorvertoning naar de Kliplab-server (zie hieronder).
+- Zet je *Clips keuren op je telefoon* aan, dan gaat van elke clip die klaarstaat een kleine voorvertoning (540 pixels breed) met titel en tekst naar de Kliplab-server. Staat de clip op YouTube, dan haalt Kliplab die weer weg. Zet je keuren uit, dan haalt Kliplab alle voorvertoningen binnen een paar minuten van de server.
 - Inlogsleutels worden versleuteld opgeslagen en zijn alleen leesbaar voor je eigen Windows-account.
 - Kliplab vraagt alleen de rechten die nodig zijn: uploaden en je eigen cijfers lezen. Het kan niets verwijderen.
 - Claude is optioneel. Vul je zelf een Claude-sleutel in, dan gaan per clip een paar beelden en wat er gezegd wordt naar Claude. Zonder sleutel werkt Kliplab ook.
@@ -115,12 +117,15 @@ Ik ben Freddy den Haan uit Venlo. Ik zoek een plek in IT-support of AI consultin
 | --- | --- |
 | `Kliplab/app` | Het programma: venster (`Stream-app.ps1`), posten (`ClipPoster.ps1`), Live-check (`StreamCheck.ps1`), clip-hulp en de Python-onderdelen |
 | `Kliplab/installer`, `Kliplab/launcher` | Installer (Inno Setup) en `Kliplab.exe` |
+| `server` | Kliplab-server (Cloudflare Worker): accounts, koppelen zonder eigen developer-apps en de telefoonapp. Zie [server/README.md](server/README.md) |
 | `tests` | Tests met nagebootste mappen en echte bestandsnamen |
+| `docs/img` | Uitlegplaatjes voor deze README; de bron van een plaatje staat in `docs/img/bron` |
 
 Tests draaien bij elke wijziging via GitHub Actions op Windows PowerShell 5.1, PowerShell 7 en Linux. Zelf draaien:
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File tests\Run-Tests.ps1
+cd server; npm test
 ```
 
 Een nieuwe versie maken: verhoog `Kliplab/versie.txt` en `$KliplabVersie` in `Stream-app.ps1`, en zet een tag `kliplab-vX.Y.Z`.

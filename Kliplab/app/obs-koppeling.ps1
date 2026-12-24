@@ -147,7 +147,7 @@ function Koppel-Obs([string]$ObsMap = (Obs-Standaardmap), [switch]$ZetWebsocketA
     $let = @()
     if (-not $ObsExe -and -not (Test-Path -LiteralPath $ObsMap)) { $let += 'OBS staat niet op deze pc. Installeer OBS Studio (gratis, obsproject.com) en klik daarna opnieuw op OBS koppelen.' }
     elseif (-not (Test-Path -LiteralPath $ObsMap)) { $let += 'OBS is nog nooit gestart. Open OBS een keer, sluit het en klik dan opnieuw op OBS koppelen.' }
-    if (-not $opname.Map -and (Test-Path -LiteralPath $ObsMap)) { $let += 'Kliplab kon de opnamemap van OBS niet lezen. Kies hem zelf bij Instellingen > Mappen.' }
+    if (-not $opname.Map -and (Test-Path -LiteralPath $ObsMap)) { $let += 'Kliplab kon de opnamemap van OBS niet lezen. Kies hem zelf bij Instellingen > Mappen en programma''s.' }
     if (-not $ws.Aan) {
         if ($draait) { $let += 'De WebSocket-server van OBS staat uit. Sluit OBS en klik opnieuw op OBS koppelen, dan zet Kliplab hem aan.' }
         elseif (Test-Path -LiteralPath $ObsMap) { $let += 'De WebSocket-server van OBS staat uit (nodig voor de Live-check).' }
@@ -159,6 +159,28 @@ function Koppel-Obs([string]$ObsMap = (Obs-Standaardmap), [switch]$ZetWebsocketA
         ObsExe = $ObsExe; ObsDraait = $draait; Profiel = $opname.Profiel; OpnameMap = $opname.Map
         ReplayBuffer = $opname.ReplayBuffer; Websocket = $ws; WebsocketGewijzigd = $gewijzigd; LetOp = $let
     }
+}
+
+# Het wachtwoord dat de Live-check bewaart ('' als het er niet is, of als Windows het op dit account niet kan lezen).
+function Lees-LivecheckWachtwoord($cfg) {
+    if (-not $cfg -or -not $cfg.PasswordEnc) { return '' }
+    try { return [Net.NetworkCredential]::new('', (ConvertTo-SecureString ([string]$cfg.PasswordEnc) -ErrorAction Stop)).Password } catch { return '' }
+}
+# Moet OBS (opnieuw) gekoppeld worden? Geeft de reden in gewone taal, of '' als de Live-check bij OBS kan.
+# $ws = Lees-ObsWebsocket, $cfg = instellingen van de Live-check, $wachtwoord = Lees-LivecheckWachtwoord.
+# Alleen een bewaard wachtwoord is niet genoeg: OBS maakt dat zelf al aan, ook als de WebSocket-server nog uit staat.
+function Obs-KoppelReden($ws, $cfg, [string]$wachtwoord = '') {
+    $eerste = 'Eerste keer: klik op OBS koppelen, dan stelt Kliplab alles zelf in.'
+    if (-not $cfg) { return $eerste }
+    if ($ws -and $ws.Gevonden) {
+        if (-not $ws.Aan) { return 'De WebSocket-server van OBS staat uit, dus de Live-check kan OBS niet lezen. Sluit OBS en klik op OBS koppelen.' }
+        $poort = $(if ($cfg.ObsPort) { [int]$cfg.ObsPort } else { 4455 })
+        if ($poort -ne [int]$ws.Poort) { return ('OBS gebruikt poort {0}, de Live-check zoekt op poort {1}. Klik op OBS koppelen.' -f $ws.Poort, $poort) }
+        if (-not $ws.WachtwoordNodig) { return '' }
+        if ($wachtwoord -and $ws.Wachtwoord -and $wachtwoord -cne $ws.Wachtwoord) { return 'Het WebSocket-wachtwoord in OBS is veranderd. Klik op OBS koppelen.' }
+    }
+    if (-not $cfg.PasswordEnc) { return $eerste }
+    return ''
 }
 
 # Poort en wachtwoord in de Live-check zetten. Het wachtwoord wordt versleuteld met Windows (DPAPI, alleen dit account).

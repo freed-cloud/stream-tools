@@ -124,6 +124,8 @@ button:disabled{opacity:.5}
 .clip{padding:0;overflow:hidden}
 .clip video{display:block;width:100%;max-height:58vh;aspect-ratio:9/16;object-fit:contain;background:#000}
 .clip .geen-video{aspect-ratio:9/16;max-height:40vh;display:flex;align-items:center;justify-content:center;background:#000;color:var(--zacht);padding:20px;text-align:center;font-size:14px}
+.clip .video-fout{flex-direction:column;gap:12px;aspect-ratio:auto;min-height:200px}
+.clip .video-fout p{margin:0}
 .clip .binnen{padding:14px 14px 16px}
 .clip h2{font-size:17px;margin:0 0 6px;line-height:1.3;word-wrap:break-word}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}
@@ -291,17 +293,34 @@ function teken() {
   }
   for (const c of zicht) {
     const k = c.naam + '|' + c.versie + '|' + c.status;
-    lijst.appendChild(oud.get(k) && !bezigMet.has(c.naam) ? oud.get(k) : kaart(c));
+    const el = oud.get(k);
+    lijst.appendChild(el && !bezigMet.has(c.naam) && !linkOud(el, c.video) ? el : kaart(c));
   }
+}
+// Een videolink is 6 uur geldig. Blijft de app langer open, dan krijgt de kaart de nieuwe link (behalve als hij net speelt).
+// Vergeleken met de nieuwe link en niet met de klok van de telefoon, want die kan verkeerd staan.
+function linkTot(u) { const m = /[?&]tot=(\\d+)/.exec(u || ''); return m ? Number(m[1]) : 0; }
+function linkOud(el, nieuw) {
+  const v = el.querySelector('video');
+  if (!v) return !!nieuw;
+  return v.paused && linkTot(nieuw) - linkTot(v.src) > 3 * 3600 * 1000;
 }
 function chip(tekst, soort) { const s = document.createElement('span'); s.className = 'chip' + (soort ? ' ' + soort : ''); s.textContent = tekst; return s; }
 function knop(tekst, klasse, fn) { const b = document.createElement('button'); b.type = 'button'; b.textContent = tekst; if (klasse) b.className = klasse; b.addEventListener('click', fn); return b; }
+// Laadt een video niet, zeg dat dan in plaats van een zwart vlak. Vernieuwen haalt een nieuwe link op.
+function videoFout(v) {
+  const g = document.createElement('div'); g.className = 'geen-video video-fout';
+  const t = document.createElement('p'); t.textContent = navigator.onLine === false ? 'Geen internet, dus de video laadt niet.' : 'De video laadt niet.';
+  g.append(t, knop('Opnieuw laden', '', () => laad(true)));
+  v.replaceWith(g);
+}
 function kaart(c) {
   const d = document.createElement('article');
   d.className = 'kaart clip'; d.dataset.naam = c.naam; d.dataset.versie = c.versie; d.dataset.status = c.status;
   if (c.video) {
     const v = document.createElement('video');
     v.controls = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.preload = 'metadata'; v.src = c.video + '#t=0.1';
+    v.addEventListener('error', () => videoFout(v));
     d.appendChild(v);
   } else {
     const g = document.createElement('div'); g.className = 'geen-video'; g.textContent = 'Geen video (opslag staat nog niet aan).'; d.appendChild(g);
