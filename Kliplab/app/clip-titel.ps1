@@ -21,11 +21,14 @@ $script:TitelVul = @('uh', 'uhm', 'eh', 'ehm', 'ehh', 'hm', 'hmm', 'mm', 'mmm', 
 $script:TitelSterk = @('help', 'dood', 'wow', 'omg', 'boem', 'nooit', 'kapot', 'rennen', 'ren', 'schiet', 'schieten', 'nee', 'neee',
     'nooo', 'jaaa', 'wat', 'waarom', 'hoe', 'wie', 'stop', 'wacht', 'weg', 'snel', 'auto', 'gek', 'serieus', 'echt')
 
-# Een zin die hierop eindigt is niet af ("Het is een ultra hardcore server en"). De tweede lijst telt alleen als er
-# ook geen ! of ? achter staat ("Ga je mee of?" en "Waar ga je naar toe?" zijn wel af).
+# Een zin die hierop eindigt is niet af ("Het is een ultra hardcore server en."). De tweede lijst telt alleen als er
+# ook geen ! of ? achter staat ("Ga je mee of?" is wel af). Niet in de lijst: woorden waar een gewone zin op kan
+# eindigen ("Dan moet je erachter door.", "Zeg het maar.").
 $script:TitelNooitEind = @('de', 'omdat', 'doordat', 'zodat', 'terwijl', 'hoewel', 'want', 'mijn', 'onze', 'tussen')
-$script:TitelHalfEind = @('en', 'maar', 'of', 'als', 'een', 'het', 'dus', 'om', 'te', 'met', 'voor', 'bij', 'naar', 'door', 'tegen',
-    'zonder', 'jouw', 'zijn', 'haar', 'dan', 'toen', 'die', 'uh', 'uhm', 'eh', 'ehm')
+$script:TitelHalfEind = @('en', 'of', 'als', 'een', 'het', 'dus', 'te', 'met', 'naar', 'zonder', 'jouw', 'haar', 'die',
+    'uh', 'uhm', 'eh', 'ehm', 'zoals')
+# Past niet in een titel van een gezinsvriendelijk kanaal (staat wel gewoon in de ondertitels).
+$script:TitelNiet = '(?i)(?<!\p{L})(neuk|seks|porno)'
 
 # Vaste keuze per tekst (zelfde clip = zelfde keuze).
 function ClipTitel-Getal([string]$tekst) {
@@ -143,6 +146,19 @@ function ClipTitel-IsHalf($zin) {
     return (([string]$z.w).Trim() -notmatch '[!?]$' -and $script:TitelHalfEind -contains $eind)
 }
 
+# Is deze tekst af genoeg voor een titel? Op 41 echte clips (20 tot en met 24 december) waren alle 7 citaten zonder
+# . ! of ? aan het eind half of onzin ("Losgeslagen 25, net zoals", "Krik in die bek"). Ook niet af: een zin die
+# wegsterft ("Beetje net zoals..."), een streepje waar de spreker opnieuw begint ("Close the - raise the gate!") en
+# een woord dat in stukken is geknipt ("knock -out").
+function ClipTitel-IsAf([string]$tekst) {
+    $t = $tekst.Trim()
+    if ($t -notmatch '[.!?]$' -or $t -match ('(\.\.|' + [char]0x2026 + ')[!?]?$')) { return $false }
+    if ($t -match '\s-' -or $t -match $script:TitelNiet) { return $false }
+    $eind = ClipTitel-Vorm (@($t -split '\s+')[-1])
+    if ($script:TitelNooitEind -contains $eind) { return $false }
+    return ($t -match '[!?]$' -or $script:TitelHalfEind -notcontains $eind)
+}
+
 # De beste zinnen om als titel te gebruiken, de beste eerst. Elke zin: Tekst (al opgemaakt) en Score.
 function ClipTitel-Citaten($woorden, $kern) {
     $kl = @(@($kern) | ForEach-Object { ClipTitel-Vorm ([string]$_) } | Where-Object { $_ })
@@ -152,6 +168,7 @@ function ClipTitel-Citaten($woorden, $kern) {
         if (ClipTitel-IsHalf $zin) { continue }
         $ruw = @($zin | ForEach-Object { ([string]$_.w).Trim() })
         $tekst = ($ruw -join ' ').Trim()
+        if (-not (ClipTitel-IsAf $tekst)) { continue }
         $vormen = @($ruw | ForEach-Object { ClipTitel-Vorm $_ } | Where-Object { $_ })
         if ($vormen.Count -lt 2 -or $vormen.Count -gt 9) { continue }
         if ($tekst.Length -lt 8 -or $tekst.Length -gt 60) { continue }
@@ -287,4 +304,38 @@ function Kliplab-VervangOudeTitels([string]$map) {
         } catch { }
     }
     return $aantal
+}
+
+# Clips die al klaarstaan met een halve zin als titel ("Het is een ultra hardcore server en"): die krijgen een titel die
+# past bij de soort moment. Alleen titels die Kliplab zelf uit de clip haalde (tussen aanhalingstekens, met de emoji van
+# Kliplab erachter); een titel die je zelf typte blijft staan. De oude titel staat daarna in info.json (oudeTitel).
+# Of een zin slecht verstaan is, is achteraf niet te zien: dat stond niet in de gegevens van de clip.
+# $behalve: namen van clips die blijven zoals ze zijn (goedgekeurd of al gepost). Geeft per clip: Naam, Oud en Nieuw.
+function Kliplab-HerstelHalveTitels([string]$map, $behalve = @{}) {
+    if (-not $map -or -not (Test-Path -LiteralPath $map)) { return }
+    $emoji = @(@($script:TitelEmoji.Values) + 0x1F3AE | Select-Object -Unique | ForEach-Object { [regex]::Escape([char]::ConvertFromUtf32($_)) }) -join '|'
+    $gebruikt = $null
+    foreach ($f in @(Get-ChildItem -LiteralPath $map -Filter '* - tekst.txt' -File -ErrorAction SilentlyContinue | Sort-Object Name)) {
+        $naam = $f.Name -replace '\s-\stekst\.txt$', ''
+        if ($behalve -and $behalve.ContainsKey($naam)) { continue }
+        try {
+            $tekst = ([IO.File]::ReadAllText($f.FullName, [Text.Encoding]::UTF8)).Trim([char]0xFEFF)
+            $m = [regex]::Match($tekst, '^"([^"\r\n]+)" (?:' + $emoji + ')(?=\s|$)')
+            if (-not $m.Success -or (ClipTitel-IsAf $m.Groups[1].Value)) { continue }
+            # Zonder info.json is niet bekend wat er gebeurt: dan niets doen.
+            $ip = Join-Path $f.DirectoryName ($naam + ' - info.json')
+            if (-not (Test-Path -LiteralPath $ip)) { continue }
+            $info = [IO.File]::ReadAllText($ip, [Text.Encoding]::UTF8) | ConvertFrom-Json
+            if (-not $info) { continue }
+            if ($null -eq $gebruikt) { $gebruikt = Kliplab-GebruikteTitels $map }
+            $r = Kliplab-ClipTitel -Woorden @() -Kern @() -Game ([string]$info.game) -Soort (ClipTitel-Soort ([string]$info.soort) ([string]$info.keuze)) -Naam $naam -Gebruikt $gebruikt
+            $oud = $m.Value
+            $info | Add-Member -NotePropertyName oudeTitel -NotePropertyValue $oud -Force
+            $utf8 = New-Object System.Text.UTF8Encoding($false)
+            # Eerst de oude titel bewaren, dan pas de tekst: mislukt het bewaren, dan verandert er niets.
+            [IO.File]::WriteAllText($ip, ($info | ConvertTo-Json -Depth 4), $utf8)
+            [IO.File]::WriteAllText($f.FullName, ($r.Titel + $tekst.Substring($m.Length)), $utf8)
+            [pscustomobject]@{ Naam = $naam; Oud = $m.Groups[1].Value; Nieuw = $r.Titel }
+        } catch { }
+    }
 }

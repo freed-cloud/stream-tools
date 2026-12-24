@@ -225,3 +225,12 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 - Agents: deze run geen agent aangepast.
 - Pc: bereikbaar, maar er waren geen mappen gekoppeld. Niet nodig voor deze run.
 - Nog nooit bekeken: ict-portfolio. Volgende beurt: Kliplab, daarna een agent.
+
+## 2026-12-24 (run 21:09)
+
+- Project: Kliplab, zelfde branch en pull request (#67).
+- Pc: de clipsmap was na een vraag om toegang te lezen (alleen lezen). De titels van alle 41 klaarstaande clips met een citaat bekeken.
+- Gevonden: 10 van de 41 titels zijn niet af. Woorden met een streepje kregen een spatie ("knock -out", "Coastal B -shooting"), ook in de ondertitels, omdat `viraal.py` niet keek of Whisper een nieuw woord begon.
+- Veranderd: woorden worden weer heel, alleen afgemaakte zinnen worden een titel, en de 10 klaarstaande titels worden een keer hersteld zodra deze versie draait. De oude titel blijft in `info.json` staan.
+- Agents: deze run geen agent aangepast. Volgende beurt: een agent (Wekelijks streamplan of Socials), daarna Kliplab, daarna ict-portfolio (nog nooit bekeken).
+- Kon niet: Kliplab of git op de pc draaien (geen opdrachtregel).

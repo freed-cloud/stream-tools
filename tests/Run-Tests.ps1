@@ -2330,14 +2330,15 @@ Check ($ct3.Bron -eq 'soort' -and $ct3.Titel -notmatch '\*|zooi|tank|uh ja') "ge
 # Een halve zin is geen titel (24 december: "Het is een ultra hardcore server en").
 function Ct-Bron($w) { return (Kliplab-ClipTitel -Woorden $w -Kern @() -Game 'Arma Reforger' -Soort 'algemeen' -Naam 'half' -Gebruikt @{}).Bron }
 foreach ($z in 'Het is een ultra hardcore server en', 'Die tank rijdt achter de...', 'We rennen snel weg omdat', 'Hij schiet gewoon door het') { Check ((Ct-Bron @(Ct-Woorden $z 0)) -eq 'soort') "halve zin is geen titel: $z" }
-foreach ($z in 'Het is een ultra hardcore server', 'Gaan we schieten of?', 'Ik ben alweer dood man', 'Kijk uit achter je!') { Check ((Ct-Bron @(Ct-Woorden $z 0)) -eq 'citaat') "hele zin mag wel: $z" }
+foreach ($z in 'Die hond gaat helemaal tegen je', 'Beetje net zoals...', 'Close the - raise the gate!', 'We hebben een lekker knock -out.', 'Echt, ik neuk jou niet!') { Check ((Ct-Bron @(Ct-Woorden $z 0)) -eq 'soort') "niet af, dus geen titel: $z" }
+foreach ($z in 'Het is een ultra hardcore server.', 'Gaan we schieten of?', 'Ik ben alweer dood man.', 'Kijk uit achter je!', 'Wat een mooie knock-out!', 'Dan moet je erachter door.') { Check ((Ct-Bron @(Ct-Woorden $z 0)) -eq 'citaat') "hele zin mag wel: $z" }
 # Zoals maak-staand.ps1 het doet: de woorden uit viraal.py, met de clip van 10 tot 20 seconden.
-$cwAlle = @(Ct-Woorden 'Kom snel naar die grote brug' 9.4) + @(Ct-Woorden 'Daar rijdt een tank' 13) + @(Ct-Woorden 'Niemand heeft nog kogels' 16) + @(Ct-Woorden 'Straks gaan we allemaal kapot hier' 19.2)
+$cwAlle = @(Ct-Woorden 'Kom snel naar die grote brug' 9.4) + @(Ct-Woorden 'Daar rijdt een tank.' 13) + @(Ct-Woorden 'Niemand heeft nog kogels.' 16) + @(Ct-Woorden 'Straks gaan we allemaal kapot hier' 19.2)
 $cw = Clip-Woorden $cwAlle 10.0 20.0 2.0
 Check ($cw.Count -eq 15 -and $cw[0].w -eq 'naar' -and [Math]::Abs($cw[0].s - 2.0) -lt 0.01 -and $cw[0].p -eq 0.9) "woorden in de clip, met tijd en zekerheid ($($cw.Count))"
 foreach ($w in $cw) { $w.s = 2.0; $w.e = 2.1 }      # stiltes weggeknipt: aan de nieuwe tijden is geen pauze meer te zien
 $cz = @(ClipTitel-Citaten $cw @() | ForEach-Object { $_ })
-Check ($cz.Count -eq 2 -and (@($cz.Tekst | Sort-Object) -join '|') -ceq 'Daar rijdt een tank|Niemand heeft nog kogels') "na het wegknippen van stiltes: losse zinnen blijven los, half begin en eind vallen af ($(@($cz.Tekst) -join '|'))"
+Check ($cz.Count -eq 2 -and (@($cz.Tekst | Sort-Object) -join '|') -ceq 'Daar rijdt een tank.|Niemand heeft nog kogels.') "na het wegknippen van stiltes: losse zinnen blijven los, half begin en eind vallen af ($(@($cz.Tekst) -join '|'))"
 Check ((Ct-Bron (Clip-Woorden @(Ct-Woorden 'Daar rijdt een grote tank' 1 0.3) 0 9 0)) -eq 'soort') 'slecht verstaan in de echte woorden: geen titel'
 Check ((Clip-Woorden @() 0 9 0).Count -eq 0 -and (Clip-Woorden $null 0 9 0).Count -eq 0) 'geen woorden: lege lijst'
 # 25 clips van dezelfde soort zonder woorden: allemaal een andere titel, nooit de oude vaste titel.
@@ -2380,6 +2381,27 @@ Check (-not @($ctEerste | Where-Object { $_ -match '^Dit liep NIET goed af' }).C
 Check (-not @($ctTeksten | Where-Object { $_ -notmatch "`r`n`r`n#playingparentsnl #gamendeouders #armareforger`r`nRECLAME: nee`r`n$" }).Count) 'hashtags en andere regels blijven staan'
 Check ([IO.File]::ReadAllText((Join-Path (Join-Path $ctMap 'Gepost') 'Kliplab 2026-12-01 20-00-00 moment 01 - tekst.txt')).StartsWith('Weer een moment')) 'geposte clips blijven zoals ze zijn'
 Check ((Kliplab-VervangOudeTitels $ctMap) -eq 0) 'tweede keer: niets meer te doen'
+# Klaarstaande clips met een halve zin als titel (echte titels van 20 tot en met 24 december).
+$ctLach = [char]::ConvertFromUtf32(0x1F602)
+$ctZinnen = [ordered]@{
+    '01' = 'Het is een ultra hardcore server en'; '02' = 'Losgeslagen 25, net zoals'; '03' = 'Beetje net zoals...'; '04' = 'Coastal B -shooting.'
+    '05' = 'Ik ben een naked warrior.'; '06' = 'Can we have cash over?'; '07' = 'Krik in die bek'; '08' = 'Er staat erin'
+}
+foreach ($i in $ctZinnen.Keys) {
+    $b = 'Kliplab 2026-12-24 00-08-56 moment ' + $i
+    [IO.File]::WriteAllText((Join-Path $ctMap ($b + ' - tekst.txt')), ('"' + $ctZinnen[$i] + '" ' + $ctLach + "`r`n`r`n#playingparentsnl #armareforger`r`nRECLAME: nee`r`n"))
+    if ($i -ne '08') { [IO.File]::WriteAllText((Join-Path $ctMap ($b + ' - info.json')), '{"versie":2,"soort":"praten met anderen","score":88,"game":"Arma Reforger","twitch":{"van":"a","tot":"b"}}') }
+}
+# Zelf getypt (zonder de opmaak van Kliplab): blijft staan.
+[IO.File]::WriteAllText((Join-Path $ctMap 'Kliplab 2026-12-24 00-08-56 moment 09 - tekst.txt'), "Onze hond en`r`n`r`n#x`r`n")
+[IO.File]::WriteAllText((Join-Path $ctMap 'Kliplab 2026-12-24 00-08-56 moment 09 - info.json'), '{"soort":"praten met anderen"}')
+$ctH = @(Kliplab-HerstelHalveTitels $ctMap @{ 'Kliplab 2026-12-24 00-08-56 moment 07' = $true })
+Check ((@($ctH | ForEach-Object { $_.Naam.Substring($_.Naam.Length - 2) }) -join ',') -eq '01,02,03,04') "halve titels hersteld, hele zinnen, goedgekeurd, zelf getypt en zonder info blijven ($(@($ctH.Nieuw) -join ' / '))"
+$ctT1 = [IO.File]::ReadAllText((Join-Path $ctMap 'Kliplab 2026-12-24 00-08-56 moment 01 - tekst.txt'))
+Check ($ctT1.StartsWith($ctH[0].Nieuw + "`r`n`r`n#playingparentsnl #armareforger`r`nRECLAME: nee") -and $ctT1 -notmatch '"') 'halve titel weg, hashtags en andere regels blijven'
+$ctI1 = [IO.File]::ReadAllText((Join-Path $ctMap 'Kliplab 2026-12-24 00-08-56 moment 01 - info.json')) | ConvertFrom-Json
+Check ($ctI1.oudeTitel -eq ('"Het is een ultra hardcore server en" ' + $ctLach) -and $ctI1.score -eq 88 -and $ctI1.twitch.tot -eq 'b') 'oude titel bewaard in info.json, de rest ongewijzigd'
+Check (@(Kliplab-HerstelHalveTitels $ctMap @{ 'Kliplab 2026-12-24 00-08-56 moment 07' = $true }).Count -eq 0) 'halve titels: tweede keer niets meer te doen'
 Remove-Item -Recurse -Force $ctMap -ErrorAction SilentlyContinue
 
 $gr = Join-Path ([IO.Path]::GetTempPath()) 'kliplab-game-test'

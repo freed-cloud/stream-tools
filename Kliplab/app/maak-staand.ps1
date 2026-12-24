@@ -1335,6 +1335,25 @@ if ($AlleenFuncties) { return }   # alleen de functies laden (voor de tests)
 # Clips in de wachtrij die nog de oude vaste titel hebben ("Weer een moment uit de stream!") krijgen een eigen titel.
 if (-not $Proef) {
     try { $vt = Kliplab-VervangOudeTitels $socials; if ($vt) { Zeg ('Titels: ' + $vt + ' clip(s) in de wachtrij hadden nog de vaste titel en kregen een eigen titel.') } } catch { }
+    # Halve zinnen als titel: ook herstellen, maar niet bij clips die je al goedkeurde of die al online staan.
+    try {
+        $blijft = @{}
+        $tj = Join-Path $cfgMap 'telefoon.json'
+        $keurOk = $true
+        if (Test-Path -LiteralPath $tj) {
+            try {
+                $tk = Get-Content -LiteralPath $tj -Raw -Encoding UTF8 | ConvertFrom-Json
+                if ($tk -and $tk.Clips) { foreach ($p in $tk.Clips.PSObject.Properties) { if ([string]$p.Value.Status -eq 'goed') { $blijft[$p.Name] = $true } } }
+            } catch { $keurOk = $false }      # niet te lezen: volgende ronde weer
+        }
+        if ($keurOk) {
+            $gp = GameHerkenning-Gepost ''
+            foreach ($f in @(Get-ChildItem -LiteralPath $socials -Filter '* - tekst.txt' -File -ErrorAction SilentlyContinue)) {
+                if ($f.Name -match '(\d{4}-\d{2}-\d{2} \d{2}-\d{2}-\d{2}) moment (\d+)' -and $gp.ContainsKey(('{0} m{1:D2}' -f $Matches[1], [int]$Matches[2]))) { $blijft[($f.Name -replace '\s-\stekst\.txt$', '')] = $true }
+            }
+            foreach ($x in @(Kliplab-HerstelHalveTitels $socials $blijft)) { Zeg ('Titel hersteld: ' + $x.Naam + ' had een halve zin als titel ("' + $x.Oud + '"), nu: ' + $x.Nieuw) }
+        }
+    } catch { }
 }
 
 # =====================================================================================
