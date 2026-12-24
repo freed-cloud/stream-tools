@@ -175,3 +175,13 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 - Correctie op de vorige run: de volgorde in de wachtrij was niet de hoofdoorzaak. De wachtrij was leeg, want alle 169 clips wachtten op goedkeuring. Sinds 21 december is er niets gepost.
 - Veranderd: dat staat nu groot op Overzicht en in de meldingen; de clip-hulp meldt een nieuwe versie; overlappende clips gaan niet allebei online; Twitch-clips gaan niet meer verloren als Twitch zegt dat het te snel gaat.
 - Niet gedaan: het vinkje op de pc veranderen (automatisch posten zet Freddy zelf aan of uit).
+
+## 2026-12-24 (run 12:10)
+
+- Project: freed-cloud.github.io (freddydenhaan.com), voor het eerst. Branch `claude/verbeter-20261224-12`, pull request 16 in die repo.
+- Gevonden: sinds 20 december was de homepagina kapot door een vergeten aanhalingsteken. "Zo pak ik een probleem aan" stond onleesbaar in het Kliplab-blok. De handleiding ging nog over 1.23, en het privacybeleid noemde de verkeerde opslag (R2 in plaats van Workers KV).
+- Veranderd: hersteld, teksten en schermafbeeldingen naar 1.25, en een controle die bij elke pull request en voor elke upload kapotte pagina's tegenhoudt. De bewaker controleert nu ook de Kliplab-pagina en de terugpagina voor Instagram.
+- Kliplab: alleen de grootte van de download voor ondertitels verbeterd (1,6 GB in plaats van 0,5 GB).
+- Agents: deze run geen agent aangepast.
+- Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld; niet nodig voor deze taak), en de live site zelf openen vanuit deze omgeving.
+- Nog nooit bekeken: ict-portfolio, Factcheckbot (pull request 2 heeft conflicten met main), welkom-terug. Volgende beurt: Kliplab, daarna een agent.
