@@ -684,6 +684,39 @@ Check ((Get-ZwakReden ([pscustomobject]@{ keuze = 'rustig'; gesprek = '4' })) -e
 Check ((Get-ZwakReden ([pscustomobject]@{ keuze = 'direct'; claude = '3' })) -eq 'Claude gaf een 3 van 10') 'reden zwak: laag cijfer van Claude'
 Check ((Get-ZwakReden ([pscustomobject]@{ keuze = 'direct'; claude = '10' })) -like 'start en hoogtepunt*' -and (Get-ZwakReden $null) -eq '') 'reden zwak: anders de algemene reden, zonder gegevens leeg'
 Check ($zwak.ZwakReden -and -not @($all | ? Key -eq '2026-11-17 21-23-08 m09')[0].ZwakReden -and (@(Get-Checks $all) -match 'zwakke clips.*Waarom: 1 keer ')) 'clip en controle zeggen waarom hij zwak is'
+# Twee clips van hetzelfde moment (tijden van echte F9-clips van 22 december: ongeveer 5 seconden overlap).
+function Zet-Moment([string]$naam, [int]$score, [string]$van, [string]$tot) {
+    [IO.File]::WriteAllText((Join-Path $SocialsDir ($naam + ' - staand.mp4')), 'x'); [IO.File]::WriteAllText((Join-Path $SocialsDir ($naam + ' - tekst.txt')), "Test $naam`n`n#armareforger")
+    [IO.File]::WriteAllText((Join-Path $SocialsDir ($naam + ' - info.json')), (@{ score = $score; label = 'Goed'; twitch = @{ van = $van; tot = $tot } } | ConvertTo-Json))
+}
+$ovN = 'Kliplab 2026-12-22 23-21-29', 'Kliplab 2026-12-22 23-22-02', 'Kliplab 2026-12-22 23-22-18'
+Zet-Moment $ovN[0] 90 '2026-12-22T22:20:55.2Z' '2026-12-22T22:21:07.5Z'
+Zet-Moment $ovN[1] 60 '2026-12-22T22:21:02.5Z' '2026-12-22T22:21:12.5Z'
+Zet-Moment $ovN[2] 50 '2026-12-22T22:21:12.0Z' '2026-12-22T22:21:24.0Z'
+$ovA = @(Get-AllClips); $ovQ = @(Get-Queue $ovA).Key
+$ov2 = $ovA | ? Key -eq '2026-12-22 23-22-02'
+Check ($ovQ -contains '2026-12-22 23-21-29' -and $ovQ -notcontains '2026-12-22 23-22-02' -and $ov2.Probleem -match 'zelfde moment als .*23-21-29') 'overlap: alleen de sterkste in de wachtrij, de andere met reden bij Overgeslagen'
+Check ($ovQ -contains '2026-12-22 23-22-18') 'overlap: een halve seconde telt niet, en een overgeslagen clip houdt niets tegen'
+Check (@((Get-Checks $ovA) -match 'zelfde moment als').Count -eq 1) 'overlap: Controle van de wachtrij meldt het'
+Zet-Moment $ovN[0] 10 '2026-12-22T22:20:55.2Z' '2026-12-22T22:21:07.5Z'
+Check ((@(Get-Queue (Get-AllClips)).Key) -contains '2026-12-22 23-22-02') 'overlap: een zwakke clip houdt de andere niet tegen'
+Zet-Moment $ovN[0] 90 '2026-12-22T22:20:55.2Z' '2026-12-22T22:21:07.5Z'
+$ovT = Telefoon-Lees $script:TelefoonMap; $ovT.Aan = $true; $ovT.Map = $SocialsDir; (Telefoon-Clip $ovT $ovN[1]).Status = 'goed'; Telefoon-Bewaar $script:TelefoonMap $ovT
+$ovQ = @(Get-Queue (Get-AllClips)).Key
+Check ($ovQ -contains '2026-12-22 23-22-02' -and $ovQ -notcontains '2026-12-22 23-21-29') 'overlap: wat je zelf goedkeurt gaat voor'
+$ovT.Clips = [pscustomobject]@{}; Telefoon-Bewaar $script:TelefoonMap $ovT
+$script:Cfg.OverlapOverslaan = $false; Save-Cfg
+Check (@(@(Get-Queue (Get-AllClips)).Key | ? { $_ -like '2026-12-22 23-2*' }).Count -eq 3) 'overlap: uit te zetten'
+$script:Cfg.OverlapOverslaan = $true; Save-Cfg
+# "Pas posten na goedkeuring" aan: dan stond Kliplab stil met de melding "zet nieuwe clips klaar".
+$ovT.VoorPosten = $true; Telefoon-Bewaar $script:TelefoonMap $ovT
+$ovA = @(Get-AllClips); $ovN1 = Get-KeurWacht $ovA; $ovC = @(Get-Checks $ovA)
+Check ($ovN1 -gt 3 -and @($ovC -match 'wachten op je goedkeuring').Count -eq 1 -and $ovC[0] -match ('^' + $ovN1 + ' clip')) "keuren verplicht: Controle zegt in een regel dat $ovN1 clips op je goedkeuring wachten"
+Set-PostenZonderKeuren
+$ovA = @(Get-AllClips)
+Check ((Get-KeurWacht $ovA) -eq 0 -and @(Get-Queue $ovA).Key -contains '2026-12-22 23-21-29' -and (Telefoon-Lees $script:TelefoonMap).Aan) 'posten zonder keuren: clips weer in de wachtrij, keuren op de telefoon blijft aan'
+$ovT = Telefoon-Lees $script:TelefoonMap; $ovT.Aan = $false; Telefoon-Bewaar $script:TelefoonMap $ovT
+foreach ($n in $ovN) { Remove-Item -LiteralPath (Join-Path $SocialsDir ($n + ' - staand.mp4')), (Join-Path $SocialsDir ($n + ' - tekst.txt')), (Join-Path $SocialsDir ($n + ' - info.json')) }
 $script:Cfg.MinScore = 0; Save-Cfg
 Check ((@(Get-Queue (Get-AllClips)).Key -contains '2026-11-16 15-14-01 m01')) 'minimale score 0 = alles posten'
 $script:Cfg.MinScore = 30; Save-Cfg
@@ -1583,6 +1616,9 @@ Check (-not (Moet-UpdateVragen $u '1.7.2' $true) -and (Moet-UpdateVragen $u '1.7
 $nuU = [datetime]'2026-12-23 20:00'
 Check ((Is-UpdateTijd $nuU.AddHours(-6) $false $nuU) -and -not (Is-UpdateTijd $nuU.AddHours(-5) $false $nuU) -and (Is-UpdateTijd $nuU.AddHours(-1) $true $nuU)) 'elke 6 uur opnieuw kijken, na een mislukte poging na een uur'
 Check ((Get-UpdateRegel $u '1.6.0') -match '1\.6\.0.*1\.7\.2.*Nieuwe versie zoeken' -and (Get-UpdateRegel $null '1.6.0') -eq '') 'regel over de nieuwe versie (en geen regel als je bij bent)'
+$nuM = [datetime]'2026-12-24 12:00'
+Check ((Moet-UpdateMelden $u '' $nuM) -and (Moet-UpdateMelden $u '1.7.1;2026-12-24' $nuM) -and -not (Moet-UpdateMelden $u '1.7.2;2026-12-22' $nuM) -and (Moet-UpdateMelden $u '1.7.2;2026-12-21' $nuM) -and -not (Moet-UpdateMelden $null '' $nuM)) 'clip-hulp meldt een nieuwe versie een keer, en na 3 dagen weer'
+Check ((Lees-KliplabVersie (Join-Path (Join-Path $repo 'Kliplab') 'app')) -eq ([IO.File]::ReadAllText((Join-Path (Join-Path $repo 'Kliplab') 'versie.txt')).Trim())) 'clip-hulp leest de eigen versie'
 $script:UpdateRegel = Get-UpdateRegel $u '1.6.0'
 Check (@((Get-Checks @()) -match '1\.7\.2 staat klaar').Count -eq 1) 'Controle van de wachtrij zegt dat je Kliplab verouderd is'
 $script:UpdateRegel = ''
@@ -2060,6 +2096,15 @@ foreach ($i in 1..4) { [void](Invoke-TwitchClips 1) }
 Reload-State
 Check ([int](Get-State $sleutelY).twitchFouten -eq 3 -and -not (Get-State $sleutelY).twitch) 'fout van Twitch: geteld, na 3 keer niet meer geprobeerd'
 # Clips staan uit op het kanaal (403): stoppen, in het logboek met uitleg.
+Reload-State; foreach ($k in @($script:Done.Keys)) { $sk = Get-State $k; $sk.twitch = ''; $sk.twitchFouten = 0 }; Save-Status
+# Twitch zegt "te snel": even wachten en opnieuw; blijft het zo, dan stoppen zonder de clip een fout te geven.
+$twW = $script:TwitchWacht; $script:TwitchWacht = 0; $script:twSnel = 0
+$script:twAntwoord = { param($q) $script:twSnel++; if ($script:twSnel -eq 1) { $e = New-Object Exception 'Twitch: Request rate limited.'; $e.Data['Code'] = 429; throw $e }; [pscustomobject]@{ data = @([pscustomobject]@{ id = 'ClipSnel' }) } }
+Check ((Invoke-TwitchClips 1) -eq 1 -and $script:twSnel -eq 2) 'Twitch: te snel, na even wachten lukt dezelfde clip alsnog'
+$script:twSnel = 0; $script:twAntwoord = { param($q) $script:twSnel++; $e = New-Object Exception 'Twitch: Request rate limited.'; $e.Data['Code'] = 429; throw $e }
+$snel0 = Invoke-TwitchClips 100; Reload-State
+Check ($snel0 -eq 0 -and $script:twSnel -eq 2 -and @($script:Done.Keys | Where-Object { [int](Get-State $_).twitchFouten -gt 0 }).Count -eq 0) 'Twitch: blijft het te snel, dan stopt de ronde en telt het niet als fout van de clip'
+$script:TwitchWacht = $twW
 Reload-State; foreach ($k in @($script:Done.Keys)) { $sk = Get-State $k; $sk.twitch = ''; $sk.twitchFouten = 0 }; Save-Status
 $voor = $script:twPosts.Count
 $script:twAntwoord = { param($q) $e = New-Object Exception 'Twitch: clips are disabled'; $e.Data['Code'] = 403; throw $e }

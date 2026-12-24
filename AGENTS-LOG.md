@@ -168,3 +168,10 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 - Veranderd: elke 6 uur kijken, de nieuwe versie bovenin en bij Controle van de wachtrij, en Nieuwe versie zoeken in het menu Onderhoud. Geen melding in beeld tijdens een stream.
 - Agents: deze run geen agent aangepast.
 - Kon niet: de instellingen in AppData bekijken (mag niet), dus welke versie er nu precies staat en of keuren op de telefoon aan staat is niet bevestigd. Geen opdrachtregel op de pc.
+
+## 2026-12-24 (vraag van Freddy na de run van 00:26)
+
+- Project: Kliplab, branch `claude/verbeter-20261224-01`. Freddy gaf toegang om de Kliplab-gegevens op de pc te lezen. Bestanden met inloggegevens zijn niet geopend.
+- Correctie op de vorige run: de volgorde in de wachtrij was niet de hoofdoorzaak. De wachtrij was leeg, want alle 169 clips wachtten op goedkeuring. Sinds 21 december is er niets gepost.
+- Veranderd: dat staat nu groot op Overzicht en in de meldingen; de clip-hulp meldt een nieuwe versie; overlappende clips gaan niet allebei online; Twitch-clips gaan niet meer verloren als Twitch zegt dat het te snel gaat.
+- Niet gedaan: het vinkje op de pc veranderen (automatisch posten zet Freddy zelf aan of uit).
