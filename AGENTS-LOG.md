@@ -216,3 +216,12 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 - Veranderd: alleen hele, goed verstane zinnen worden een titel. Anders komt er een titel die past bij het soort moment. De ondertitels en de video veranderen niet.
 - Agents: deze run geen agent aangepast. Volgende beurt: een ander project (ict-portfolio of Factcheckbot, allebei nog nooit bekeken).
 - Kon niet: de clips op de pc nakijken (de pc was bereikbaar, maar er waren geen mappen gekoppeld).
+
+## 2026-12-24 (run 19:09)
+
+- Project: Factcheckbot, voor het eerst. Branch `claude/verbeter-20261224-19` in die repo, met alles van pull request 2 erin.
+- Gevonden: pull request 2 stond sinds oktober vast door conflicten. De bot las "Klopt helemaal niet" en "Klopt deels" als "Klopt", gaf ook zonder bronnen een oordeel, en de beloofde limiet per uur bestond niet.
+- Veranderd: opgelost, met 31 extra tests, en `AGENT-TAKEN.md` gemaakt.
+- Agents: deze run geen agent aangepast.
+- Pc: bereikbaar, maar er waren geen mappen gekoppeld. Niet nodig voor deze run.
+- Nog nooit bekeken: ict-portfolio. Volgende beurt: Kliplab, daarna een agent.
