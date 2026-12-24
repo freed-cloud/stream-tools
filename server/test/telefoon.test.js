@@ -23,7 +23,7 @@ async function sessie(env, email = 'streamer@voorbeeld.nl') {
 }
 function mp4(n = 2000, vul = 1) { const d = new Uint8Array(n).fill(vul); d.set([0, 0, 0, 24, 0x66, 0x74, 0x79, 0x70], 0); return d; }
 const info = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
-function upload(naam, token, data = mp4(), i = { titel: 'Dit ging NIET goed', stijl: 'chaos', score: 72, hook: 'Wie zag dit aankomen?' }) {
+function upload(naam, token, data = mp4(), i = { titel: 'Dit ging NIET goed', stijl: 'chaos', score: 72, hook: 'Wie zag dit aankomen?', nakijken: 'Eerst goed luisteren' }) {
   return new Request(`${base}/telefoon/clip?naam=${encodeURIComponent(naam)}`, { method: 'PUT', headers: { authorization: 'Bearer ' + token, 'content-type': 'video/mp4', 'x-kliplab-info': info(i) }, body: data });
 }
 const NAAM = 'Kliplab 2026-12-19 20-01-02 moment 03';
@@ -53,6 +53,7 @@ test('pc stuurt clip, telefoon ziet hem met afspeelbare link (ook in stukjes voo
   assert.equal(c.titel, 'Dit ging NIET goed');
   assert.equal(c.info.stijl, 'chaos');
   assert.equal(c.info.score, 72);
+  assert.equal(c.info.nakijken, 'Eerst goed luisteren');
   assert.ok(c.video.startsWith(base + '/telefoon/video?'));
   // Hele video zonder sessie (de link is ondertekend)
   const v = await route(get(c.video), env);

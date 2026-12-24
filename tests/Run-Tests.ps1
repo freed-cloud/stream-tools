@@ -695,6 +695,78 @@ Check ((Get-ZwakReden ([pscustomobject]@{ keuze = 'rustig'; gesprek = '4' })) -e
 Check ((Get-ZwakReden ([pscustomobject]@{ keuze = 'direct'; claude = '3' })) -eq 'Claude gaf een 3 van 10') 'reden zwak: laag cijfer van Claude'
 Check ((Get-ZwakReden ([pscustomobject]@{ keuze = 'direct'; claude = '10' })) -like 'start en hoogtepunt*' -and (Get-ZwakReden $null) -eq '') 'reden zwak: anders de algemene reden, zonder gegevens leeg'
 Check ($zwak.ZwakReden -and -not @($all | ? Key -eq '2026-11-17 21-23-08 m09')[0].ZwakReden -and (@(Get-Checks $all) -match 'zwakke clips.*Waarom: 1 keer ')) 'clip en controle zeggen waarom hij zwak is'
+"=================== Privélijst: wat niet vanzelf online mag ==================="
+# (Alleen neutrale testwoorden: deze repository is openbaar.)
+$pvMap = Join-Path ([IO.Path]::GetTempPath()) 'kliplab-prive-test'
+Remove-Item -Recurse -Force $pvMap -ErrorAction SilentlyContinue; New-Item -ItemType Directory -Force $pvMap | Out-Null
+Check (-not (Prive-Lees $pvMap).Aan) 'privélijst: zonder lijst staat de controle uit'
+[void](Prive-Bewaar $pvMap "# uitleg`n`nVakantie: camping, tent, caravan*, *weer`nViktor`nOud huis; Dorpsstraat 12`nVakantie: ijsje")
+$pv = Prive-Lees $pvMap
+Check ($pv.Aan -and $pv.Aantal -eq 8 -and @($pv.Groepen).Count -eq 2 -and @($pv.Groepen)[0].Naam -eq 'Vakantie') "privélijst: onderwerpen en losse woorden ($($pv.Aantal))"
+foreach ($z in 'Wij gaan naar de camping!', 'CAMPINGS', 'de cam ping was vol', 'twee tenten', 'een ijsje', 'bij het caravanpark', 'wat een hondenweer') { Check (@(Prive-Zoek $pv $z) -contains 'Vakantie') "gevonden: $z" }
+foreach ($z in 'dat zei Victor net', 'Viktór!', "Viktor' auto", 'in het oude huis', 'ons oudhuis', 'dorpsstraat 12 dus') {
+    $h = @(Prive-Zoek $pv $z); $verwacht = ($z -ne 'in het oude huis'); Check (($h.Count -eq 1 -and $h[0] -eq '') -eq $verwacht) "losse woorden, $(if ($verwacht) { 'gevonden' } else { 'andere vorm niet' }): $z"
+}
+foreach ($z in 'schiet hem neer bij de basis', 'weerstand is zinloos', 'potent', 'dorpsstraat 120', 'de intentie', '', 'pak de auto en rijd weg') { Check (@(Prive-Zoek $pv $z).Count -eq 0) "niet gevonden: $z" }
+Check (-not (Prive-Bewaar $pvMap (Prive-LeesTekst $pvMap)) -and (Prive-Lees $pvMap).Stempel -eq $pv.Stempel) 'privélijst: zonder wijziging bewaren verandert niets (goedkeuringen blijven gelden)'
+Check ((Prive-Sleutel 'C:/x/Kliplab 2026-12-20 20-06-50 moment 01 - staand.mp4') -eq '2026-12-20 20-06-50 moment 01' -and (Prive-Sleutel '/x/Replay 2026-12-20 20-06-50 - staand.mp4') -eq '2026-12-20 20-06-50') 'gesproken tekst: een naam per moment'
+
+# Beluisteren van clips die klaarstaan: nieuwste eerst, een per ronde, hooguit 3 keer proberen, geen lijst = niets doen.
+$pvS = Join-Path $pvMap 'clips'; $pvV = Join-Path $pvS 'Vandaag posten'; New-Item -ItemType Directory -Force $pvV | Out-Null
+$i = 0
+foreach ($n in 'Kliplab 2026-12-20 20-06-50 moment 01 - staand', 'Kliplab 2026-12-21 20-06-50 moment 02 - staand', 'Vandaag posten/1 - Iets') {
+    $f = Join-Path $pvS ($n + '.mp4'); [IO.File]::WriteAllText($f, 'xx'); $i++
+    $fi = Get-Item -LiteralPath $f; $fi.LastWriteTime = (Get-Date).AddDays(-10 + $i)
+}
+$script:pvGehoord = @()
+$pvL = { param($p) $script:pvGehoord += (Split-Path $p -Leaf); if ($p -match 'moment 02') { return $null }; if ($p -match 'moment 01') { return 'we stonden op de camping' }; return '' }
+$pvM = @(Prive-Mappen $pvS (Join-Path $pvMap 'Posten') '')
+$pvR = @(1..6 | ForEach-Object { Prive-LuisterKlaar -CfgMap $pvMap -Mappen $pvM -Luister $pvL })
+Check ($script:pvGehoord[0] -eq '1 - Iets.mp4' -and $pvR.Count -eq 5 -and @($pvR | Where-Object { $_.Gelukt }).Count -eq 2 -and @($script:pvGehoord -match 'moment 02').Count -eq 3) "beluisteren: nieuwste eerst, mislukt hooguit 3 keer ($($pvR.Count) keer)"
+$pc1 = Prive-Controleer $pvMap $pv (Join-Path $pvS 'Kliplab 2026-12-20 20-06-50 moment 01 - staand.mp4') 'Titel' 'Tekst' ''
+$pc2 = Prive-Controleer $pvMap $pv (Join-Path $pvS 'Kliplab 2026-12-21 20-06-50 moment 02 - staand.mp4') 'Titel' 'Tekst' ''
+$pc3 = Prive-Controleer $pvMap $pv (Join-Path $pvV '1 - Iets.mp4') 'Titel' 'Tekst' ''
+Check ($pc1.Soort -eq 'gevonden' -and $pc1.Reden -match 'gezegd \(Vakantie\)' -and $pc1.Reden -notmatch 'camping') 'gezegd: gevonden, met het onderwerp en zonder het woord'
+Check ($pc2.Soort -eq 'onbekend' -and $pc2.Reden -match 'lukte niet' -and $pc3.Soort -eq '') 'niet te beluisteren: zelf nakijken; niets gezegd: in orde'
+Check ((Prive-Controleer $pvMap $pv (Join-Path $pvV '1 - Iets.mp4') 'Naar de camping' '' '').Reden -match 'in de titel' -and (Prive-Controleer $pvMap $pv (Join-Path $pvV '1 - Iets.mp4') '' '' 'In de tent').Reden -match 'hooktekst') 'ook in de titel en de hooktekst'
+$vi1 = '{"gezegd":[{"s":3,"w":"camping"},{"s":12,"w":"hallo"},{"s":40,"w":"tent"}]}' | ConvertFrom-Json
+Check ((Prive-Gezegd $vi1 10 30) -eq 'hallo' -and $null -eq (Prive-Gezegd ('{"woorden":[]}' | ConvertFrom-Json) 0 30) -and (Prive-Gezegd ('{"gezegd":[]}' | ConvertFrom-Json) 0 30) -eq '') 'alleen wat in de clip valt; niet uitgeschreven is niet hetzelfde als stil'
+foreach ($f in Get-ChildItem (Join-Path $pvMap 'gesproken')) { $f.LastWriteTime = (Get-Date).AddDays(-40) }
+Remove-Item -LiteralPath (Join-Path $pvV '1 - Iets.mp4'); Prive-Opruimen $pvMap $pvM
+Check (@(Get-ChildItem (Join-Path $pvMap 'gesproken')).Count -eq 2) 'gesproken tekst van een clip die weg is wordt opgeruimd'
+Remove-Item -Recurse -Force $pvMap -ErrorAction SilentlyContinue
+
+# De wachtrij: alle clips onbekend = niets vanzelf; beluisterd en in orde = weer in de wachtrij; gevonden = Te keuren.
+$pvQ0 = @(Get-Queue @(Get-AllClips)).Count
+Check ($pvQ0 -gt 2) 'privélijst leeg: wachtrij zoals altijd'
+[void](Prive-Bewaar $script:TelefoonMap 'Vakantie: camping')
+$pvA = @(Get-AllClips)
+Check (@(Get-Queue $pvA).Count -eq 0 -and @($pvA | Where-Object { $_.Prive -eq 'onbekend' }).Count -ge $pvQ0 -and (Get-NakijkTekst $pvA) -match 'nog beluisterd') 'nog niet beluisterd: niets gaat vanzelf online'
+Check (@(@(Get-Checks $pvA) -match 'wordt nog beluisterd').Count -eq 0) 'Controle: een regel voor alles wat nog beluisterd wordt, niet per clip'
+foreach ($c in $pvA) { Prive-BewaarGesproken $script:TelefoonMap $c.Mp4 'gewoon een potje' }
+Check (@(Get-Queue @(Get-AllClips)).Count -eq $pvQ0) 'beluisterd en niets gevonden: alles weer in de wachtrij'
+$pvC = @(Get-Queue @(Get-AllClips) | Where-Object { $_.Bron -eq 'Socials' })[0]
+Prive-BewaarGesproken $script:TelefoonMap $pvC.Mp4 'toen op de camping'
+$pvA = @(Get-AllClips); $pvX = $pvA | Where-Object { $_.Key -eq $pvC.Key }
+Check ($pvX.Prive -eq 'gevonden' -and $pvX.Probleem -match 'privélijst.*Vakantie' -and $pvX.Nakijken -and -not (@(Get-Queue $pvA).Key -contains $pvC.Key) -and @(Get-Queue $pvA).Count -eq ($pvQ0 - 1)) 'gevonden: niet in de wachtrij, met de reden'
+$pvN = (Split-Path $pvC.Mp4 -Leaf) -replace ' - staand\.mp4$', ''
+[void](Telefoon-PcKeuze $script:TelefoonMap $SocialsDir $SocialsDir $pvN 'goed')
+Check (@(Get-Queue @(Get-AllClips)).Key -contains $pvC.Key) 'zelf goedgekeurd (keuren op de telefoon staat uit): mag online'
+Start-Sleep -Milliseconds 50
+[void](Prive-Bewaar $script:TelefoonMap "Vakantie: camping`ntent")
+Check (-not (@(Get-Queue @(Get-AllClips)).Key -contains $pvC.Key)) 'lijst veranderd na het goedkeuren: Kliplab vraagt het opnieuw'
+Reload-State; $pvSt = Get-State $pvC.Key; $pvOud = $pvSt | ConvertTo-Json
+Set-Prop $pvSt 'youtube' 'abc'; Set-Prop $pvSt 'instaPogingen' 1; Set-Prop $pvSt 'datum' (Get-Date -Format 'yyyy-MM-dd HH:mm'); Save-Status
+Check ($null -eq (Get-InstaHerkansing @(Get-AllClips))) 'staat hij al op YouTube: niet vanzelf nog naar Instagram'
+[void](Prive-Bewaar $script:TelefoonMap '')
+$pvH = Get-InstaHerkansing @(Get-AllClips)
+Check ($pvH -and $pvH.Key -eq $pvC.Key) 'zonder privélijst wel'
+Reload-State; $script:Done.Remove($pvC.Key); Save-Status
+Check (@(Get-Queue @(Get-AllClips)).Count -eq $pvQ0) 'lijst leeggemaakt: alles zoals het was'
+Remove-Item -Recurse -Force (Join-Path $script:TelefoonMap 'gesproken'), (Prive-Pad $script:TelefoonMap), (Telefoon-Pad $script:TelefoonMap) -ErrorAction SilentlyContinue
+$pvMs = [IO.File]::ReadAllText((Join-Path $repo 'Kliplab/app/maak-staand.ps1'))
+Check ($pvMs -match 'Prive-BewaarGesproken \$cfgMap \$doel' -and $pvMs -match 'Prive-LuisterKlaar -CfgMap \$cfgMap') 'maak-staand bewaart wat er gezegd wordt en beluistert clips die klaarstaan'
+
 # Twee clips van hetzelfde moment (tijden van echte F9-clips van 22 december: ongeveer 5 seconden overlap).
 function Zet-Moment([string]$naam, [int]$score, [string]$van, [string]$tot) {
     [IO.File]::WriteAllText((Join-Path $SocialsDir ($naam + ' - staand.mp4')), 'x'); [IO.File]::WriteAllText((Join-Path $SocialsDir ($naam + ' - tekst.txt')), "Test $naam`n`n#armareforger")

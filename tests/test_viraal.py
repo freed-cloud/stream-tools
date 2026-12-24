@@ -328,6 +328,29 @@ class EchtGeluid(unittest.TestCase):
         self.assertEqual(j["nakijken"], ["discriminatie"])
         self.assertEqual(j["woorden"][0]["w"], "k***********")      # het woord zelf gaat niet mee naar buiten
 
+    def test_gezegd_voor_de_privelijst(self):
+        # Ook wat in de ondertitels is afgeplakt staat er heel in, met de tijd in de opname.
+        woorden = os.path.join(self.map, "gezegd.json")
+        with open(woorden, "w", encoding="utf-8") as f:
+            json.dump([{"w": "camping", "s": 12.1, "e": 12.4, "p": 0.9}, {"w": "shit", "s": 12.5, "e": 12.8, "p": 0.9}], f)
+        env = dict(os.environ, KLIPLAB_TEST_WOORDEN=woorden)
+        verwacht = [{"s": 12.1, "w": "camping"}, {"s": 12.5, "w": "shit"}]
+        self.assertEqual(self.draai("--sterk", "--ondertitels", env=env)["gezegd"], verwacht)
+        self.assertEqual(self.draai("--luister", env=env), {"gezegd": verwacht})
+        self.assertNotIn("gezegd", self.draai("--sterk"))       # niet uitgeschreven: niet bekend
+
+    def test_luisteren_zonder_model_is_niet_stil(self):
+        # Lukt het uitschrijven niet, dan mag dat niet lijken op een clip waarin niets gezegd wordt.
+        j = self.draai("--luister", "--model", "bestaat-niet-xyz", env=dict(os.environ, HF_HUB_OFFLINE="1"))
+        self.assertIn("fout", j)
+        self.assertNotIn("gezegd", j)
+
+    def test_luisteren_video_zonder_geluid(self):
+        stil = os.path.join(self.map, "zonder-geluid.mp4")
+        subprocess.run([FFMPEG, "-y", "-v", "error", "-f", "lavfi", "-i", "color=black:s=64x64:d=2", stil], check=True)
+        r = subprocess.run([sys.executable, PAD, stil, "--luister", "--ffmpeg", FFMPEG], capture_output=True, text=True)
+        self.assertEqual(json.loads(r.stdout), {"gezegd": []}, r.stderr)
+
     def test_ondertitels_zonder_model_geeft_nette_fout(self):
         # Zonder internet of zonder faster-whisper: geen crash, wel een melding.
         env = dict(os.environ, HF_HUB_OFFLINE="1")

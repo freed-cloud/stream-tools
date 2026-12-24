@@ -511,7 +511,7 @@ def nakijken(tekst):
     return [soort for soort, patroon in NAKIJKEN if patroon.search(t)]
 
 
-# Wat er echt gezegd is, met de tijd: voor nakijken(). Gaat nooit naar buiten, ook niet naar info.json.
+# Wat er echt gezegd is, met de tijd: voor nakijken() en de privélijst. Gaat nooit naar buiten, ook niet naar info.json.
 ECHT_GEZEGD = []
 
 # Het model voor de ondertitels. Het grote verstaat Nederlands met spelgeluid erdoor veel beter dan het kleine;
@@ -586,6 +586,28 @@ def woorden_uit(segmenten):
     return woorden
 
 
+def schrijf_uit_of_test(x, a):
+    """De woorden met tijden en het gebruikte model. Vult ook ECHT_GEZEGD."""
+    test = os.environ.get("KLIPLAB_TEST_WOORDEN")       # alleen voor de tests: woorden uit een bestand
+    if not test:
+        return schrijf_uit_veilig(x, a.model, a.taal, a.prompt)
+    with open(test, encoding="utf-8") as f:
+        ruw = json.load(f)
+    ECHT_GEZEGD[:] = [(float(w["s"]), w["w"]) for w in ruw]
+    return [dict(w, w=plak_af(w["w"])) for w in ruw if not is_verzinsel(w["w"])], None
+
+
+def luister(x, a):
+    """Alleen uitschrijven wat er in een klare clip gezegd wordt."""
+    if len(x) < SR:
+        return {"gezegd": []}
+    try:
+        schrijf_uit_of_test(x, a)
+    except Exception as e:
+        return {"fout": ("%s: %s" % (type(e).__name__, e))[:300]}
+    return {"gezegd": [{"s": round(s, 2), "w": t} for s, t in ECHT_GEZEGD]}
+
+
 # ----------------------------------------------------------------------------- start
 def main():
     ap = argparse.ArgumentParser()
@@ -595,6 +617,7 @@ def main():
     ap.add_argument("--moment", default="")            # "begin,eind" in seconden vanaf het begin van het bestand
     ap.add_argument("--sterk", action="store_true")
     ap.add_argument("--ondertitels", action="store_true")
+    ap.add_argument("--luister", action="store_true")   # alleen uitschrijven wat er gezegd wordt (privélijst)
     ap.add_argument("--model", default=GROOT_MODEL)
     ap.add_argument("--taal", default="nl")
     ap.add_argument("--prompt", default="")
@@ -608,7 +631,11 @@ def main():
     try:
         x = lees_geluid(a.ffmpeg, a.video, S, duur if duur > 0 else 36000.0)
     except Exception as e:
+        if a.luister and b"does not contain any stream" in (getattr(e, "stderr", None) or b""):
+            print(json.dumps({"gezegd": []})); return       # video zonder geluid: er wordt niets gezegd
         print(json.dumps({"fout": "geluid lezen mislukt: %s" % str(e)[:200]})); return
+    if a.luister:
+        print(json.dumps(luister(x, a))); return
     if len(x) < SR:
         print(json.dumps({"fout": "te kort of geen geluid", "seconden": round(len(x) / SR, 1)})); return
 
@@ -640,18 +667,15 @@ def main():
     }
     if a.ondertitels:
         try:
-            test = os.environ.get("KLIPLAB_TEST_WOORDEN")       # alleen voor de tests: woorden uit een bestand
-            if test:
-                with open(test, encoding="utf-8") as f:
-                    ruw = json.load(f)
-                ECHT_GEZEGD[:] = [(float(w["s"]), w["w"]) for w in ruw]
-                woorden = [dict(w, w=plak_af(w["w"])) for w in ruw if not is_verzinsel(w["w"])]
-            else:
-                woorden, uit["ondertitel_model"] = schrijf_uit_veilig(x, a.model, a.taal, a.prompt)
+            woorden, model = schrijf_uit_of_test(x, a)
+            if model:
+                uit["ondertitel_model"] = model
             p0, p1 = plan["start"], plan["eind"]
             staart = an["interesse"][max(p0, p1 - 40):p1]
             uit["gesprek"] = gesprek_cijfer(woorden, an["laag"], an["hoog"], p0 / PER_SEC, p1 / PER_SEC,
                                             bool(staart) and max(staart) >= 0.25)
+            # Alles wat er gezegd is, voor de privélijst. maak-staand bewaart het alleen op deze pc (prive-controle.ps1).
+            uit["gezegd"] = [{"s": round(S + s, 2), "w": t} for s, t in ECHT_GEZEGD]
             uit["nakijken"] = nakijken(" ".join(t for s, t in ECHT_GEZEGD if p0 / PER_SEC - 1 <= s <= p1 / PER_SEC + 1))
             uit["woorden"] = [dict(w, s=round(S + w["s"], 2), e=round(S + w["e"], 2)) for w in woorden]
         except Exception as e:

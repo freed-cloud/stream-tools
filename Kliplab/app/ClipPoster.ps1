@@ -123,7 +123,7 @@ if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'kluis.ps1')) { . (Join-Path
 # Twitch-clips: wanneer gebeurde een moment, en in welke opgeslagen uitzending zit het.
 . (Join-Path $PSScriptRoot 'twitch-clips.ps1')
 # Clips keuren op je telefoon: welke clips zijn goedgekeurd of afgekeurd (telefoon.json in de Kliplab-gegevensmap).
-. (Join-Path $PSScriptRoot 'telefoon.ps1')
+. (Join-Path $PSScriptRoot 'telefoon.ps1')   # laadt ook prive-controle.ps1 (je privélijst)
 $script:TelefoonMap = $(if ($env:CLIPPOSTER_TESTROOT) { Join-Path (Join-Path $env:CLIPPOSTER_TESTROOT 'AppData') 'Kliplab' } else { Join-Path $env:APPDATA 'Kliplab' })
 
 function Write-Log([string]$t) {
@@ -820,6 +820,8 @@ function New-Clip {
         Key = ''; Game = ''; Title = ''; Text = ''; Mp4 = ''; Txt = ''; Bron = ''; Nr = 0
         Probleem = ''; MuziekNodig = $false; Gepost = $false; TikTok = $false; YouTubeId = ''; Instagram = $false
         Score = -1; Label = ''; Soort = ''; Hook = ''; Zwak = $false; ZwakReden = ''; Conclusie = ''
+        # Eerst zelf nakijken (Nakijken = de reden), en of dat door je privélijst komt: 'gevonden' of 'onbekend' (zie prive-controle.ps1).
+        Nakijken = ''; Prive = ''
         # Uit de .txt (zie Split-Stuurregels): niet meer posten na Tot, reclame ja/nee, en wanneer hij klaarkwam.
         Tot = $null; Reclame = $false; ReclameRegel = $null; Merk = ''; Toegevoegd = [datetime]::MinValue
         # Wanneer het moment echt gebeurde (UTC, uit info.json), en of je de clip zelf hebt goedgekeurd (zie Set-Overlap).
@@ -976,6 +978,7 @@ function Get-AllClips {
 
     $profiel = Get-KanaalProfiel
     $tel = Telefoon-Lees $script:TelefoonMap
+    $prive = Prive-Lees $script:TelefoonMap
     foreach ($c in $list) {
         $s = Get-State $c.Key
         $c.YouTubeId = [string]$s.youtube
@@ -995,18 +998,47 @@ function Get-AllClips {
             if ($min -gt 0 -and $c.Score -ge 0 -and ($c.Score -lt $min -or $c.Label -eq 'Zwak') -and -not $c.Gepost) { $c.Zwak = $true; $c.ZwakReden = Get-ZwakReden $info }
             # Een uitspraak die je eerst zelf moet horen: ook met een hoge score, en ook als de minimale score op 0 staat.
             $nk = Get-NakijkReden $info
-            if ($nk -and -not $c.Gepost) { $c.Zwak = $true; $c.ZwakReden = $nk }
+            if ($nk -and -not $c.Gepost) { $c.Zwak = $true; $c.ZwakReden = $nk; $c.Nakijken = $nk }
         }
         # Clips keuren op je telefoon: goedgekeurd = mag (ook met een lage score), afgekeurd of nog niet gekeurd = wacht.
         if (-not $c.Gepost -and $c.Bron -eq 'Socials') {
             $tn = ((Split-Path $c.Mp4 -Leaf) -replace '\s*-\s*staand\.mp4$', '')
-            if (Telefoon-IsGoed $tel $tn) { $c.Goed = $true; $c.Zwak = $false; $c.ZwakReden = '' }
+            # (Een clip om eerst zelf na te kijken kun je ook goedkeuren als keuren op de telefoon uit staat.)
+            $pg = $tel.Clips.PSObject.Properties[$tn]
+            if ((Telefoon-IsGoed $tel $tn) -or ($c.Nakijken -and $pg -and [string]$pg.Value.Status -eq 'goed')) { $c.Goed = $true; $c.Zwak = $false; $c.ZwakReden = ''; $c.Nakijken = '' }
             elseif (-not $c.Probleem) { $rd = Telefoon-Reden $tel $SocialsDir $tn; if ($rd) { $c.Probleem = $rd } }
         }
+        if ($prive.Aan) { Set-Prive $c $prive $tel }
         Set-KanaalRegels $c $profiel
     }
     if ([bool]$script:Cfg.OverlapOverslaan) { Set-Overlap $list }
     return $list.ToArray()
+}
+
+# Je privélijst toepassen: staat er iets van in de clip, dan gaat hij niet vanzelf online en staat hij bij Te keuren. Ook niet
+# als Kliplab nog niet weet wat er gezegd wordt. Goedgekeurd na de laatste wijziging van de lijst: dan mag hij.
+function Set-Prive($c, $lijst, $tel) {
+    if (-not $c.Mp4) { return }
+    foreach ($n in @((Get-OriginalName $c.Key), ((Split-Path $c.Mp4 -Leaf) -replace '\s*-\s*staand\.mp4$', ''))) {
+        if (Prive-IsGoed $tel $n $lijst) { $c.Goed = $true; return }
+    }
+    $r = Prive-Controleer $script:TelefoonMap $lijst $c.Mp4 $c.Title $c.Text $c.Hook
+    if (-not $r.Soort) { return }
+    if ($c.Gepost -and $r.Soort -ne 'gevonden') { return }
+    $c.Prive = $r.Soort
+    if ($c.Gepost) { return }   # staat al online; Kliplab zet hem dan niet ook nog vanzelf op Instagram of Twitch
+    $c.Goed = $false
+    if ($r.Reden -like 'eerst zelf*') { $c.Nakijken = $r.Reden }
+    if (-not $c.Probleem -or ($c.Nakijken -and $c.Probleem -eq 'wacht op je goedkeuring')) { $c.Probleem = $r.Reden }
+}
+# Hoeveel clips moet je eerst zelf nakijken, en hoeveel worden er nog beluisterd?
+function Get-NakijkTekst($all) {
+    $n = @($all | Where-Object { -not $_.Gepost -and $_.Nakijken }).Count
+    $l = @($all | Where-Object { -not $_.Gepost -and $_.Prive -eq 'onbekend' -and -not $_.Nakijken }).Count
+    $t = ''
+    if ($n) { $t += (' {0} clip(s) moet je eerst zelf nakijken (Clips > Te keuren).' -f $n) }
+    if ($l) { $t += (' {0} clip(s) worden nog beluisterd voor je privélijst; laat de clip-hulp aan staan.' -f $l) }
+    return $t
 }
 
 # Welk deel (0 tot 1) van de kortste van twee clips zit ook in de andere? 0 = geen overlap of tijd onbekend.
@@ -1193,6 +1225,7 @@ function Get-Checks($all) {
     if ([string]$script:UpdateRegel) { $msgs.Add([string]$script:UpdateRegel) }
     $kw = Get-KeurWacht $all
     if ($kw) { $msgs.Add((Get-KeurWachtTekst $kw)) }
+    $nt = (Get-NakijkTekst $all).Trim(); if ($nt) { $msgs.Add($nt) }
     # Volgorde in Vandaag posten: oplopende nummers moeten ook oud-naar-nieuw zijn.
     $v = @($all | Where-Object { $_.Bron -eq 'Vandaag posten' -and $_.Nr -gt 0 } | Sort-Object Nr)
     for ($i = 1; $i -lt $v.Count; $i++) {
@@ -1204,7 +1237,7 @@ function Get-Checks($all) {
     foreach ($g in (@($all | Where-Object { $_.Bron -eq 'Vandaag posten' }) | Group-Object Key | Where-Object { $_.Count -gt 1 })) {
         $msgs.Add(('Vandaag posten: hetzelfde moment staat er {0} keer in ({1}). Haal er een weg; er wordt er maar één gepost.' -f $g.Count, (($g.Group | ForEach-Object { Split-Path $_.Mp4 -Leaf }) -join ', ')))
     }
-    foreach ($c in ($all | Where-Object { $_.Probleem -and [string]$_.Probleem -ne 'wacht op je goedkeuring' })) { $msgs.Add(('Overgeslagen: {0} ({1})' -f (Split-Path $c.Mp4 -Leaf), $c.Probleem)) }
+    foreach ($c in ($all | Where-Object { $_.Probleem -and [string]$_.Probleem -ne 'wacht op je goedkeuring' -and -not ($_.Prive -eq 'onbekend' -and -not $_.Nakijken) })) { $msgs.Add(('Overgeslagen: {0} ({1})' -f (Split-Path $c.Mp4 -Leaf), $c.Probleem)) }
     foreach ($l in @(Get-LosseBestanden $SocialsDir $GepostDir)) { $msgs.Add($l) }
     $m = @($all | Where-Object { $_.MuziekNodig -and -not $_.Gepost })
     if ($m.Count) { $msgs.Add(('{0} clips van een stream met slecht geluid worden overgeslagen tot er muziek onder zit (Clips > Hele wachtrij > Muziek onder clips zetten).' -f $m.Count)) }
@@ -2010,6 +2043,7 @@ function Get-InstaHerkansing($all, [string]$behalve = '', [datetime]$nu = (Get-D
         if (-not [string]$s.youtube -or [string]$s.instagram) { continue }
         $p = [int]$s.instaPogingen
         if ($p -lt 1 -or $p -ge $script:InstaMaxPogingen) { continue }
+        if ([string]$c.Prive) { continue }   # iets van je privélijst: niet vanzelf
         if ([string]$s.datum -lt $grens) { continue }
         if (-not $c.Mp4 -or -not (Test-Path -LiteralPath $c.Mp4)) { continue }
         return $c
@@ -2300,7 +2334,7 @@ function Invoke-TwitchClipsRonde([int]$max) {
     try { $vids = @((Invoke-TwitchApi 'Get' '/videos' ([ordered]@{ user_id = [string]$k.UserId; type = 'archive'; first = 100 })).data) }
     catch { Write-Log ('Twitch: opgeslagen uitzendingen ophalen lukte niet: ' + $_.Exception.Message); return 0 }
     # Oudste eerst: die uitzending verdwijnt het eerst. (Get-AllClips geeft elk moment maar een keer.)
-    $kand = @(Get-AllClips | Where-Object { $_.Key -match '^\d{4}-\d{2}-\d{2} \d{2}-\d{2}-\d{2}( m\d+)?$' -and -not $_.Zwak } | Sort-Object Key)
+    $kand = @(Get-AllClips | Where-Object { $_.Key -match '^\d{4}-\d{2}-\d{2} \d{2}-\d{2}-\d{2}( m\d+)?$' -and -not $_.Zwak -and -not $_.Prive } | Sort-Object Key)
     $gemaakt = 0
     foreach ($c in $kand) {
         if ($gemaakt -ge $max) { break }
@@ -2404,7 +2438,7 @@ function Invoke-AutoPost {
     if (-not $q.Count) {
         $zw = @($all | Where-Object { $_.Zwak -and -not $_.Gepost -and -not $_.Probleem }).Count
         $extraZwak = ''; if ($zw) { $extraZwak = (' ({0} zwakke clips overgeslagen: die kun je met de hand posten.)' -f $zw) }
-        $extraZwak += (Get-GeenGameTekst $all)
+        $extraZwak += (Get-GeenGameTekst $all) + (Get-NakijkTekst $all)
         # Er staan wel clips, maar ze wachten op goedkeuring: zeg dat eerst, en niet "zet nieuwe clips klaar".
         $wachtTel = Get-KeurWacht $all
         $kop = $(if ($wachtTel) { 'er wordt niets gepost' } else { 'wachtrij leeg' })
@@ -4579,8 +4613,16 @@ function Prepare-TikTok($c) {
 # Deze functies verwachten dat het venster Set-Status, Refresh-List en Get-Selected heeft (de Clip-poster
 # zelf, of de pagina Posten in Kliplab).
 $HandleidingUrl = 'https://freddydenhaan.com/clip-poster/handleiding.html'
+# Zelf posten van een clip waar iets van je privélijst in zit (of in de titel of tekst die je net typte): eerst vragen.
+function Vraag-Prive($c, [string]$extra = '') {
+    $r = $(if ($c.Prive -and $c.Nakijken) { [string]$c.Nakijken } elseif ($c.Prive -eq 'gevonden') { 'eerst zelf nakijken: iets van je privélijst' } elseif ($c.Prive) { 'nog niet beluisterd voor je privélijst' } else { '' })
+    if (-not $r -and $extra) { $o = @(Prive-Zoek (Prive-Lees $script:TelefoonMap) $extra); if ($o.Count) { $r = 'in de titel of tekst staat iets van je privélijst' + $(if ($o[0]) { ' (' + ((@($o) | Where-Object { $_ }) -join ', ') + ')' } else { '' }) } }
+    if (-not $r) { return $true }
+    return ([System.Windows.Forms.MessageBox]::Show(('Let op: ' + $r + '. Toch posten?'), 'Privélijst', 'YesNo', 'Warning') -eq 'Yes')
+}
 function Invoke-PostTikTok {
     $c = Get-Selected; if (-not $c) { return }
+    if (-not (Vraag-Prive $c)) { return }
     if (Test-TikTokGekoppeld) {
         if (Show-TikTokPost $c) {
             if ($c.Gepost) { try { Move-ToGepost $c; Set-Status ('Op TikTok gezet. Klaar en verplaatst naar ' + $GepostDir) } catch { Set-Status 'Op TikTok gezet.' } } else { Set-Status 'Op TikTok gezet. Nog niet op YouTube, dus hij blijft in de wachtrij.' }
@@ -4589,7 +4631,7 @@ function Invoke-PostTikTok {
     }
     Prepare-TikTok $c; Set-Status 'Tekst staat op je klembord en de video is geselecteerd in Verkenner. Sleep de video naar TikTok en plak de tekst (Ctrl+V).'
 }
-function Invoke-PostInsta { $c = Get-Selected; if ($c) { [void](Show-InstaPost $c); Refresh-List } }
+function Invoke-PostInsta { $c = Get-Selected; if ($c -and (Vraag-Prive $c)) { [void](Show-InstaPost $c); Refresh-List } }
 function Invoke-Socials { Show-Socials; Refresh-List }
 function Invoke-TikTokKlaar {
     $c = Get-Selected; if (-not $c) { return }
@@ -4848,6 +4890,47 @@ function Show-TelefoonKeuren {
     })
     & $ververs
     [void]$d.ShowDialog($form)
+}
+# Je privélijst invullen. Staat alleen op deze pc (prive-woorden.txt), dus niet bij de andere instellingen.
+function Show-Privelijst {
+    $d = New-Object System.Windows.Forms.Form
+    if (Get-Command Kliplab-DonkereTitel -ErrorAction SilentlyContinue) { Kliplab-DonkereTitel $d }
+    $d.Text = 'Privélijst - Kliplab'
+    $d.StartPosition = 'CenterParent'; $d.FormBorderStyle = 'FixedDialog'; $d.MaximizeBox = $false; $d.MinimizeBox = $false
+    $d.BackColor = $Kleur.Bg; $d.ForeColor = $Kleur.Text; $d.Font = $Letter.Body
+    $cd = New-Card $d 16 16 668 480
+    $null = New-Lbl $cd 'Wat niet vanzelf online mag' 20 14 $Letter.Big $Kleur.Text
+    $u = New-Lbl $cd ('Zet hier namen, woorden en onderwerpen neer. Hoort of leest Kliplab er een in een clip, titel of hooktekst, dan gaat die clip niet ' +
+        'vanzelf online en staat hij bij Clips > Te keuren. Per regel een woord, of een onderwerp met woorden erachter:' + "`r`n" +
+        'Vakantie: camping, tent, caravan*' + "`r`n" +
+        'Met een * telt ook alles mee wat ervoor of erachter vastzit (caravan* vindt ook caravanpark).' + "`r`n" +
+        'De lijst blijft op deze pc. Ben je live? Open dit venster dan niet in beeld.') 20 52 $Letter.Body $Kleur.Muted
+    $u.MaximumSize = New-Object System.Drawing.Size(628, 0); $u.AutoSize = $true
+    $y = $u.Bottom + 14
+    $tb = New-Object System.Windows.Forms.TextBox
+    $tb.Multiline = $true; $tb.ScrollBars = 'Vertical'; $tb.AcceptsReturn = $true
+    $tb.Location = New-Object System.Drawing.Point(20, $y); $tb.Size = New-Object System.Drawing.Size(628, 230)
+    $tb.BackColor = $Kleur.Input; $tb.ForeColor = $Kleur.Text; $tb.BorderStyle = 'FixedSingle'; $tb.Font = $Letter.Body
+    $tb.Text = ((Prive-LeesTekst $script:TelefoonMap) -replace "`r?`n", "`r`n")
+    $cd.Controls.Add($tb)
+    $cd.Height = $tb.Bottom + 20
+    $btnBewaar = New-Btn $d 'Bewaren' 384 ($cd.Bottom + 16) 140 40 $Kleur.Accent $null
+    $btnDicht = New-Btn $d 'Annuleren' 544 ($cd.Bottom + 16) 140 40 $Kleur.Card $null
+    $d.ClientSize = New-Object System.Drawing.Size(700, ($cd.Bottom + 72))
+    $btnDicht.Add_Click({ $d.Close() })
+    $btnBewaar.Add_Click({
+        try {
+            if (Prive-Bewaar $script:TelefoonMap $tb.Text) { Write-Log ('Privélijst bewaard: ' + (Get-PriveTekst)) }
+            $d.Close()
+        } catch { [System.Windows.Forms.MessageBox]::Show(('Bewaren lukte niet: ' + $_.Exception.Message), 'Privélijst') | Out-Null }
+    })
+    $tb.Select(0, 0)
+    [void]$d.ShowDialog($form)
+}
+function Get-PriveTekst {
+    $n = [int](Prive-Lees $script:TelefoonMap).Aantal
+    if (-not $n) { return 'staat uit (nog niets ingevuld)' }
+    return ('aan, {0} {1}' -f $n, $(if ($n -eq 1) { 'woord' } else { 'woorden' }))
 }
 function Show-Telefoon {
     $topic = [string]$script:Cfg.NtfyTopic
@@ -5240,6 +5323,7 @@ function Start-YouTube($c, [bool]$thenTikTok) {
     }
     if (-not $txtTitle.Text.Trim()) { [System.Windows.Forms.MessageBox]::Show('Vul een titel in.') | Out-Null; return }
     try { $token = Get-AccessToken } catch { Set-Status ('Inloggen mislukt: ' + $_.Exception.Message); return }
+    if (-not $c.Prive -and -not (Vraag-Prive $c ($txtTitle.Text + "`n" + $txt.Text))) { return }
     $privacy = $privacyMap[[string]$cmbPrivacy.SelectedItem]
     $script:Cfg.Privacy = $privacy; Save-Cfg
     $meta = New-UploadMeta $txtTitle.Text $txt.Text $privacy $c

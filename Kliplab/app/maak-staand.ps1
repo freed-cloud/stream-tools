@@ -46,6 +46,7 @@ try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::
 . (Join-Path $PSScriptRoot 'twitch-clips.ps1')      # wanneer gebeurde het moment (voor de Twitch-clip)
 . (Join-Path $PSScriptRoot 'game-tekst.ps1')        # tekstlezer van Windows (voor de menu-check)
 . (Join-Path $PSScriptRoot 'menu-herkenning.ps1')   # PS5-menu of laadscherm in beeld: geen clip
+. (Join-Path $PSScriptRoot 'prive-controle.ps1')    # je privélijst: wat er in de clip gezegd wordt bewaren
 # (KLIPLAB_TESTROOT is alleen voor testen: dan staan alle mappen daaronder.)
 if ($env:KLIPLAB_TESTROOT) {
     $v = Join-Path $env:KLIPLAB_TESTROOT 'Videos'
@@ -1207,6 +1208,18 @@ function Vraag-Viraal([string]$pad, [double]$start, [double]$eind, $mi, [string]
     if ($j.ondertitel_fout) { Zeg ('  Ondertitels lukten niet: ' + [string]$j.ondertitel_fout + ' (de clip komt er zonder ondertitels).') }
     return $j
 }
+# Alleen luisteren naar een clip die al klaarstaat (voor je privélijst). '' = er wordt niets gezegd, $null = lukte niet.
+function Luister-Clip([string]$pad) {
+    if (-not $script:py -or -not (Test-Path -LiteralPath $viraalScript)) { return $null }
+    $env:HF_HUB_DISABLE_SYMLINKS_WARNING = '1'; $env:HF_HUB_DISABLE_TELEMETRY = '1'; $env:PYTHONIOENCODING = 'utf-8'
+    $arg = @('-E', '-P', $viraalScript, $pad, '--luister', '--ffmpeg', $Ffmpeg, '--model', $whisperModel, '--taal', 'nl')
+    if ($whisperPrompt) { $arg += @('--prompt', $whisperPrompt) }
+    $r = Start-Tool $script:py $arg '' 3600
+    $j = $null
+    try { $m = [regex]::Match([string]$r.Uit, '\{[\s\S]*\}'); if ($m.Success) { $j = $m.Value | ConvertFrom-Json } } catch { }
+    if (-not $j -or $j.fout) { if ($j) { Zeg ('  Beluisteren lukte niet: ' + [string]$j.fout) }; return $null }
+    return (Prive-Gezegd $j 0 ([double]::MaxValue))
+}
 # Viraal-score van 0 tot 100: begint de clip sterk, hoe groot is het hoogtepunt, wordt er gepraat,
 # is de lengte goed, en (met een Claude-sleutel) het cijfer van Claude. -1 = onbekend.
 function Bereken-Score($vi, $oordeel) {
@@ -1422,6 +1435,15 @@ foreach ($m in @($f9Map, $aiMap, (Join-Path $aiMap '_Originelen'), $opnameMap)) 
 foreach ($n in @($opnieuw.Keys)) {
     if (-not $gezien.ContainsKey($n)) { Zeg ('Opnieuw maken kan niet: het origineel van ' + $n + ' is niet gevonden. De clip blijft zoals hij was.'); Klaar-Opnieuw $n }
 }
+# Een paar woorden die Whisper helpen de juiste namen te schrijven.
+$whisperPrompt = ''
+$gameNamen = @(); try { $gameNamen = @($cfg.Games | Where-Object { $_ } | ForEach-Object { [string]$_ }) } catch { }
+if ($kanaal -or $gameNamen.Count) {
+    $whisperPrompt = 'Gamestream'
+    if ($kanaal) { $whisperPrompt += ' van ' + $kanaal }
+    if ($gameNamen.Count) { $whisperPrompt += '. ' + ($gameNamen -join ', ') }
+    $whisperPrompt += '.'
+}
 if ($nieuw.Count -eq 0) {
     Zeg-Eenmalig 'Staande clips: alles is bij.'
     # Niets te maken: clips die al klaarstaan een keer nakijken op menu, wachtrij en landkaart (een paar per ronde).
@@ -1430,6 +1452,15 @@ if ($nieuw.Count -eq 0) {
         foreach ($x in @(Menu-ControleerKlaar -Socials $socials -Ffmpeg $Ffmpeg -Werk $werk -KlaarPad (Join-Path $hulp 'menu-nagekeken.txt') -Gepost (GameHerkenning-Gepost ''))) {
             Zeg ('  Nagekeken: ' + $x.Naam + ' gaat niet vanzelf online (' + $x.Wat + '; viraal-score was ' + $x.Score + ', nu 40). Zelf goedkeuren kan wel.')
         }
+        # Staat er iets op je privélijst, dan ook beluisteren wat er in de klaarstaande clips gezegd wordt (een per ronde).
+        $script:py = Zoek-Python
+        $priveMappen = @(Prive-Mappen $socials (Join-Path $cfgMap 'Posten') ([Environment]::GetFolderPath('MyVideos')))
+        if ($script:py) {
+            foreach ($x in @(Prive-LuisterKlaar -CfgMap $cfgMap -Mappen $priveMappen -Luister { param($p) Luister-Clip $p })) {
+                Zeg ('  Voor je privélijst ' + $(if ($x.Gelukt) { 'beluisterd: ' } else { 'beluisteren lukte niet: ' }) + $x.Naam)
+            }
+        }
+        Prive-Opruimen $cfgMap $priveMappen
     }
     return
 }
@@ -1445,16 +1476,6 @@ New-Item -ItemType Directory -Force -Path $werk | Out-Null
 $momentInfo = Lees-Momentinfo
 $script:py = Zoek-Python
 if (-not $script:py) { Zeg '  Sterke start en ondertitels: Python met de momenten-zoeker niet gevonden (Kliplab > Instellingen > Onderhoud > Onderdelen opnieuw installeren). Clips worden gemaakt zoals vroeger.' }
-# Een paar woorden die Whisper helpen de juiste namen te schrijven.
-$whisperPrompt = ''
-$gameNamen = @(); try { $gameNamen = @($cfg.Games | Where-Object { $_ } | ForEach-Object { [string]$_ }) } catch { }
-if ($kanaal -or $gameNamen.Count) {
-    $whisperPrompt = 'Gamestream'
-    if ($kanaal) { $whisperPrompt += ' van ' + $kanaal }
-    if ($gameNamen.Count) { $whisperPrompt += '. ' + ($gameNamen -join ', ') }
-    $whisperPrompt += '.'
-}
-
 # Zoals ingesteld; een Pro-clip zet alles tijdelijk aan (per clip, hieronder).
 $basisViraal = @{ SterkeStart = $sterkeStart; Hook = $hookAan; Onder = $ondertitelsAan; Zoom = $autoZoom; Stiltes = $stiltesKnippen }
 
@@ -1776,6 +1797,8 @@ foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $M
         }
         if ($weg) { Zeg ('  ' + $weg + ' oude bestand(en) van ' + $n + ' staan nu in ' + $oudMap) }
     }
+    # Wat er in de clip gezegd wordt, voor je privélijst (alleen op deze pc). Niet uitgeschreven: de clip-hulp luistert later.
+    try { Prive-BewaarGesproken $cfgMap $doel (Prive-Gezegd $vi $(if ($plan.Teaser) { [Math]::Min($plan.Start, $plan.Teaser[0]) } else { $plan.Start }) $(if ($plan.Teaser) { [Math]::Max($plan.Eind, $plan.Teaser[1]) } else { $plan.Eind })) } catch { Zeg ('  Gesproken tekst bewaren lukte niet: ' + $_.Exception.Message) }
     # Eerst de tekst en de gegevens voor de Clip-poster, dan pas de video (dan ziet de poster nooit een clip
     # zonder tekst of score).
     # (De soort moment en de game zijn hierboven al bepaald, bij de clipstijl; hij gaat ook in info.json om per game te leren.)

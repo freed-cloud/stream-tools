@@ -699,6 +699,85 @@ finally {
     if ($knopGoed.Visible) { $script:klikFouten.Add('Posten: Goedkeuren blijft staan als Clips keuren uit staat') }
 }
 }
+# Privélijst (1.26): Instellingen > Privélijst aanpassen, een neutraal woord uit een cliptitel erin zetten en bewaren.
+# Die clip gaat dan uit de wachtrij naar Te keuren (ook met keuren op de telefoon uit) en na Goedkeuren terug.
+& { function Start-ClipHulp { }
+$priveTel = $null
+$script:klikSluiter.Stop()
+try {
+    $priveTel = Telefoon-Lees $script:TelefoonMap
+    if ([int](Prive-Lees $script:TelefoonMap).Aantal) { throw 'de privélijst hoort leeg te beginnen' }
+    Toon-Pagina 'Posten'; $cmbBeeld.SelectedIndex = 0; Refresh-List; [System.Windows.Forms.Application]::DoEvents()
+    $pc = $null; $pw = ''
+    foreach ($c in @($script:Shown | Where-Object { $_.Bron -eq 'Socials' -and $_.Mp4 })) {
+        $pw = [string](@([regex]::Matches([string]$c.Title, '\p{L}{6,}') | ForEach-Object { $_.Value } | Sort-Object Length -Descending) | Select-Object -First 1)
+        if ($pw) { $pc = $c; break }
+    }
+    if (-not $pc) { throw 'geen clip in de wachtrij met een bruikbaar woord in de titel' }
+    foreach ($c in @(Get-AllClips)) { if ($c.Mp4) { Prive-BewaarGesproken $script:TelefoonMap $c.Mp4 'gewoon wat gepraat' } }
+    # Venster openen, iets typen en op een knop klikken (een timer, want het venster wacht op de gebruiker)
+    $doeLijst = { param([string]$tekst, [string]$knop, [string]$foto)
+        $script:prFout = ''; $script:prGedaan = $false; $script:prTekst = $tekst; $script:prKnop = $knop; $script:prFoto = $foto
+        $tm = New-Object System.Windows.Forms.Timer; $tm.Interval = 300
+        $tm.Add_Tick({
+            $f = @([System.Windows.Forms.Application]::OpenForms | Where-Object { $_.Text -like 'Privélijst*' -and $_.Visible }) | Select-Object -First 1
+            if (-not $f) { return }
+            $this.Stop()
+            try {
+                $tb = @($f.Controls | ForEach-Object { $_.Controls } | Where-Object { $_ -is [System.Windows.Forms.TextBox] })[0]
+                if (-not $tb) { throw 'tekstvak ontbreekt' }
+                $tb.Text = $script:prTekst; [System.Windows.Forms.Application]::DoEvents()
+                if ($script:prFoto) { Save-Shot $f (Join-Path $schermMap $script:prFoto) }
+                $k = Zoek-Ctl $f $script:prKnop
+                if (-not $k) { throw ('knop ontbreekt: ' + $script:prKnop) }
+                $k.PerformClick()
+            } catch { $script:prFout = $_.Exception.Message }
+            $script:prGedaan = $true
+            if ($f.Visible) { $f.Close() }
+        })
+        Toon-Pagina 'Instellingen'; [System.Windows.Forms.Application]::DoEvents()
+        $b = Zoek-Ctl $paginas['Instellingen'] 'Privélijst aanpassen'
+        if (-not $b) { throw 'de knop Privélijst aanpassen staat niet bij Instellingen' }
+        $tm.Start()
+        try { $b.PerformClick() } finally { $tm.Stop(); $tm.Dispose() }
+        [System.Windows.Forms.Application]::DoEvents()
+        if (-not $script:prGedaan) { throw 'het venster Privélijst ging niet open' }
+        if ($script:prFout) { throw $script:prFout }
+    }
+    if ($lPrive.Text -notlike '*staat uit*') { $script:klikFouten.Add('Instellingen: Privélijst hoort eerst uit te staan: ' + $lPrive.Text) }
+    & $doeLijst 'Vakantie: camping' 'Annuleren' ''
+    if ([int](Prive-Lees $script:TelefoonMap).Aantal) { $script:klikFouten.Add('Privélijst: Annuleren bewaart toch') } else { $script:klikRegels.Add('KLIK ok    Privélijst > Annuleren: niets bewaard') }
+    & $doeLijst ("Vakantie: camping, caravan*`r`nTestwoord: " + $pw) 'Bewaren' 'kliplab-privelijst.png'
+    if ($lPrive.Text -notlike '*aan, 3 woorden*' -or $lPrive.Text -match [regex]::Escape($pw)) { $script:klikFouten.Add('Instellingen: Privélijst toont niet "aan, 3 woorden", of toont een woord: ' + $lPrive.Text) }
+    else { $script:klikRegels.Add('KLIK ok    Privélijst > Bewaren: Instellingen toont het aantal, niet de woorden') }
+    $spP = @(Scroll-Panelen $paginas['Instellingen']) | Select-Object -First 1
+    if ($spP) { $spP.ScrollControlIntoView($lPrive); [System.Windows.Forms.Application]::DoEvents() }
+    Bewaar-Scherm 'kliplab-instellingen-privelijst'
+    Toon-Pagina 'Posten'; $cmbBeeld.SelectedIndex = 0; Refresh-List; [System.Windows.Forms.Application]::DoEvents()
+    if (@($script:Shown | Where-Object { [string]$_.Mp4 -eq [string]$pc.Mp4 }).Count) { $script:klikFouten.Add('Privélijst: een clip met een woord van de lijst in de titel staat nog in de wachtrij') }
+    $cmbBeeld.SelectedIndex = 4; [System.Windows.Forms.Application]::DoEvents()
+    $ip = -1; for ($i = 0; $i -lt @($script:Shown).Count; $i++) { if ([string]@($script:Shown)[$i].Mp4 -eq [string]$pc.Mp4) { $ip = $i } }
+    if ($ip -lt 0) { throw 'de clip met een woord van de lijst staat niet bij Te keuren' }
+    $lvPost.SelectedIndices.Clear(); $lvPost.Items[$ip].Selected = $true; [System.Windows.Forms.Application]::DoEvents()
+    Bewaar-Scherm 'kliplab-te-keuren-privelijst'
+    if (-not $knopGoed.Visible) { throw 'Goedkeuren staat niet bij de clip' }
+    $rd = [string](Get-Selected).Nakijken
+    if ($rd -notlike '*in de titel (Testwoord*') { $script:klikFouten.Add('Privélijst: de reden noemt niet waar het zit: ' + $rd) } else { $script:klikRegels.Add('PRIVE      Te keuren toont: ' + $rd) }
+    $knopGoed.PerformClick(); [System.Windows.Forms.Application]::DoEvents()
+    $cmbBeeld.SelectedIndex = 0; Refresh-List; [System.Windows.Forms.Application]::DoEvents()
+    if (-not @($script:Shown | Where-Object { [string]$_.Mp4 -eq [string]$pc.Mp4 }).Count) { $script:klikFouten.Add('Privélijst: na Goedkeuren komt de clip niet terug in de wachtrij') }
+    else { $script:klikRegels.Add('KLIK ok    Privélijst > Goedkeuren: clip staat weer in de wachtrij') }
+    & $doeLijst '' 'Bewaren' ''
+    if ($lPrive.Text -notlike '*staat uit*') { $script:klikFouten.Add('Privélijst: leegmaken zet de controle niet uit') }
+} catch { $script:klikFouten.Add('Privélijst: ' + $_.Exception.Message + ' (regel ' + $_.InvocationInfo.ScriptLineNumber + ')') }
+finally {
+    try { [void](Prive-Bewaar $script:TelefoonMap '') } catch { }
+    Remove-Item -LiteralPath (Join-Path $script:TelefoonMap 'gesproken') -Recurse -Force -ErrorAction SilentlyContinue
+    try { if ($priveTel) { Telefoon-Bewaar $script:TelefoonMap $priveTel } } catch { }
+    try { $cmbBeeld.SelectedIndex = 0; Refresh-List; Ververs-Prive } catch { }
+    $script:klikSluiter.Start()
+}
+}
 # Viraal (1.24): geen eigen lijst met clips meer (de score staat als kolom bij Clips). Wel: wat werkt, het recept
 # en de populaire Shorts, met precies 1 knop (Cijfers nu ophalen).
 try {
