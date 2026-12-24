@@ -215,6 +215,8 @@ $DefaultCfg = [pscustomobject]@{
     MinScore      = 30
     # Volgorde per game: false = de nieuwste stream eerst (sinds 1.24), true = de oudste clip eerst.
     OudsteEerst   = $false
+    # Laten twee clips (bijna) hetzelfde moment zien, dan gaat alleen de sterkste vanzelf online. false = allebei.
+    OverlapOverslaan = $true
     # Op deze posttijd gaat de beste clip van de game die aan de beurt is. Leeg = vanzelf: uit de cijfers
     # (knop Cijfers, en een keer per week vanzelf), en zolang die er niet zijn de tijd het dichtst bij 19:00.
     BesteTijd     = ''
@@ -820,6 +822,8 @@ function New-Clip {
         Score = -1; Label = ''; Soort = ''; Hook = ''; Zwak = $false; ZwakReden = ''; Conclusie = ''
         # Uit de .txt (zie Split-Stuurregels): niet meer posten na Tot, reclame ja/nee, en wanneer hij klaarkwam.
         Tot = $null; Reclame = $false; ReclameRegel = $null; Merk = ''; Toegevoegd = [datetime]::MinValue
+        # Wanneer het moment echt gebeurde (UTC, uit info.json), en of je de clip zelf hebt goedgekeurd (zie Set-Overlap).
+        Van = $null; Einde = $null; Goed = $false
     }
 }
 
@@ -974,6 +978,7 @@ function Get-AllClips {
         if ($info) {
             if ($null -ne $info.score -and [string]$info.score -ne '') { $c.Score = [int]$info.score }
             $c.Label = [string]$info.label; $c.Soort = [string]$info.soort; $c.Hook = [string]$info.hook; $c.Conclusie = [string]$info.conclusie
+            if ($info.PSObject.Properties.Name -contains 'twitch' -and $info.twitch) { $c.Van = Twitch-IsoTijd $info.twitch.van; $c.Einde = Twitch-IsoTijd $info.twitch.tot }
             $min = [int]$script:Cfg.MinScore
             # Label Zwak telt ook (de grens ligt op 45, de minimale score staat meestal lager); 0 = alles posten.
             if ($min -gt 0 -and $c.Score -ge 0 -and ($c.Score -lt $min -or $c.Label -eq 'Zwak') -and -not $c.Gepost) { $c.Zwak = $true; $c.ZwakReden = Get-ZwakReden $info }
@@ -981,12 +986,55 @@ function Get-AllClips {
         # Clips keuren op je telefoon: goedgekeurd = mag (ook met een lage score), afgekeurd of nog niet gekeurd = wacht.
         if (-not $c.Gepost -and $c.Bron -eq 'Socials') {
             $tn = ((Split-Path $c.Mp4 -Leaf) -replace '\s*-\s*staand\.mp4$', '')
-            if (Telefoon-IsGoed $tel $tn) { $c.Zwak = $false; $c.ZwakReden = '' }
+            if (Telefoon-IsGoed $tel $tn) { $c.Goed = $true; $c.Zwak = $false; $c.ZwakReden = '' }
             elseif (-not $c.Probleem) { $rd = Telefoon-Reden $tel $SocialsDir $tn; if ($rd) { $c.Probleem = $rd } }
         }
         Set-KanaalRegels $c $profiel
     }
+    if ([bool]$script:Cfg.OverlapOverslaan) { Set-Overlap $list }
     return $list.ToArray()
+}
+
+# Welk deel (0 tot 1) van de kortste van twee clips zit ook in de andere? 0 = geen overlap of tijd onbekend.
+function Get-OverlapDeel($a, $b) {
+    if (-not $a.Van -or -not $a.Einde -or -not $b.Van -or -not $b.Einde) { return 0.0 }
+    $van = $(if ($a.Van -gt $b.Van) { $a.Van } else { $b.Van }); $tot = $(if ($a.Einde -lt $b.Einde) { $a.Einde } else { $b.Einde })
+    $kort = [math]::Min(($a.Einde - $a.Van).TotalSeconds, ($b.Einde - $b.Van).TotalSeconds)
+    if ($kort -le 0) { return 0.0 }
+    return [math]::Max(0.0, ($tot - $van).TotalSeconds / $kort)
+}
+# Twee keer vlak na elkaar op F9, of F9 op een moment dat Kliplab zelf ook koos: dan zie je hetzelfde twee keer.
+# Overlapt minstens 30 procent van de kortste clip, dan gaat alleen de sterkste vanzelf online: eerst wat al gepost is,
+# dan wat je zelf goedkeurde, dan de hoogste score. De andere staat bij Overgeslagen met de reden; er wordt niets
+# weggegooid. Een clip die je zelf goedkeurt gaat altijd door. Clips die zelf niet online gaan, houden niets tegen.
+function Set-Overlap($clips) {
+    $rij = @($clips | Where-Object { $_.Van -and $_.Einde -and ($_.Gepost -or (-not $_.Probleem -and -not $_.Zwak -and -not $_.MuziekNodig)) } |
+        Sort-Object @{ Expression = { [int][bool]$_.Gepost }; Descending = $true }, @{ Expression = { [int][bool]$_.Goed }; Descending = $true }, @{ Expression = { [int]$_.Score }; Descending = $true }, Key)
+    $blijft = New-Object System.Collections.Generic.List[object]
+    foreach ($c in $rij) {
+        if (-not $c.Gepost -and -not $c.Goed) {
+            $w = $null
+            foreach ($b in $blijft) { if ((Get-OverlapDeel $c $b) -ge 0.3) { $w = $b; break } }
+            if ($w) {
+                $c.Probleem = ('zelfde moment als "{0}" ({1}), die {2}' -f $w.Title, $w.Key, $(if ($w.Gepost) { 'al online staat' } elseif ($w.Goed) { 'je hebt goedgekeurd' } else { 'even sterk of sterker is' }))
+                continue
+            }
+        }
+        $blijft.Add($c)
+    }
+}
+
+# Hoeveel clips wachten alleen nog op je goedkeuring ("Pas posten nadat ik een clip heb goedgekeurd" staat aan)?
+function Get-KeurWacht($all) { return @($all | Where-Object { -not $_.Gepost -and [string]$_.Probleem -eq 'wacht op je goedkeuring' }).Count }
+function Get-KeurWachtTekst([int]$n) {
+    if (-not $n) { return '' }
+    return ('{0} clip(s) wachten op je goedkeuring en gaan tot dan niet online. Keur ze bij Clips > Te keuren of op je telefoon. Of zet bij Instellingen > Koppelingen > Clips keuren op je telefoon het vinkje "Pas posten nadat ik een clip heb goedgekeurd" uit.' -f $n)
+}
+# Het vinkje uitzetten: posten gaat door zonder keuring (alleen afgekeurde clips niet). Alleen na een klik van de gebruiker.
+function Set-PostenZonderKeuren {
+    $slot = Telefoon-SlotOp
+    try { $t = Telefoon-Lees $script:TelefoonMap; $t.VoorPosten = $false; Telefoon-Bewaar $script:TelefoonMap $t } finally { Telefoon-SlotAf $slot }
+    Write-Log 'Clips keuren op je telefoon: posten gaat door zonder goedkeuring (gekozen op Overzicht).'
 }
 
 # De regels van de soort kanaal op een clip toepassen. Harde regels: de clip gaat niet vanzelf online en staat
@@ -1129,6 +1177,8 @@ function Get-Checks($all) {
     if (-not (Test-Path -LiteralPath $SocialsDir)) { $msgs.Add(('De map met clips bestaat niet: {0}. Kliplab ziet daardoor geen clips. Kies de goede map bij Instellingen > Mappen en programma''s.' -f $SocialsDir)) }
     # Een oudere Kliplab kan verklaren waarom een clip niet doet wat je verwacht (gezet door Stream-app.ps1).
     if ([string]$script:UpdateRegel) { $msgs.Add([string]$script:UpdateRegel) }
+    $kw = Get-KeurWacht $all
+    if ($kw) { $msgs.Add((Get-KeurWachtTekst $kw)) }
     # Volgorde in Vandaag posten: oplopende nummers moeten ook oud-naar-nieuw zijn.
     $v = @($all | Where-Object { $_.Bron -eq 'Vandaag posten' -and $_.Nr -gt 0 } | Sort-Object Nr)
     for ($i = 1; $i -lt $v.Count; $i++) {
@@ -1140,7 +1190,7 @@ function Get-Checks($all) {
     foreach ($g in (@($all | Where-Object { $_.Bron -eq 'Vandaag posten' }) | Group-Object Key | Where-Object { $_.Count -gt 1 })) {
         $msgs.Add(('Vandaag posten: hetzelfde moment staat er {0} keer in ({1}). Haal er een weg; er wordt er maar één gepost.' -f $g.Count, (($g.Group | ForEach-Object { Split-Path $_.Mp4 -Leaf }) -join ', ')))
     }
-    foreach ($c in ($all | Where-Object { $_.Probleem })) { $msgs.Add(('Overgeslagen: {0} ({1})' -f (Split-Path $c.Mp4 -Leaf), $c.Probleem)) }
+    foreach ($c in ($all | Where-Object { $_.Probleem -and [string]$_.Probleem -ne 'wacht op je goedkeuring' })) { $msgs.Add(('Overgeslagen: {0} ({1})' -f (Split-Path $c.Mp4 -Leaf), $c.Probleem)) }
     foreach ($l in @(Get-LosseBestanden $SocialsDir $GepostDir)) { $msgs.Add($l) }
     $m = @($all | Where-Object { $_.MuziekNodig -and -not $_.Gepost })
     if ($m.Count) { $msgs.Add(('{0} clips van een stream met slecht geluid worden overgeslagen tot er muziek onder zit (Clips > Hele wachtrij > Muziek onder clips zetten).' -f $m.Count)) }
@@ -2230,6 +2280,7 @@ function Invoke-TwitchClips([int]$max = 10) {
     try { [IO.File]::WriteAllText($slot, [string]$PID) } catch { }
     try { return (Invoke-TwitchClipsRonde $max) } finally { Remove-Item -LiteralPath $slot -Force -ErrorAction SilentlyContinue }
 }
+$script:TwitchWacht = 20   # seconden wachten als Twitch zegt dat het te snel gaat
 function Invoke-TwitchClipsRonde([int]$max) {
     $k = Get-Koppeling $TwitchFile
     try { $vids = @((Invoke-TwitchApi 'Get' '/videos' ([ordered]@{ user_id = [string]$k.UserId; type = 'archive'; first = 100 })).data) }
@@ -2251,7 +2302,7 @@ function Invoke-TwitchClipsRonde([int]$max) {
         $titel = Twitch-Titel $c.Title
         if ($Proef) { Write-Log ('PROEF: zou Twitch-clip maken: {0} (uitzending {1}, tot {2} s, {3} s lang)' -f $titel, $r.VodId, $r.Offset, $r.Duur); $gemaakt++; continue }
         $q = [ordered]@{ editor_id = [string]$k.UserId; broadcaster_id = [string]$k.UserId; vod_id = $r.VodId; vod_offset = [int]$r.Offset; duration = [double]$r.Duur; title = $titel }
-        $res = $null
+        $res = $null; $gewacht = $false
         for ($poging = 0; $poging -lt 2 -and -not $res; $poging++) {
             try { $res = Invoke-TwitchApi 'Post' '/videos/clips' $q }
             catch {
@@ -2261,6 +2312,12 @@ function Invoke-TwitchClipsRonde([int]$max) {
                     Write-Log ('Twitch-clips maken mag nu niet op dit kanaal (' + $f + '). ' + $TwitchClipsUitleg)
                     $vandaag = Get-Date -Format 'yyyy-MM-dd'
                     if ([string]$k.Gemeld -ne $vandaag) { Send-Phone ($Merk + ': Twitch-clips lukken niet') ('Twitch staat geen clips toe. ' + $TwitchClipsUitleg); Set-Prop $k 'Gemeld' $vandaag; Save-Koppeling $TwitchFile $k }
+                    return $gemaakt
+                }
+                # Te snel achter elkaar: dat is geen fout van deze clip (na 3 fouten probeert Kliplab hem nooit meer).
+                if ($code -eq 429 -or $f -match 'rate limit') {
+                    if (-not $gewacht) { $gewacht = $true; Start-Sleep -Seconds $script:TwitchWacht; $poging--; continue }
+                    Write-Log 'Twitch laat nu even geen nieuwe clips toe. De rest volgt bij de volgende posttijd.'
                     return $gemaakt
                 }
                 Set-TwitchStand $c.Key '' -Fout
@@ -2334,11 +2391,13 @@ function Invoke-AutoPost {
         $zw = @($all | Where-Object { $_.Zwak -and -not $_.Gepost -and -not $_.Probleem }).Count
         $extraZwak = ''; if ($zw) { $extraZwak = (' ({0} zwakke clips overgeslagen: die kun je met de hand posten.)' -f $zw) }
         $extraZwak += (Get-GeenGameTekst $all)
-        $wachtTel = @($all | Where-Object { -not $_.Gepost -and [string]$_.Probleem -match 'goedkeuring' }).Count
-        if ($wachtTel) { $extraZwak += (' {0} clip(s) wachten op je keuring (Clips > Te keuren, of op je telefoon).' -f $wachtTel) }
-        Write-Log ('Geen clips meer in de wachtrij. Zet nieuwe clips klaar.' + $extraZwak)
+        # Er staan wel clips, maar ze wachten op goedkeuring: zeg dat eerst, en niet "zet nieuwe clips klaar".
+        $wachtTel = Get-KeurWacht $all
+        $kop = $(if ($wachtTel) { 'er wordt niets gepost' } else { 'wachtrij leeg' })
+        $leeg = $(if ($wachtTel) { 'Er wordt niets gepost. ' + (Get-KeurWachtTekst $wachtTel) } else { 'Er staan geen clips meer klaar om te posten. Zet nieuwe clips klaar.' }) + $extraZwak
+        Write-Log $leeg
         $vandaag = Get-Date -Format 'yyyy-MM-dd'
-        if ([string]$script:Cfg.LeegGemeld -ne $vandaag) { Send-Phone ($Merk + ': wachtrij leeg') ('Er staan geen clips meer klaar om te posten. Zet nieuwe clips klaar.' + $extraZwak) 'high'; Set-Prop $script:Cfg 'LeegGemeld' $vandaag; Save-Cfg }
+        if ([string]$script:Cfg.LeegGemeld -ne $vandaag) { Send-Phone ($Merk + ': ' + $kop) $leeg 'high'; Set-Prop $script:Cfg 'LeegGemeld' $vandaag; Save-Cfg }
         # Ook zonder nieuwe clip: een eerder mislukte Instagram-post nog een keer proberen.
         if (-not $Proef -and (Enter-UploadLock)) { try { Invoke-InstaHerkansing (Get-Koppeling $InstaFile) '' } finally { Exit-UploadLock } }
         return

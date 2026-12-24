@@ -603,6 +603,13 @@ try {
     Toon-Pagina 'Posten'; $cmbBeeld.SelectedIndex = 0; Refresh-List; [System.Windows.Forms.Application]::DoEvents()
     # (Clips uit "Vandaag posten" heb je zelf gekozen: die worden niet gekeurd.)
     $inWachtrij = @($script:Shown | Where-Object { $_.Bron -eq 'Socials' }).Count
+    # Wacht alles op goedkeuring, dan zegt Overzicht dat er niets gepost wordt, met twee knoppen. (Nep: wachtrij leeg.)
+    & { function Get-Queue($all) { return @() }
+        Toon-Pagina 'Overzicht'; Ververs-Wachtrij -Nu; [System.Windows.Forms.Application]::DoEvents(); Bewaar-Scherm 'kliplab-wacht-op-keuring'
+        if (-not $lKeurWacht.Visible -or -not $rijKeurWacht.Visible -or $lblHeld.Text -ne 'Er wordt niets gepost.') { $script:klikFouten.Add('Overzicht zegt niet dat alles op goedkeuring wacht: ' + $lblHeld.Text) }
+        else { $script:klikRegels.Add('KEUREN     Overzicht: ' + $lKeurWacht.Text) }
+    }
+    Toon-Pagina 'Posten'
     $cmbBeeld.SelectedIndex = 4; [System.Windows.Forms.Application]::DoEvents()
     $nKeur = $lvPost.Items.Count
     $script:klikRegels.Add(('KEUREN     Clips keuren aan: {0} clips uit de clipsmap in de wachtrij, {1} bij Te keuren ({2})' -f $inWachtrij, $nKeur, $lTellers.Text))

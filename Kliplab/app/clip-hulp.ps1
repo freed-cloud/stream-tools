@@ -11,6 +11,7 @@
 . (Join-Path $PSScriptRoot 'game-herkenning.ps1')   # game per stream aanvullen bij clips zonder game
 . (Join-Path $PSScriptRoot 'game-tekst.ps1')        # game herkennen aan de tekst in beeld (zonder Claude)
 . (Join-Path $PSScriptRoot 'telefoon.ps1')          # clips keuren op je telefoon (webapp op de Kliplab-server)
+. (Join-Path $PSScriptRoot 'bijwerken.ps1')         # kijken of er een nieuwe Kliplab is
 $std = Kliplab-Standaardmappen
 $cfg = $null
 try { $cfg = Get-Content -LiteralPath (Join-Path $env:APPDATA 'Kliplab\instellingen.json') -Raw -Encoding UTF8 | ConvertFrom-Json } catch { }
@@ -370,6 +371,30 @@ function Volg-Telefoon {
     $script:laatsteTelefoon = $s
 }
 
+# Een nieuwe Kliplab? Het venster vraagt het bij de start, maar vaak draait alleen de clip-hulp (met Windows mee).
+# Dan komt er een melding op je telefoon (als die is ingesteld) en een regel in het logboek. Hij installeert zelf niets.
+$script:updateLaatst = [datetime]::MinValue; $script:updateMislukt = $false
+function Volg-Update {
+    if ($env:KLIPLAB_GEEN_UPDATECHECK -or -not (Is-UpdateTijd $script:updateLaatst $script:updateMislukt)) { return }
+    $script:updateLaatst = Get-Date; $script:updateMislukt = $true
+    $nu = Lees-KliplabVersie $PSScriptRoot
+    if (-not $nu) { return }
+    $u = $null
+    try { $u = Zoek-KliplabUpdate $nu } catch { return }          # geen internet: over een uur weer
+    $script:updateMislukt = $false
+    $bestand = Join-Path (Join-Path $env:APPDATA 'Kliplab') 'update-gemeld.txt'
+    $vorige = ''; try { if (Test-Path -LiteralPath $bestand) { $vorige = [IO.File]::ReadAllText($bestand) } } catch { }
+    if (-not (Moet-UpdateMelden $u $vorige)) { return }
+    $tekst = 'Kliplab ' + $u.Versie + ' staat klaar (je hebt nu ' + $nu + '). Open Kliplab op je pc om bij te werken.'
+    Zeg $tekst
+    try { [IO.File]::WriteAllText($bestand, ([string]$u.Versie + ';' + (Get-Date).ToString('yyyy-MM-dd', $inv))) } catch { }
+    $topic = ''
+    try { $topic = [string]((Get-Content -LiteralPath (Join-Path (Kliplab-Gegevensmap 'Posten' 'ClipPoster') 'config.json') -Raw -Encoding UTF8 | ConvertFrom-Json).NtfyTopic) } catch { }
+    if (-not $topic) { return }
+    Invoke-RestMethod -TimeoutSec 15 -Method Post -Uri ('https://ntfy.sh/' + $topic) -Body ([Text.Encoding]::UTF8.GetBytes($tekst)) `
+        -Headers @{ Title = 'Kliplab: nieuwe versie'; Tags = 'arrow_up' } -ContentType 'text/plain; charset=utf-8' | Out-Null
+}
+
 function Herken-Games {
     # Clips zonder game (geen #gta6 enz. in de tekst) worden niet gepost. Kliplab vult de game per stream aan
     # (game-herkenning.ps1). Weet hij de game van een stream niet, dan een keer een melding op de telefoon.
@@ -449,6 +474,7 @@ while ($true) {
     } catch { Zeg ('Fout bij staande clips: ' + $_.Exception.Message) }
     try { Volg-Twitch } catch { Zeg ('Fout bij Twitch: ' + $_.Exception.Message) }
     try { Volg-Telefoon } catch { Zeg ('Fout bij clips keuren op je telefoon: ' + $_.Exception.Message) }
+    try { Volg-Update } catch { Zeg ('Fout bij zoeken naar een nieuwe versie: ' + $_.Exception.Message) }
     try { Herken-Games } catch { Zeg ('Fout bij game herkennen: ' + $_.Exception.Message) }
     Start-Sleep -Seconds 60
 }

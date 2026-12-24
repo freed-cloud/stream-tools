@@ -17,10 +17,14 @@ Nagekeken op de pc (21 december, alleen gelezen): 237 staande clips in `Clips vo
 - [x] Nieuwste clips komen eerst aan de beurt (Kliplab 1.24.0, pull request #64).
 - [x] Nagekeken op de pc (24 december, alleen gelezen): de clips van 21 en 22 december zijn nog gemaakt met een Kliplab van voor 1.24.0. In hun `info.json` ontbreken `kliplab` (de versie) en `gesprek`, die er sinds 1.24.0 altijd in staan. 1.25.0 stond toen al klaar (22 december 22:02). Met de teksten van 19 van die clips nagespeeld tussen oude testclips: in 1.23.1 staan ze achteraan (plek 66 tot 90 van 99), in de nieuwe versie vooraan (plek 2 tot 28). Van de 19 zijn er 6 Zwak, die gaan niet vanzelf online.
 - [x] Kliplab keek alleen bij het openen van het venster naar een nieuwe versie, en na een keer Nee nooit meer voor die versie. Nu elke 6 uur; de nieuwe versie staat bovenin en bij Controle van de wachtrij, en je kunt zelf zoeken via Onderhoud.
-- [ ] Freddy: bijwerken naar 1.25.0 en kijken of de nieuwste clips dan vooraan staan. Of de clip-hulp al is bijgewerkt, zie je aan een nieuwe clip: in `info.json` staat dan `kliplab`.
-- [ ] Draait alleen de clip-hulp (opstarten met Windows) en gaat het venster nooit open, dan ziet niemand dat er een nieuwe versie is.
-- [ ] Twee F9-clips kunnen hetzelfde moment laten zien. Voorbeeld: 22 december 23-21-29 en 23-22-02 overlappen ongeveer 5 seconden (tijden onder `twitch` in `info.json`). Controle van de wachtrij zegt dan toch "geen dubbele clips". Voorstel: overlap melden, niet zelf weglaten.
-- [x] Bestanden die Kliplab nog stil oversloeg: een lege video (0 bytes) staat nu bij Overgeslagen en gaat niet naar de telefoon; een `- tekst.txt` zonder `- staand.mp4` en een video met een net andere naam (`- staand (1).mp4`) staan bij Controle van de wachtrij.
+- [x] **De echte oorzaak (24 december, in de Kliplab-gegevens op de pc nagekeken).** Er is sinds 21 december 21:03 niets meer gepost: het vinkje "Pas posten nadat ik een clip heb goedgekeurd" staat aan. Op 23 december wachtten 169 clips, dus de wachtrij was leeg. Dat vinkje stond in 1.21 tot 1.23.1 standaard aan; 1.23.2 zette het alleen voor nieuwe gebruikers uit. Geïnstalleerd is 1.23.1.
+- [x] Kliplab zei dan "Geen clips meer, zet nieuwe clips klaar". Nu staat er dat er niets gepost wordt en waarom, op Overzicht (met knoppen Clips keuren en Posten zonder keuren), in de melding op de telefoon en bij Controle van de wachtrij. Kliplab zet het vinkje niet zelf uit: dat kiest Freddy.
+- [x] Draait alleen de clip-hulp, dan zag niemand een nieuwe versie. De clip-hulp kijkt nu ook, en stuurt een melding op de telefoon (een keer, na 3 dagen weer).
+- [x] Twee clips van hetzelfde moment (minstens 30 procent overlap): alleen de sterkste gaat vanzelf online, de andere staat bij Overgeslagen met de reden. Zelf goedgekeurd gaat altijd door. Uit te zetten met `OverlapOverslaan` in config.json.
+- [ ] Keuze van Freddy: overlappende clips samenvoegen tot een langere clip? Kan uit de originelen (F9-clips), maar is meer werk.
+- [ ] Freddy: bijwerken naar 1.25.0, en op Instellingen > Koppelingen > Clips keuren op je telefoon het vinkje kiezen.
+- [ ] Telefoon toont geen filmpjes: volgens de pc staan er 80 clips op de server (vol, status "keuren"). Aan de kant van de pc is het dus in orde. Nakijken: is de server op Cloudflare bijgewerkt na pull request #63 (`wrangler deploy`), en wat ziet Freddy precies in de app?
+- [ ] 5 clips wachten op een game (Clips > Overgeslagen).
 
 ## 2. Betrouwbaarheid
 
@@ -40,6 +44,8 @@ Nagekeken op de pc (21 december, alleen gelezen): 237 staande clips in `Clips vo
 - [ ] Nakijken zodra de nieuwe server draait: spelen de clips op de echte telefoon? Alleen getest met Chromium en een nep-opslag, niet op een iPhone en niet op Cloudflare zelf.
 - [x] OBS koppelen: stond de WebSocket-server van OBS uit terwijl OBS open was, dan zei Kliplab "klik opnieuw op OBS koppelen", maar die knop was al weg en de stap stond op klaar. Nu blijft de knop staan met de reden (server uit, andere poort, ander wachtwoord) en kan het altijd via Instellingen > Onderhoud > OBS opnieuw koppelen.
 - [ ] Nakijken met echte OBS: alleen getest met nagemaakte OBS-bestanden.
+
+- [x] Twitch-clips: "Request rate limited" telde als fout van de clip, en na 3 fouten maakt Kliplab hem nooit meer. Op de pc 90 keer gebeurd sinds 20 december. Nu wacht Kliplab 20 seconden, en stopt anders tot de volgende posttijd.
 
 ## 3. Afwerking
 

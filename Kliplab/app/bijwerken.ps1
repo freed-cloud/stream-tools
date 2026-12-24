@@ -37,6 +37,20 @@ function Moet-UpdateVragen($update, [string]$overgeslagen, [bool]$bijStart) {
 function Is-UpdateTijd([datetime]$laatst, [bool]$mislukt, [datetime]$nu = (Get-Date)) {
     return (($nu - $laatst).TotalHours -ge $(if ($mislukt) { 1 } else { 6 }))
 }
+# Welke Kliplab is dit? Staat in Stream-app.ps1 naast dit bestand. Leeg = niet te lezen.
+function Lees-KliplabVersie([string]$appMap) {
+    try { foreach ($r in [IO.File]::ReadLines((Join-Path $appMap 'Stream-app.ps1'))) { if ($r -match "^\`$KliplabVersie\s*=\s*'(\d+\.\d+\.\d+)'") { return $Matches[1] } } } catch { }
+    return ''
+}
+# Moet de clip-hulp dit melden? $vorige = wat er de laatste keer gemeld is ("1.25.0;2026-12-22"). Een nieuwe versie
+# meteen, dezelfde versie pas weer na 3 dagen.
+function Moet-UpdateMelden($update, [string]$vorige, [datetime]$nu = (Get-Date)) {
+    if (-not $update -or -not [string]$update.Versie) { return $false }
+    $d = @($vorige.Trim() -split ';'); $dag = [datetime]::MinValue
+    if ($d.Count -lt 2 -or $d[0] -ne [string]$update.Versie) { return $true }
+    if (-not [datetime]::TryParseExact($d[1], 'yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::None, [ref]$dag)) { return $true }
+    return (($nu.Date - $dag).TotalDays -ge 3)
+}
 # Regel voor Controle van de wachtrij. Leeg = je hebt de nieuwste versie (of het is niet bekend).
 function Get-UpdateRegel($update, [string]$huidig) {
     if (-not $update -or -not [string]$update.Versie) { return '' }

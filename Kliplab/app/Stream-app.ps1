@@ -1721,6 +1721,10 @@ $lWachtKop = Label-Maak 'Volgende in de wachtrij' $fBasis $cZacht; $lWachtKop.An
 $script:lWachtHint = Label-Maak 'Klik op een clip om hem af te spelen, rechtsklik om hem te posten' $fKlein $cZacht; $lWachtHint.Anchor = 'Right'
 $kopWacht.Controls.Add($lWachtKop, 0, 0); $kopWacht.Controls.Add($lWachtHint, 1, 0)
 [void](Regel $kWacht $kopWacht)
+# Alleen te zien als er niets gepost wordt doordat alle clips op je goedkeuring wachten (zie Ververs-Wachtrij).
+$script:lKeurWacht = Regel $kWacht (Label-Maak '' $fBasis (Kleur '#F5B942'))
+$script:rijKeurWacht = Regel $kWacht (Knoppenrij @((Knop 'Clips keuren' 'hoofd' { Toon-Pagina 'Posten'; $cmbBeeld.SelectedIndex = 4 }), (Knop 'Posten zonder keuren' 'gewoon' { Vraag-PostenZonderKeuren })))
+$lKeurWacht.Visible = $false; $rijKeurWacht.Visible = $false
 $script:rijWacht = New-Object System.Windows.Forms.Panel
 $rijWacht.BackColor = $cKaart; $rijWacht.Height = 240; $rijWacht.Margin = '0,0,0,0'; $rijWacht.Anchor = 'Top,Left,Right'
 Dubbel $rijWacht
@@ -2050,6 +2054,12 @@ function Laad-WachtStil($t, [string]$jpg) {
     } catch { Schrijf-WachtFout ('Beeld laden lukte niet: ' + $jpg) }
     $t.Invalidate()
 }
+function Vraag-PostenZonderKeuren {
+    if (-not $script:posterGeladen) { Meld ('Posten werkt nu niet: ' + $script:posterFout); return }
+    if (-not (Vraag ("Clips gaan dan weer vanzelf online op je posttijden, zonder dat je ze eerst goedkeurt. Clips met label Zwak en clips die je afkeurt gaan niet vanzelf online.`r`n`r`nPosten zonder keuren aanzetten?"))) { return }
+    Set-PostenZonderKeuren
+    Ververs-Wachtrij -Nu
+}
 # Tegels vullen met de eerste zes clips van de wachtrij (hooguit elke 45 seconden opnieuw, of met -Nu).
 function Ververs-Wachtrij([switch]$Nu) {
     $w = $script:Wacht
@@ -2066,6 +2076,13 @@ function Ververs-Wachtrij([switch]$Nu) {
     $lblWachtAantal.Text = [string]$q.Count
     $lblWachtKlein.Text = $(if ($q.Count) { $(if ($tiktok) { [string]$tiktok + ' nog naar TikTok' } else { 'klaar om te posten' }) } else { 'nog leeg' })
     $lblHeld.Text = $(if ($q.Count -eq 1) { '1 clip staat klaar.' } elseif ($q.Count) { [string]$q.Count + ' clips staan klaar.' } else { 'Nog geen clips klaar.' })
+    # Niets in de wachtrij omdat alles op goedkeuring wacht: dat moet je meteen zien, anders lijkt Kliplab stil te staan.
+    $kw = $(if ($script:posterGeladen -and -not $q.Count) { Get-KeurWacht $script:All } else { 0 })
+    if ($kw) {
+        $lblHeld.Text = 'Er wordt niets gepost.'; $lblWachtKlein.Text = [string]$kw + $(if ($kw -eq 1) { ' wacht' } else { ' wachten' }) + ' op jou'
+        $lKeurWacht.Text = $(if ($kw -eq 1) { '1 clip wacht' } else { [string]$kw + ' clips wachten' }) + ' op je goedkeuring. Tot die tijd gaat er niets online.'
+    }
+    $lKeurWacht.Visible = [bool]$kw; $rijKeurWacht.Visible = [bool]$kw
     # Minder dan zes in de wachtrij: aanvullen met je nieuwste andere clips (met een label waarom ze niet in de wachtrij staan),
     # zodat je hier altijd je clips ziet zolang er clips zijn.
     $tegels = New-Object System.Collections.Generic.List[object]
@@ -2075,7 +2092,7 @@ function Ververs-Wachtrij([switch]$Nu) {
         foreach ($c in @($(if ($script:posterGeladen) { $script:All } else { @() }) | Where-Object { $_.Mp4 -and -not $gezien.ContainsKey([string]$_.Mp4) } | Sort-Object @{ Expression = { [datetime]$_.Toegevoegd }; Descending = $true })) {
             if ($tegels.Count -ge 6) { break }
             if (-not (Test-Path -LiteralPath ([string]$c.Mp4))) { continue }
-            $l = $(if ($c.Gepost) { 'Gepost' } elseif ($c.Zwak) { 'Te lage score' } elseif ($c.MuziekNodig) { 'Muziek nodig' } elseif ([string]$c.Probleem -match 'afgekeurd bij het keuren') { 'Afgekeurd' } elseif ([string]$c.Probleem -match 'goedkeuring|bij het keuren') { 'Wacht op keuring' } elseif ($c.Probleem) { 'Mist iets' } else { 'Niet in wachtrij' })
+            $l = $(if ($c.Gepost) { 'Gepost' } elseif ($c.Zwak) { 'Te lage score' } elseif ($c.MuziekNodig) { 'Muziek nodig' } elseif ([string]$c.Probleem -match 'afgekeurd bij het keuren') { 'Afgekeurd' } elseif ([string]$c.Probleem -match '^wacht op je goedkeuring|bij het keuren') { 'Wacht op keuring' } elseif ([string]$c.Probleem -like 'zelfde moment als*') { 'Zelfde moment' } elseif ($c.Probleem) { 'Mist iets' } else { 'Niet in wachtrij' })
             $tegels.Add(@{ Clip = $c; Label = $l }); $gezien[[string]$c.Mp4] = $true
         }
     }
