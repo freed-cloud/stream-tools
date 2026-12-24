@@ -832,7 +832,9 @@ function New-Clip {
 function Get-ZwakReden($info) {
     if (-not $info) { return '' }
     $menu = 0.0; try { if ($null -ne $info.menu -and [string]$info.menu -ne '') { $menu = [double]$info.menu } } catch { }
-    if ($menu -ge 0.25) { return 'veel menu of laadscherm in beeld' }
+    if ($menu -ge 0.25) { return 'veel menu, laadscherm of wachtrij in beeld' }
+    $kaart = 0.0; try { if ($null -ne $info.kaart -and [string]$info.kaart -ne '') { $kaart = [double]$info.kaart } } catch { }
+    if ($kaart -ge 0.6) { return 'bijna alleen de landkaart in beeld' }
     if ([string]$info.gesprek -match '^\d+$') { return ('gesprek niet sterk genoeg, {0} van 10' -f [string]$info.gesprek) }
     if ([string]$info.keuze -eq 'rustig') { return 'geen lach, gil of harde roep gehoord' }
     if ([string]$info.claude -match '^[1-4]([.,]\d+)?$') { return ('Claude gaf een {0} van 10' -f [string]$info.claude) }

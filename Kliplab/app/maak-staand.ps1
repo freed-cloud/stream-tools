@@ -1403,7 +1403,17 @@ foreach ($m in @($f9Map, $aiMap, (Join-Path $aiMap '_Originelen'), $opnameMap)) 
 foreach ($n in @($opnieuw.Keys)) {
     if (-not $gezien.ContainsKey($n)) { Zeg ('Opnieuw maken kan niet: het origineel van ' + $n + ' is niet gevonden. De clip blijft zoals hij was.'); Klaar-Opnieuw $n }
 }
-if ($nieuw.Count -eq 0) { Zeg-Eenmalig 'Staande clips: alles is bij.'; return }
+if ($nieuw.Count -eq 0) {
+    Zeg-Eenmalig 'Staande clips: alles is bij.'
+    # Niets te maken: clips die al klaarstaan een keer nakijken op menu, wachtrij en landkaart (een paar per ronde).
+    if (-not $Proef) {
+        New-Item -ItemType Directory -Force -Path $werk | Out-Null
+        foreach ($x in @(Menu-ControleerKlaar -Socials $socials -Ffmpeg $Ffmpeg -Werk $werk -KlaarPad (Join-Path $hulp 'menu-nagekeken.txt') -Gepost (GameHerkenning-Gepost ''))) {
+            Zeg ('  Nagekeken: ' + $x.Naam + ' gaat niet vanzelf online (' + $x.Wat + '; viraal-score was ' + $x.Score + ', nu 40). Zelf goedkeuren kan wel.')
+        }
+    }
+    return
+}
 $aantalOpnieuw = @($nieuw | Where-Object { $_.Opnieuw }).Count
 $aantalNieuw = $nieuw.Count - $aantalOpnieuw
 $telTekst = @()
@@ -1510,10 +1520,12 @@ foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $M
     }
     # Menu of laadscherm in beeld (PS5-menu, partyscherm, "Loading")? Dat stuk aan het begin eraf; is het daarna
     # nog vooral menu, dan is het geen clip (zie menu-herkenning.ps1). Zonder tekstlezer verandert er niets.
-    $menuDeel = 0.0; $mp = $null
+    $menuDeel = 0.0; $mp = $null; $kaartDeel = 0.0
     if (-not $reden) {
-        $mm = Menu-Meet $Ffmpeg $clip.Pad $plan.Start $plan.Eind $werk
-        if ($mm) {
+        $beeldTekst = Menu-Teksten $Ffmpeg $clip.Pad $plan.Start $plan.Eind $werk
+        if ($beeldTekst) {
+            $mm = [bool[]]@($beeldTekst | ForEach-Object { Menu-IsMenu $_ })
+            $kaartDeel = Menu-Deel ([bool[]]@($beeldTekst | ForEach-Object { Menu-IsKaart $_ }))
             $piekT = $null; if ($vi -and $null -ne $vi.piek) { $piekT = [double]$vi.piek }
             $mp = Menu-Plan $mm $plan.Start $plan.Eind $piekT
             if ($mp.Weg -gt 0) {
@@ -1522,8 +1534,10 @@ foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $M
                 if ($plan.Teaser -and $plan.Teaser[0] -lt $plan.Start) { $plan.Teaser = $null }
             }
             $menuDeel = $mp.Deel
-            if ($menuDeel -ge 0.6 -and -not $telKeuze) { $reden = 'vooral menu of laadscherm in beeld' }
-            elseif ($menuDeel -ge 0.25) { Zeg ('  ' + [Math]::Round(100 * $menuDeel) + '% menu of laadscherm in beeld: lage viraal-score.') }
+            if ($menuDeel -ge 0.6 -and -not $telKeuze) { $reden = 'vooral menu, laadscherm of wachtrij in beeld' }
+            elseif ($menuDeel -ge 0.25) { Zeg ('  ' + [Math]::Round(100 * $menuDeel) + '% menu, laadscherm of wachtrij in beeld: lage viraal-score.') }
+            if ($clip.Soort -eq 'F9-clip') { $kaartDeel = 0.0 }   # zelf geknipt: dat moment koos je bewust
+            if ($kaartDeel -ge $script:KaartGrens) { Zeg ('  ' + [Math]::Round(100 * $kaartDeel) + '% landkaart in beeld: lage viraal-score.') }
         }
     }
     $teaserLen = 0.0; if ($plan.Teaser) { $teaserLen = $plan.Teaser[1] - $plan.Teaser[0] }
@@ -1579,6 +1593,7 @@ foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $M
         if ($conclusie) { Zeg ('  ' + $conclusie) }
     }
     if ($menuDeel -ge 0.25 -and $score -gt 40) { $score = 40 }   # veel menu in beeld: Zwak, gaat niet vanzelf online
+    if ($kaartDeel -ge $script:KaartGrens -and $score -gt 40) { $score = 40 }   # bijna alleen de landkaart: ook Zwak
     $label = Score-Label $score
     $hook = ''
     if ($hookAan) {
@@ -1791,6 +1806,7 @@ foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $M
         twitch = $twitch
         rustig = [bool]$rustig; telefoon = $telKeuze; ronde = $telRonde
         menu = $menuDeel; menuWeg = $(if ($mp) { [double]$mp.Weg } else { 0.0 })
+        kaart = $kaartDeel; menuCheck = $script:MenuCheckVersie
     }
     try { [IO.File]::WriteAllText($infoPad, (([pscustomobject]$info) | ConvertTo-Json -Depth 3), (New-Object System.Text.UTF8Encoding($false))) } catch { Zeg ('  Score bewaren lukte niet: ' + $_.Exception.Message) }
 

@@ -185,3 +185,12 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 - Agents: deze run geen agent aangepast.
 - Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld; niet nodig voor deze taak), en de live site zelf openen vanuit deze omgeving.
 - Nog nooit bekeken: ict-portfolio, Factcheckbot (pull request 2 heeft conflicten met main), welkom-terug. Volgende beurt: Kliplab, daarna een agent.
+
+## 2026-12-24 (run 13:09)
+
+- Project: Kliplab, zelfde branch en pull request als de run van 12:10 (#67).
+- Pc: de clipsmap was na een vraag om toegang te lezen. 41 clips van 20 tot en met 24 december bekeken.
+- Gevonden: Kliplab 1.25.0 staat er nu op. 5 clips laten alleen het wachtrijscherm van een server zien en kregen toch score 93 tot 100, 3 clips vooral de landkaart (77 tot 100). Het menufilter kende die schermen niet, en Top-clips gaan juist als eerste online. Ook stond "motherfucking" voluit in de ondertitels van een Top-clip.
+- Veranderd: wachtrij en landkaart worden herkend, ook bij clips die al klaarstaan (die worden Zwak, met de reden erbij). Scheldwoorden midden in een woord worden afgeplakt.
+- Agents: deze run geen agent aangepast. Volgende beurt: een agent.
+- Kon niet: git of Kliplab op de pc draaien (geen opdrachtregel).

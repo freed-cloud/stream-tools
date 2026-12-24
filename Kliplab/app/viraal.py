@@ -38,8 +38,10 @@ VERZINSELS = (
 # zodat de ondertitel gelijk blijft lopen met wat je hoort). Ook samenstellingen die ermee beginnen.
 # (Niet als begin: "hoer" en "flikker", anders worden ook "hoera" en "flikkeren" afgeplakt.)
 SCHELD_BEGIN = ("kanker", "kut", "tering", "tyfus", "fuck", "godverdom", "klootzak", "mongool")
+# Deze komen ook midden in een woord voor ("motherfucking", "gefuckt", "bullshit").
+SCHELD_MIDDEN = ("fuck", "shit", "kanker", "godverdom")
 SCHELD_HEEL = {"godver", "kk", "kkr", "shit", "lul", "kolere", "pleuris", "fck", "wtf", "hoer", "hoeren",
-               "flikker", "flikkers"}
+               "flikker", "flikkers", "bitch", "bitches", "asshole", "assholes", "cunt", "cunts"}
 
 
 # ----------------------------------------------------------------------------- geluid
@@ -467,7 +469,7 @@ def plak_af(woord):
     m = re.match(r"^(\W*)(.*?)(\W*)$", woord, re.UNICODE)
     voor, kern, na = m.group(1), m.group(2), m.group(3)
     k = kern.lower()
-    if k in SCHELD_HEEL or any(k.startswith(b) for b in SCHELD_BEGIN):
+    if k in SCHELD_HEEL or any(k.startswith(b) for b in SCHELD_BEGIN) or any(b in k for b in SCHELD_MIDDEN):
         return voor + kern[:1] + "*" * max(2, len(kern) - 1) + na
     return woord
 

@@ -214,6 +214,13 @@ class Ondertitels(unittest.TestCase):
         self.assertEqual(viraal.plak_af("flikkeren"), "flikkeren")
         self.assertEqual(viraal.plak_af("auto"), "auto")
         self.assertEqual(viraal.plak_af("shit"), "s***")
+        # Stond op 24 december voluit in de ondertitels van een clip met label Top.
+        self.assertEqual(viraal.plak_af("motherfucking"), "m************")
+        self.assertEqual(viraal.plak_af("Bullshit!"), "B*******!")
+        self.assertEqual(viraal.plak_af("gefuckt"), "g******")
+        self.assertEqual(viraal.plak_af("bitch,"), "b****,")
+        for gewoon in ("luister", "hoeraatje", "assistent", "Shotgun", "Kijkuit"):
+            self.assertEqual(viraal.plak_af(gewoon), gewoon)
 
     def test_verzinsels(self):
         self.assertTrue(viraal.is_verzinsel(" Ondertiteling door de Amara.org gemeenschap"))
