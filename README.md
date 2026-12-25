@@ -55,7 +55,7 @@ Er zijn geen beheerdersrechten nodig. Een nieuwe versie installeer je over de ou
 - Zet je *Clips keuren op je telefoon* aan, dan gaat van elke clip die klaarstaat een kleine voorvertoning (540 pixels breed) met titel en tekst naar de Kliplab-server. Staat de clip op YouTube, dan haalt Kliplab die weer weg. Zet je keuren uit, dan haalt Kliplab alle voorvertoningen binnen een paar minuten van de server.
 - Inlogsleutels worden versleuteld opgeslagen en zijn alleen leesbaar voor je eigen Windows-account.
 - Kliplab vraagt alleen de rechten die nodig zijn: uploaden en je eigen cijfers lezen. Het kan niets verwijderen.
-- Claude is optioneel. Vul je zelf een Claude-sleutel in, dan gaan per clip een paar beelden en wat er gezegd wordt naar Claude. Zonder sleutel werkt Kliplab ook.
+- Claude is optioneel. Vul je zelf een Claude-sleutel in, dan gaan per clip een paar beelden en wat er gezegd wordt naar Claude, en de reacties van kijkers als je die zelf invult (zonder namen en links). Claude bedenkt hookteksten en kraakt ze daarna af als kritische kijker. Zonder sleutel werkt Kliplab ook.
 
 Meer details in [SECURITY.md](SECURITY.md).
 

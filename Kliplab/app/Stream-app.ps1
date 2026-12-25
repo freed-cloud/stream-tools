@@ -3299,6 +3299,21 @@ $script:chkSterk = Nieuw-Vinkje 'Sterke start: de clip begint bij de actie (bij 
 [void](Regel $kInstViraal $chkSterk)
 $script:chkHook = Nieuw-Vinkje 'Hooktekst groot in beeld in de eerste 3 seconden (met een Claude-sleutel bedacht door Claude, anders de titel)' $cTekst
 [void](Regel $kInstViraal $chkHook)
+# Echte reacties van kijkers: Claude gebruikt hun woorden in de hooktekst (Lees-KijkersReacties in maak-staand.ps1).
+function Open-KijkersReacties {
+    $p = Join-Path $cfgMap 'kijkersreacties.txt'
+    try {
+        if (-not (Test-Path -LiteralPath $p)) {
+            New-Item -ItemType Directory -Force -Path $cfgMap | Out-Null
+            [IO.File]::WriteAllLines($p, [string[]]@(
+                '# Plak hieronder echte reacties van je kijkers, een per regel (10 is genoeg, de laatste 20 tellen mee).',
+                '# Kliplab gebruikt hun woorden in de hooktekst. Dit werkt alleen met een Claude-sleutel: de reacties gaan dan mee naar Claude.',
+                '# Namen (@iemand) en links haalt Kliplab er zelf uit. Regels die met # beginnen tellen niet mee.', ''), (New-Object System.Text.UTF8Encoding($true)))
+        }
+        Start-Process notepad.exe -ArgumentList ('"' + $p + '"')
+    } catch { Meld ('Het bestand met reacties openen lukte niet: ' + $_.Exception.Message) }
+}
+[void](Regel $kInstViraal (Knoppenrij @((Knop 'Reacties van kijkers' 'gewoon' { Open-KijkersReacties }))))
 $script:chkOnder = Nieuw-Vinkje 'Ondertitels in beeld, woord voor woord (op deze pc, eenmalig ongeveer 0,5 GB download)' $cTekst
 [void](Regel $kInstViraal $chkOnder)
 $script:chkZoom = Nieuw-Vinkje 'Auto-zoom: op het hoogtepunt zoomt het spelbeeld even in (1 van de 5 clips zonder, om te vergelijken)' $cTekst
