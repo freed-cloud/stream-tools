@@ -465,6 +465,8 @@ try {
         while (-not $t0.Tag.Beeld -and $sw.Elapsed.TotalSeconds -lt 20) { [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 50 }
         if (-not $t0.Tag.Beeld) { $script:klikFouten.Add('Overzicht: na 20 seconden nog geen beeld in de eerste wachtrij-tegel (' + $t0.Tag.Melding + ')') }
         else { $script:klikRegels.Add(('WACHTRIJ   stilstaand beeld na {0:N1} s ({1}x{2})' -f $sw.Elapsed.TotalSeconds, $t0.Tag.Beeld.Width, $t0.Tag.Beeld.Height)) }
+        # Dat eerste beeld is de scherpe jpg (2x zo breed als het voorbeeld). Is het al het voorbeeld zelf, dan is de jpg mislukt.
+        if ($t0.Tag.Beeld -and $t0.Tag.Beeld.Width -ne ([int]$script:Wacht.Breed * 2)) { $script:klikFouten.Add('Overzicht: het stilstaande beeld is niet gemaakt (eerste beeld is ' + $t0.Tag.Beeld.Width + ' breed)') }
         while (($script:Wacht.Bezig -or $script:Wacht.Banen.Count) -and $sw.Elapsed.TotalSeconds -lt 60) { [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 100 }
         for ($i = 0; $i -lt 10 -and $script:wachtTimer.Enabled; $i++) { [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 100 }
         Bewaar-EchtScherm 'kliplab-overzicht-scherm'
@@ -685,18 +687,18 @@ try {
         elseif ($script:klikGezien.Count -gt $gezien -and $script:klikGezien[$script:klikGezien.Count - 1] -match 'origineel') { $script:klikRegels.Add(('KLIK ok    Posten > Aanpassen > {0}: origineel staat niet in de testmap, melding "{1}"' -f $m[0].Text, $script:klikGezien[$script:klikGezien.Count - 1])); $nr++ }
         else { $script:klikFouten.Add(('Posten: Aanpassen > {0} werkt niet (briefje "{1}", status {2})' -f $m[0].Text, $inh, $stm)) }
     }
-    # Rechtsklik op een tegel "Wacht op keuring" opent Posten met die clip (bij Te keuren)
+    # Rechtsklik op een tegel "Te keuren" opent Posten met die clip (bij Te keuren)
     $cmbBeeld.SelectedIndex = 0; [System.Windows.Forms.Application]::DoEvents()
     Ververs-Wachtrij -Nu; [System.Windows.Forms.Application]::DoEvents()
-    $tw = @($script:Wacht.Tegels | Where-Object { $_.Visible -and $_.Tag.Clip -and $_.Tag.Label -eq 'Wacht op keuring' }) | Select-Object -First 1
+    $tw = @($script:Wacht.Tegels | Where-Object { $_.Visible -and $_.Tag.Clip -and $_.Tag.Label -eq 'Te keuren' }) | Select-Object -First 1
     # (Staan er clips in de wachtrij, dan toont Overzicht die; dan een tegel met een clip die wacht op keuring.)
     if (-not $tw) { $ck = @(@(Get-AllClips) | Where-Object { Is-TeKeuren $_ }) | Select-Object -First 1; if ($ck) { $tw = [pscustomobject]@{ Tag = @{ Clip = $ck } } } }
     if ($tw) {
         Post-WachtClip $tw; [System.Windows.Forms.Application]::DoEvents()
         $gk = $(if ($lvPost.SelectedIndices.Count) { [string]@($script:Shown)[$lvPost.SelectedIndices[0]].Mp4 } else { '' })
         if ($cmbBeeld.SelectedIndex -ne 4 -or $gk -ne [string]$tw.Tag.Clip.Mp4) { $script:klikFouten.Add('Overzicht: rechtsklik op een clip die wacht op keuring opent Posten niet met die clip') }
-        else { $script:klikRegels.Add('KLIK ok    Overzicht > rechtsklik op "Wacht op keuring": Posten > Te keuren met die clip gekozen') }
-    } else { $script:klikRegels.Add('NIET       Overzicht > rechtsklik op "Wacht op keuring": geen tegel met dat label') }
+        else { $script:klikRegels.Add('KLIK ok    Overzicht > rechtsklik op "Te keuren": Posten > Te keuren met die clip gekozen') }
+    } else { $script:klikRegels.Add('NIET       Overzicht > rechtsklik op "Te keuren": geen tegel met dat label') }
     # Standaard (1.23.2) gaat posten door: ongekeurde clips staan in de wachtrij en ook bij Te keuren.
     $tk = Telefoon-Lees $script:TelefoonMap; $tk.VoorPosten = $false; Telefoon-Bewaar $script:TelefoonMap $tk
     $cmbBeeld.SelectedIndex = 0; Refresh-List; [System.Windows.Forms.Application]::DoEvents()

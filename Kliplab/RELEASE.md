@@ -15,6 +15,8 @@
 - *Afgekeurd blijft afgekeurd*, ook als je Clips keuren op je telefoon daarna uitzet.
 - *Titel of tekst veranderd?* Dan zie je dat ook op je telefoon, en je keuzes blijven staan als je keuren uit en weer aan zet.
 - *Hookteksten (met een Claude-sleutel):* Claude bedenkt er per clip meer, kraakt ze af als een kritische kijker en kiest de beste. Bij *Instellingen > Onderhoud > Reacties van kijkers* zet je hoe je kijkers praten.
+- *Beeld op Overzicht:* nieuwe clips tonen meteen een scherp beeld. Tot nu toe mislukte dat bij elke nieuwe clip en stond er eerst "Geen voorbeeld".
+- *Opgeknapt:* het afspeelknopje valt niet meer over het label van een clip, het oude losse posten-venster opent nu gewoon Kliplab, de link naar de telefoonapp is die van de QR-code, en de opnamemap uit OBS staat er zonder dubbele backslashes.
 
 **Ook in 1.25.0: veel minder knoppen**
 - *Vier tabbladen in plaats van zes:* Overzicht, Clips, Viraal en Instellingen. Clips en Posten zijn samen een tabblad *Clips*: al je clips, keuren en posten op een plek. Sneltoetsen: Ctrl+1 t/m Ctrl+4.

@@ -1760,6 +1760,10 @@ Check (@((Get-Checks @()) -match 'staat klaar\. Werkt').Count -eq 0) 'Controle z
     [IO.File]::WriteAllText((Join-Path $prof 'basic.ini'), "[Output]`r`nMode=Simple`r`nFilenameFormatting=%CCYY%MM%DD`r`n`r`n[SimpleOutput]`r`nFilePath=C:/Users/Sam/Videos`r`n")
     $op = Lees-ObsOpname $o
     Check ($op.Map -eq ('C:' + $sep + 'Users' + $sep + 'Sam' + $sep + 'Videos') -and -not $op.ReplayBuffer) 'opnamemap uit eenvoudige uitvoer (global.ini, oudere OBS)'
+    # Dubbele backslashes, zoals OBS ze soms opslaat (gezien op de stream-pc)
+    [IO.File]::WriteAllText((Join-Path $prof 'basic.ini'), "[Output]`r`nMode=Simple`r`nFilenameFormatting=%CCYY%MM%DD`r`n`r`n[SimpleOutput]`r`nFilePath=C:\\Users\\Sam\\Videos`r`n")
+    Check ((Lees-ObsOpname $o).Map -eq 'C:\Users\Sam\Videos') 'opnamemap met dubbele backslashes wordt een gewoon pad'
+    Check ((Schoon-Pad '\\\\nas\\clips') -eq '\\nas\clips' -and (Schoon-Pad '\\nas\clips') -eq '\\nas\clips' -and (Schoon-Pad 'D:\Opnames') -eq 'D:\Opnames' -and (Schoon-Pad '') -eq '') 'netwerkmap en gewoon pad blijven kloppen'
     # WebSocket staat uit en het bestand bestaat nog niet: Kliplab zet hem aan met een wachtwoord
     $ws = Lees-ObsWebsocket $o
     Check (-not $ws.Gevonden -and -not $ws.Aan) 'geen WebSocket-instellingen: niet gevonden'

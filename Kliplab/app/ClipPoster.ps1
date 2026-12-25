@@ -30,6 +30,12 @@ $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 } catch { }
 $script:HasGui = -not ($Auto -or $Bewaak -or $GeenVenster)
+# Los geopend (Kliplab.exe /poster of een oude snelkoppeling): het gewone Kliplab-venster openen, daar zit posten in.
+# Het oude losse venster is er alleen nog als Kliplab.exe ontbreekt en voor de tests.
+if ($script:HasGui -and -not $AlsModule -and -not $env:CLIPPOSTER_SCREENSHOT -and -not $env:CLIPPOSTER_TESTROOT) {
+    $kliplabProg = Join-Path (Split-Path -Parent $PSScriptRoot) 'Kliplab.exe'
+    if (Test-Path -LiteralPath $kliplabProg) { Start-Process -FilePath $kliplabProg; exit 0 }
+}
 if ($script:HasGui) {
     Add-Type -AssemblyName System.Windows.Forms
     Add-Type -AssemblyName System.Drawing
@@ -4902,7 +4908,7 @@ function Show-TelefoonKeuren {
     $y += 52
     $lblStand = New-Lbl $cd '' 20 $y $Letter.Small $Kleur.Muted
     $lblStand.MaximumSize = New-Object System.Drawing.Size(628, 0); $lblStand.AutoSize = $true
-    $cd.Height = $y + 60
+    $cd.Height = $y + 104   # plaats voor zes regels uitleg
     $lblSt = New-Lbl $d '' 16 ($cd.Bottom + 14) $Letter.Small $Kleur.Text
     $lblSt.AutoSize = $false; $lblSt.Size = New-Object System.Drawing.Size(500, 48)
     $btnKlaar = New-Btn $d 'Klaar' 544 ($cd.Bottom + 18) 140 40 $Kleur.Card $null
@@ -4912,6 +4918,8 @@ function Show-TelefoonKeuren {
     try {
         if (Get-Command Maak-QrBeeld -ErrorAction SilentlyContinue) {
             $q = Invoke-RestMethod -Uri ($KliplabServer + '/app/qr') -TimeoutSec 8
+            # De server zegt op welk adres de app staat (het eigen domein): dezelfde link als in de QR-code.
+            if ([string]$q.url -match '^https://') { $link = [string]$q.url; $lblLink.Text = $link }
             $rijen = @($q.qr | ForEach-Object { [string]$_ })
             if ($rijen.Count) { $px = [Math]::Max(2, [Math]::Floor(200 / ($rijen.Count + 8))); $qr.Image = Maak-QrBeeld $rijen $px }
         }

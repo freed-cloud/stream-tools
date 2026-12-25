@@ -13,7 +13,7 @@
 #  Staat keuren uit, dan haalt hij een keer de clips van de server (Telefoon-Opruimen) en doet daarna niets meer.
 #
 # Bestanden in de Kliplab-gegevensmap (%APPDATA%\Kliplab):
-#   telefoon.json          { Aan, VoorPosten, Map, Clips: { naam: { Versie, Status, Nr, Ronde, Sinds, GoedOp, Gekeurd } }, Keuzes: [...] }
+#   telefoon.json          { Aan, VoorPosten, Map, Clips: { naam: { Versie, Status, Nr, Ronde, Sinds, GoedOp } }, Keuzes: [...] }
 #   telefoon.json.vorige   de vorige versie, voor als telefoon.json niet te lezen is
 #   telefoon-geleerd.json  { rustiger, beste_stijl, beste_hook, aantal }
 #   telefoon-stand.json    { Tijd, Tekst }   hoe de laatste ronde ging (voor het venster)
@@ -90,7 +90,7 @@ function Telefoon-BewaarRonde([string]$cfgMap, $t, $merk) {
             if (-not $id -or $id -eq [string]$merk.Pc[$p.Name]) { continue }
             if ($merk.Pc.ContainsKey($p.Name) -and -not $t.Clips.PSObject.Properties[$p.Name]) { continue }   # intussen gepost of weg
             $c = Telefoon-Clip $t $p.Name
-            foreach ($k in 'Status', 'Ronde', 'Sinds', 'Doorgeven', 'PcKeuze', 'GoedOp', 'Gekeurd') { $c | Add-Member -NotePropertyName $k -NotePropertyValue $p.Value.$k -Force }
+            foreach ($k in 'Status', 'Ronde', 'Sinds', 'Doorgeven', 'PcKeuze', 'GoedOp') { $c | Add-Member -NotePropertyName $k -NotePropertyValue $p.Value.$k -Force }
             # Toch weer keuren, maar van de telefoon gehaald (Telefoon-PcKeuze): opnieuw sturen.
             if ([string]$merk.Versie[$p.Name] -and -not [string]$p.Value.Versie) { $c.Versie = ''; $c.PSObject.Properties.Remove('VanTelefoon') }
         }
@@ -310,9 +310,9 @@ function Telefoon-VoerUit($t, [string]$naam, [string]$k, [string]$duim, [string]
     $info = Telefoon-Info $SocialsMap $naam
     $status = ''; $logRegel = ''
     switch ($k) {
-        # (GoedOp: is je privélijst daarna veranderd, dan telt deze goedkeuring niet meer voor een clip waar iets in zit.)
-        'goed'     { $c.Status = 'goed'; $c | Add-Member -NotePropertyName GoedOp -NotePropertyValue ([string][datetime]::UtcNow.Ticks) -Force; $status = 'goed'; $logRegel = 'goedgekeurd: ' + $naam; $c | Add-Member -NotePropertyName Gekeurd -NotePropertyValue (Get-Date).ToString('o') -Force }
-        'afkeuren' { $c.Status = 'afgekeurd'; $status = 'afgekeurd'; $logRegel = 'afgekeurd: ' + $naam; $c | Add-Member -NotePropertyName Gekeurd -NotePropertyValue (Get-Date).ToString('o') -Force }
+        # (GoedOp: is je privélijst daarna veranderd, dan telt deze goedkeuring niet meer voor een clip waar iets in zit. Gekeurd: volgorde in de telefoonapp.)
+        'goed'     { $c.Status = 'goed'; $c | Add-Member -NotePropertyName GoedOp -NotePropertyValue ([string][datetime]::UtcNow.Ticks) -Force; $c | Add-Member -NotePropertyName Gekeurd -NotePropertyValue (Get-Date).ToString('o') -Force; $status = 'goed'; $logRegel = 'goedgekeurd: ' + $naam }
+        'afkeuren' { $c.Status = 'afgekeurd'; $c | Add-Member -NotePropertyName Gekeurd -NotePropertyValue (Get-Date).ToString('o') -Force; $status = 'afgekeurd'; $logRegel = 'afgekeurd: ' + $naam }
         'terug'    { $c.Status = 'keuren'; $status = 'keuren' }
         default {
             $opnieuwMap = Join-Path $HulpMap 'opnieuw'
