@@ -1335,6 +1335,25 @@ if ($AlleenFuncties) { return }   # alleen de functies laden (voor de tests)
 # Clips in de wachtrij die nog de oude vaste titel hebben ("Weer een moment uit de stream!") krijgen een eigen titel.
 if (-not $Proef) {
     try { $vt = Kliplab-VervangOudeTitels $socials; if ($vt) { Zeg ('Titels: ' + $vt + ' clip(s) in de wachtrij hadden nog de vaste titel en kregen een eigen titel.') } } catch { }
+    # Halve zinnen als titel: ook herstellen, maar niet bij clips die je al goedkeurde of die al online staan.
+    try {
+        $blijft = @{}
+        $tj = Join-Path $cfgMap 'telefoon.json'
+        $keurOk = $true
+        if (Test-Path -LiteralPath $tj) {
+            try {
+                $tk = Get-Content -LiteralPath $tj -Raw -Encoding UTF8 | ConvertFrom-Json
+                if ($tk -and $tk.Clips) { foreach ($p in $tk.Clips.PSObject.Properties) { if ([string]$p.Value.Status -eq 'goed') { $blijft[$p.Name] = $true } } }
+            } catch { $keurOk = $false }      # niet te lezen: volgende ronde weer
+        }
+        if ($keurOk) {
+            $gp = GameHerkenning-Gepost ''
+            foreach ($f in @(Get-ChildItem -LiteralPath $socials -Filter '* - tekst.txt' -File -ErrorAction SilentlyContinue)) {
+                if ($f.Name -match '(\d{4}-\d{2}-\d{2} \d{2}-\d{2}-\d{2}) moment (\d+)' -and $gp.ContainsKey(('{0} m{1:D2}' -f $Matches[1], [int]$Matches[2]))) { $blijft[($f.Name -replace '\s-\stekst\.txt$', '')] = $true }
+            }
+            foreach ($x in @(Kliplab-HerstelHalveTitels $socials $blijft)) { Zeg ('Titel hersteld: ' + $x.Naam + ' had een halve zin als titel ("' + $x.Oud + '"), nu: ' + $x.Nieuw) }
+        }
+    } catch { }
 }
 
 # =====================================================================================
@@ -1403,7 +1422,17 @@ foreach ($m in @($f9Map, $aiMap, (Join-Path $aiMap '_Originelen'), $opnameMap)) 
 foreach ($n in @($opnieuw.Keys)) {
     if (-not $gezien.ContainsKey($n)) { Zeg ('Opnieuw maken kan niet: het origineel van ' + $n + ' is niet gevonden. De clip blijft zoals hij was.'); Klaar-Opnieuw $n }
 }
-if ($nieuw.Count -eq 0) { Zeg-Eenmalig 'Staande clips: alles is bij.'; return }
+if ($nieuw.Count -eq 0) {
+    Zeg-Eenmalig 'Staande clips: alles is bij.'
+    # Niets te maken: clips die al klaarstaan een keer nakijken op menu, wachtrij en landkaart (een paar per ronde).
+    if (-not $Proef) {
+        New-Item -ItemType Directory -Force -Path $werk | Out-Null
+        foreach ($x in @(Menu-ControleerKlaar -Socials $socials -Ffmpeg $Ffmpeg -Werk $werk -KlaarPad (Join-Path $hulp 'menu-nagekeken.txt') -Gepost (GameHerkenning-Gepost ''))) {
+            Zeg ('  Nagekeken: ' + $x.Naam + ' gaat niet vanzelf online (' + $x.Wat + '; viraal-score was ' + $x.Score + ', nu 40). Zelf goedkeuren kan wel.')
+        }
+    }
+    return
+}
 $aantalOpnieuw = @($nieuw | Where-Object { $_.Opnieuw }).Count
 $aantalNieuw = $nieuw.Count - $aantalOpnieuw
 $telTekst = @()
@@ -1510,10 +1539,12 @@ foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $M
     }
     # Menu of laadscherm in beeld (PS5-menu, partyscherm, "Loading")? Dat stuk aan het begin eraf; is het daarna
     # nog vooral menu, dan is het geen clip (zie menu-herkenning.ps1). Zonder tekstlezer verandert er niets.
-    $menuDeel = 0.0; $mp = $null
+    $menuDeel = 0.0; $mp = $null; $kaartDeel = 0.0
     if (-not $reden) {
-        $mm = Menu-Meet $Ffmpeg $clip.Pad $plan.Start $plan.Eind $werk
-        if ($mm) {
+        $beeldTekst = Menu-Teksten $Ffmpeg $clip.Pad $plan.Start $plan.Eind $werk
+        if ($beeldTekst) {
+            $mm = [bool[]]@($beeldTekst | ForEach-Object { Menu-IsMenu $_ })
+            $kaartDeel = Menu-Deel ([bool[]]@($beeldTekst | ForEach-Object { Menu-IsKaart $_ }))
             $piekT = $null; if ($vi -and $null -ne $vi.piek) { $piekT = [double]$vi.piek }
             $mp = Menu-Plan $mm $plan.Start $plan.Eind $piekT
             if ($mp.Weg -gt 0) {
@@ -1522,21 +1553,17 @@ foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $M
                 if ($plan.Teaser -and $plan.Teaser[0] -lt $plan.Start) { $plan.Teaser = $null }
             }
             $menuDeel = $mp.Deel
-            if ($menuDeel -ge 0.6 -and -not $telKeuze) { $reden = 'vooral menu of laadscherm in beeld' }
-            elseif ($menuDeel -ge 0.25) { Zeg ('  ' + [Math]::Round(100 * $menuDeel) + '% menu of laadscherm in beeld: lage viraal-score.') }
+            if ($menuDeel -ge 0.6 -and -not $telKeuze) { $reden = 'vooral menu, laadscherm of wachtrij in beeld' }
+            elseif ($menuDeel -ge 0.25) { Zeg ('  ' + [Math]::Round(100 * $menuDeel) + '% menu, laadscherm of wachtrij in beeld: lage viraal-score.') }
+            if ($clip.Soort -eq 'F9-clip') { $kaartDeel = 0.0 }   # zelf geknipt: dat moment koos je bewust
+            if ($kaartDeel -ge $script:KaartGrens) { Zeg ('  ' + [Math]::Round(100 * $kaartDeel) + '% landkaart in beeld: lage viraal-score.') }
         }
     }
     $teaserLen = 0.0; if ($plan.Teaser) { $teaserLen = $plan.Teaser[1] - $plan.Teaser[0] }
     $nieuweDuur = $teaserLen + ($plan.Eind - $plan.Start)
     # De woorden uit het verhaal, met de tijden in de nieuwe clip (na de teaser).
     $woorden = New-Object System.Collections.ArrayList
-    if ($vi -and $vi.woorden) {
-        foreach ($w in @($vi.woorden)) {
-            $ws = [double]$w.s; $we = [double]$w.e
-            if ($ws -lt $plan.Start - 0.05 -or $ws -ge $plan.Eind) { continue }
-            [void]$woorden.Add([pscustomobject]@{ w = [string]$w.w; s = $teaserLen + [Math]::Max(0.0, $ws - $plan.Start); e = $teaserLen + ([Math]::Min($plan.Eind, $we) - $plan.Start) })
-        }
-    }
+    if ($vi -and $vi.woorden) { $woorden = Clip-Woorden $vi.woorden $plan.Start $plan.Eind $teaserLen }
     $gezegd = (@($woorden | ForEach-Object { $_.w }) -join ' ')
 
     $titelInfo = Zoek-Titel $clip
@@ -1579,6 +1606,7 @@ foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $M
         if ($conclusie) { Zeg ('  ' + $conclusie) }
     }
     if ($menuDeel -ge 0.25 -and $score -gt 40) { $score = 40 }   # veel menu in beeld: Zwak, gaat niet vanzelf online
+    if ($kaartDeel -ge $script:KaartGrens -and $score -gt 40) { $score = 40 }   # bijna alleen de landkaart: ook Zwak
     $label = Score-Label $score
     $hook = ''
     if ($hookAan) {
@@ -1791,6 +1819,7 @@ foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $M
         twitch = $twitch
         rustig = [bool]$rustig; telefoon = $telKeuze; ronde = $telRonde
         menu = $menuDeel; menuWeg = $(if ($mp) { [double]$mp.Weg } else { 0.0 })
+        kaart = $kaartDeel; menuCheck = $script:MenuCheckVersie
     }
     try { [IO.File]::WriteAllText($infoPad, (([pscustomobject]$info) | ConvertTo-Json -Depth 3), (New-Object System.Text.UTF8Encoding($false))) } catch { Zeg ('  Score bewaren lukte niet: ' + $_.Exception.Message) }
 
