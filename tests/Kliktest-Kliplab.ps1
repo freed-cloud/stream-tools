@@ -744,13 +744,19 @@ try {
     if (-not $gelezen -or -not $terug) { $script:klikFouten.Add('Instellingen: de keuzelijst Clipstijl of het vinkje "Dode stukken eruit" volgt de instellingen niet') }
     else { $script:klikRegels.Add(('INSTELLING Clipstijl ({0} keuzes) en het vinkje "Dode stukken eruit" volgen de instellingen' -f $cmbStijl.Items.Count)) }
     $cmbStijl.SelectedIndex = [array]::IndexOf($stijlSleutels, 'chaos'); $chkStiltes.Checked = $false
+    # Langste clip: standaard 60, en de lijst volgt de instelling.
+    $wasLengte = $Inst.LangsteClip
+    $Inst.LangsteClip = 45; Vul-Velden; $l45 = Gekozen-Lengte
+    $Inst.LangsteClip = $wasLengte; Vul-Velden; $lTerug = Gekozen-Lengte
+    if ($l45 -ne 45 -or $lTerug -ne 60) { $script:klikFouten.Add("Viraal: de keuzelijst Langste clip volgt de instelling niet ($l45, $lTerug)") }
+    else { $script:klikRegels.Add('INSTELLING de keuzelijst Langste clip volgt de instelling (standaard 60 s)') }
     # Pro-bewerking: het vinkje volgt de instelling, en Opslaan moet "aan" bewaren (de rooktest leest het na).
     $wasPro = [bool]$Inst.ProBewerking
     $Inst.ProBewerking = $true; Vul-Velden; $proGelezen = [bool]$chkPro.Checked
     $Inst.ProBewerking = $wasPro; Vul-Velden; $proTerug = ([bool]$chkPro.Checked -eq $wasPro)
     if (-not $proGelezen -or -not $proTerug) { $script:klikFouten.Add('Instellingen: het vinkje Pro-bewerking volgt de instellingen niet') }
     else { $script:klikRegels.Add('INSTELLING het vinkje Pro-bewerking volgt de instellingen') }
-    $cmbStijl.SelectedIndex = [array]::IndexOf($stijlSleutels, 'chaos'); $chkStiltes.Checked = $false; $chkPro.Checked = $true
+    $cmbStijl.SelectedIndex = [array]::IndexOf($stijlSleutels, 'chaos'); $chkStiltes.Checked = $false; $chkPro.Checked = $true; $cmbLengte.SelectedIndex = 1
     [System.Windows.Forms.Application]::DoEvents()
     $rolInst = @(Scroll-Panelen $paginas['Viraal']) | Select-Object -First 1
     if ($rolInst) {
@@ -764,7 +770,7 @@ try {
     $wasHerstart = $script:herstart
     $rOk = Bewaar-Recept
     $rJ = Get-Content -LiteralPath $cfgPad -Raw -Encoding UTF8 | ConvertFrom-Json
-    if (-not $rOk -or [string]$rJ.ClipStijl -ne 'chaos' -or $rJ.StiltesKnippen -ne $false -or $rJ.ProBewerking -ne $true -or [string]$Inst.ClipStijl -ne 'chaos' -or $script:herstart -ne $wasHerstart -or -not $form.Visible) {
+    if (-not $rOk -or [string]$rJ.ClipStijl -ne 'chaos' -or $rJ.StiltesKnippen -ne $false -or $rJ.ProBewerking -ne $true -or [int]$rJ.LangsteClip -ne 45 -or [string]$Inst.ClipStijl -ne 'chaos' -or $script:herstart -ne $wasHerstart -or -not $form.Visible) {
         $script:klikFouten.Add(('Viraal: Recept opslaan bewaart het recept niet goed (ClipStijl={0}, StiltesKnippen={1}, ProBewerking={2}, herstart={3})' -f $rJ.ClipStijl, $rJ.StiltesKnippen, $rJ.ProBewerking, $script:herstart))
     } else { $script:klikRegels.Add('KLIK ok    Viraal > Recept opslaan: chaos, dode stukken uit en Pro-bewerking aan staan in instellingen.json, Kliplab blijft open') }
     $mWas = $velden['MinScore'].Text; $velden['MinScore'].Text = 'veel'

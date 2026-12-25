@@ -9,7 +9,8 @@
 #     kaartscherm, niets aan de hand of niet gezinsvriendelijk = overslaan.
 #  3. Knipt zwart beeld aan het begin en eind eraf.
 #  4. Sterke start (viraal.py): de clip begint bij de actie. Komt het hoogtepunt pas laat, dan eerst
-#     2 seconden van het hoogtepunt (teaser) en daarna het verhaal. Maximaal 35 seconden.
+#     2 seconden van het hoogtepunt (teaser) en daarna het verhaal. Loopt het gesprek rond
+#     het moment door, dan wordt de clip langer (instelbaar, hoogstens 60 seconden); anders blijft hij kort.
 #  5. Zoekt zelf de webcam (het oranje kader) en zet die boven, het spel eronder.
 #  6. Hooktekst groot in beeld in de eerste 3 seconden, en ondertitels woord voor woord (viraal.py,
 #     uitgeschreven op deze pc met faster-whisper). De hooktekst is steeds een andere soort (vraag, schok,
@@ -85,8 +86,11 @@ $stiltesKnippen = Uit-CfgAan 'StiltesKnippen' $true    # dode stukken (lang stil
 $proAltijd = Uit-CfgAan 'ProBewerking' $false
 # Soort hooktekst: 'wissel' = om en om (zo kan Kliplab later meten welke soort het best werkt), of een vaste soort.
 $hookSoortCfg = (Uit-Cfg 'HookSoort' 'wissel').Trim().ToLower()
-$maxSeconden = 35
-try { if ($cfg -and [int]$cfg.MaxSeconden -gt 0) { $maxSeconden = [Math]::Max(15, [Math]::Min(90, [int]$cfg.MaxSeconden)) } } catch { }
+# De langste clip (Viraal > Clip-recept). Nooit boven de 60 seconden: YouTube blokkeert een Short van meer dan een
+# minuut als er muziek met auteursrecht in zit. (De oude instelling MaxSeconden stond overal vast op 35 en telt niet meer.)
+$langsteClip = 60
+try { if ($cfg -and [int]$cfg.LangsteClip -gt 0) { $langsteClip = [Math]::Max(15, [Math]::Min(60, [int]$cfg.LangsteClip)) } } catch { }
+$maxSeconden = $langsteClip - 2     # ruimte voor slow motion of een freeze: die maken de clip iets langer
 # Spraakmodel voor de ondertitels. Standaard het grote (verstaat Nederlands met spelgeluid erdoor veel beter).
 # 'small' stond tot 1.22 vast in de instellingen zonder dat iemand het koos: dat telt als "standaard".
 # Wie echt het kleine, snelle model wil, zet OndertitelModel op 'snel'.
@@ -1182,6 +1186,15 @@ function Zoek-Python {
     foreach ($p in $k) { if ($p -and (Test-Path -LiteralPath $p)) { return $p } }
     return $null
 }
+# Zonder viraal.py (geen Python, of het lukte niet): is de clip te lang, dan het stuk rond het moment van de
+# zoeker, of anders het laatste stuk (bij F9 gebeurde het vlak voor het opslaan). Geeft @(begin, eind).
+function Kort-Stuk([double]$start, [double]$eind, $mi, [double]$max) {
+    if ($eind - $start -le $max) { return @($start, $eind) }
+    $s = $eind - $max
+    if ($mi -and [double]$mi.Tot -gt [double]$mi.Van) { $s = [double]$mi.Van - $max / 3 }
+    $s = [Math]::Max($start, [Math]::Min($eind - $max, $s))
+    return @($s, ($s + $max))
+}
 # Vraagt viraal.py om het beste stuk (sterke start) en de woorden met tijden. $null = lukt niet (dan zoals vroeger).
 function Vraag-Viraal([string]$pad, [double]$start, [double]$eind, $mi, [string]$prompt) {
     if (-not $script:py -or -not (Test-Path -LiteralPath $viraalScript)) { return $null }
@@ -1226,6 +1239,8 @@ function Bereken-Score($vi, $oordeel) {
     $spraak = [Math]::Min(1.0, [double]$k.spraak / 0.5)
     $d = [double]$k.duur
     if ($d -lt 8) { $lengte = 0.4 } elseif ($d -lt 12) { $lengte = 0.7 } elseif ($d -le 30) { $lengte = 1.0 } elseif ($d -le 40) { $lengte = 0.8 } elseif ($d -le 60) { $lengte = 0.5 } else { $lengte = 0.3 }
+    # Met een hoogtepunt wordt een clip alleen langer als het gesprek eromheen doorloopt: dat kost geen punten.
+    if ([string]$vi.keuze -in 'direct', 'teaser' -and $d -gt 30 -and $d -le 60) { $lengte = 1.0 }
     if ($cl -ge 0) { $s = 0.25 * $hook + 0.20 * $piek + 0.10 * $spraak + 0.15 * $lengte + 0.30 * $cl }
     else { $s = 0.35 * $hook + 0.30 * $piek + 0.15 * $spraak + 0.20 * $lengte }
     return [int][Math]::Round(100 * $s)
@@ -1497,7 +1512,8 @@ foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $M
     $mi = $null; if ($momentInfo.ContainsKey($n)) { $mi = $momentInfo[$n] }
     $vi = $null
     if (-not $reden) { $vi = Vraag-Viraal $clip.Pad $start $eind $mi $whisperPrompt }
-    $plan = [pscustomobject]@{ Start = $start; Eind = $eind; Teaser = $null; Zoom = @() }
+    $heel = Kort-Stuk $start $eind $mi $maxSeconden
+    $plan = [pscustomobject]@{ Start = $heel[0]; Eind = $heel[1]; Teaser = $null; Zoom = @() }
     if ($vi) {
         $ps = [double]$vi.start; $pe = [double]$vi.eind
         if ($ps -ge $start - 0.05 -and $pe -le $eind + 0.05 -and ($pe - $ps) -ge 3) {
