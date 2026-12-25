@@ -62,6 +62,7 @@ Nagekeken op de pc (21 december, alleen gelezen): 237 staande clips in `Clips vo
 - [x] Hield je privélijst (of een uitspraak die je eerst moet horen) alles tegen, dan bleef de stilstandmelding uit en zei de posttaak "Zet nieuwe clips klaar". Nu staat er dat er niets gepost wordt en waarom.
 - [x] Afgekeurde clips gingen alsnog online als je Clips keuren op je telefoon uitzette. Nu blijven ze weg; terugdraaien kan met Aanpassen > Toch weer keuren.
 - [x] Afgekeurde clips bleven meetellen bij "moet je eerst zelf nakijken".
+- [x] Zette YouTube een video op privé, dan zei Kliplab "Vraag de gratis audit aan". Dat klopt niet meer: YouTube heeft die regel op 2 november 2026 geschrapt. Nu staat er wat je wel kunt doen.
 - [ ] Twitch-clips: Kliplab maakt ook een openbare Twitch-clip van een moment dat je hebt afgekeurd. Freddy: is dat de bedoeling?
 - [x] Twitch-clips: "Request rate limited" telde als fout van de clip, en na 3 fouten maakt Kliplab hem nooit meer. Op de pc 90 keer gebeurd sinds 20 december. Nu wacht Kliplab 20 seconden, en stopt anders tot de volgende posttijd.
 

@@ -278,3 +278,13 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 - Pc: de clipsmap was na een vraag om toegang te lezen (alleen lezen). Er zijn geen clips van een stream van 25 december. Twee clips van 24 december zijn vandaag opnieuw gemaakt na een keuze bij het keuren (andere hook, minder effecten); dat werkt dus.
 - Agents: opdrachten bekeken, niets aangepast. Volgende beurt: een ander project (freed-cloud.github.io is het langst geleden).
 - Kon niet: Kliplab of git op de pc draaien (geen opdrachtregel).
+
+## 2026-12-25 (run 21:09)
+
+- Project: freed-cloud.github.io (freddydenhaan.com), zelfde branch en pull request (16 in die repo).
+- Gevonden: de links "Uitleg" bij TikTok en Instagram in Kliplab gingen naar plekken in de handleiding die niet bestonden. Over een video die YouTube op privé zet stond er niets, terwijl Kliplab daarvoor naar de handleiding verwijst.
+- Gevonden: YouTube heeft de regel over niet-gecontroleerde projecten op 2 november 2026 geschrapt (bron: Revision History van de YouTube Data API). De melding in Kliplab over een audit was dus verouderd.
+- Veranderd: handleiding aangevuld, eigen 404-pagina, README, en de bewaker controleert ook de download van Kliplab. Pull request 16 en 17 gaan samen zonder conflict.
+- Kliplab: alleen die ene melding aangepast, in pull request #73.
+- Agents: deze run geen agent aangepast. Volgende beurt: Kliplab, daarna een agent (Socials is het langst geleden).
+- Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld; niet nodig voor deze taak), en de live site zelf openen.
