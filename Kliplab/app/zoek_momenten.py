@@ -174,6 +174,20 @@ def lees_hud(pad):
     return t[orde], (beste > 0.6)[orde]
 
 
+def verruim(gekozen, voor, na, einde):
+    """Ruimte voor en na elk gekozen moment (seconden), zonder het moment van een andere clip mee te nemen.
+    `gekozen` staat op volgorde van start; `einde` is de lengte van de opname."""
+    kernen = [(g["moment_begin"], g["moment_eind"]) for g in gekozen]
+    for i, g in enumerate(gekozen):
+        s, e = g["start"], g["start"] + g["duur"]
+        laagste = max([0.0] + [k1 + 1.0 for k0, k1 in kernen[:i]])
+        hoogste = min([float(einde)] + [k0 - 1.0 for k0, k1 in kernen[i + 1:]])
+        s2 = min(s, max(s - voor, laagste))
+        e2 = max(e, min(e + na, hoogste))
+        g["start"], g["duur"] = round(s2, 1), round(e2 - s2, 1)
+    return gekozen
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("geluid")
@@ -183,6 +197,10 @@ def main():
     ap.add_argument("--aanloop", type=float, default=10.0)     # seconden voor het moment
     ap.add_argument("--min", dest="minimum", type=float, default=12.0)
     ap.add_argument("--max", dest="maximum", type=float, default=60.0)
+    # Na het kiezen krijgt elk moment ruimte eromheen, zodat de staande clip langer kan worden als het verhaal dat
+    # nodig heeft. Welk stuk er echt in komt, kiest viraal.py.
+    ap.add_argument("--ruimte-voor", dest="ruimte_voor", type=float, default=12.0)
+    ap.add_argument("--ruimte-na", dest="ruimte_na", type=float, default=12.0)
     a = ap.parse_args()
 
     x = lees_geluid(a.geluid)
@@ -363,6 +381,7 @@ def main():
             if len(gekozen) < a.top and neem(soort): bezig = True
 
     gekozen.sort(key=lambda g: g["start"])
+    verruim(gekozen, a.ruimte_voor, a.ruimte_na, n)
     print(json.dumps({"seconden": n, "spraak_procent": round(100 * totaal_spraak, 1),
                       "zwart_beeld_keer": len(zwart), "beeld_gebruikt": bool(hud_ok),
                       "andere_spelers_procent": round(100 * float(ander.mean()), 1),

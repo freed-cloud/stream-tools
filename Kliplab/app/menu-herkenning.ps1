@@ -14,7 +14,7 @@ $script:MenuSterk = @(
     'play game', 'trophies', 'friends who play', 'voice chat', 'share screen', 'official news',
     'loading', 'bezig met laden', 'even geduld', 'please wait', 'connecting to server', 'verbinding maken')
 $script:MenuZwak = @('activiteiten', 'activities', 'doelstellingen', 'is online', 'kortingen', 'party')
-$script:MenuMaxBeelden = 40          # hoogstens zoveel seconden bekijken (langere clips: alleen het begin)
+$script:MenuMaxBeelden = 60          # hoogstens zoveel seconden bekijken (langere clips: alleen het begin)
 
 function Menu-Schoon([string]$t) { return ' ' + (($t.ToLower() -replace '[^a-z]+', ' ').Trim()) + ' ' }
 

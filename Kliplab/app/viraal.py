@@ -3,14 +3,17 @@
 
 Gebruik:
   python -E -P viraal.py clip.mp4 --start S --eind E [--moment A,B] [--sterk] [--ondertitels]
-                         [--model large-v3-turbo] [--taal nl] [--prompt "..."] [--max 35] [--min 10] [--ffmpeg pad]
+                         [--model large-v3-turbo] [--taal nl] [--prompt "..."] [--max 60] [--min 10] [--ffmpeg pad]
 
 Wat het doet (alles op deze pc):
   1. Zoekt in het geluid het hoogtepunt: lachen, gillen, hard roepen (zelfde kenmerken als zoek_momenten.py).
   2. Kiest het stuk dat in de staande clip komt ("sterke start", met --sterk):
        - komt het hoogtepunt snel: de clip begint ongeveer 3 seconden ervoor;
        - komt het pas laat: eerst 2 seconden van het hoogtepunt (teaser), daarna het verhaal;
+       - loopt het gesprek voor of na het moment gewoon door, dan gaat dat mee (de aanleiding en de reactie). Is
+         het daarna stil, dan blijft de clip kort. Zo wordt een clip alleen langer als het moment dat nodig heeft;
        - nooit langer dan --max seconden, nooit korter dan --min seconden.
+     Met ondertitels begint en eindigt de clip niet midden in een zin, en krijgt een vraag aan het eind zijn antwoord.
   3. Schrijft uit wat er gezegd wordt, met de tijd van elk woord (met --ondertitels, via faster-whisper).
      Bekende verzinsels van Whisper bij stilte of muziek worden weggelaten en scheldwoorden worden afgeplakt.
 
@@ -185,7 +188,61 @@ def _eind_bij_pauze(sp, doel, lo, hi, n):
     return min(n, min(kand, key=lambda b: abs(b - doel)) + 4)
 
 
-def kies_stuk(interesse, sp, moment=None, sterk=True, maxf=350, minf=100):
+# Hoe ver de clip meegroeit met het verhaal (in stapjes van 0,1 s).
+GAT_PRAAT = 20        # tot 2 s stil: hetzelfde gesprek loopt nog door
+GAT_REACTIE = 30      # tot 3 s stil als er daarna weer gelachen of geroepen wordt
+AANLOOP = 150         # hoogstens 15 s praten voor het moment (de aanleiding)
+AANLOOP_MAX = 200     # ook met eerdere lachjes erin: het hoogtepunt komt binnen 20 s, anders haken kijkers af
+NASLEEP = 100         # hoogstens 10 s praten na het laatste lachen of roepen (de reactie)
+RUSTIG_MAX = 350      # een clip zonder hoogtepunt blijft 35 s, tenzij het gesprek goed is (verleng_gesprek)
+
+
+def _praatblokken(sp, van, tot):
+    """Stukken waarin gepraat wordt (begin, eind); een pauze van 0,3 s of meer knipt."""
+    uit, k = [], van
+    for b, e in _pauzes(sp[van:tot]) + [(tot - van, tot - van)]:
+        if van + b > k:
+            uit.append((k, van + b))
+        k = van + e
+    return uit
+
+
+def verhaal_na(interesse, sp, eind, anker, drempel):
+    """Het nieuwe eind: zolang het gesprek na het moment doorloopt. Elke nieuwe lach of uitroep telt als een nieuw
+    moment, zodat de clip op een reactie eindigt en niet halverwege los gepraat."""
+    n = len(sp)
+    nieuw = pos = eind
+    for b, e in _praatblokken(sp, min(eind, n), n):
+        levendig = max(interesse[b:e]) >= drempel
+        if b - pos > (GAT_REACTIE if levendig else GAT_PRAAT) or b - anker > NASLEEP:
+            break
+        if levendig:
+            anker = max(k for k in range(b, e) if interesse[k] >= drempel)
+        if e - anker > NASLEEP:
+            break
+        pos = e
+        nieuw = min(n, e + 4)
+    return nieuw
+
+
+def verhaal_voor(interesse, sp, start, anker, drempel):
+    """Het nieuwe begin: de aanleiding, zolang er zonder lange stilte naar het moment toe gepraat wordt."""
+    nieuw = pos = start
+    grens = anker - AANLOOP_MAX
+    for b, e in reversed(_praatblokken(sp, 0, start)):
+        levendig = max(interesse[b:e]) >= drempel
+        if pos - e > (GAT_REACTIE if levendig else GAT_PRAAT) or anker - e > AANLOOP:
+            break
+        if levendig:
+            anker = min(k for k in range(b, e) if interesse[k] >= drempel)
+        if anker - b > AANLOOP or b < grens:
+            break
+        pos = b
+        nieuw = max(0, b - 2)
+    return nieuw
+
+
+def kies_stuk(interesse, sp, moment=None, sterk=True, maxf=600, minf=100):
     """Kiest welk stuk in de clip komt. Alles in stapjes van 0,1 s, vanaf het begin van het geanalyseerde stuk.
 
     Geeft: start, eind, teaser (begin, eind) of None, piek (stapje) of None, begin_moment, soort_keuze.
@@ -195,6 +252,10 @@ def kies_stuk(interesse, sp, moment=None, sterk=True, maxf=350, minf=100):
     if n == 0:
         return leeg
     if not sterk:
+        if n > maxf:                            # hele clip te lang: het stuk rond het moment (of het begin)
+            m0 = int(moment[0]) if moment else 0
+            s = max(0, min(n - maxf, m0 - maxf // 3))
+            leeg.update(start=s, eind=s + maxf)
         return leeg
     # 1. Het hoogtepunt (bij een AI-clip in de buurt van het moment dat de momenten-zoeker vond).
     lo, hi = 0, n
@@ -207,7 +268,7 @@ def kies_stuk(interesse, sp, moment=None, sterk=True, maxf=350, minf=100):
     gesorteerd = sorted(interesse)
     mediaan = gesorteerd[n // 2]
     if pv < 0.25 or pv < mediaan + 0.15:
-        return _zonder_hoogtepunt(interesse, sp, maxf, minf)
+        return _zonder_hoogtepunt(interesse, sp, min(maxf, RUSTIG_MAX), minf, moment)
 
     # 2. Begin en eind van het moment: zolang het levendig blijft (gaatjes tot 1 s mogen).
     drempel = max(0.12, 0.35 * pv)
@@ -234,6 +295,7 @@ def kies_stuk(interesse, sp, moment=None, sterk=True, maxf=350, minf=100):
     eind = min(n, r + 15)
     eind = _eind_bij_pauze(sp, eind, eind - 5, min(n, eind + 20), n)
     eind = max(eind, min(n, p + 30))
+    eind = verhaal_na(interesse, sp, eind, r, drempel)
 
     # 4. Start: het moment moet in de eerste seconden beginnen.
     teaser = None
@@ -245,6 +307,7 @@ def kies_stuk(interesse, sp, moment=None, sterk=True, maxf=350, minf=100):
         teaser = (max(0, p - 8), min(n, p + 12))
         start = max(0, o - 80)
         start = _start_bij_pauze(sp, start, max(0, o - 100), max(0, o - 50))
+        start = verhaal_voor(interesse, sp, start, o, drempel)
         keuze = "teaser"
 
     # 5. Lengte bewaken.
@@ -271,10 +334,28 @@ def kies_stuk(interesse, sp, moment=None, sterk=True, maxf=350, minf=100):
             "kracht": round(pv - mediaan, 3)}
 
 
-def _zonder_hoogtepunt(interesse, sp, maxf, minf):
+def _zonder_hoogtepunt(interesse, sp, maxf, minf, moment=None):
     """Geen duidelijk hoogtepunt (bijvoorbeeld een rustig gesprek): stilte aan het begin eraf,
-    en is de clip te lang, dan het levendigste stuk."""
+    en is de clip te lang, dan het levendigste stuk. Weten we waar het moment zit (van de momenten-zoeker), dan
+    het stuk daaromheen: de ruimte die de zoeker eromheen liet, telt alleen mee als het gesprek doorloopt."""
     n = len(interesse)
+    if moment and 0 <= moment[0] < moment[1] and moment[0] < n:
+        m0, m1 = int(moment[0]), min(n, int(moment[1]))
+        if m1 - m0 >= 200:                      # een gesprek van een halve minuut: dat is zelf de clip
+            start = _start_bij_pauze(sp, m0, max(0, m0 - 30), m0 + 20)
+            eind = _eind_bij_pauze(sp, m1, m1 - 20, m1 + 50, n)
+        else:
+            start = _start_bij_pauze(sp, max(0, m0 - 80), max(0, m0 - 100), max(0, m0 - 50))
+            start = verhaal_voor(interesse, sp, start, m0, 0.25)
+            eind = _eind_bij_pauze(sp, min(n, m1 + 15), m1 + 10, m1 + 35, n)
+            eind = verhaal_na(interesse, sp, eind, m1, 0.25)
+        if eind - start > maxf:                 # eerst de aanloop korter, dan pas het eind
+            start = max(start, min(eind - maxf, max(start, m0 - 30)))
+            eind = min(eind, start + maxf)
+        if eind - start < minf:
+            eind = min(n, start + minf)
+            start = max(0, eind - minf)
+        return {"start": start, "eind": eind, "teaser": None, "piek": None, "begin_moment": m0, "keuze": "rustig"}
     eerste = next((k for k in range(n) if sp[k] >= 0.5 or interesse[k] > 0.05), 0)
     start = max(0, eerste - 3)
     if n - start <= maxf:
@@ -289,6 +370,65 @@ def _zonder_hoogtepunt(interesse, sp, maxf, minf):
     if e - s < minf:
         e = min(n, s + minf)
     return {"start": s, "eind": e, "teaser": None, "piek": None, "begin_moment": None, "keuze": "rustig"}
+
+
+def _lengte(plan):
+    t = plan["teaser"]
+    return (t[1] - t[0] if t else 0) + plan["eind"] - plan["start"]
+
+
+def op_zinnen(plan, woorden, maxf, n):
+    """Schuift begin en eind naar de grens van een zin, en neemt na een vraag het antwoord mee. Alleen kleine
+    stukjes (begin tot 4 s, eind tot 5 s, een antwoord tot 8 s), en nooit langer dan maxf."""
+    zin = [(z, int(z[0]["s"] * PER_SEC), int(z[-1]["e"] * PER_SEC + 0.999)) for z in zinnen(woorden)]
+    uit = dict(plan)
+    # Eerst het eind: de clou en de reactie gaan voor de aanloop.
+    for i, (z, a, b) in enumerate(zin):
+        if a < uit["eind"] - 2 and b > uit["eind"] and b - uit["eind"] <= 50:
+            nieuw = dict(uit, eind=min(n, b + 4))
+            if _lengte(nieuw) <= maxf:
+                uit = nieuw
+    klaar = [i for i, (z, a, b) in enumerate(zin) if a >= uit["start"] and b <= uit["eind"]]
+    if klaar and klaar[-1] + 1 < len(zin):
+        z, a, b = zin[klaar[-1]]
+        _, a2, b2 = zin[klaar[-1] + 1]
+        if is_vraag(z) and a2 - b <= 20 and b2 - a2 <= 80 and b2 > uit["eind"]:
+            nieuw = dict(uit, eind=min(n, b2 + 4))
+            if _lengte(nieuw) <= maxf:
+                uit = nieuw
+    for i, (z, a, b) in enumerate(zin):
+        if a < uit["start"] - 1 and b > uit["start"] + 2:
+            nieuw = dict(uit, start=max(0, a - 2))
+            if uit["start"] - a <= 40 and _lengte(nieuw) <= maxf:
+                uit = nieuw
+            break
+    return uit
+
+
+def verleng_gesprek(plan, woorden, laag, hoog, maxf, n):
+    """Een clip zonder lach of gil wordt langer dan 35 s als het gesprek goed is (cijfer 6 of hoger) en het
+    vervolg dat ook draagt: steeds een stuk van minstens 8 s, tot het gesprek inzakt of stilvalt."""
+    def cijfer(a, b):
+        return gesprek_cijfer(woorden, laag, hoog, a / PER_SEC, b / PER_SEC)["cijfer"]
+
+    uit = dict(plan)
+    if plan["keuze"] != "rustig" or (cijfer(plan["start"], plan["eind"]) or 0) < 6:
+        return uit
+    zin = [(int(z[0]["s"] * PER_SEC), int(z[-1]["e"] * PER_SEC + 0.999)) for z in zinnen(woorden)]
+    stuk, pos = uit["eind"], uit["eind"]
+    for a, b in zin:
+        if b <= pos:
+            continue
+        eind = min(n, b + 4)
+        if a - pos > GAT_PRAAT or eind - uit["start"] > maxf:
+            break
+        pos = b
+        if eind - stuk < 80:
+            continue
+        if (cijfer(stuk, eind) or 0) < 5:
+            break
+        uit["eind"] = stuk = eind
+    return uit
 
 
 def dode_stukken(rust, interesse, start, eind, piek=None, minimaal=15, rand=4):
@@ -408,6 +548,10 @@ def beurten(laag, hoog):
     return sum(1 for a, b in zip(lang, lang[1:]) if a != b)
 
 
+def is_vraag(z):
+    return z[-1]["w"].endswith("?") or (len(z) >= 3 and _vorm(z[0]["w"]) in VRAAGWOORDEN)
+
+
 def gesprek_cijfer(woorden, laag=(), hoog=(), start=0.0, eind=None, reactie_eind=False):
     """Cijfer 0-10 voor het gesprek tussen start en eind (seconden), met wat goed is en wat mist.
     cijfer None = niet te beoordelen (te weinig verstaan)."""
@@ -429,9 +573,6 @@ def gesprek_cijfer(woorden, laag=(), hoog=(), start=0.0, eind=None, reactie_eind
             goed.append(naam)
         elif deel < 0.3 and zonder:
             mist.append(zonder)
-
-    def is_vraag(z):
-        return z[-1]["w"].endswith("?") or (len(z) >= 3 and _vorm(z[0]["w"]) in VRAAGWOORDEN)
 
     # Inhoud: genoeg eigen woorden en vlot gepraat (ongeveer 1 eigen woord per seconde is vol).
     tel(len(inhoud) / duur, 2.0, "er wordt echt iets verteld", "weinig inhoud")
@@ -529,7 +670,7 @@ def main():
     ap.add_argument("--model", default=GROOT_MODEL)
     ap.add_argument("--taal", default="nl")
     ap.add_argument("--prompt", default="")
-    ap.add_argument("--max", dest="maximum", type=float, default=35.0)
+    ap.add_argument("--max", dest="maximum", type=float, default=60.0)
     ap.add_argument("--min", dest="minimum", type=float, default=10.0)
     ap.add_argument("--ffmpeg", default="ffmpeg")
     a = ap.parse_args()
@@ -552,6 +693,21 @@ def main():
         except ValueError:
             hint = None
     plan = kies_stuk(an["interesse"], an["sp"], hint, a.sterk, int(a.maximum * PER_SEC), int(a.minimum * PER_SEC))
+    woorden, extra = [], {}
+    if a.ondertitels:
+        try:
+            test = os.environ.get("KLIPLAB_TEST_WOORDEN")       # alleen voor de tests: woorden uit een bestand
+            if test:
+                with open(test, encoding="utf-8") as f:
+                    ruw = json.load(f)
+                woorden = [dict(w, w=plak_af(w["w"])) for w in ruw if not is_verzinsel(w["w"])]
+            else:
+                woorden, extra["ondertitel_model"] = schrijf_uit_veilig(x, a.model, a.taal, a.prompt)
+        except Exception as e:
+            extra["ondertitel_fout"] = ("%s: %s" % (type(e).__name__, e))[:300]
+    if woorden and a.sterk:
+        n, maxf = len(an["interesse"]), int(a.maximum * PER_SEC)
+        plan = op_zinnen(verleng_gesprek(plan, woorden, an["laag"], an["hoog"], maxf, n), woorden, maxf, n)
     dood = dode_stukken(an["rust"], an["interesse"], plan["start"], plan["eind"], plan["piek"])
     dood = alleen_stil_beeld(dood, lambda b0, b1: beeld_beweging(a.ffmpeg, a.video, S + b0 / PER_SEC, (b1 - b0) / PER_SEC))
     uit = {
@@ -569,22 +725,13 @@ def main():
         "stiltes": [[round(S + b0 / PER_SEC, 2), round(S + b1 / PER_SEC, 2)] for b0, b1 in dood],
         "woorden": [],
     }
-    if a.ondertitels:
-        try:
-            test = os.environ.get("KLIPLAB_TEST_WOORDEN")       # alleen voor de tests: woorden uit een bestand
-            if test:
-                with open(test, encoding="utf-8") as f:
-                    ruw = json.load(f)
-                woorden = [dict(w, w=plak_af(w["w"])) for w in ruw if not is_verzinsel(w["w"])]
-            else:
-                woorden, uit["ondertitel_model"] = schrijf_uit_veilig(x, a.model, a.taal, a.prompt)
-            p0, p1 = plan["start"], plan["eind"]
-            staart = an["interesse"][max(p0, p1 - 40):p1]
-            uit["gesprek"] = gesprek_cijfer(woorden, an["laag"], an["hoog"], p0 / PER_SEC, p1 / PER_SEC,
-                                            bool(staart) and max(staart) >= 0.25)
-            uit["woorden"] = [dict(w, s=round(S + w["s"], 2), e=round(S + w["e"], 2)) for w in woorden]
-        except Exception as e:
-            uit["ondertitel_fout"] = ("%s: %s" % (type(e).__name__, e))[:300]
+    uit.update(extra)
+    if a.ondertitels and "ondertitel_fout" not in extra:
+        p0, p1 = plan["start"], plan["eind"]
+        staart = an["interesse"][max(p0, p1 - 40):p1]
+        uit["gesprek"] = gesprek_cijfer(woorden, an["laag"], an["hoog"], p0 / PER_SEC, p1 / PER_SEC,
+                                        bool(staart) and max(staart) >= 0.25)
+        uit["woorden"] = [dict(w, s=round(S + w["s"], 2), e=round(S + w["e"], 2)) for w in woorden]
     print(json.dumps(uit))
 
 

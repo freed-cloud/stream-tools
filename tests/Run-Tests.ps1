@@ -969,6 +969,11 @@ $env:KLIPLAB_TESTROOT = $kroot
     $hoog = [pscustomobject]@{ kenmerken = [pscustomobject]@{ hook = 1.0; piek = 1.5; spraak = 0.6; duur = 22.0 } }
     $laag = [pscustomobject]@{ kenmerken = [pscustomobject]@{ hook = 0.02; piek = 0.1; spraak = 0.1; duur = 55.0 } }
     Check ((Bereken-Score $hoog $null) -ge 90 -and (Bereken-Score $laag $null) -lt 30) "score: sterke clip $(Bereken-Score $hoog $null), saaie clip $(Bereken-Score $laag $null)"
+    $lang = { param($keuze) [pscustomobject]@{ keuze = $keuze; kenmerken = [pscustomobject]@{ hook = 1.0; piek = 1.5; spraak = 0.6; duur = 50.0 } } }
+    Check ((Bereken-Score (& $lang 'teaser') $null) -eq (Bereken-Score $hoog $null) -and (Bereken-Score (& $lang 'rustig') $null) -lt (Bereken-Score $hoog $null)) 'score: een lange clip met een hoogtepunt verliest geen punten, een lange rustige clip wel'
+    $ks1 = Kort-Stuk 0.0 90.0 ([pscustomobject]@{ Van = 40.0; Tot = 45.0 }) 58.0; $ks2 = Kort-Stuk 0.0 90.0 $null 58.0; $ks3 = Kort-Stuk 2.0 30.0 $null 58.0
+    Check (($ks1[1] - $ks1[0]) -eq 58 -and $ks1[0] -le 40 -and $ks1[1] -ge 45 -and $ks2[1] -eq 90 -and $ks2[0] -eq 32 -and $ks3[0] -eq 2 -and $ks3[1] -eq 30) 'zonder viraal.py: een lange clip wordt ingekort rond het moment, een korte blijft heel'
+    Check ($maxSeconden -eq 58) "langste clip: standaard 60 seconden, met 2 seconden ruimte voor slow motion ($maxSeconden)"
     Check ((Bereken-Score $laag ([pscustomobject]@{ viraal = 10 })) -gt (Bereken-Score $laag $null)) 'cijfer van Claude telt mee'
     Check ((Bereken-Score $null $null) -eq -1 -and (Bereken-Score $null ([pscustomobject]@{ viraal = 7 })) -eq 67) 'zonder analyse: alleen Claude, of onbekend'
     # Gesprekken
@@ -1488,7 +1493,7 @@ if (-not $ffmpegCmd -or -not $ffprobeCmd -or -not $pyNumpy) {
         Check ([double]$pInfo.geknipt -ge 2.5 -and [double]$pInfo.geknipt -le 2.9 -and (@($pInfo.edits) -contains 'stiltes geknipt')) "de stilte is eruit geknipt ($($pInfo.geknipt) s van de 3,5; aan beide kanten blijft 0,4 s staan)"
         Check ((@($pInfo.edits) -contains 'kernwoorden') -and [string]$pInfo.stijl -eq 'reactie') 'kernwoorden gebruikt (stijl reactie)'
         $pd = 0.0; [void][double]::TryParse(((Invoke-Native $fp @('-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', $pMp4)).Out).Trim(), [Globalization.NumberStyles]::Float, [Globalization.CultureInfo]::InvariantCulture, [ref]$pd)
-        Check ([math]::Abs($pd - [double]$pInfo.duur) -lt 0.35 -and $pd -lt 14.6) "de clip is echt korter: $pd s (info: $($pInfo.duur) s, zonder knippen 16,6 s)"
+        Check ([math]::Abs($pd - [double]$pInfo.duur) -lt 0.35 -and $pd -ge 15 -and $pd -le 30) "het gesprek ervoor loopt door, dus de clip neemt de aanleiding mee: $pd s (info: $($pInfo.duur) s; tot 1.26 was dat 13,9 s)"
         $pAss = [IO.File]::ReadAllText((Join-Path (Join-Path $pHulp 'staand-bezig') 'onder.ass'))
         # Tussen "Kijk" (15,0 s) en "Wat" (20,0 s) zat 5 s; daar is de stilte uit, dus nu 5 s min wat er geknipt is.
         function Ass-Begin([string]$ass, [string]$woord) {
@@ -1497,7 +1502,7 @@ if (-not $ffmpegCmd -or -not $ffprobeCmd -or -not $pyNumpy) {
             return [double]$mm.Groups[2].Value * 60 + [double]::Parse($mm.Groups[3].Value, [Globalization.CultureInfo]::InvariantCulture)
         }
         $tKijk = Ass-Begin $pAss 'Kijk'; $tWat = Ass-Begin $pAss 'Wat'
-        Check ($tKijk -ge 2.5 -and $tKijk -le 4.5 -and [math]::Abs(($tWat - $tKijk) - (5.0 - [double]$pInfo.geknipt)) -le 0.11) "ondertitels schuiven mee: `"Kijk`" op $tKijk s en `"Wat`" op $tWat s (zonder knippen 5 s later, nu $([math]::Round($tWat - $tKijk, 2)) s)"
+        Check ($tKijk -ge 2.5 -and $tKijk -le 14 -and [math]::Abs(($tWat - $tKijk) - (5.0 - [double]$pInfo.geknipt)) -le 0.11) "ondertitels schuiven mee: `"Kijk`" op $tKijk s en `"Wat`" op $tWat s (zonder knippen 5 s later, nu $([math]::Round($tWat - $tKijk, 2)) s)"
         Check ($pAss -match '\{\\c&H4040FF&\\fscx140\\fscy140[^}]*\}Help!') 'het kernwoord "Help!" staat groot en rood in de ondertitels'
         # Het geluid: na het knippen blijft er 0,8 s pauze over, dus hoogstens 1 blokje van een halve seconde is nog stil.
         # Zonder knippen zijn dat er minstens 4 achter elkaar (zie de test met het vinkje uit, hieronder).
@@ -2427,7 +2432,7 @@ Check ($bron -match 'StiltesKnippen = \$true' -and $bron -match '\$n\.StiltesKni
 $saAst = [System.Management.Automation.Language.Parser]::ParseFile($sa, [ref]$null, [ref]$null)
 $recept = $saAst.Find({ param($x) $x -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $x.Name -eq 'Bewaar-Recept' }, $true)
 $receptTekst = $(if ($recept) { $recept.Body.Extent.Text } else { '' })
-$receptMis = @('SterkeStart', 'Hooktekst', 'Ondertitels', 'AutoZoom', 'ClipStijl', 'StiltesKnippen', 'ProBewerking', 'MinScore' | Where-Object { $receptTekst -notmatch ('\$n\.' + $_ + '\s*=') })
+$receptMis = @('SterkeStart', 'Hooktekst', 'Ondertitels', 'AutoZoom', 'ClipStijl', 'StiltesKnippen', 'ProBewerking', 'MinScore', 'LangsteClip' | Where-Object { $receptTekst -notmatch ('\$n\.' + $_ + '\s*=') })
 Check ($recept -and $receptMis.Count -eq 0 -and $receptTekst -notmatch 'herstart|\.Close\(' -and $receptTekst -match 'Lees-Instellingen' -and $receptTekst -match 'Zet-MinScore') ('Viraal > Recept opslaan bewaart het hele recept (ontbreekt: ' + ($receptMis -join ', ') + ') vanuit het bestand, zonder herstart')
 Check ($bron -match "'Posten', 'Viraal', 'Instellingen'\) \{" -and $bron -match "'Viraal' \{ Ververs-Viraal \}" -and $bron -match "'D3' = 'Viraal'") 'tabblad Viraal staat in het menu (tussen Clips en Instellingen), ververst bij openen en heeft Ctrl+3'
 # 1.25.0: minder knoppen. Vier tabbladen (de pagina Posten heet Clips), Viraal zonder eigen cliplijst, geen Bladeren-knoppen.

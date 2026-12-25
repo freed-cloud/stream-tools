@@ -11,7 +11,9 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import types
 import unittest
+from unittest import mock
 
 HIER = os.path.dirname(os.path.abspath(__file__))
 PAD = os.path.join(os.path.dirname(HIER), "Kliplab", "app", "viraal.py")
@@ -106,6 +108,114 @@ class Planning(unittest.TestCase):
         self.assertGreaterEqual(k["hook"], 1.0)             # teaser = hoogtepunt meteen in beeld
         self.assertEqual(k["piek"], 1.2)
         self.assertAlmostEqual(k["duur"], ((p["teaser"][1] - p["teaser"][0]) + p["eind"] - p["start"]) / 10, 1)
+
+
+def gepraat(n, *stukken):
+    return [1.0 if any(a <= k < b for a, b in stukken) else 0.0 for k in range(n)]
+
+
+def zinpraat(van, tot, tekst=("dat", "ging", "helemaal", "mis", "jongen."), stap=0.4):
+    """Zinnen van `van` tot `tot` seconden, zonder pauze ertussen."""
+    uit, t, i = [], van, 0
+    while t + stap <= tot + 1e-6:
+        uit.append({"w": tekst[i % len(tekst)], "s": round(t, 2), "e": round(t + stap - 0.05, 2), "p": 0.9})
+        t += stap; i += 1
+    return uit
+
+
+class Verhaal(unittest.TestCase):
+    """Een clip wordt alleen langer als het moment dat nodig heeft."""
+
+    def test_stil_eromheen_blijft_kort(self):
+        p = viraal.kies_stuk(piek(900, 400, 430), gepraat(900, (395, 440)))
+        self.assertLessEqual(viraal._lengte(p), 160, p)
+
+    def test_gesprek_eromheen_gaat_mee(self):
+        # Aanleiding vanaf 27 s, moment op 40 s, daarna nog reactie tot 49 s; ervoor en erna stil.
+        sp = gepraat(900, (270, 320), (328, 395), (400, 440), (450, 490))
+        p = viraal.kies_stuk(piek(900, 400, 430), sp)
+        self.assertEqual(p["start"], 268)
+        self.assertEqual(p["eind"], 494)
+        self.assertEqual(p["keuze"], "teaser")
+        self.assertTrue(200 <= viraal._lengte(p) <= 350, p)
+
+    def test_los_gepraat_rekt_niet_eindeloos(self):
+        sp = gepraat(1200, *[(a, a + 36) for a in range(0, 1200, 40)])   # onafgebroken gepraat
+        p = viraal.kies_stuk(piek(1200, 600, 630), sp)
+        self.assertGreaterEqual(p["start"], p["begin_moment"] - viraal.AANLOOP - 2)
+        self.assertLessEqual(p["eind"], 630 + viraal.NASLEEP + 4)
+        self.assertLessEqual(viraal._lengte(p), 350)
+
+    def test_moment_zonder_echte_piek_volgt_het_moment(self):
+        # De zoeker vond een zwakke lach op 20-25 s; eromheen zit 12 s ruimte waarin niets gezegd wordt.
+        p = viraal.kies_stuk([0.05] * 400, gepraat(400, (190, 262)), moment=(200, 250))
+        self.assertEqual(p["keuze"], "rustig")
+        self.assertLessEqual(viraal._lengte(p), 160, p)
+        self.assertTrue(p["start"] <= 190 and p["eind"] >= 262, p)
+        # Een gesprek van 30 s midden in een bron van 55 s: de clip is dat gesprek, niet een ander stuk.
+        q = viraal.kies_stuk([0.05] * 550, [1.0] * 550, moment=(130, 430))
+        self.assertTrue(abs(q["start"] - 130) <= 30 and abs(q["eind"] - 430) <= 50, q)
+
+    def test_reeks_lachbuien_mag_lang_maar_niet_over_de_grens(self):
+        sp = gepraat(1500, *[(a, a + 36) for a in range(0, 1500, 40)])
+        it = [0.0] * 1500
+        for m in range(300, 1300, 80):
+            it = [max(a, b) for a, b in zip(it, piek(1500, m, m + 30, 0.8))]
+        it[620] = 1.2
+        for grens in (350, 580):
+            p = viraal.kies_stuk(it, sp, maxf=grens)
+            self.assertLessEqual(viraal._lengte(p), grens, p)
+            self.assertGreaterEqual(viraal._lengte(p), grens - 30, p)
+            self.assertTrue(p["start"] < p["piek"] < p["eind"], p)
+            self.assertLessEqual(p["begin_moment"] - p["start"], viraal.AANLOOP_MAX + 2, p)
+
+    def test_zinnen_heel_en_antwoord_mee(self):
+        w = zinpraat(10.0, 20.0) + [{"w": x, "s": 20.5 + i * .4, "e": 20.8 + i * .4, "p": .9} for i, x in
+                                 enumerate(["wat", "was", "dat?"])] + zinpraat(22.5, 26.5)[:5]
+        plan = {"start": 110, "eind": 212, "teaser": None, "piek": 150, "keuze": "direct"}
+        p = viraal.op_zinnen(plan, w, 580, 600)
+        self.assertEqual(p["start"], 98)                     # begin van de zin (10,0 s)
+        self.assertGreater(p["eind"], 244)                   # het antwoord zit erin
+        self.assertEqual(viraal.op_zinnen(plan, w, 102, 600), plan)   # geen ruimte: niets veranderen
+
+    def test_goed_gesprek_wordt_langer_zwak_niet(self):
+        goed = ["waarom", "schiet", "jij", "mij", "neer?", "nee", "serieus", "jouw", "schuld", "helemaal!"]
+        w = zinpraat(0, 90, goed)
+        laag = ([1.0] * 20 + [0.0] * 20) * 23
+        hoog = ([0.0] * 20 + [1.0] * 20) * 23
+        plan = {"start": 0, "eind": 350, "teaser": None, "piek": None, "keuze": "rustig"}
+        p = viraal.verleng_gesprek(plan, w, laag, hoog, 580, 900)
+        self.assertTrue(450 <= p["eind"] <= 580, p)
+        self.assertEqual(viraal.verleng_gesprek(plan, zinpraat(0, 90, ["en", "de", "ja", "dus", "ik."]), [], [], 580, 900), plan)
+        half = zinpraat(0, 35, goed) + zinpraat(35.2, 90, ["en", "de", "ja", "dus", "ik."])   # zakt in na 35 s
+        self.assertLessEqual(viraal.verleng_gesprek(plan, half, laag, hoog, 580, 900)["eind"], 350)
+
+    def test_zonder_sterke_start_niet_boven_de_grens(self):
+        p = viraal.kies_stuk([0.0] * 900, [0.0] * 900, moment=(500, 520), sterk=False, maxf=580)
+        self.assertEqual(p["eind"] - p["start"], 580)
+        self.assertTrue(p["start"] <= 500 and p["eind"] >= 520)
+
+
+@unittest.skipUnless(HEEFT_NUMPY, "numpy ontbreekt")
+class Zoeker(unittest.TestCase):
+    def test_ruimte_om_een_moment(self):
+        pad = os.path.join(os.path.dirname(PAD), "zoek_momenten.py")
+        s = importlib.util.spec_from_file_location("zoek_momenten", pad)
+        z = importlib.util.module_from_spec(s)
+        # Alleen het rekenwerk: de spraakherkenner is hier niet nodig (en op de testmachines niet geinstalleerd).
+        nep = types.ModuleType("faster_whisper"); nep.vad = types.ModuleType("faster_whisper.vad")
+        nep.vad.VadOptions = nep.vad.get_speech_timestamps = None
+        with mock.patch.dict(sys.modules, {"faster_whisper": nep, "faster_whisper.vad": nep.vad}):
+            s.loader.exec_module(z)
+        g = [{"start": 5.0, "duur": 20.0, "moment_begin": 15.0, "moment_eind": 20.0},
+             {"start": 40.0, "duur": 20.0, "moment_begin": 50.0, "moment_eind": 55.0},
+             {"start": 300.0, "duur": 25.0, "moment_begin": 310.0, "moment_eind": 320.0}]
+        z.verruim(g, 12, 12, 330)
+        self.assertEqual([(x["start"], x["duur"]) for x in g], [(0.0, 37.0), (28.0, 44.0), (288.0, 42.0)])
+        h = [{"start": 5.0, "duur": 20.0, "moment_begin": 15.0, "moment_eind": 20.0},
+             {"start": 27.0, "duur": 20.0, "moment_begin": 30.0, "moment_eind": 40.0}]
+        z.verruim(h, 12, 12, 100)                            # niet over het moment van de andere clip heen
+        self.assertEqual([(x["start"], x["duur"]) for x in h], [(0.0, 29.0), (21.0, 38.0)])
 
 
 class DodeStukken(unittest.TestCase):
