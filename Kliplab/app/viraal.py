@@ -431,6 +431,19 @@ def verleng_gesprek(plan, woorden, laag, hoog, maxf, n):
     return uit
 
 
+def levendige_stukken(interesse, drempel=0.25, gat=10):
+    """Stukken (begin, eind in stapjes van 0,1 s) waarin gelachen, gegild of geroepen wordt. beeld.py gebruikt ze:
+    beweging op de webcam met geluid erbij is een reactie, zonder geluid meestal niet."""
+    uit = []
+    for k, v in enumerate(interesse):
+        if v >= drempel:
+            if uit and k - uit[-1][1] <= gat:
+                uit[-1][1] = k + 1
+            else:
+                uit.append([k, k + 1])
+    return [(a, b) for a, b in uit]
+
+
 def dode_stukken(rust, interesse, start, eind, piek=None, minimaal=15, rand=4):
     """Stukken (begin, eind in stapjes van 0,1 s) die uit het verhaal geknipt mogen worden: minstens 1,5 s
     stil en niets te beleven. Van elke stilte blijft aan beide kanten 0,4 s staan (de pauze voelt dan nog
@@ -723,6 +736,7 @@ def main():
         "kenmerken": kenmerken_voor_score(an, plan),
         "spraakbron": an["spraakbron"],
         "stiltes": [[round(S + b0 / PER_SEC, 2), round(S + b1 / PER_SEC, 2)] for b0, b1 in dood],
+        "levendig": [[round(S + b0 / PER_SEC, 2), round(S + b1 / PER_SEC, 2)] for b0, b1 in levendige_stukken(an["interesse"])],
         "woorden": [],
     }
     uit.update(extra)
