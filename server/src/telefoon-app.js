@@ -123,6 +123,8 @@ button:disabled{opacity:.5}
 .tabs button.aan{background:var(--tekst);color:var(--achter);border-color:var(--tekst)}
 .clip{padding:0;overflow:hidden}
 .clip video{display:block;width:100%;max-height:58vh;aspect-ratio:9/16;object-fit:contain;background:#000}
+.clip .speel{position:relative;display:flex;align-items:center;justify-content:center;width:100%;max-height:58vh;aspect-ratio:9/16;margin:0;padding:0;border:0;border-radius:0;background:#000;color:var(--tekst);font:inherit;cursor:pointer}
+.clip .speel span{display:flex;align-items:center;gap:10px;padding:14px 22px;border-radius:999px;background:rgba(255,255,255,.12);font-size:17px;font-weight:600}
 .clip .geen-video{aspect-ratio:9/16;max-height:40vh;display:flex;align-items:center;justify-content:center;background:#000;color:var(--zacht);padding:20px;text-align:center;font-size:14px}
 .clip .video-fout{flex-direction:column;gap:12px;aspect-ratio:auto;min-height:200px}
 .clip .video-fout p{margin:0}
@@ -302,8 +304,32 @@ function teken() {
 function linkTot(u) { const m = /[?&]tot=(\\d+)/.exec(u || ''); return m ? Number(m[1]) : 0; }
 function linkOud(el, nieuw) {
   const v = el.querySelector('video');
-  if (!v) return !!nieuw;
-  return v.paused && linkTot(nieuw) - linkTot(v.src) > 3 * 3600 * 1000;
+  if (v && !v.paused) return false;
+  if (el.querySelector('.video-fout')) return true;   // video laadde niet: opnieuw proberen
+  const oud = (el.dataset && el.dataset.video) || '';
+  if (!oud || !nieuw) return oud !== (nieuw || '');
+  return linkTot(nieuw) - linkTot(oud) > 3 * 3600 * 1000;
+}
+// Video's pas laden als je erop tikt, en steeds maar een tegelijk. Tientallen video's tegelijk laden (80 clips om te
+// keuren) kost een Android-telefoon zoveel geheugen dat Chrome de app afsluit zodra je er een afspeelt.
+function speelVlak(link) {
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'speel'; b.setAttribute('aria-label', 'Video afspelen');
+  const s = document.createElement('span'); s.textContent = '\u25B6  Afspelen'; b.appendChild(s);
+  b.addEventListener('click', () => speel(b, link));
+  return b;
+}
+function stopVideo(v) {
+  const kaartEl = v.closest('[data-video]');
+  v.pause(); v.removeAttribute('src'); try { v.load(); } catch {}
+  v.replaceWith(speelVlak(kaartEl ? kaartEl.dataset.video : ''));
+}
+function speel(vlak, link) {
+  for (const andere of document.querySelectorAll('video')) stopVideo(andere);
+  const v = document.createElement('video');
+  v.controls = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.preload = 'auto'; v.autoplay = true; v.src = link;
+  v.addEventListener('error', () => videoFout(v));
+  vlak.replaceWith(v);
+  const p = v.play(); if (p && p.catch) p.catch(() => {});
 }
 function chip(tekst, soort) { const s = document.createElement('span'); s.className = 'chip' + (soort ? ' ' + soort : ''); s.textContent = tekst; return s; }
 function knop(tekst, klasse, fn) { const b = document.createElement('button'); b.type = 'button'; b.textContent = tekst; if (klasse) b.className = klasse; b.addEventListener('click', fn); return b; }
@@ -318,10 +344,8 @@ function kaart(c) {
   const d = document.createElement('article');
   d.className = 'kaart clip'; d.dataset.naam = c.naam; d.dataset.versie = c.versie; d.dataset.status = c.status;
   if (c.video) {
-    const v = document.createElement('video');
-    v.controls = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.preload = 'metadata'; v.src = c.video + '#t=0.1';
-    v.addEventListener('error', () => videoFout(v));
-    d.appendChild(v);
+    d.dataset.video = c.video;
+    d.appendChild(speelVlak(c.video));
   } else {
     const g = document.createElement('div'); g.className = 'geen-video'; g.textContent = 'Geen video (opslag staat nog niet aan).'; d.appendChild(g);
   }
