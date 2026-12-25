@@ -267,4 +267,4 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
   - Veranderd: opgelost, 4 nieuwe tests (22 in totaal, allemaal geslaagd).
 - Open pull requests van deze agent nagekeken: geen conflicten, en waar tests draaien zijn ze geslaagd.
 - Pc: bereikbaar, maar er waren geen mappen gekoppeld. Niet nodig voor deze run.
-- Volgende beurt: Kliplab, daarna een ander project (welkom-terug is het langst geleden).
+- Volgende beurt: Kliplab, daarna een ander project (freed-cloud.github.io is het langst geleden).
