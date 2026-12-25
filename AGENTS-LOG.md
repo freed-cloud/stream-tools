@@ -268,3 +268,13 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 - Open pull requests van deze agent nagekeken: geen conflicten, en waar tests draaien zijn ze geslaagd.
 - Pc: bereikbaar, maar er waren geen mappen gekoppeld. Niet nodig voor deze run.
 - Volgende beurt: Kliplab, daarna een ander project (freed-cloud.github.io is het langst geleden).
+
+## 2026-12-25 (run 20:55)
+
+- Project: Kliplab, branch `claude/verbeter-20261225-20`. Alle open Kliplab-pull requests (#65, #67 tot en met #72) samengevoegd en samen getest; los waren ze groen, samen was dat nog niet nagekeken.
+- Gevonden: #69 (privélijst) en #72 (melden dat er niets gepost is) misten elkaar. Hield de privélijst alles tegen, dan kwam er geen melding en stond er "Zet nieuwe clips klaar".
+- Gevonden: afgekeurde clips gingen alsnog online zodra je Clips keuren op je telefoon uitzette. Dit zat al in de uitgebrachte versie.
+- Veranderd: beide opgelost, met tests die op de oude code mislukken. De releasetekst van 1.26.0 noemt nu ook #70, #71 en #72. Geen versienummer verhoogd (1.26.0 komt uit #69).
+- Pc: de clipsmap was na een vraag om toegang te lezen (alleen lezen). Er zijn geen clips van een stream van 25 december. Twee clips van 24 december zijn vandaag opnieuw gemaakt na een keuze bij het keuren (andere hook, minder effecten); dat werkt dus.
+- Agents: opdrachten bekeken, niets aangepast. Volgende beurt: een ander project (freed-cloud.github.io is het langst geleden).
+- Kon niet: Kliplab of git op de pc draaien (geen opdrachtregel).

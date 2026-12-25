@@ -2083,6 +2083,9 @@ function Ververs-Wachtrij([switch]$Nu) {
         $lblHeld.Text = 'Er wordt niets gepost.'; $lblWachtKlein.Text = [string]$kw + $(if ($kw -eq 1) { ' wacht' } else { ' wachten' }) + ' op jou'
         $lKeurWacht.Text = $(if ($kw -eq 1) { '1 clip wacht' } else { [string]$kw + ' clips wachten' }) + ' op je goedkeuring. Tot die tijd gaat er niets online.'
     }
+    # Of alles wacht op nakijken of beluisteren (je privélijst, of een uitspraak die je eerst zelf moet horen).
+    $nk = $(if ($script:posterGeladen -and -not $q.Count -and -not $kw) { (Get-NakijkTekst $script:All).Trim() } else { '' })
+    if ($nk) { $lblHeld.Text = 'Er wordt niets gepost.'; $lblWachtKlein.Text = 'eerst nakijken'; $lKeurWacht.Text = $nk }
     # Er ligt wel iets klaar, maar er is al een dag niets gepost (bijvoorbeeld posten op pauze of de Windows-taak die niet
     # start): ook dat staat hier, met de reden. Hooguit elke 5 minuten nakijken, want de Windows-taak opvragen kost tijd.
     if ($script:posterGeladen -and ($Nu -or ((Get-Date) - $w.StilLaatst).TotalMinutes -ge 5)) {
@@ -2091,7 +2094,7 @@ function Ververs-Wachtrij([switch]$Nu) {
     }
     $stil = $(if ($kw) { $null } else { $w.Stil24 })
     if ($stil) { $lblHeld.Text = 'Er wordt niets gepost.'; $lKeurWacht.Text = $stil.Tekst }
-    $lKeurWacht.Visible = [bool]($kw -or $stil); $rijKeurWacht.Visible = [bool]$kw
+    $lKeurWacht.Visible = [bool]($kw -or $nk -or $stil); $rijKeurWacht.Visible = [bool]$kw
     # Minder dan zes in de wachtrij: aanvullen met je nieuwste andere clips (met een label waarom ze niet in de wachtrij staan),
     # zodat je hier altijd je clips ziet zolang er clips zijn.
     $tegels = New-Object System.Collections.Generic.List[object]
@@ -2101,7 +2104,7 @@ function Ververs-Wachtrij([switch]$Nu) {
         foreach ($c in @($(if ($script:posterGeladen) { $script:All } else { @() }) | Where-Object { $_.Mp4 -and -not $gezien.ContainsKey([string]$_.Mp4) } | Sort-Object @{ Expression = { [datetime]$_.Toegevoegd }; Descending = $true })) {
             if ($tegels.Count -ge 6) { break }
             if (-not (Test-Path -LiteralPath ([string]$c.Mp4))) { continue }
-            $l = $(if ($c.Gepost) { 'Gepost' } elseif ($c.Nakijken) { 'Eerst nakijken' } elseif ($c.Zwak) { 'Te lage score' } elseif ($c.MuziekNodig) { 'Muziek nodig' } elseif ([string]$c.Probleem -match 'afgekeurd bij het keuren') { 'Afgekeurd' } elseif ([string]$c.Probleem -match '^wacht op je goedkeuring|bij het keuren') { 'Wacht op keuring' } elseif ([string]$c.Probleem -like 'zelfde moment als*') { 'Zelfde moment' } elseif ($c.Prive) { 'Wordt beluisterd' } elseif ($c.Probleem) { 'Mist iets' } else { 'Niet in wachtrij' })
+            $l = $(if ($c.Gepost) { 'Gepost' } elseif ($c.Afgekeurd) { 'Afgekeurd' } elseif ($c.Nakijken) { 'Eerst nakijken' } elseif ($c.Zwak) { 'Te lage score' } elseif ($c.MuziekNodig) { 'Muziek nodig' } elseif ([string]$c.Probleem -match '^wacht op je goedkeuring|bij het keuren') { 'Wacht op keuring' } elseif ([string]$c.Probleem -like 'zelfde moment als*') { 'Zelfde moment' } elseif ($c.Prive) { 'Wordt beluisterd' } elseif ($c.Probleem) { 'Mist iets' } else { 'Niet in wachtrij' })
             $tegels.Add(@{ Clip = $c; Label = $l }); $gezien[[string]$c.Mp4] = $true
         }
     }
@@ -2506,7 +2509,7 @@ function Is-TeKeuren($c, $t = $null) {
 }
 # Knoppen Goedkeuren, Afkeuren en Aanpassen bij de gekozen clip, en de keurstand in de regel eronder.
 function Toon-Keuren($c) {
-    $toon = [bool]($c -and -not $c.Gepost -and $c.Bron -eq 'Socials' -and ((Keuren-Aan) -or $c.Nakijken))
+    $toon = [bool]($c -and -not $c.Gepost -and $c.Bron -eq 'Socials' -and ((Keuren-Aan) -or $c.Nakijken -or $c.Afgekeurd))
     $script:KeurStand = ''
     if ($toon) {
         $t = Telefoon-Lees $script:TelefoonMap

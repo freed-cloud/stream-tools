@@ -130,15 +130,18 @@ function Telefoon-Clip($t, [string]$naam) {
 }
 
 # Mag deze clip gepost worden? Voor de Clip-poster. Geeft '' (ja), of de reden waarom niet.
-#  - Keuren staat uit, of de clip staat niet in de clipsmap die met de telefoon gekeurd wordt: ''.
-#  - Afgekeurd op de telefoon: nooit vanzelf.
+#  - De clip staat niet in de clipsmap die gekeurd wordt: ''.
+#  - Afgekeurd (op de telefoon of op de pc): nooit vanzelf. Ook niet als je keuren daarna uitzet: dan zou alles wat je
+#    afkeurde alsnog online gaan.
+#  - Keuren staat uit: verder ''.
 #  - "Pas posten na goedkeuring" aan: alleen goedgekeurde clips. Standaard uit (1.23.2): wat je niet keurt, gaat gewoon door.
 function Telefoon-Reden($t, [string]$map, [string]$naam) {
-    if (-not $t -or -not $t.Aan -or -not $t.Map) { return '' }
+    if (-not $t -or -not $t.Map) { return '' }
     if (-not $map -or ([IO.Path]::GetFullPath($map).TrimEnd('\', '/') -ne [IO.Path]::GetFullPath([string]$t.Map).TrimEnd('\', '/'))) { return '' }
     $c = $t.Clips.PSObject.Properties[$naam]
     $st = $(if ($c) { [string]$c.Value.Status } else { 'nieuw' })
     if ($st -eq 'afgekeurd') { return 'afgekeurd bij het keuren' }
+    if (-not $t.Aan) { return '' }
     if ($t.VoorPosten -and $st -ne 'goed') {
         if ($st -eq 'bezig') { return 'wordt opnieuw gemaakt (gevraagd bij het keuren)' }
         return 'wacht op je goedkeuring'
@@ -347,11 +350,12 @@ function Telefoon-PcKeuze([string]$CfgMap, [string]$SocialsMap, [string]$HulpMap
     } finally { Telefoon-SlotAf $slot }
     return [string]$u.Status
 }
-# Hoe staat deze clip bij het keuren? Voor de regel bij Posten. '' als keuren uit staat.
+# Hoe staat deze clip bij het keuren? Voor de regel bij Posten. Staat keuren uit, dan alleen iets bij een afgekeurde clip.
 function Telefoon-StandTekst($t, [string]$naam) {
-    if (-not $t -or -not $t.Aan) { return '' }
+    if (-not $t) { return '' }
     $c = $t.Clips.PSObject.Properties[$naam]
     $st = $(if ($c) { [string]$c.Value.Status } else { 'nieuw' })
+    if (-not $t.Aan -and $st -ne 'afgekeurd') { return '' }
     switch ($st) {
         'goed' { return 'Keuring: goedgekeurd' }
         'afgekeurd' { return 'Keuring: afgekeurd (gaat niet vanzelf online)' }

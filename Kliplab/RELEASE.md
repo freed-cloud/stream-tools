@@ -11,6 +11,10 @@
 - *Geen wachtrijscherm of landkaart als Top-clip:* een nieuwe clip met vooral het wachtrijscherm van een server wordt niet gemaakt, en een clip met bijna alleen de landkaart gaat niet vanzelf online.
 - *Titels:* geen halve zinnen meer als titel, en meer scheldwoorden worden afgeplakt in de ondertitels.
 - Kliplab gooit niets weg: goedkeuren of zelf posten kan altijd.
+- *Kliplab zegt het zelf als er een dag niets gepost is*, met de reden: op Overzicht en een keer per dag op je telefoon (als meldingen aan staan).
+- *Afgekeurd blijft afgekeurd*, ook als je Clips keuren op je telefoon daarna uitzet.
+- *Titel of tekst veranderd?* Dan zie je dat ook op je telefoon, en je keuzes blijven staan als je keuren uit en weer aan zet.
+- *Hookteksten (met een Claude-sleutel):* Claude bedenkt er per clip meer, kraakt ze af als een kritische kijker en kiest de beste. Bij *Instellingen > Onderhoud > Reacties van kijkers* zet je hoe je kijkers praten.
 
 **Ook in 1.25.0: veel minder knoppen**
 - *Vier tabbladen in plaats van zes:* Overzicht, Clips, Viraal en Instellingen. Clips en Posten zijn samen een tabblad *Clips*: al je clips, keuren en posten op een plek. Sneltoetsen: Ctrl+1 t/m Ctrl+4.

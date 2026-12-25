@@ -825,8 +825,8 @@ function New-Clip {
         Nakijken = ''; Prive = ''
         # Uit de .txt (zie Split-Stuurregels): niet meer posten na Tot, reclame ja/nee, en wanneer hij klaarkwam.
         Tot = $null; Reclame = $false; ReclameRegel = $null; Merk = ''; Toegevoegd = [datetime]::MinValue
-        # Wanneer het moment echt gebeurde (UTC, uit info.json), en of je de clip zelf hebt goedgekeurd (zie Set-Overlap).
-        Van = $null; Einde = $null; Goed = $false
+        # Wanneer het moment echt gebeurde (UTC, uit info.json), en of je de clip zelf hebt goed- of afgekeurd (zie Set-Overlap).
+        Van = $null; Einde = $null; Goed = $false; Afgekeurd = $false
     }
 }
 
@@ -1007,7 +1007,11 @@ function Get-AllClips {
             # (Een clip om eerst zelf na te kijken kun je ook goedkeuren als keuren op de telefoon uit staat.)
             $pg = $tel.Clips.PSObject.Properties[$tn]
             if ((Telefoon-IsGoed $tel $tn) -or ($c.Nakijken -and $pg -and [string]$pg.Value.Status -eq 'goed')) { $c.Goed = $true; $c.Zwak = $false; $c.ZwakReden = ''; $c.Nakijken = '' }
-            elseif (-not $c.Probleem) { $rd = Telefoon-Reden $tel $SocialsDir $tn; if ($rd) { $c.Probleem = $rd } }
+            else {
+                $rd = Telefoon-Reden $tel $SocialsDir $tn
+                $c.Afgekeurd = ($rd -like 'afgekeurd*')
+                if ($rd -and -not $c.Probleem) { $c.Probleem = $rd }
+            }
         }
         if ($prive.Aan) { Set-Prive $c $prive $tel }
         Set-KanaalRegels $c $profiel
@@ -1032,10 +1036,13 @@ function Set-Prive($c, $lijst, $tel) {
     if ($r.Reden -like 'eerst zelf*') { $c.Nakijken = $r.Reden }
     if (-not $c.Probleem -or ($c.Nakijken -and $c.Probleem -eq 'wacht op je goedkeuring')) { $c.Probleem = $r.Reden }
 }
+# Clips die wachten tot jij ze nakijkt, of tot Kliplab ze beluisterd heeft. Wat je al afkeurde telt niet mee.
+function Get-NakijkClips($all) { return @($all | Where-Object { $_ -and -not $_.Gepost -and -not $_.Afgekeurd -and ($_.Nakijken -or $_.Prive -eq 'onbekend') }) }
 # Hoeveel clips moet je eerst zelf nakijken, en hoeveel worden er nog beluisterd?
 function Get-NakijkTekst($all) {
-    $n = @($all | Where-Object { -not $_.Gepost -and $_.Nakijken }).Count
-    $l = @($all | Where-Object { -not $_.Gepost -and $_.Prive -eq 'onbekend' -and -not $_.Nakijken }).Count
+    $w = @(Get-NakijkClips $all)
+    $n = @($w | Where-Object { $_.Nakijken }).Count
+    $l = $w.Count - $n
     $t = ''
     if ($n) { $t += (' {0} clip(s) moet je eerst zelf nakijken (Clips > Te keuren).' -f $n) }
     if ($l) { $t += (' {0} clip(s) worden nog beluisterd voor je privélijst; laat de clip-hulp aan staan.' -f $l) }
@@ -1107,7 +1114,8 @@ function Get-Stilstand($all, $q, [datetime]$nu = (Get-Date)) {
     $keur = @($all | Where-Object { -not $_.Gepost -and [string]$_.Probleem -eq 'wacht op je goedkeuring' })
     $game = @($all | Where-Object { -not $_.Gepost -and [string]$_.Probleem -like 'game onbekend*' })
     $mis  = @($all | Where-Object { -not $_.Gepost -and [string]$_.Probleem -eq 'upload 3 keer mislukt' })
-    $wacht = @(@($q) + $keur + $game + $mis | Where-Object { $_ })
+    $nakijk = @(Get-NakijkClips $all)                             # privélijst, of een uitspraak die je eerst zelf moet horen
+    $wacht = @(@($q) + $keur + $nakijk + $game + $mis | Where-Object { $_ })
     if (-not $wacht.Count) { return $null }
     # Pas tellen vanaf het moment dat er iets klaarlag. Met een posttijd per dag zit er al 24 uur tussen twee posts.
     $sinds = @($wacht | ForEach-Object { [datetime]$_.Toegevoegd } | Sort-Object)[0]
@@ -1118,6 +1126,7 @@ function Get-Stilstand($all, $q, [datetime]$nu = (Get-Date)) {
     if ($script:Cfg.AutoGepauzeerd) { $soort = 'pauze'; $reden = 'Posten staat op pauze: ' + [string]$script:Cfg.AutoReden }
     elseif (@($q).Count) { $soort = 'taak'; $reden = ('Er staan {0} clip(s) in de wachtrij, maar het posten lukt niet of start niet. Open Kliplab en kijk bij Clips onderaan wat de laatste melding was.' -f @($q).Count) }
     elseif ($keur.Count) { $soort = 'keuren'; $reden = Get-KeurWachtTekst $keur.Count }
+    elseif ($nakijk.Count) { $soort = 'nakijken'; $reden = (Get-NakijkTekst $all).Trim() }
     elseif ($game.Count) { $soort = 'game'; $reden = (Get-GeenGameTekst $all).Trim() }
     else { $soort = 'mislukt'; $reden = ('{0} clip(s) zijn 3 keer niet gelukt. Je vindt ze bij Clips > Overgeslagen.' -f $mis.Count) }
     return [pscustomobject]@{ Laatst = $laatst; Uren = [int][math]::Floor(($nu - $laatst).TotalHours); Soort = $soort; Reden = $reden
@@ -1281,7 +1290,7 @@ function Get-Checks($all) {
     # Een oudere Kliplab kan verklaren waarom een clip niet doet wat je verwacht (gezet door Stream-app.ps1).
     if ([string]$script:UpdateRegel) { $msgs.Add([string]$script:UpdateRegel) }
     $stil = Get-Stilstand $all @(Get-Queue $all)
-    if ($stil -and $stil.Soort -ne 'keuren') { $msgs.Add($stil.Tekst) }
+    if ($stil -and $stil.Soort -notin 'keuren', 'nakijken') { $msgs.Add($stil.Tekst) }
     $kw = Get-KeurWacht $all
     if ($kw) { $msgs.Add((Get-KeurWachtTekst $kw)) }
     $nt = (Get-NakijkTekst $all).Trim(); if ($nt) { $msgs.Add($nt) }
@@ -2500,8 +2509,9 @@ function Invoke-AutoPost {
         $extraZwak += (Get-GeenGameTekst $all) + (Get-NakijkTekst $all)
         # Er staan wel clips, maar ze wachten op goedkeuring: zeg dat eerst, en niet "zet nieuwe clips klaar".
         $wachtTel = Get-KeurWacht $all
-        $kop = $(if ($wachtTel) { 'er wordt niets gepost' } else { 'wachtrij leeg' })
-        $leeg = $(if ($wachtTel) { 'Er wordt niets gepost. ' + (Get-KeurWachtTekst $wachtTel) } else { 'Er staan geen clips meer klaar om te posten. Zet nieuwe clips klaar.' }) + $extraZwak
+        $wachtNk = @(Get-NakijkClips $all).Count
+        $kop = $(if ($wachtTel -or $wachtNk) { 'er wordt niets gepost' } else { 'wachtrij leeg' })
+        $leeg = $(if ($wachtTel) { 'Er wordt niets gepost. ' + (Get-KeurWachtTekst $wachtTel) } elseif ($wachtNk) { 'Er wordt niets gepost.' } else { 'Er staan geen clips meer klaar om te posten. Zet nieuwe clips klaar.' }) + $extraZwak
         Write-Log $leeg
         $vandaag = Get-Date -Format 'yyyy-MM-dd'
         if ([string]$script:Cfg.LeegGemeld -ne $vandaag -and (Get-StilGemeld) -ne $vandaag) { Send-Phone ($Merk + ': ' + $kop) $leeg 'high'; Set-Prop $script:Cfg 'LeegGemeld' $vandaag; Save-Cfg }
@@ -4932,7 +4942,7 @@ function Show-TelefoonKeuren {
     $chkAan.Add_Click({
         & $bewaar; & $ververs
         $lblSt.ForeColor = $Kleur.Text
-        $lblSt.Text = $(if ($chkAan.Checked) { 'Aan. Je pc stuurt de clips uit de wachtrij binnen een paar minuten naar je telefoon.' } else { 'Uit. Clips gaan weer zonder keuring de wachtrij in. Binnen een paar minuten verdwijnen ze van je telefoon.' })
+        $lblSt.Text = $(if ($chkAan.Checked) { 'Aan. Je pc stuurt de clips uit de wachtrij binnen een paar minuten naar je telefoon.' } else { 'Uit. Clips gaan weer zonder keuring de wachtrij in; wat je afkeurde blijft eruit. Binnen een paar minuten zijn ze van je telefoon weg.' })
     })
     $chkVoor.Add_Click({ & $bewaar; & $ververs })
     $btnKopie.Add_Click({ try { Set-Clipboard -Value $link; $lblSt.Text = 'De link staat op je klembord.' } catch { $lblSt.Text = $link } })

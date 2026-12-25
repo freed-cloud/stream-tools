@@ -59,6 +59,10 @@ Nagekeken op de pc (21 december, alleen gelezen): 237 staande clips in `Clips vo
 - [x] De telefoon toonde bij een clip die al gestuurd is de oude titel, want Kliplab stuurde alleen bij een nieuwe video opnieuw. Nu gaan titel, tekst, game en score apart mee als ze veranderen (`POST /telefoon/info`), zonder de video opnieuw te sturen en zonder je keuze te wissen. Mist de server een clip, dan stuurt Kliplab hem opnieuw.
 - [x] Keuren uit en weer aan: goedgekeurde en afgekeurde clips stonden daarna op de telefoon weer bij Keuren (op de pc bleef de keuze goed). De server telt opnieuw vanaf 0 en weigerde het oude volgnummer van de pc.
 - [ ] Freddy: `wrangler deploy` in de map `server` na het samenvoegen. Tot die tijd blijft de oude titel op de telefoon staan, zonder foutmelding.
+- [x] Hield je privélijst (of een uitspraak die je eerst moet horen) alles tegen, dan bleef de stilstandmelding uit en zei de posttaak "Zet nieuwe clips klaar". Nu staat er dat er niets gepost wordt en waarom.
+- [x] Afgekeurde clips gingen alsnog online als je Clips keuren op je telefoon uitzette. Nu blijven ze weg; terugdraaien kan met Aanpassen > Toch weer keuren.
+- [x] Afgekeurde clips bleven meetellen bij "moet je eerst zelf nakijken".
+- [ ] Twitch-clips: Kliplab maakt ook een openbare Twitch-clip van een moment dat je hebt afgekeurd. Freddy: is dat de bedoeling?
 - [x] Twitch-clips: "Request rate limited" telde als fout van de clip, en na 3 fouten maakt Kliplab hem nooit meer. Op de pc 90 keer gebeurd sinds 20 december. Nu wacht Kliplab 20 seconden, en stopt anders tot de volgende posttijd.
 
 - [x] Uitspraken die je eerst zelf moet horen (discriminatie, bedreiging, misbruik, privegegevens): zo'n clip gaat niet vanzelf online, ook niet met een hoge score. Kliplab verwijdert niets. Gevraagd door Freddy op 24 december.

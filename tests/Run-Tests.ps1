@@ -3050,6 +3050,14 @@ $rtFout = @([pscustomobject]@{ Gepost = $false; Probleem = 'upload 3 keer misluk
 $rtAf = @([pscustomobject]@{ Gepost = $false; Probleem = 'afgekeurd bij het keuren'; Toegevoegd = $rtNu.AddHours(-60) })
 Check ((Get-Stilstand $rtGame @() $rtNu).Soort -eq 'game' -and (Get-Stilstand $rtFout @() $rtNu).Soort -eq 'mislukt') 'ook bij een onbekende game en bij mislukte uploads'
 Check ($null -eq (Get-Stilstand $rtAf @() $rtNu)) 'alleen afgekeurde clips: geen melding, dat is met opzet'
+# Je privélijst of een uitspraak houdt alles tegen: ook dan een melding, zonder het woord zelf. Wat je al afkeurde telt niet mee.
+$rtNk = @([pscustomobject]@{ Gepost = $false; Probleem = 'eerst zelf nakijken, iets van je privélijst: in de titel (Vakantie)'; Nakijken = 'eerst zelf nakijken, iets van je privélijst: in de titel (Vakantie)'; Prive = 'gevonden'; Afgekeurd = $false; Toegevoegd = $rtNu.AddHours(-60) })
+$rtLu = @([pscustomobject]@{ Gepost = $false; Probleem = 'wordt nog beluisterd voor je privélijst'; Nakijken = ''; Prive = 'onbekend'; Afgekeurd = $false; Toegevoegd = $rtNu.AddHours(-60) })
+$rtS1 = Get-Stilstand $rtNk @() $rtNu; $rtS2 = Get-Stilstand $rtLu @() $rtNu
+Check ($rtS1.Soort -eq 'nakijken' -and $rtS1.Tekst -match '1 clip\(s\) moet je eerst zelf nakijken' -and $rtS1.Tekst -notmatch 'Vakantie') "alles wacht op nakijken: $($rtS1.Tekst)"
+Check ($rtS2.Soort -eq 'nakijken' -and $rtS2.Tekst -match '1 clip\(s\) worden nog beluisterd') "alles wordt nog beluisterd: $($rtS2.Tekst)"
+$rtNk[0].Afgekeurd = $true
+Check ($null -eq (Get-Stilstand $rtNk @() $rtNu) -and (Get-NakijkTekst $rtNk) -eq '') 'nakijken en al afgekeurd: telt niet meer mee'
 $script:Cfg.Tijden = @('19:06')
 Check ($null -eq (Get-Stilstand $rtAll $rtQ $rtNu)) 'een posttijd per dag: 25 uur is nog geen stilstand'
 $script:Cfg.Tijden = @('12:07', '16:04', '19:06', '21:03'); $script:rtTaak = $false
@@ -3059,6 +3067,27 @@ $rtSt = Get-Stilstand $rtAll $rtQ $rtNu
 Check ($rtSt.Soort -eq 'pauze' -and $rtSt.Tekst -match 'op pauze: verkeerd kanaal') 'posten op pauze: de reden staat erbij'
 $script:Cfg.AutoGepauzeerd = $false; $script:Cfg.AutoReden = ''; Set-Prop $script:Cfg 'LeegGemeld' ''; Save-Cfg
 Check (@((Get-Checks $rtAll) -match '^Er is sinds .+ niets gepost').Count -eq 1) 'Controle van de wachtrij zegt het ook'
+
+"== De wachtrij is leeg door je privélijst: de taak zegt dat, en niet dat je nieuwe clips moet klaarzetten"
+[void](Prive-Bewaar $script:TelefoonMap 'Vakantie: camping')
+$rtT = Telefoon-Lees $script:TelefoonMap; $rtT.VoorPosten = $false; Telefoon-Bewaar $script:TelefoonMap $rtT
+$script:PhoneLog = @(); $rtLogVoor = (Get-Content -LiteralPath $LogFile -Encoding UTF8 -ErrorAction SilentlyContinue).Count
+Invoke-AutoPost
+$rtLeeg = @(Get-Content -LiteralPath $LogFile -Encoding UTF8 | Select-Object -Skip $rtLogVoor) -match 'niets gepost|klaar om te posten'
+Check (@($rtLeeg).Count -eq 1 -and @($rtLeeg)[0] -match 'Er wordt niets gepost\..*nog beluisterd' -and @($rtLeeg)[0] -notmatch 'Zet nieuwe clips klaar' -and @($script:PhoneLog)[0] -match 'er wordt niets gepost') "lege wachtrij door de privélijst: $(@($rtLeeg)[0])"
+[void](Prive-Bewaar $script:TelefoonMap ''); Set-Prop $script:Cfg 'LeegGemeld' ''; Save-Cfg
+$rtT = Telefoon-Lees $script:TelefoonMap; $rtT.VoorPosten = $true; Telefoon-Bewaar $script:TelefoonMap $rtT
+
+"== Keuren uitzetten: wat je afkeurde blijft weg"
+$rtT = Telefoon-Lees $script:TelefoonMap; $rtT.Aan = $false; Telefoon-Bewaar $script:TelefoonMap $rtT
+$rtU = @(Get-AllClips); $rtUC = @($rtU | ? Key -eq $rtKC)[0]
+Check (@(Get-Queue $rtU).Key -notcontains $rtKC -and $rtUC.Afgekeurd -and $rtUC.Probleem -match '^afgekeurd') 'keuren uit: een afgekeurde clip gaat niet alsnog online'
+Check (@(Get-Queue $rtU).Key -contains $rtKB) 'keuren uit: de andere clips gaan gewoon door'
+Check ((Telefoon-StandTekst $rtT $rtC) -match 'afgekeurd' -and (Telefoon-StandTekst $rtT $rtB) -eq '') 'keuren uit: bij de afgekeurde clip staat waarom'
+[void](Telefoon-PcKeuze $script:TelefoonMap $SocialsDir $rtHulp $rtC 'terug')
+Check (@(Get-Queue @(Get-AllClips)).Key -contains $rtKC) 'keuren uit: Toch weer keuren zet hem terug in de wachtrij'
+[void](Telefoon-PcKeuze $script:TelefoonMap $SocialsDir $rtHulp $rtC 'afkeuren')
+$rtT = Telefoon-Lees $script:TelefoonMap; $rtT.Aan = $true; Telefoon-Bewaar $script:TelefoonMap $rtT
 
 "== Een melding per dag"
 $script:PhoneLog = @()
