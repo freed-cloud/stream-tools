@@ -255,3 +255,16 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 - Open pull requests nagekeken: #67 en #68 zitten helemaal in #69.
 - Agents: deze run geen agent aangepast. Volgende beurt: een agent (Wekelijks streamplan of Socials).
 - Kon niet: Kliplab of git op de pc draaien (geen opdrachtregel).
+
+## 2026-12-25 (run 13:09)
+
+- Agent: Wekelijks streamplan. **Voorstel, niet doorgevoerd.** Een geplande run mag een andere taak niet wijzigen zonder bericht van Freddy. Dat is eerder steeds geweigerd, dus niet opnieuw geprobeerd. De nieuwe tekst staat in het bericht van deze run.
+  - Gevonden: de Affiliate-eisen zijn in 2026 verlaagd naar 25 volgers, 4 uur en 4 dagen, met gemiddeld 3 kijkers op 4 dagen. Subs en bits zijn er nu voor alle streamers; alleen voor uitbetaling is Affiliate nodig. Bron: Twitch-blog van 13 mei 2026.
+  - Gevonden: de Twitch-hulppagina waar de opdracht naar verwijst laadt niet via WebFetch. De geprobeerde TwitchTracker-pagina ook niet.
+  - Voorstel: de nieuwe eisen met bron in de opdracht, geen kijkcijfers schatten als een pagina niet opent, en rekening houden met feestdagen in die week.
+- Project: privacytool, zelfde branch en pull request (1 in die repo).
+  - Gevonden: gestopte en hernoemde bedrijven in de lijst, en een lange brief opende op Windows geen mail, zonder melding.
+  - Veranderd: opgelost, 4 nieuwe tests (22 in totaal, allemaal geslaagd).
+- Open pull requests van deze agent nagekeken: geen conflicten, en waar tests draaien zijn ze geslaagd.
+- Pc: bereikbaar, maar er waren geen mappen gekoppeld. Niet nodig voor deze run.
+- Volgende beurt: Kliplab, daarna een ander project (welkom-terug is het langst geleden).
