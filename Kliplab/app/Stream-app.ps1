@@ -3321,7 +3321,6 @@ function Open-KijkersReacties {
         Start-Process notepad.exe -ArgumentList ('"' + $p + '"')
     } catch { Meld ('Het bestand met reacties openen lukte niet: ' + $_.Exception.Message) }
 }
-[void](Regel $kInstViraal (Knoppenrij @((Knop 'Reacties van kijkers' 'gewoon' { Open-KijkersReacties }))))
 # Clipstijl: hoe de staande clips eruitzien (technieken van grote gaming-clipaccounts, maak-staand.ps1).
 [void](Regel $kInstViraal (Label-Maak 'Clipstijl' $fKlein $cZacht))
 $script:StijlKeuzes = [ordered]@{
@@ -3396,6 +3395,7 @@ $chkBeweging.Add_Click({ try { Zet-Beweging $chkBeweging.Checked } catch { Meld 
 $script:menuOnderhoud = Nieuw-Menu
 [void](Menu-Item $menuOnderhoud 'Opslag bekijken (opnames die weg kunnen)' { Toon-Pagina 'Opslag' })
 [void](Menu-Item $menuOnderhoud 'Logboek' { Toon-Pagina 'Logboek' })
+[void](Menu-Item $menuOnderhoud 'Reacties van kijkers (voor je hookteksten)' { Open-KijkersReacties })
 [void](Menu-Item $menuOnderhoud 'Kliplab-map openen' { Open-Map (Kliplab-Hoofdmap) })
 [void](Menu-Item $menuOnderhoud 'Alle clipbestanden (mappen, kluis, prullenbak)' { Toon-Pagina 'Clips' })
 [void](Menu-Item $menuOnderhoud '-' $null)

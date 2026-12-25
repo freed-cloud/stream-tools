@@ -639,7 +639,7 @@ $HookHoeken = [ordered]@{
     vijand          = 'zij tegen iemand anders in het spel'
     bewijs          = 'iets wat je moet zien om te geloven'
 }
-# Reacties van kijkers die je zelf in kijkersreacties.txt plakt (Viraal > Clip-recept > Reacties van kijkers), een per
+# Reacties van kijkers die je zelf in kijkersreacties.txt plakt (Instellingen > Onderhoud > Reacties van kijkers), een per
 # regel. Regels met # zijn uitleg. Namen (@iemand) en links gaan eruit; de laatste 20 reacties tellen mee.
 function Lees-KijkersReacties {
     $p = Join-Path $cfgMap 'kijkersreacties.txt'
