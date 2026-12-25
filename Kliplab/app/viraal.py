@@ -792,13 +792,9 @@ def main():
     woorden, extra = [], {}
     if a.ondertitels:
         try:
-            test = os.environ.get("KLIPLAB_TEST_WOORDEN")       # alleen voor de tests: woorden uit een bestand
-            if test:
-                with open(test, encoding="utf-8") as f:
-                    ruw = json.load(f)
-                woorden = [dict(w, w=plak_af(w["w"])) for w in ruw if not is_verzinsel(w["w"])]
-            else:
-                woorden, extra["ondertitel_model"] = schrijf_uit_veilig(x, a.model, a.taal, a.prompt)
+            woorden, model = schrijf_uit_of_test(x, a)
+            if model:
+                extra["ondertitel_model"] = model
         except Exception as e:
             extra["ondertitel_fout"] = ("%s: %s" % (type(e).__name__, e))[:300]
     if woorden and a.sterk:
@@ -827,6 +823,9 @@ def main():
         staart = an["interesse"][max(p0, p1 - 40):p1]
         uit["gesprek"] = gesprek_cijfer(woorden, an["laag"], an["hoog"], p0 / PER_SEC, p1 / PER_SEC,
                                         bool(staart) and max(staart) >= 0.25)
+        # Alles wat er gezegd is, voor de privélijst. maak-staand bewaart het alleen op deze pc (prive-controle.ps1).
+        uit["gezegd"] = [{"s": round(S + s, 2), "w": t} for s, t in ECHT_GEZEGD]
+        uit["nakijken"] = nakijken(" ".join(t for s, t in ECHT_GEZEGD if p0 / PER_SEC - 1 <= s <= p1 / PER_SEC + 1))
         uit["woorden"] = [dict(w, s=round(S + w["s"], 2), e=round(S + w["e"], 2)) for w in woorden]
     print(json.dumps(uit))
 

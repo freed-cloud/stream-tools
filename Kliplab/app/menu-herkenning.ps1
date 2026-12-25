@@ -22,6 +22,16 @@ $script:MenuSterk = @(
     # Wachtrij van een server (Arma Reforger)
     'waiting in the server queue', 'position in queue', 'maximum queue size', 'leave queue')
 $script:MenuZwak = @('activiteiten', 'activities', 'doelstellingen', 'is online', 'kortingen', 'party')
+# Plaatsen op de kaart van Arma Reforger (Everon), zoals ze op echte beelden staan. In het spel zelf staan er hooguit
+# een paar tegelijk in beeld ("SEIZE COASTAL BASE CHOTAIN"); op de kaart veel meer.
+$script:KaartPlaatsen = @('montignac', 'provins', 'entre deux', 'chotain', 'lamentin', 'villeneuve', 'tyrone', 'meaux', 'gravette',
+    'figari', 'durras', 'regina', 'laruns', 'camurac', 'levie', 'morton', 'le moule', 'pinewood lake', 'calvary hill', 'tiller s find',
+    'old wood', 'simon s wood', 'fisherman s bay', 'southern gulf', 'halcyon strait', 'morton valley', 'military hospital',
+    'hornbeam valley', 'crabapple bay', 'spaniard s bay')
+$script:KaartMinPlaatsen = 4
+$script:KaartMinReeks = 3            # zoveel keer twee opvolgende kaartcoordinaten (034 035 036 037)
+$script:KaartGrens = 0.6             # zoveel van de clip alleen kaart: Zwak
+$script:MenuCheckVersie = 1          # ophogen als de herkenning verandert: dan worden klaarstaande clips opnieuw nagekeken
 $script:MenuMaxBeelden = 60          # hoogstens zoveel seconden bekijken (langere clips: alleen het begin)
 
 function Menu-Schoon([string]$t) { return ' ' + (($t.ToLower() -replace '[^a-z]+', ' ').Trim()) + ' ' }
