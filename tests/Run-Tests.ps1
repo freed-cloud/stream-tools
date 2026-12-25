@@ -2862,6 +2862,19 @@ if (-not $nodeOk -or -not $ffT) {
             (Get-Item -LiteralPath $ep).LastWriteTime = (Get-Date).AddMinutes(-$min); (Get-Item -LiteralPath $ep).CreationTime = (Get-Date).AddMinutes(-$min)
             return $en }
         $sync = { param($gepost = @{}) Telefoon-Sync -CfgMap $tCfg -SocialsMap $tSoc -HulpMap $tHulp -Server $srv -Ffmpeg $ffT -Gepost $gepost }
+        # Plaats maken: net gekeurde clips blijven op de telefoon (bij Goed/Afgekeurd), eerst gaat wat langer dan een dag
+        # gekeurd is, dan de oudste die nog wacht, pas daarna toch een gekeurde clip.
+        $pc = { param($st, $dag) $o = [pscustomobject]@{ Versie = '1'; Status = $st; Nr = 0; Ronde = 0; Sinds = '' }; if ($null -ne $dag) { $o | Add-Member -NotePropertyName Gekeurd -NotePropertyValue (Get-Date).AddDays($dag).ToString('o') }; $o }
+        $mp = { param($clips) $tt = [pscustomobject]@{ Clips = [pscustomobject]$clips }; [void](Telefoon-MaakPlaats $tt @('N', 'A', 'B', 'C') 'N' $srv $sessieT); @($tt.Clips.PSObject.Properties | ? { $_.Value.PSObject.Properties.Name -contains 'VanTelefoon' } | % { $_.Name }) -join ',' }
+        Check ((& $mp ([ordered]@{ A = (& $pc 'goed' 0); B = (& $pc 'keuren' $null); C = (& $pc 'afgekeurd' -2) })) -eq 'C') 'vol: eerst een clip die al langer dan een dag gekeurd is'
+        Check ((& $mp ([ordered]@{ A = (& $pc 'goed' 0); B = (& $pc 'keuren' $null); C = (& $pc 'afgekeurd' 0) })) -eq 'B') 'vol: net goedgekeurd blijft op de telefoon, een oudere wachtende clip maakt plaats'
+        Check ((& $mp ([ordered]@{ A = (& $pc 'goed' 0); C = (& $pc 'afgekeurd' 0) })) -eq 'C') 'vol en niets anders: toch de oudste gekeurde clip'
+        Check ((& $mp ([ordered]@{ A = (& $pc 'goed' $null) })) -eq 'A') 'gekeurd zonder tijd (oudere versie van Kliplab): telt als lang geleden'
+        $tc = Telefoon-Lees $tCfg
+        Check ([string]$tc.Clips.$n4.Gekeurd -ne '') 'keuren bewaart wanneer je keurde'
+        # Voor de tests hieronder: alles wat al gekeurd is, is lang geleden gekeurd.
+        foreach ($pr in @($tc.Clips.PSObject.Properties)) { if ($pr.Value.PSObject.Properties.Name -contains 'Gekeurd') { $pr.Value.Gekeurd = (Get-Date).AddDays(-2).ToString('o') } }
+        [void](Telefoon-Bewaar $tCfg $tc)
         $script:TelefoonMaxOpServer = 3
         $n5 = & $extra '05' 4
         [void](& $sync)

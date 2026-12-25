@@ -310,9 +310,9 @@ function Telefoon-VoerUit($t, [string]$naam, [string]$k, [string]$duim, [string]
     $info = Telefoon-Info $SocialsMap $naam
     $status = ''; $logRegel = ''
     switch ($k) {
-        # (GoedOp: is je privélijst daarna veranderd, dan telt deze goedkeuring niet meer voor een clip waar iets in zit.)
-        'goed'     { $c.Status = 'goed'; $c | Add-Member -NotePropertyName GoedOp -NotePropertyValue ([string][datetime]::UtcNow.Ticks) -Force; $status = 'goed'; $logRegel = 'goedgekeurd: ' + $naam }
-        'afkeuren' { $c.Status = 'afgekeurd'; $status = 'afgekeurd'; $logRegel = 'afgekeurd: ' + $naam }
+        # (GoedOp: is je privélijst daarna veranderd, dan telt deze goedkeuring niet meer voor een clip waar iets in zit. Gekeurd: volgorde in de telefoonapp.)
+        'goed'     { $c.Status = 'goed'; $c | Add-Member -NotePropertyName GoedOp -NotePropertyValue ([string][datetime]::UtcNow.Ticks) -Force; $c | Add-Member -NotePropertyName Gekeurd -NotePropertyValue (Get-Date).ToString('o') -Force; $status = 'goed'; $logRegel = 'goedgekeurd: ' + $naam }
+        'afkeuren' { $c.Status = 'afgekeurd'; $c | Add-Member -NotePropertyName Gekeurd -NotePropertyValue (Get-Date).ToString('o') -Force; $status = 'afgekeurd'; $logRegel = 'afgekeurd: ' + $naam }
         'terug'    { $c.Status = 'keuren'; $status = 'keuren' }
         default {
             $opnieuwMap = Join-Path $HulpMap 'opnieuw'
@@ -374,19 +374,30 @@ function Telefoon-Sleutel([string]$naam) {
 }
 # Staat deze clip nu op de server? (Versie = ooit gestuurd, VanTelefoon = daarna weggehaald om plaats te maken.)
 function Telefoon-OpServer($c) { return [bool]([string]$c.Versie -and -not ($c.PSObject.Properties.Name -contains 'VanTelefoon' -and $c.VanTelefoon)) }
-# De server bewaart hooguit 80 clips. Is het vol, dan een clip van de server halen voor $nieuw: eerst een die al
-# gekeurd is, anders de oudste die nog wacht (alleen als die ouder is dan $nieuw). Een clip die nog opnieuw gemaakt
+# De server bewaart hooguit 80 clips. Is het vol, dan een clip van de server halen voor $nieuw, in deze volgorde:
+#  1. een clip die al langer dan een dag gekeurd is;
+#  2. de oudste die nog wacht (alleen als die ouder is dan $nieuw);
+#  3. toch een gekeurde clip.
+# Zo blijft een clip die je net goed- of afkeurt op je telefoon bij Goed of Afgekeurd staan, ook als er meer dan 80
+# clips wachten (eerst haalde de volgende nieuwe clip hem binnen een minuut weg). Een clip die nog opnieuw gemaakt
 # wordt blijft staan. De keuze blijft op de pc bewaard: afgekeurd blijft afgekeurd. $volgorde: namen, nieuwste eerst.
+function Telefoon-NetGekeurd($c) {
+    if (-not ($c.PSObject.Properties.Name -contains 'Gekeurd') -or -not [string]$c.Gekeurd) { return $false }
+    $d = [datetime]::MinValue
+    if (-not [datetime]::TryParse([string]$c.Gekeurd, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::RoundtripKind, [ref]$d)) { return $false }
+    return ($d -gt (Get-Date).AddDays(-1))
+}
 function Telefoon-MaakPlaats($t, [string[]]$volgorde, [string]$nieuw, [string]$server, [string]$sessie) {
     $plek = [Array]::IndexOf($volgorde, $nieuw)
     $weg = ''
-    foreach ($soort in 'gekeurd', 'wacht') {
+    foreach ($soort in 'oudgekeurd', 'wacht', 'gekeurd') {
         for ($i = $volgorde.Count - 1; $i -ge 0 -and -not $weg; $i--) {
             if ($soort -eq 'wacht' -and $i -le $plek) { break }
             $p = $t.Clips.PSObject.Properties[$volgorde[$i]]
             if (-not $p -or $volgorde[$i] -eq $nieuw -or -not (Telefoon-OpServer $p.Value)) { continue }
             $st = [string]$p.Value.Status
-            if (($soort -eq 'gekeurd' -and ($st -eq 'goed' -or $st -eq 'afgekeurd')) -or ($soort -eq 'wacht' -and $st -eq 'keuren')) { $weg = $volgorde[$i] }
+            $gekeurd = ($st -eq 'goed' -or $st -eq 'afgekeurd')
+            if (($soort -eq 'oudgekeurd' -and $gekeurd -and -not (Telefoon-NetGekeurd $p.Value)) -or ($soort -eq 'gekeurd' -and $gekeurd) -or ($soort -eq 'wacht' -and $st -eq 'keuren')) { $weg = $volgorde[$i] }
         }
         if ($weg) { break }
     }
