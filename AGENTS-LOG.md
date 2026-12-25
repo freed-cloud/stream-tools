@@ -175,3 +175,96 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 - Correctie op de vorige run: de volgorde in de wachtrij was niet de hoofdoorzaak. De wachtrij was leeg, want alle 169 clips wachtten op goedkeuring. Sinds 21 december is er niets gepost.
 - Veranderd: dat staat nu groot op Overzicht en in de meldingen; de clip-hulp meldt een nieuwe versie; overlappende clips gaan niet allebei online; Twitch-clips gaan niet meer verloren als Twitch zegt dat het te snel gaat.
 - Niet gedaan: het vinkje op de pc veranderen (automatisch posten zet Freddy zelf aan of uit).
+
+## 2026-12-24 (run 12:10)
+
+- Project: freed-cloud.github.io (freddydenhaan.com), voor het eerst. Branch `claude/verbeter-20261224-12`, pull request 16 in die repo.
+- Gevonden: sinds 20 december was de homepagina kapot door een vergeten aanhalingsteken. "Zo pak ik een probleem aan" stond onleesbaar in het Kliplab-blok. De handleiding ging nog over 1.23, en het privacybeleid noemde de verkeerde opslag (R2 in plaats van Workers KV).
+- Veranderd: hersteld, teksten en schermafbeeldingen naar 1.25, en een controle die bij elke pull request en voor elke upload kapotte pagina's tegenhoudt. De bewaker controleert nu ook de Kliplab-pagina en de terugpagina voor Instagram.
+- Kliplab: alleen de grootte van de download voor ondertitels verbeterd (1,6 GB in plaats van 0,5 GB).
+- Agents: deze run geen agent aangepast.
+- Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld; niet nodig voor deze taak), en de live site zelf openen vanuit deze omgeving.
+- Nog nooit bekeken: ict-portfolio, Factcheckbot (pull request 2 heeft conflicten met main), welkom-terug. Volgende beurt: Kliplab, daarna een agent.
+
+## 2026-12-24 (run 13:09)
+
+- Project: Kliplab, zelfde branch en pull request als de run van 12:10 (#67).
+- Pc: de clipsmap was na een vraag om toegang te lezen. 41 clips van 20 tot en met 24 december bekeken.
+- Gevonden: Kliplab 1.25.0 staat er nu op. 5 clips laten alleen het wachtrijscherm van een server zien en kregen toch score 93 tot 100, 3 clips vooral de landkaart (77 tot 100). Het menufilter kende die schermen niet, en Top-clips gaan juist als eerste online. Ook stond "motherfucking" voluit in de ondertitels van een Top-clip.
+- Veranderd: wachtrij en landkaart worden herkend, ook bij clips die al klaarstaan (die worden Zwak, met de reden erbij). Scheldwoorden midden in een woord worden afgeplakt.
+- Agents: deze run geen agent aangepast. Volgende beurt: een agent.
+- Kon niet: git of Kliplab op de pc draaien (geen opdrachtregel).
+
+## 2026-12-24 (run 15:09)
+
+- Agent: IT-scout Venlo. **Voorstel, niet doorgevoerd.** Eerdere runs kregen steeds een weigering (een geplande run mag een andere taak niet wijzigen zonder bericht van Freddy), dus nu niet opnieuw geprobeerd. De nieuwe tekst staat in het bericht van deze run.
+  - Gecontroleerd: de lijst opent goed en heeft 54 bedrijven. De run van 24 december voegde er 5 toe.
+  - Gevonden: bij alle bedrijven staat dat het Google Bedrijfsprofiel niet is gecontroleerd, terwijl het vaak wel als kans wordt genoemd.
+  - Gevonden: bedrijven waarvan niet zeker is of ze nog bestaan krijgen soms toch score 4.
+  - Gevonden: de opdracht zegt nog "wissel elke dag", maar de taak draait een keer per week.
+- Project: welkom-terug, voor het eerst. Branch `claude/verbeter-20261224-15` in die repo.
+  - Gevonden: vaste wensen kwamen niet in de keuken aan, de bewaartermijn werkte alleen bij het opstarten, en pincodes waren onbeperkt te raden via een nieuw profiel.
+  - Veranderd: opgelost, met 18 tests, en `AGENT-TAKEN.md` gemaakt.
+- Kliplab: deze run niet aan de code gewerkt.
+- Pc: bereikbaar, maar er waren geen mappen gekoppeld. Niet nodig voor deze run.
+- Nog nooit bekeken: ict-portfolio en Factcheckbot (pull request 2 heeft conflicten met main). Volgende beurt: Kliplab.
+
+## 2026-12-24 (run 17:09)
+
+- Project: Kliplab, zelfde branch en pull request (#67).
+- Gevonden: titels uit een halve zin. De oorzaak was groter dan een los voegwoord: de controle op slecht verstane zinnen werkte in de praktijk nooit, want `maak-staand.ps1` gaf de zekerheid per woord niet door (de tests gaven die wel mee). En na het wegknippen van stiltes zag de titelzoeker geen pauzes meer, waardoor zinnen aan elkaar konden plakken.
+- Veranderd: alleen hele, goed verstane zinnen worden een titel. Anders komt er een titel die past bij het soort moment. De ondertitels en de video veranderen niet.
+- Agents: deze run geen agent aangepast. Volgende beurt: een ander project (ict-portfolio of Factcheckbot, allebei nog nooit bekeken).
+- Kon niet: de clips op de pc nakijken (de pc was bereikbaar, maar er waren geen mappen gekoppeld).
+
+## 2026-12-24 (run 19:09)
+
+- Project: Factcheckbot, voor het eerst. Branch `claude/verbeter-20261224-19` in die repo, met alles van pull request 2 erin.
+- Gevonden: pull request 2 stond sinds oktober vast door conflicten. De bot las "Klopt helemaal niet" en "Klopt deels" als "Klopt", gaf ook zonder bronnen een oordeel, en de beloofde limiet per uur bestond niet.
+- Veranderd: opgelost, met 31 extra tests, en `AGENT-TAKEN.md` gemaakt.
+- Agents: deze run geen agent aangepast.
+- Pc: bereikbaar, maar er waren geen mappen gekoppeld. Niet nodig voor deze run.
+- Nog nooit bekeken: ict-portfolio. Volgende beurt: Kliplab, daarna een agent.
+
+## 2026-12-24 (run 21:09)
+
+- Project: Kliplab, zelfde branch en pull request (#67).
+- Pc: de clipsmap was na een vraag om toegang te lezen (alleen lezen). De titels van alle 41 klaarstaande clips met een citaat bekeken.
+- Gevonden: 10 van de 41 titels zijn niet af. Woorden met een streepje kregen een spatie ("knock -out", "Coastal B -shooting"), ook in de ondertitels, omdat `viraal.py` niet keek of Whisper een nieuw woord begon.
+- Veranderd: woorden worden weer heel, alleen afgemaakte zinnen worden een titel, en de 10 klaarstaande titels worden een keer hersteld zodra deze versie draait. De oude titel blijft in `info.json` staan.
+- Agents: deze run geen agent aangepast. Volgende beurt: een agent (Wekelijks streamplan of Socials), daarna Kliplab, daarna ict-portfolio (nog nooit bekeken).
+- Kon niet: Kliplab of git op de pc draaien (geen opdrachtregel).
+
+## 2026-12-24 (run 23:09)
+
+- Project: ict-portfolio, voor het eerst. Branch `claude/verbeter-20261224-23` in die repo. Alle projecten zijn nu minstens een keer bekeken.
+- Gevonden: het portfolio stond stil sinds 21 november. Kliplab ontbrak, en statussen en links waren verouderd.
+- Veranderd: bijgewerkt met alleen feiten uit de repo's, en `AGENT-TAKEN.md` gemaakt met vragen aan Freddy.
+- Agents: alle opdrachten gelezen, niets aangepast. De eerdere voorstellen voor Wekelijks streamplan en Socials staan erin. Aan Socials: weekrapport is nog steeds geen map gekoppeld, dus het dashboard wordt zondag niet bijgewerkt. Dat kan alleen Freddy instellen.
+- Kliplab: niet aan de code gewerkt.
+- Pc: bereikbaar, maar er waren geen mappen gekoppeld. Niet nodig voor deze run.
+- Volgende beurt: Kliplab, daarna een agent (Wekelijks streamplan of Socials).
+
+## 2026-12-25 (run 11:09)
+
+- Project: Kliplab, branch `claude/verbeter-20261225-11`. Bouwt verder op pull request #67.
+- Gevonden: veranderde de titel of tekst van een clip op de pc, dan bleef op de telefoon de oude staan. Je keurde dan iets anders dan er gepost wordt. Dat geldt ook voor de titels die #67 herstelt.
+- Gevonden: na keuren uit en weer aan stonden goedgekeurde en afgekeurde clips op de telefoon weer bij Keuren.
+- Veranderd: titel, tekst, game en score worden apart bijgewerkt, de open app laat ze meteen zien, en keuzes komen goed terug na uit en aan.
+- Pc: de clipsmap was na een vraag om toegang te lezen (alleen lezen). De nieuwste clips zijn van 24 december, van vandaag staan er geen.
+- Open pull requests nagekeken: #67 en #68 zitten helemaal in #69.
+- Agents: deze run geen agent aangepast. Volgende beurt: een agent (Wekelijks streamplan of Socials).
+- Kon niet: Kliplab of git op de pc draaien (geen opdrachtregel).
+
+## 2026-12-25 (run 13:09)
+
+- Agent: Wekelijks streamplan. **Voorstel, niet doorgevoerd.** Een geplande run mag een andere taak niet wijzigen zonder bericht van Freddy. Dat is eerder steeds geweigerd, dus niet opnieuw geprobeerd. De nieuwe tekst staat in het bericht van deze run.
+  - Gevonden: de Affiliate-eisen zijn in 2026 verlaagd naar 25 volgers, 4 uur en 4 dagen, met gemiddeld 3 kijkers op 4 dagen. Subs en bits zijn er nu voor alle streamers; alleen voor uitbetaling is Affiliate nodig. Bron: Twitch-blog van 13 mei 2026.
+  - Gevonden: de Twitch-hulppagina waar de opdracht naar verwijst laadt niet via WebFetch. De geprobeerde TwitchTracker-pagina ook niet.
+  - Voorstel: de nieuwe eisen met bron in de opdracht, geen kijkcijfers schatten als een pagina niet opent, en rekening houden met feestdagen in die week.
+- Project: privacytool, zelfde branch en pull request (1 in die repo).
+  - Gevonden: gestopte en hernoemde bedrijven in de lijst, en een lange brief opende op Windows geen mail, zonder melding.
+  - Veranderd: opgelost, 4 nieuwe tests (22 in totaal, allemaal geslaagd).
+- Open pull requests van deze agent nagekeken: geen conflicten, en waar tests draaien zijn ze geslaagd.
+- Pc: bereikbaar, maar er waren geen mappen gekoppeld. Niet nodig voor deze run.
+- Volgende beurt: Kliplab, daarna een ander project (freed-cloud.github.io is het langst geleden).
