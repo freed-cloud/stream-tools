@@ -57,7 +57,7 @@ Er zijn geen beheerdersrechten nodig. Een nieuwe versie installeer je over de ou
 - Je privélijst en de uitgeschreven tekst van je clips blijven op je pc. Staat keuren op je telefoon aan, dan gaat bij zo'n clip alleen de melding mee dat je eerst moet luisteren, niet het woord of het onderwerp.
 - Inlogsleutels worden versleuteld opgeslagen en zijn alleen leesbaar voor je eigen Windows-account.
 - Kliplab vraagt alleen de rechten die nodig zijn: uploaden en je eigen cijfers lezen. Het kan niets verwijderen.
-- Claude is optioneel. Vul je zelf een Claude-sleutel in, dan gaan per clip een paar beelden en wat er gezegd wordt naar Claude. Zonder sleutel werkt Kliplab ook.
+- Claude is optioneel. Vul je zelf een Claude-sleutel in, dan gaan per clip een paar beelden en wat er gezegd wordt naar Claude, en de reacties van kijkers als je die zelf invult (zonder namen en links). Claude bedenkt hookteksten en kraakt ze daarna af als kritische kijker. Zonder sleutel werkt Kliplab ook.
 
 Meer details in [SECURITY.md](SECURITY.md).
 
