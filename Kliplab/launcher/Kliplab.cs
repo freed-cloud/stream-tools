@@ -2,7 +2,7 @@
 //   Kliplab.exe                -> het Kliplab-venster (Stream-app.ps1)
 //   Kliplab.exe /achtergrond   -> alleen de clip-hulp (bij het opstarten van Windows)
 //   Kliplab.exe /check         -> Stream-check
-//   Kliplab.exe /poster        -> alleen het posten-venster
+//   Kliplab.exe /poster        -> het Kliplab-venster (posten zit daarin)
 // Wordt gebouwd door .github/workflows/kliplab.yml (csc van .NET Framework 4).
 using System;
 using System.Diagnostics;
@@ -39,7 +39,6 @@ static class Program
             sta = false;
         }
         else if (keuze == "check") { script = "StreamCheck.ps1"; }
-        else if (keuze == "poster") { script = "ClipPoster.ps1"; }
 
         string pad = Path.Combine(app, script);
         if (!File.Exists(pad))

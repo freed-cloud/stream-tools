@@ -1,5 +1,5 @@
 ﻿# Kliplab - na de installatie
-# Zet de oude losse onderdelen om naar de geinstalleerde app. Er wordt niets verwijderd behalve
+# Zet de oude losse onderdelen om naar de geïnstalleerde app. Er wordt niets verwijderd behalve
 # de oude snelkoppeling "Stream-app" die eerder voor Kliplab is gemaakt.
 param([string]$Map)
 $log = Join-Path $env:TEMP 'kliplab-installatie.txt'
@@ -35,7 +35,7 @@ try {
     Log 'Opstarten met de computer ingesteld.'
 } catch { Log ('Opstarten: ' + $_.Exception.Message) }
 
-# 3. Automatisch posten laten wijzen naar de geinstalleerde Kliplab (en de taak de naam 'Kliplab automatisch posten' geven)
+# 3. Automatisch posten laten wijzen naar de geïnstalleerde Kliplab (en de taak de naam 'Kliplab automatisch posten' geven)
 try {
     . (Join-Path $app 'kliplab-namen.ps1')
     if (Zet-TaakOm) { Log ('Taak hernoemd naar ' + $KliplabTaaknaam + '.') }
@@ -43,7 +43,7 @@ try {
     $nieuw = Join-Path $app 'ClipPoster.ps1'
     $act = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument ('-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "{0}" -Auto' -f $nieuw) -WorkingDirectory $app
     Set-ScheduledTask -TaskName $KliplabTaaknaam -TaskPath $taak.TaskPath -Action $act | Out-Null
-    Log 'Automatisch posten wijst nu naar de geinstalleerde Kliplab.'
+    Log 'Automatisch posten wijst nu naar de geïnstalleerde Kliplab.'
 } catch { Log ('Automatisch posten: niet aangepast (' + $_.Exception.Message + ')') }
 
 # 4. Oude snelkoppeling "Stream-app" op het bureaublad weghalen (alleen die van Kliplab zelf)

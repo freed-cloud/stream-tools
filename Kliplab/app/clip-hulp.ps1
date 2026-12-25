@@ -83,7 +83,7 @@ $ffmpeg  = Find-Tool 'ffmpeg'
 $ffprobe = Find-Tool 'ffprobe'
 if (-not $ffmpeg -or -not $ffprobe) { $ffmpeg = Zoek-Ffmpeg; $ffprobe = Zoek-Ffprobe $ffmpeg }
 if (-not $ffmpeg -or -not $ffprobe) {
-    Zeg 'ffmpeg is nog niet geinstalleerd. Open Kliplab > Aan de slag en klik bij Onderdelen op Installeren.'
+    Zeg 'ffmpeg is nog niet geïnstalleerd. Open Kliplab > Aan de slag en klik bij Onderdelen op Installeren.'
     exit 1
 }
 
@@ -266,7 +266,7 @@ function Python-Klaar {
     }
     if (-not $gemeld.ContainsKey('python')) {
         $gemeld['python'] = $true
-        Zeg 'De momenten-zoeker is nog niet geinstalleerd. Open Kliplab > Aan de slag en klik bij Onderdelen op Installeren.'
+        Zeg 'De momenten-zoeker is nog niet geïnstalleerd. Open Kliplab > Aan de slag en klik bij Onderdelen op Installeren.'
     }
     return $false
 }
@@ -361,9 +361,12 @@ function Volg-Telefoon {
         $pc = Join-Path (Kliplab-Gegevensmap 'Posten' 'ClipPoster') 'config.json'
         $topic = ''; try { $topic = [string]((Get-Content -LiteralPath $pc -Raw -Encoding UTF8 | ConvertFrom-Json).NtfyTopic) } catch { }
         if (-not $topic) { return }
+        # Het adres van de app zoals de server het noemt (eigen domein): daar ben je op je telefoon al ingelogd.
+        $app = $kliplabServer + '/app'
+        try { $u = [string](Invoke-RestMethod -TimeoutSec 8 -Uri ($kliplabServer + '/app/qr')).url; if ($u -match '^https://') { $app = $u } } catch { }
         $tekst = $(if ($aantal -eq 1) { '1 nieuwe clip staat klaar om te keuren.' } else { [string]$aantal + ' nieuwe clips staan klaar om te keuren.' })
         Invoke-RestMethod -TimeoutSec 15 -Method Post -Uri ('https://ntfy.sh/' + $topic) -Body ([Text.Encoding]::UTF8.GetBytes($tekst)) `
-            -Headers @{ Title = 'Kliplab: clips keuren'; Tags = 'clapper'; Click = ($kliplabServer + '/app') } -ContentType 'text/plain; charset=utf-8' | Out-Null
+            -Headers @{ Title = 'Kliplab: clips keuren'; Tags = 'clapper'; Click = $app } -ContentType 'text/plain; charset=utf-8' | Out-Null
     }
     $s = Telefoon-Sync -CfgMap $cfgMap -SocialsMap $socialsMap -HulpMap $hulpData -Server $kliplabServer -Ffmpeg $ffmpeg -Melding $melding -Gepost (GameHerkenning-Gepost '')
     # Dezelfde melding (bijv. "log opnieuw in") niet elke minuut in het logboek.
