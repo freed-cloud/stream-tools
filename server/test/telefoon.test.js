@@ -197,15 +197,26 @@ for (const [soort, maak] of [['R2', () => ({ CLIPS: nepR2() })], ['KV', () => ({
 
 test('app: een kaart met een oude videolink krijgt de nieuwe link, tenzij de video speelt', async () => {
   const html = await (await route(get('/app'), {})).text();
-  const stuk = html.slice(html.indexOf('function linkTot('), html.indexOf('function chip('));
+  const stuk = html.slice(html.indexOf('function linkTot('), html.indexOf('function speelVlak('));
   const linkOud = new Function(stuk + '; return linkOud;')();
   const uur = 3600 * 1000, nu = 1800000000000;
   const link = (t) => `${base}/telefoon/video?u=1&v=1&tot=${t}&sig=x`;
-  const kaart = (t, paused = true) => ({ querySelector: () => ({ paused, src: link(t) + '#t=0.1' }) });
+  const kaart = (t, video = null, fout = false) => ({ dataset: { video: link(t) }, querySelector: (q) => (q === 'video' ? video : q === '.video-fout' && fout ? {} : null) });
   assert.equal(linkOud(kaart(nu), link(nu + uur / 2)), false);     // net opgehaald: laten staan
   assert.equal(linkOud(kaart(nu), link(nu + 7 * uur)), true);      // verlopen
-  assert.equal(linkOud(kaart(nu, false), link(nu + 7 * uur)), false);
-  assert.equal(linkOud({ querySelector: () => null }, link(nu)), true);   // video laadde niet: opnieuw proberen
+  assert.equal(linkOud(kaart(nu, { paused: true }), link(nu + 7 * uur)), true);
+  assert.equal(linkOud(kaart(nu, { paused: false }), link(nu + 7 * uur)), false);   // speelt: niet onderbreken
+  assert.equal(linkOud(kaart(nu, null, true), link(nu)), true);    // video laadde niet: opnieuw proberen
+  assert.equal(linkOud({ dataset: {}, querySelector: () => null }, link(nu)), true);   // eerst geen video, nu wel
+});
+
+test('app: video pas laden na tikken, en steeds maar een tegelijk (anders sluit Android de app)', async () => {
+  const html = await (await route(get('/app'), {})).text();
+  const kaartCode = html.slice(html.indexOf('function kaart('), html.indexOf('async function kies('));
+  assert.ok(!kaartCode.includes("createElement('video')"), 'kaart maakt zelf geen video meer');
+  assert.ok(kaartCode.includes('speelVlak(c.video)'));
+  const speel = html.slice(html.indexOf('function speel('), html.indexOf('function speel(') + 600);
+  assert.match(speel, /querySelectorAll\('video'\)\) stopVideo/);
 });
 
 test('een ander account ziet en wijzigt jouw clips niet', async () => {
