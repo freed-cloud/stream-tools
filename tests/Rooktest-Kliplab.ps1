@@ -90,6 +90,9 @@ else { Write-Host 'Opslaan op Instellingen: instellingen bewaard.' }
 # De kliktest koos vlak voor Opslaan de clipstijl Chaos en zette het vinkje "Dode stukken eruit" uit: dat moet bewaard zijn.
 if ([string]$na.ClipStijl -ne 'chaos' -or $na.StiltesKnippen -ne $false) { Write-Host ('FOUT: Opslaan heeft de clipstijl of "Dode stukken eruit" niet bewaard (ClipStijl=' + $na.ClipStijl + ', StiltesKnippen=' + $na.StiltesKnippen + ').'); $ok2 = $false }
 else { Write-Host 'Opslaan op Instellingen: clipstijl (chaos) en "Dode stukken eruit" (uit) bewaard.' }
+# En de langste clip op 45 seconden.
+if ([int]$na.LangsteClip -ne 45) { Write-Host ('FOUT: Opslaan heeft de langste clip niet bewaard (LangsteClip=' + $na.LangsteClip + ').'); $ok2 = $false }
+else { Write-Host 'Opslaan op Instellingen: langste clip (45 seconden) bewaard.' }
 # En het vinkje Pro-bewerking aan.
 if ($na.ProBewerking -ne $true) { Write-Host ('FOUT: Opslaan heeft het vinkje Pro-bewerking niet bewaard (ProBewerking=' + $na.ProBewerking + ').'); $ok2 = $false }
 else { Write-Host 'Opslaan op Instellingen: Pro-bewerking (aan) bewaard.' }

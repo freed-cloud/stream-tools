@@ -32,7 +32,7 @@ $script:KaartMinPlaatsen = 4
 $script:KaartMinReeks = 3            # zoveel keer twee opvolgende kaartcoordinaten (034 035 036 037)
 $script:KaartGrens = 0.6             # zoveel van de clip alleen kaart: Zwak
 $script:MenuCheckVersie = 1          # ophogen als de herkenning verandert: dan worden klaarstaande clips opnieuw nagekeken
-$script:MenuMaxBeelden = 40          # hoogstens zoveel seconden bekijken (langere clips: alleen het begin)
+$script:MenuMaxBeelden = 60          # hoogstens zoveel seconden bekijken (langere clips: alleen het begin)
 
 function Menu-Schoon([string]$t) { return ' ' + (($t.ToLower() -replace '[^a-z]+', ' ').Trim()) + ' ' }
 
