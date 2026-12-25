@@ -214,6 +214,27 @@ class Ondertitels(unittest.TestCase):
         self.assertEqual(viraal.plak_af("flikkeren"), "flikkeren")
         self.assertEqual(viraal.plak_af("auto"), "auto")
         self.assertEqual(viraal.plak_af("shit"), "s***")
+        # Stond op 24 december voluit in de ondertitels van een clip met label Top.
+        self.assertEqual(viraal.plak_af("motherfucking"), "m************")
+        self.assertEqual(viraal.plak_af("Bullshit!"), "B*******!")
+        self.assertEqual(viraal.plak_af("gefuckt"), "g******")
+        self.assertEqual(viraal.plak_af("bitch,"), "b****,")
+        for gewoon in ("luister", "hoeraatje", "assistent", "Shotgun", "Kijkuit"):
+            self.assertEqual(viraal.plak_af(gewoon), gewoon)
+
+    def test_nakijken(self):
+        for zin, soort in (("Ja die kutmarokkanen weer", "discriminatie"), ("Wat een vieze homo!", "discriminatie"),
+                           ("Sieg Heil!", "discriminatie"), ("ik ga je vermoorden", "bedreiging"),
+                           ("Ik weet waar je woont.", "bedreiging"), ("I'm gonna kill you", "bedreiging"),
+                           ("die pedo weer", "misbruik"), ("mijn wachtwoord is", "privegegevens"),
+                           ("bel 06-12 34 56 78", "privegegevens")):
+            self.assertEqual(viraal.nakijken(zin), [soort], zin)
+
+    def test_gewone_spelpraat_is_niet_nakijken(self):
+        for zin in ("Ik schiet hem neer!", "Schiet hem dood, schiet hem dood", "Die zwarte auto daar", "kut, ik ben dood",
+                    "Hij is Pools en hij is aardig", "Ik maak je blij", "ik ga je helpen", "we vliegen over de Turkse grens",
+                    "Er zit een bom onder die auto", "homo's zijn welkom hier", "", "ik pak je zo wel terug"):
+            self.assertEqual(viraal.nakijken(zin), [], zin)
 
     def test_verzinsels(self):
         self.assertTrue(viraal.is_verzinsel(" Ondertiteling door de Amara.org gemeenschap"))
@@ -235,6 +256,16 @@ class Ondertitels(unittest.TestCase):
         w = viraal.woorden_uit(segs)
         self.assertEqual([x["w"] for x in w], ["Nee", "joh,", "k**!"])
         self.assertEqual(w[2]["s"], 0.5)
+        # Een woord in stukken wordt weer heel, en pas daarna afgeplakt. Echt gezien: "knock -out", "B -shooting".
+        segs = [Seg("Een knock-out", [W("Een", 0, 0.1, 0.9), W(" knock", 0.2, 0.4, 0.8), W("-out", 0.4, 0.6, 0.6), W(" bull", 0.7, 0.8, 0.9),
+                         W("shit!", 0.8, 0.9, 0.9), W(" Nee.", 1.0, 1.1, 0.9), W("Ja", 1.1, 1.2, 0.9), W(" 3.", 1.3, 1.4, 0.9),
+                         W("5", 1.4, 1.5, 0.9), W(" -", 1.6, 1.7, 0.9), W(" m", 1.8, 1.9, 0.9), W("'n", 1.9, 2.0, 0.9)]),
+                Seg("Nieuw", [W("Nieuw", 3.0, 3.2, 0.9)])]
+        w = viraal.woorden_uit(segs)
+        self.assertEqual([x["w"] for x in w], ["Een", "knock-out", "b*******!", "Nee.", "Ja", "3.5", "-", "m'n", "Nieuw"])
+        self.assertEqual((w[1]["s"], w[1]["e"], w[1]["p"]), (0.2, 0.6, 0.71))
+        # Talen zonder spaties tussen de woorden: niets aan elkaar plakken.
+        self.assertEqual(len(viraal.woorden_uit([Seg("\u4f60\u597d", [W("\u4f60", 0, 0.1, 0.9), W("\u597d", 0.1, 0.2, 0.9)])])), 2)
 
 
 @unittest.skipUnless(HEEFT_NUMPY and FFMPEG, "numpy of ffmpeg ontbreekt")
@@ -289,7 +320,36 @@ class EchtGeluid(unittest.TestCase):
         env = dict(os.environ, KLIPLAB_TEST_WOORDEN=woorden)
         j = self.draai("--sterk", "--ondertitels", env=env)
         self.assertEqual([w["w"] for w in j["woorden"]], ["Nee!", "s***"])
+        self.assertEqual(j["nakijken"], [])
         self.assertEqual(j["woorden"][0]["s"], 12.1)
+        with open(woorden, "w", encoding="utf-8") as f:
+            json.dump([{"w": "kutmarokkaan", "s": 12.1, "e": 12.4, "p": 0.9}], f)
+        j = self.draai("--sterk", "--ondertitels", env=env)
+        self.assertEqual(j["nakijken"], ["discriminatie"])
+        self.assertEqual(j["woorden"][0]["w"], "k***********")      # het woord zelf gaat niet mee naar buiten
+
+    def test_gezegd_voor_de_privelijst(self):
+        # Ook wat in de ondertitels is afgeplakt staat er heel in, met de tijd in de opname.
+        woorden = os.path.join(self.map, "gezegd.json")
+        with open(woorden, "w", encoding="utf-8") as f:
+            json.dump([{"w": "camping", "s": 12.1, "e": 12.4, "p": 0.9}, {"w": "shit", "s": 12.5, "e": 12.8, "p": 0.9}], f)
+        env = dict(os.environ, KLIPLAB_TEST_WOORDEN=woorden)
+        verwacht = [{"s": 12.1, "w": "camping"}, {"s": 12.5, "w": "shit"}]
+        self.assertEqual(self.draai("--sterk", "--ondertitels", env=env)["gezegd"], verwacht)
+        self.assertEqual(self.draai("--luister", env=env), {"gezegd": verwacht})
+        self.assertNotIn("gezegd", self.draai("--sterk"))       # niet uitgeschreven: niet bekend
+
+    def test_luisteren_zonder_model_is_niet_stil(self):
+        # Lukt het uitschrijven niet, dan mag dat niet lijken op een clip waarin niets gezegd wordt.
+        j = self.draai("--luister", "--model", "bestaat-niet-xyz", env=dict(os.environ, HF_HUB_OFFLINE="1"))
+        self.assertIn("fout", j)
+        self.assertNotIn("gezegd", j)
+
+    def test_luisteren_video_zonder_geluid(self):
+        stil = os.path.join(self.map, "zonder-geluid.mp4")
+        subprocess.run([FFMPEG, "-y", "-v", "error", "-f", "lavfi", "-i", "color=black:s=64x64:d=2", stil], check=True)
+        r = subprocess.run([sys.executable, PAD, stil, "--luister", "--ffmpeg", FFMPEG], capture_output=True, text=True)
+        self.assertEqual(json.loads(r.stdout), {"gezegd": []}, r.stderr)
 
     def test_ondertitels_zonder_model_geeft_nette_fout(self):
         # Zonder internet of zonder faster-whisper: geen crash, wel een melding.

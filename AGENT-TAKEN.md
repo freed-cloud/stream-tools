@@ -22,7 +22,8 @@ Nagekeken op de pc (21 december, alleen gelezen): 237 staande clips in `Clips vo
 - [x] Draait alleen de clip-hulp, dan zag niemand een nieuwe versie. De clip-hulp kijkt nu ook, en stuurt een melding op de telefoon (een keer, na 3 dagen weer).
 - [x] Twee clips van hetzelfde moment (minstens 30 procent overlap): alleen de sterkste gaat vanzelf online, de andere staat bij Overgeslagen met de reden. Zelf goedgekeurd gaat altijd door. Uit te zetten met `OverlapOverslaan` in config.json.
 - [ ] Keuze van Freddy: overlappende clips samenvoegen tot een langere clip? Kan uit de originelen (F9-clips), maar is meer werk.
-- [ ] Freddy: bijwerken naar 1.25.0, en op Instellingen > Koppelingen > Clips keuren op je telefoon het vinkje kiezen.
+- [x] Bijgewerkt: de clips van 24 december zijn gemaakt met Kliplab 1.25.0 (staat in hun `info.json`).
+- [ ] Freddy: op Instellingen > Koppelingen > Clips keuren op je telefoon het vinkje kiezen.
 - [ ] Telefoon toont geen filmpjes: volgens de pc staan er 80 clips op de server (vol, status "keuren"). Aan de kant van de pc is het dus in orde. Nakijken: is de server op Cloudflare bijgewerkt na pull request #63 (`wrangler deploy`), en wat ziet Freddy precies in de app?
 - [ ] 5 clips wachten op een game (Clips > Overgeslagen).
 
@@ -45,7 +46,22 @@ Nagekeken op de pc (21 december, alleen gelezen): 237 staande clips in `Clips vo
 - [x] OBS koppelen: stond de WebSocket-server van OBS uit terwijl OBS open was, dan zei Kliplab "klik opnieuw op OBS koppelen", maar die knop was al weg en de stap stond op klaar. Nu blijft de knop staan met de reden (server uit, andere poort, ander wachtwoord) en kan het altijd via Instellingen > Onderhoud > OBS opnieuw koppelen.
 - [ ] Nakijken met echte OBS: alleen getest met nagemaakte OBS-bestanden.
 
+- [x] Clips met alleen een wachtrijscherm of landkaart kregen label Top (24 december, 41 echte clips bekeken). 5 tonen alleen "You are waiting in the server queue" (score 93 tot 100), 3 vooral de landkaart van Arma Reforger. Nu: nieuwe wachtrijclips worden niet meer gemaakt, kaartclips worden Zwak (niet bij zelf geknipte F9-clips), en clips die al klaarstaan worden een keer nagekeken. Video en tekst blijven zoals ze zijn; zelf goedkeuren kan altijd.
+- [ ] Nakijken op de pc: wat leest de tekstlezer van Windows op de echte clips? Op de 41 clips getest met een andere tekstlezer (tesseract); de Windows-lezer alleen met nagemaakte beelden op GitHub.
+- [ ] Heel ver ingezoomde kaart zonder coordinaten en met weinig plaatsnamen wordt niet herkend (21 december 18-40-04 moment 07).
+- [x] Engelse scheldwoorden stonden voluit in de ondertitels als het woord er niet mee begon ("motherfucking", in de Top-clip van 24 december 00-08-56 moment 01). Nu ook afgeplakt.
+- [ ] Clips die al klaarstaan houden hun ondertitels tot ze opnieuw gemaakt worden. Kliplab weet niet welke een scheldwoord bevatten.
+- [x] Titels uit een halve zin ("Het is een ultra hardcore server en"). Zinnen die niet af zijn, of die de clip halverwege afkapt, worden geen titel meer. Daarbij twee fouten hersteld: Kliplab gaf de zekerheid van de spraakherkenning niet door (slecht verstane zinnen werden toch titel), en na het wegknippen van stiltes werden losse zinnen aan elkaar geplakt.
+- [x] Klaarstaande clips met een halve titel (24 december, op de pc nagekeken): 41 van de 279 klaarstaande clips hebben een citaat als titel, 10 daarvan zijn niet af. Die krijgen een keer een passende titel. Goedgekeurde en geposte clips en zelf getypte titels blijven staan.
+- [x] Een citaat zonder punt, uitroepteken of vraagteken wordt geen titel meer: op de echte clips waren alle 7 zulke titels half of onzin.
+- [x] Whisper knipt woorden soms in stukken en Kliplab zette daar een spatie tussen ("knock -out" in titel en ondertitels). Nu weer een woord.
+- [ ] Slecht verstane titels van klaarstaande clips ("Dus voor hoppetjes.") zijn achteraf niet te herkennen: de zekerheid staat niet in `info.json`. Alleen op te lossen door de clip opnieuw te maken.
+- [ ] De telefoon toont bij een clip die al gestuurd is nog de oude titel: Kliplab stuurt alleen bij een nieuwe video opnieuw.
 - [x] Twitch-clips: "Request rate limited" telde als fout van de clip, en na 3 fouten maakt Kliplab hem nooit meer. Op de pc 90 keer gebeurd sinds 20 december. Nu wacht Kliplab 20 seconden, en stopt anders tot de volgende posttijd.
+
+- [x] Uitspraken die je eerst zelf moet horen (discriminatie, bedreiging, misbruik, privegegevens): zo'n clip gaat niet vanzelf online, ook niet met een hoge score. Kliplab verwijdert niets. Gevraagd door Freddy op 24 december.
+- [ ] Clips van voor deze versie hebben dat veld niet. Ze krijgen het pas als ze opnieuw gemaakt worden.
+- [ ] Het is een woordenlijst: hij mist wat de spraakherkenning verkeerd verstaat en begrijpt geen context.
 
 ## 3. Afwerking
 
@@ -56,4 +72,5 @@ Nagekeken op de pc (21 december, alleen gelezen): 237 staande clips in `Clips vo
 - [ ] Onderaan het plaatje staat "gratis voor Windows 10 en 11". Volgens `server/README.md` is de basis gratis en vragen alleen betaalde uitbreidingen een abonnement. Freddy: laten staan of "gratis basis" maken?
 - [x] Plaatje "Zo ziet een Kliplab-clip eruit": Chaos beloofde "zoom met een schok en 1 seconde slow motion", maar zooms glijden (geen schok) en slow motion komt alleen zonder webcam. "Game eronder: korte zooms op het hoogtepunt" klopte niet voor clips met webcam: dan zoomt de webcam, niet het spel. Opnieuw gemaakt, bron in `docs/img/bron/clip-opbouw.html`. Indeling, hooktekst, voortgangsbalk (alleen Pro) en de andere stijlen kloppen met `maak-staand.ps1`.
 - [x] Teksten met menupaden nagelopen na 1.25.0 (minder knoppen). Meldingen noemden knoppen die niet meer bestaan ("YouTube instellen", "Muziek eronder", Posten > ...). Een test in `tests/Run-Tests.ps1` controleert nu elke verwijzing als `Instellingen > Koppelingen` tegen het echte venster.
+- [x] Bij het vinkje Ondertitels en in de README stond een download van 0,5 GB. Sinds 1.22.0 is dat het grote spraakmodel van ongeveer 1,6 GB.
 - [ ] Losse knopnamen zonder `>` (zoals "klik op OBS koppelen") controleert die test niet.

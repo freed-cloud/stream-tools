@@ -25,7 +25,7 @@ try {
 } catch { }
 
 # ---------- paden ----------
-$KliplabVersie = '1.25.0'
+$KliplabVersie = '1.26.0'
 $app     = $PSScriptRoot                                           # programmabestanden
 . (Join-Path $app 'onderdelen.ps1')                                # standaardmappen, ffmpeg en Python zoeken
 . (Join-Path $app 'kliplab-namen.ps1')                             # alles heet Kliplab (clips, gegevens, taak)
@@ -2101,7 +2101,7 @@ function Ververs-Wachtrij([switch]$Nu) {
         foreach ($c in @($(if ($script:posterGeladen) { $script:All } else { @() }) | Where-Object { $_.Mp4 -and -not $gezien.ContainsKey([string]$_.Mp4) } | Sort-Object @{ Expression = { [datetime]$_.Toegevoegd }; Descending = $true })) {
             if ($tegels.Count -ge 6) { break }
             if (-not (Test-Path -LiteralPath ([string]$c.Mp4))) { continue }
-            $l = $(if ($c.Gepost) { 'Gepost' } elseif ($c.Zwak) { 'Te lage score' } elseif ($c.MuziekNodig) { 'Muziek nodig' } elseif ([string]$c.Probleem -match 'afgekeurd bij het keuren') { 'Afgekeurd' } elseif ([string]$c.Probleem -match '^wacht op je goedkeuring|bij het keuren') { 'Wacht op keuring' } elseif ([string]$c.Probleem -like 'zelfde moment als*') { 'Zelfde moment' } elseif ($c.Probleem) { 'Mist iets' } else { 'Niet in wachtrij' })
+            $l = $(if ($c.Gepost) { 'Gepost' } elseif ($c.Nakijken) { 'Eerst nakijken' } elseif ($c.Zwak) { 'Te lage score' } elseif ($c.MuziekNodig) { 'Muziek nodig' } elseif ([string]$c.Probleem -match 'afgekeurd bij het keuren') { 'Afgekeurd' } elseif ([string]$c.Probleem -match '^wacht op je goedkeuring|bij het keuren') { 'Wacht op keuring' } elseif ([string]$c.Probleem -like 'zelfde moment als*') { 'Zelfde moment' } elseif ($c.Prive) { 'Wordt beluisterd' } elseif ($c.Probleem) { 'Mist iets' } else { 'Niet in wachtrij' })
             $tegels.Add(@{ Clip = $c; Label = $l }); $gezien[[string]$c.Mp4] = $true
         }
     }
@@ -2496,6 +2496,8 @@ function Is-TeKeuren($c, $t = $null) {
     if ($c.Gepost -or $c.Bron -ne 'Socials') { return $false }
     if (-not $t) { $t = $script:KeurT }
     if (-not $t) { try { $t = Telefoon-Lees $script:TelefoonMap } catch { return $false } }
+    # Eerst zelf nakijken (privélijst of een uitspraak): altijd bij Te keuren, ook als keuren op de telefoon uit staat.
+    if ($c.Nakijken) { $pn = $t.Clips.PSObject.Properties[(Keur-Naam $c)]; return -not ($pn -and [string]$pn.Value.Status -eq 'afgekeurd') }
     if (-not $t.Aan -or -not [string]$t.Map) { return $false }
     try { if ([IO.Path]::GetFullPath([string]$t.Map).TrimEnd('\', '/') -ne [IO.Path]::GetFullPath([string]$SocialsDir).TrimEnd('\', '/')) { return $false } } catch { return $false }
     $p = $t.Clips.PSObject.Properties[(Keur-Naam $c)]
@@ -2504,13 +2506,13 @@ function Is-TeKeuren($c, $t = $null) {
 }
 # Knoppen Goedkeuren, Afkeuren en Aanpassen bij de gekozen clip, en de keurstand in de regel eronder.
 function Toon-Keuren($c) {
-    $toon = [bool]($c -and -not $c.Gepost -and $c.Bron -eq 'Socials' -and (Keuren-Aan))
+    $toon = [bool]($c -and -not $c.Gepost -and $c.Bron -eq 'Socials' -and ((Keuren-Aan) -or $c.Nakijken))
     $script:KeurStand = ''
     if ($toon) {
         $t = Telefoon-Lees $script:TelefoonMap
         $script:KeurStand = Telefoon-StandTekst $t (Keur-Naam $c)
         $st = [string]$(if ($t.Clips.PSObject.Properties[(Keur-Naam $c)]) { $t.Clips.PSObject.Properties[(Keur-Naam $c)].Value.Status } else { 'nieuw' })
-        $knopGoed.Enabled = ($st -ne 'goed'); $knopAf.Enabled = ($st -ne 'afgekeurd')
+        $knopGoed.Enabled = ($st -ne 'goed' -or [bool]$c.Nakijken); $knopAf.Enabled = ($st -ne 'afgekeurd')
         $miTerug.Enabled = ($st -eq 'goed' -or $st -eq 'afgekeurd')
     }
         $script:KeurAan = $toon
@@ -2949,6 +2951,7 @@ $lvPost.Add_SelectedIndexChanged({
         $vi += "`r`n"
     }
     $ps = Pro-Stand $c; if ($ps) { $vi += $ps + "`r`n" }
+    if ($c.Prive -and -not $c.Gepost) { $vi += 'Privélijst: ' + $(if ($c.Nakijken) { $c.Nakijken } else { [string]$c.Probleem }) + "`r`n" }
     if ($script:KeurStand) { $vi += $script:KeurStand + "`r`n" }
     if ($c.Gepost -and $c.YouTubeId -ne 'al eerder gepost') { Set-Status ($vi + 'Al op YouTube: https://youtube.com/shorts/' + $c.YouTubeId) }
     elseif (-not ($script:posterGeladen -and $script:Cfg.AutoGepauzeerd)) { Set-Status ($vi + 'Bestand: ' + $c.Mp4) }
@@ -2972,6 +2975,7 @@ function Post-YouTube($c, [bool]$daarna) {
             if (-not (Vraag ('Deze clip wordt normaal overgeslagen (' + $waarom + '). Toch uploaden?'))) { return }
         }
         if (-not $tbPTitel.Text.Trim()) { Meld 'Vul een titel in.'; return }
+        if (-not $c.Prive -and -not (Vraag-Prive $c ($tbPTitel.Text + "`n" + $tbPTekst.Text))) { return }
         try { $token = Get-AccessToken } catch { Set-Status ('Inloggen bij YouTube mislukt: ' + $_.Exception.Message); return }
         $priv = @('public', 'unlisted', 'private')[[math]::Max(0, $cmbPriv.SelectedIndex)]
         $script:Cfg.Privacy = $priv; Save-Cfg
@@ -3035,6 +3039,7 @@ function Post-Alles($c) {
     $ErrorActionPreference = 'Stop'
     try { Reload-State; $c.Gepost = [bool]([string](Get-State $c.Key).youtube) } catch { }
     if (-not $c.Gepost) { Post-YouTube $c $true; return }
+    if (-not (Vraag-Prive $c)) { return }
     $rest = Post-Rest $c
     Set-Status $(if ($rest) { $rest } else { 'Deze clip staat al overal.' })
     Refresh-List
@@ -3308,7 +3313,7 @@ $script:chkSterk = Nieuw-Vinkje 'Sterke start: de clip begint bij de actie (bij 
 [void](Regel $kInstViraal $chkSterk)
 $script:chkHook = Nieuw-Vinkje 'Hooktekst groot in beeld in de eerste 3 seconden (met een Claude-sleutel bedacht door Claude, anders de titel)' $cTekst
 [void](Regel $kInstViraal $chkHook)
-$script:chkOnder = Nieuw-Vinkje 'Ondertitels in beeld, woord voor woord (op deze pc, eenmalig ongeveer 0,5 GB download)' $cTekst
+$script:chkOnder = Nieuw-Vinkje 'Ondertitels in beeld, woord voor woord (op deze pc, eenmalig ongeveer 1,6 GB download)' $cTekst
 [void](Regel $kInstViraal $chkOnder)
 $script:chkZoom = Nieuw-Vinkje 'Auto-zoom: op het hoogtepunt zoomt het spelbeeld even in (1 van de 5 clips zonder, om te vergelijken)' $cTekst
 [void](Regel $kInstViraal $chkZoom)
@@ -3376,6 +3381,14 @@ function Ververs-Koppelingen {
             ('Meldingen op je telefoon: {0}' -f $tel) + "`r`n" + ('Clips keuren op je telefoon: {0}' -f (Get-TelefoonTekst)) + "`r`n" + ('Posttijden: {0}' -f $tijden)
     } catch { $lKoppel.Text = '' }
 }
+# Privélijst: wat niet vanzelf online mag. De woorden zelf staan hier niet (dit scherm kan in je stream te zien zijn).
+$kInstPrive = Kaart 'Privélijst'
+$script:lPrive = Regel $kInstPrive (Label-Maak '' $fBasis $cZacht)
+[void](Regel $kInstPrive (Knoppenrij @((Knop 'Privélijst aanpassen' 'gewoon' { Poster-Doe { Show-Privelijst; Refresh-List }; Ververs-Prive }))))
+function Ververs-Prive {
+    if (-not $script:posterGeladen) { $lPrive.Text = ''; return }
+    try { $lPrive.Text = 'Namen, woorden en onderwerpen die niet vanzelf online mogen. Kliplab controleert wat er gezegd wordt, de titel en de hooktekst.' + "`r`n" + 'Nu: ' + (Get-PriveTekst) + '.' } catch { $lPrive.Text = [string]$_.Exception.Message }
+}
 # Deze pc: clip-hulp met Windows starten, en opslag en logboek bekijken.
 $kInstPc = Kaart 'Deze pc'
 $script:chkOpstart = Nieuw-Vinkje 'Clip-hulp vanzelf starten met de computer (dan maakt Kliplab na elke stream clips)' $cTekst
@@ -3397,7 +3410,7 @@ $script:menuOnderhoud = Nieuw-Menu
 [void](Menu-Item $menuOnderhoud 'OBS opnieuw koppelen' { Invoke-ObsKoppelen })
 [void](Menu-Item $menuOnderhoud 'Onderdelen opnieuw installeren (ongeveer 300 MB)' { Start-Zoeker-Installatie; Ververs-Instellingen })
 [void](Regel $kInstPc (Knoppenrij @((Menu-Knop 'Onderhoud' $menuOnderhoud))))
-foreach ($k in $kInstKanaal, $kInstKoppel, $kInstMappen, $kInstPc, $kInstZoeker, $kInstAccount) { [void](Regel $instRol $k) }
+foreach ($k in $kInstKanaal, $kInstPrive, $kInstKoppel, $kInstMappen, $kInstPc, $kInstZoeker, $kInstAccount) { [void](Regel $instRol $k) }
 
 $kOpslaan = Knop 'Opslaan' 'hoofd' {
     $n = Standaard-Instellingen
@@ -3446,7 +3459,7 @@ function Vul-Velden {
 }
 Vul-Velden
 function Ververs-Instellingen {
-    Ververs-Koppelingen
+    Ververs-Koppelingen; Ververs-Prive
     try { $chkOpstart.Checked = (Test-Path -LiteralPath $opstartLnk) } catch { }
     $st = Zoeker-Installatie-Status
     $balkZoeker.Visible = ($st -like 'STAP*')
