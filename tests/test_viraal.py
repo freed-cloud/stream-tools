@@ -444,5 +444,14 @@ class SpraakModel(unittest.TestCase):
             viraal.schrijf_uit_veilig("x.wav", "small", "nl", "", nep)
 
 
+class LevendigeStukken(unittest.TestCase):
+    def test_korte_gaten_horen_bij_elkaar(self):
+        rij = [0.0] * 60
+        for i in (10, 11, 18, 45):
+            rij[i] = 0.6
+        self.assertEqual(viraal.levendige_stukken(rij), [(10, 19), (45, 46)])
+        self.assertEqual(viraal.levendige_stukken([0.1] * 50), [])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

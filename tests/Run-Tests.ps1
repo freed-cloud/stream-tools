@@ -783,6 +783,15 @@ Check ($g.hooksoort.beste -eq 'vraag' -and $g.hooksoort.groepen['vraag'].clips -
 Check ($g.zoom.beste -eq 'met zoom' -and $g.lengte.beste) "zoom en lengte: $($g.zoom.beste), $($g.lengte.beste)"
 $gj = Get-Content -LiteralPath $GeleerdFile -Raw | ConvertFrom-Json
 Check ($gj.hooksoort.beste -eq 'vraag' -and $gj.clips -eq 20 -and $GeleerdFile -like '*AppData*Kliplab*geleerd.json') 'geleerd.json staat bij de Kliplab-instellingen'
+# Opmaak: bij gesprekken werkt webcam groot, bij actie heel streambeeld (elk 5 clips).
+$or = foreach ($x in @(@('gesprek', 'webcam', 160), @('gesprek', 'gesplitst', 90), @('actie', 'heel', 150), @('actie', 'gesplitst', 100), @('samen', 'gesplitst', 180))) {
+    1..5 | % { $r = $lr[0].PSObject.Copy(); $r.Engaged = $x[2]; $r | Add-Member -NotePropertyName Moment -NotePropertyValue $x[0]; $r | Add-Member -NotePropertyName Opmaak -NotePropertyValue $x[1]; $r } }
+$go = Update-Geleerd $or
+$goj = (Get-Content -LiteralPath $GeleerdFile -Raw | ConvertFrom-Json).opmaak
+Check ($goj.beste -eq 'webcam' -and $goj.momenten.gesprek -eq 'webcam' -and $goj.momenten.actie -eq 'heel' -and -not $goj.momenten.samen) 'opmaak: per soort moment geleerd welke het best werkt (samen: nog maar een opmaak, dus nog niets)'
+$got = @(Format-Geleerd $go) -join ' '
+Check ($got -match 'Opmaak: "webcam groot" houdt kijkers' -and $got -match 'Opmaak bij actie in het spel: "heel streambeeld"') 'en dat staat in gewone taal bij wat Kliplab leert'
+Check ((@(Format-Geleerd $g) -join ' ') -match 'Opmaak: Kliplab kijkt per moment welke opmaak past') 'nog geen cijfers per opmaak: uitleg wat nodig is'
 $weinig = @($lr | Select-Object -First 9)
 $g2 = Update-Geleerd $weinig
 Check (-not $g2.hooksoort.beste -and -not $g2.zoom.beste) 'met te weinig clips per groep wordt er nog niets geleerd'
@@ -1080,6 +1089,40 @@ $env:KLIPLAB_TESTROOT = $kroot
     Remove-Item -LiteralPath (Join-Path $kCfg 'geleerd.json'); $script:geleerd = $null
     Check ((Kies-HookSoort 'a') -eq (Kies-HookSoort 'a') -and -not (Lees-Geleerd)) 'zonder geleerd.json weer gewoon wisselen'
     Check ((Trend-Deel 'GTA 6') -eq '') 'zonder populaire Shorts: geen voorbeelden'
+    "== Opmaak: past bij het moment en leert wat werkt"
+    $on = 1..300 | % { 'Kliplab 2026-12-0' + ($_ % 9) + ' 20-00-00 moment ' + $_ }
+    function Tel-Opmaak([string]$soort, [bool]$iemand = $true) { $t = @{}; foreach ($x in $on) { $k = Kies-Opmaak $x $soort $true $iemand; $t[$k] = 1 + [int]$t[$k] }; return $t }
+    $oa = Tel-Opmaak 'actie'; $og = Tel-Opmaak 'gesprek'; $os = Tel-Opmaak 'samen'
+    Check ($oa['heel'] -ge 160 -and $oa['gesplitst'] -ge 60 -and -not $oa['webcam']) "actie in het spel: meestal heel streambeeld, nooit webcam groot (heel $($oa['heel']), gesplitst $($oa['gesplitst']))"
+    Check ($og['webcam'] -ge 160 -and $og.Count -eq 3) "gesprek: meestal webcam groot ($($og['webcam']) van 300)"
+    Check ($os['gesplitst'] -ge 160) "samen op de webcam: meestal gesplitst, met de zoom op het moment zelf ($($os['gesplitst']) van 300)"
+    Check (-not (Tel-Opmaak 'gesprek' $false)['webcam']) 'niemand achter de webcam: nooit webcam groot'
+    Check ((Kies-Opmaak 'x' '' $true $true) -eq 'gesplitst') 'niet naar het beeld kunnen kijken: de gewone opmaak'
+    Check ((Kies-Opmaak 'x' 'gesprek' $true $true 'webcam') -ne 'webcam' -and (Kies-Opmaak 'x' 'actie' $true $true 'heel') -eq 'gesplitst') 'Opnieuw maken: een andere opmaak dan eerst'
+    [IO.File]::WriteAllText((Join-Path $kCfg 'geleerd.json'), '{"opmaak":{"beste":"heel","nodig":5,"momenten":{"gesprek":"gesplitst"}}}'); $script:geleerd = $null
+    $og2 = Tel-Opmaak 'gesprek'; $or2 = Tel-Opmaak 'reactie'
+    Check ($og2['gesplitst'] -ge 160 -and $or2['heel'] -ge 160) "geleerd: gesprekken nu meestal gesplitst ($($og2['gesplitst'])), reacties heel streambeeld ($($or2['heel'])), de rest blijft wisselen"
+    [IO.File]::WriteAllText((Join-Path $kCfg 'geleerd.json'), '{"opmaak":{"beste":"webcam","momenten":{}}}'); $script:geleerd = $null
+    Check (-not (Tel-Opmaak 'actie')['webcam']) 'geleerd over alle clips telt alleen als de opmaak bij het moment past'
+    Remove-Item -LiteralPath (Join-Path $kCfg 'geleerd.json'); $script:geleerd = $null
+    [IO.File]::WriteAllText((Join-Path $kCfg 'telefoon-geleerd.json'), '{"rustiger":false,"beste_opmaak":"gesplitst","aantal":12}'); $script:telGeleerd = $null
+    Check ((Tel-Opmaak 'actie')['gesplitst'] -ge 160) 'wat je op je telefoon goedkeurt gaat voor'
+    Remove-Item -LiteralPath (Join-Path $kCfg 'telefoon-geleerd.json') -Force; $script:telGeleerd = $null
+    $bm = { param($soort, $gez, $spel) [pscustomobject]@{ momenten = @($(if ($soort) { [pscustomobject]@{ soort = $soort; van = 1.0; tot = 3.0; x = 0.4; breedte = 0.5 } })); clip = [pscustomobject]@{ gezicht = $gez; spel = $spel; x = 0.5; breedte = 0.6 } } }
+    Check ((Moment-Soort (& $bm 'samen' 1 2) $true) -eq 'samen' -and (Moment-Soort (& $bm '' 1 2) $true) -eq 'gesprek' -and (Moment-Soort (& $bm 'reactie' 1 2) $false) -eq 'reactie' -and (Moment-Soort (& $bm '' 1 12) $false) -eq 'actie' -and (Moment-Soort (& $bm '' 1 2) $false) -eq 'gewoon' -and (Moment-Soort $null $true) -eq '') 'soort moment: samen, gesprek, reactie, actie, gewoon of onbekend'
+    $oc = [pscustomobject]@{ X = 1258; Y = 608; W = 658; H = 354 }
+    $us = Webcam-Uitsnede $oc 0.1 0.2; $ub = Webcam-Uitsnede $oc 0.5 1.0
+    Check ($us.Hoog -eq 1080 -and $us.Links -eq 0 -and $ub.Hoog -lt 600 -and [Math]::Abs($ub.Breed - $ub.Bw) -lt 3) "uitsnede van de webcam: een persoon vierkant, allebei in beeld breder ($($us.Hoog) en $($ub.Hoog) hoog)"
+    $lh = Bepaal-Layout $oc 'heel'; $lw = Bepaal-Layout $oc 'webcam' $us
+    Check ($lh.Gw -eq 1920 -and $lh.GameH -eq 608 -and $lh.HookY -lt $lh.GameY -and $lh.OnderY -gt $lh.GameY + $lh.GameH -and $lw.GameY -eq 1080 -and $lw.OnderY -lt 1450) 'indeling heel streambeeld (tekst boven en onder) en webcam groot'
+    $wp = [pscustomobject]@{ Start = 9.0; Eind = 21.0; Teaser = @(17.0, 19.0); Knip = @() }
+    $wb = [pscustomobject]@{ momenten = @([pscustomobject]@{ soort = 'reactie'; van = 17.0; tot = 19.0; x = 0.3; breedte = 0.3 }) }
+    $wmo = Webcam-Momenten $wb $wp 2.0 14.0 $oc
+    Check ($wmo.Count -eq 2 -and $wmo[0].Van -eq 0 -and $wmo[0].Hard -and $wmo[1].Van -eq 10 -and $wmo[1].Tot -eq 12 -and -not $wmo[1].Hard) 'webcam-moment: in de teaser en op de goede tijd in het verhaal'
+    $wmz = Webcam-Momenten $wb $wp 2.0 14.0 $oc $true
+    Check (@($wmz).Count -eq 0) 'clips zonder zoom (ter vergelijking): alleen momenten met jullie samen'
+    $zo = Zonder-Overlap @(@(0.5, 1.5), @(5.0, 6.0)) $wmo
+    Check ($zo.Count -eq 1 -and $zo[0][0] -eq 5) 'geen spelzoom tijdens een webcam-moment'
     "== Clipstijlen (presets)"
     $pag2 = Maak-Paginas $w 2 14
     Check ((@($pag2 | % { (@($_) | % { $_.T }) -join ' ' }) -join '|') -eq 'Kijk uit,|daar komt|een|vrachtwagen!|Nee nee') 'reactie: ondertitels in stukjes van hoogstens 2 woorden'
@@ -1178,6 +1221,9 @@ if (-not $ffmpegCmd -or -not $ffprobeCmd -or -not $pyNumpy) {
     $pyR = Invoke-Native $pyNumpy @((Join-Path $PSScriptRoot 'test_viraal.py'))
     ($pyR.Out -split "`n") | Where-Object { $_ -match '^(Ran |OK|FAILED|ERROR|FAIL:|AssertionError)' } | % { "     $_" }
     Check ($pyR.Code -eq 0) 'Python-tests van viraal.py'
+    $pyB = Invoke-Native $pyNumpy @((Join-Path $PSScriptRoot 'test_beeld.py'))
+    ($pyB.Err + "`n" + $pyB.Out) -split "`n" | Where-Object { $_ -match '^(Ran |OK|FAILED|ERROR|FAIL:|AssertionError)' } | % { "     $_" }
+    Check ($pyB.Code -eq 0) 'Python-tests van beeld.py'
     # Nagemaakte AI-clip: rustig praten, en van 18 tot 21 s een "lach" (korte hoge stootjes). Rechtsonder een oranje webcamkader.
     $geluid = "aevalsrc='0.5*(sin(2*PI*420*t)+0.5*sin(2*PI*840*t)+0.33*sin(2*PI*1260*t))*between(t,18,21)*lt(mod(t,0.2),0.1)+0.08*sin(2*PI*160*t)*lt(mod(t,1.2),0.8)*gte(t,2)+0.02*(random(0)-0.5)':s=16000:d=30"
     $beeld = 'drawbox=x=1258:y=608:w=658:h=354:color=0xE8551C:t=10,drawbox=x=1268:y=618:w=638:h=334:color=0x334455:t=fill'
@@ -1213,7 +1259,7 @@ if (-not $ffmpegCmd -or -not $ffprobeCmd -or -not $pyNumpy) {
     $twVan = $null; $twTot = $null
     if ($info -and $info.twitch) { $twVan = [datetime]::Parse([string]$info.twitch.van, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::AdjustToUniversal); $twTot = [datetime]::Parse([string]$info.twitch.tot, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::AdjustToUniversal) }
     Check ($twVan -and $twVan -ge $twBegin -and $twTot -le $twBegin.AddSeconds(30.5) -and ($twTot - $twVan).TotalSeconds -ge 5 -and ($twTot - $twVan).TotalSeconds -le 60) "info.json: moment in echte tijd voor de Twitch-clip ($(if ($info) { [string]$info.twitch.van + ' tot ' + [string]$info.twitch.tot }))"
-    Check ((Get-Content -LiteralPath (Join-Path $kSoc 'verwerkt.txt') -Raw) -match 'moment 01 \(hoogtepunt eerst, ondertitels, viraal-score \d+, stijl [a-z]+\)') 'verwerkt.txt'
+    Check ((Get-Content -LiteralPath (Join-Path $kSoc 'verwerkt.txt') -Raw) -match 'moment 01 \(hoogtepunt eerst, ondertitels, viraal-score \d+, stijl [a-z]+(, opmaak [a-z]+)?\)') 'verwerkt.txt'
     Check (Test-Path -LiteralPath (Join-Path $kSoc 'Kliplab 2026-12-01 20-00-00 moment 01 - tekst.txt')) 'tekst.txt'
     # Ondertitels op de goede tijd: "Kijk" op 11,0 s in het origineel = 2 s teaser + (11,0 - 9,8) = 3,2 s (niet afgerond op hele seconden).
     $assNu = [IO.File]::ReadAllText((Join-Path (Join-Path (Join-Path (Join-Path $kVideos 'Hele streams') 'Hulp') 'staand-bezig') 'onder.ass'))
@@ -1329,6 +1375,25 @@ if (-not $ffmpegCmd -or -not $ffprobeCmd -or -not $pyNumpy) {
                 }
             }
         }
+        # De drie opmaken echt gemaakt, met een webcam-moment van 5 tot 8 s. De webcam in de testclip is effen
+        # blauwgrijs (334455), het spel is het bewegende testbeeld.
+        $blauw = { param($r, $g, $b) [Math]::Abs($r - 51) -lt 16 -and [Math]::Abs($g - 68) -lt 16 -and [Math]::Abs($b - 85) -lt 16 }
+        $uM = Webcam-Uitsnede $cam 0.4 0.3
+        $mom = [pscustomobject]@{ Van = 5.0; Tot = 8.0; Soort = 'samen'; U = $uM; Hard = $false; HardUit = $false }
+        $tel = @{}
+        foreach ($ok2 in 'gesplitst', 'heel', 'webcam') {
+            $planO = [pscustomobject]@{ Start = 10.0; Eind = 20.0; Teaser = $null; Zoom = @(); Bas = @(); Woesj = @(); Slowmo = $null; Knip = @(); Bevries = $null; Zacht = @(); Pop = @(); Punch = @(); Opmaak = $ok2; WebcamU = $uM; Webcam = @($(if ($ok2 -ne 'webcam') { $mom })) }
+            $doelO = Join-Path $kroot "opmaak-$ok2.mp4"
+            $rO = Maak-Video $bron $planO $cam $doelO '' $ClipStijlen['reactie']
+            $okO = Test-Gemaakt $rO $doelO
+            Check $okO "opmaak $($ok2): clip gemaakt $(if (-not $okO) { Korte-Fout $rO })"
+            if ($okO) { $tel[$ok2] = @(3.0, 6.5, 9.0 | % { Tel-Kleur $doelO $_ 0 104 $blauw }) }   # bovenste helft: 11340 puntjes
+        }
+        foreach ($ok2 in 'gesplitst', 'heel') {
+            Check ($tel[$ok2] -and $tel[$ok2][1] -gt 10500 -and $tel[$ok2][0] -lt 6500 -and $tel[$ok2][2] -lt 6500) "opmaak $($ok2): de webcam vult alleen tijdens het moment de bovenste helft (ervoor $($tel[$ok2][0]), tijdens $($tel[$ok2][1]), erna $($tel[$ok2][2]) puntjes)"
+        }
+        Check ($tel['heel'] -and $tel['heel'][0] -lt 1200) "heel streambeeld: de webcam staat klein op zijn eigen plek ($($tel['heel'][0]) puntjes)"
+        Check ($tel['webcam'] -and @($tel['webcam'] | ? { $_ -lt 10500 }).Count -eq 0) "webcam groot: de hele clip lang ($($tel['webcam'] -join ', ') puntjes)"
         # Zonder webcam: freeze (zachte flits alleen over het spelbeeld, de rest verspringt niet) en vloeiende slow motion.
         $layN = Bepaal-Layout $null
         $planF = [pscustomobject]@{ Start = 9.8; Eind = 22.6; Teaser = $null; Zoom = @(, @(5.8, 7.2)); Bas = @(); Woesj = @(); Slowmo = @(6.0, 7.0); Knip = @(); Bevries = @(3.0, 0.6); Zacht = @(); Pop = @(); Punch = @() }
@@ -1517,7 +1582,7 @@ if (-not $ffmpegCmd -or -not $ffprobeCmd -or -not $pyNumpy) {
     $uCfg = Join-Path (Join-Path $uroot 'AppData') 'Kliplab'
     foreach ($d in @($uAi, $uSoc, $uCfg, (Join-Path (Join-Path $uVideos 'Hele streams') 'Hulp'), (Join-Path (Join-Path $uVideos 'Hele streams') 'Knippen'))) { New-Item -ItemType Directory -Force $d | Out-Null }
     [IO.File]::WriteAllText((Join-Path $uSoc 'verwerkt.txt'), '')
-    (([pscustomobject]@{ Kanaal = 'testkanaal'; Games = @('GTA 6'); ClipStijl = 'reactie'; StiltesKnippen = $false; OpnameMap = $uVideos; AiMap = $uAi; SocialsMap = $uSoc; DataMap = (Join-Path $uVideos 'Hele streams') }) | ConvertTo-Json) | Set-Content -LiteralPath (Join-Path $uCfg 'instellingen.json') -Encoding UTF8
+    (([pscustomobject]@{ Kanaal = 'testkanaal'; Games = @('GTA 6'); ClipStijl = 'reactie'; Opmaak = 'gesplitst'; StiltesKnippen = $false; OpnameMap = $uVideos; AiMap = $uAi; SocialsMap = $uSoc; DataMap = (Join-Path $uVideos 'Hele streams') }) | ConvertTo-Json) | Set-Content -LiteralPath (Join-Path $uCfg 'instellingen.json') -Encoding UTF8
     $uClip = Join-Path $uAi ($pNaam + '.mp4')
     Copy-Item -LiteralPath $pClip -Destination $uClip
     (Get-Item -LiteralPath $uClip).LastWriteTime = (Get-Date).AddMinutes(-10)
@@ -2425,7 +2490,8 @@ foreach ($c in $sluit) {
 }
 Check ($sluit.Count -ge 5 -and $mis.Count -eq 0) ("geen eigen functies in tekencode met GetNewClosure ($($sluit.Count) blokken) $($mis -join ', ')")
 $bron = Get-Content -Raw -LiteralPath $sa
-Check ($bron -match 'Animaties\s+=\s+\$true' -and $bron -match "'HookSoort', 'Animaties'") 'instelling Animaties: standaard aan en blijft bewaard bij Opslaan'
+Check ($bron -match 'Animaties\s+=\s+\$true' -and $bron -match "'BeeldKijken', 'Animaties'") 'instelling Animaties: standaard aan en blijft bewaard bij Opslaan'
+Check ($bron -match "Opmaak\s+=\s+'automatisch'" -and $bron -match 'BeeldKijken\s+=\s+\$true' -and $bron -match "'HookSoort', 'Opmaak', 'BeeldKijken'") 'instellingen Opmaak en BeeldKijken: automatisch en aan, en blijven bewaard bij Opslaan'
 Check ($bron -match 'StiltesKnippen = \$true' -and $bron -match '\$n\.StiltesKnippen = \[bool\]\$chkStiltes\.Checked' -and $bron -match '\$chkStiltes\.Checked = \[bool\]\$Inst\.StiltesKnippen') 'instelling "Dode stukken eruit": standaard aan, met een vinkje bij Instellingen > Viraal dat Opslaan bewaart (de kliktest op Windows klikt het echt)'
 # 1.20.0: tabblad Viraal. Het clip-recept staat daar, Recept opslaan bewaart elk onderdeel van het recept zonder
 # Kliplab opnieuw te starten, en Opslaan bij Instellingen bewaart het recept ook nog (de vinkjes zijn dezelfde).
@@ -2482,12 +2548,13 @@ foreach ($kapot in '', '{"Aan": tr') {
 [IO.File]::WriteAllText((Telefoon-Pad $tCfg), $jsonT)
 $lt = Telefoon-Lees (Join-Path $tRoot 'leeg')
 $lt.Keuzes = @(
-    1..4 | % { [pscustomobject]@{ Keuze = 'goed'; Duim = 'op'; Stijl = 'filmisch'; Hooksoort = 'vraag' } }
+    1..4 | % { [pscustomobject]@{ Keuze = 'goed'; Duim = 'op'; Stijl = 'filmisch'; Hooksoort = 'vraag'; Opmaak = 'heel' } }
     1..2 | % { [pscustomobject]@{ Keuze = 'opnieuw'; Duim = ''; Stijl = 'chaos'; Hooksoort = 'schok' } }
     1..3 | % { [pscustomobject]@{ Keuze = 'rustig'; Duim = ''; Stijl = 'chaos'; Hooksoort = 'schok' } }
 )
 $lg = Telefoon-Leer $tCfg $lt
 Check ($lg.rustiger -and $lg.beste_stijl -eq 'filmisch' -and $lg.beste_hook -eq 'vraag' -and (Test-Path -LiteralPath (Join-Path $tCfg 'telefoon-geleerd.json'))) "vaak Effecten minder en Filmisch goedgekeurd: rustiger, beste stijl $($lg.beste_stijl), beste hook $($lg.beste_hook)"
+Check ($lg.beste_opmaak -eq 'heel') 'en de opmaak die je goedkeurt telt ook mee'
 $lt.Keuzes = @(1..3 | % { [pscustomobject]@{ Keuze = 'goed'; Duim = ''; Stijl = 'chaos'; Hooksoort = 'vraag' } })
 $lg = Telefoon-Leer $tCfg $lt
 Check (-not $lg.rustiger -and -not $lg.beste_stijl -and -not $lg.beste_hook) 'te weinig keuzes: nog niets geleerd'
