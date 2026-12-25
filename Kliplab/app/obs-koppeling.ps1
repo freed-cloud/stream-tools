@@ -49,6 +49,14 @@ function Zoek-ObsExe {
     return $null
 }
 
+# OBS zet in zijn ini-bestanden soms dubbele backslashes (C:\\Users\\...). Voor Windows is dat dezelfde map, maar in
+# Kliplab stond het dan zo bij Instellingen. Een netwerkmap (\\server\map) houdt zijn twee backslashes vooraan.
+function Schoon-Pad([string]$pad) {
+    if (-not $pad) { return $pad }
+    $voor = $(if ($pad.StartsWith('\\')) { '\' } else { '' })
+    return ($voor + ($pad -replace '\\{2,}', '\'))
+}
+
 # Map van het OBS-profiel dat nu gekozen is. OBS 31 en nieuwer: user.ini; ouder: global.ini.
 function Obs-Profielmap([string]$ObsMap = (Obs-Standaardmap)) {
     $profielen = Join-Path (Join-Path $ObsMap 'basic') 'profiles'
@@ -85,7 +93,7 @@ function Lees-ObsOpname([string]$ObsMap = (Obs-Standaardmap)) {
         $r.ReplayVoorvoegsel = Ini-Waarde $ini 'SimpleOutput' 'RecRBPrefix' 'Replay'
     }
     # OBS schrijft paden met / ; Windows-stijl is netter in Kliplab.
-    if ($r.Map) { $r.Map = $r.Map.Replace('/', [IO.Path]::DirectorySeparatorChar).TrimEnd([IO.Path]::DirectorySeparatorChar) }
+    if ($r.Map) { $r.Map = (Schoon-Pad $r.Map).Replace('/', [IO.Path]::DirectorySeparatorChar).TrimEnd([IO.Path]::DirectorySeparatorChar) }
     return [pscustomobject]$r
 }
 

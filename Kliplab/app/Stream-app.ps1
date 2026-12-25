@@ -25,7 +25,7 @@ try {
 } catch { }
 
 # ---------- paden ----------
-$KliplabVersie = '1.25.0'
+$KliplabVersie = '1.26.0'
 $app     = $PSScriptRoot                                           # programmabestanden
 . (Join-Path $app 'onderdelen.ps1')                                # standaardmappen, ffmpeg en Python zoeken
 . (Join-Path $app 'kliplab-namen.ps1')                             # alles heet Kliplab (clips, gegevens, taak)
@@ -82,6 +82,8 @@ function Geleerd-Tekst {
     if ($g.stijl -and [string]$g.stijl.beste) { $t += ', clipstijl "' + [string]$g.stijl.beste + '" werkt het best' }
     return $t + '. Meer bij Viraal > Cijfers nu ophalen.'
 }
+# OBS automatisch koppelen (en Schoon-Pad).
+. (Join-Path $app 'obs-koppeling.ps1')
 function Lees-Instellingen {
     $i = Standaard-Instellingen
     if (Test-Path -LiteralPath $cfgPad) {
@@ -91,6 +93,8 @@ function Lees-Instellingen {
         } catch { }
     }
     $i.Games = @($i.Games | Where-Object { $_ })
+    # Mappen die eerder met dubbele backslashes uit OBS zijn overgenomen.
+    foreach ($k in 'OpnameMap', 'DataMap', 'AiMap', 'F9Map', 'SocialsMap') { $i[$k] = Schoon-Pad ([string]$i[$k]) }
     return $i
 }
 function Bewaar-Instellingen($i) {
@@ -99,8 +103,7 @@ function Bewaar-Instellingen($i) {
 }
 $eersteKeer = -not (Test-Path -LiteralPath $cfgPad)
 $Inst = Lees-Instellingen
-# OBS automatisch koppelen. Bij de eerste start alvast invullen waar OBS staat en waar het opneemt.
-. (Join-Path $app 'obs-koppeling.ps1')
+# Bij de eerste start alvast invullen waar OBS staat en waar het opneemt.
 . (Join-Path $app 'kliplab-map.ps1')                               # alles in een map: Video's\Kliplab
 $kliplabMap = Join-Path ([Environment]::GetFolderPath('MyVideos')) 'Kliplab'
 if ($eersteKeer) {
@@ -364,7 +367,7 @@ function Status-Tekst {
     if ($wacht.Count -gt 0) { $regels += ('Momenten zoeken voor: ' + (($wacht | ForEach-Object { $_.BaseName }) -join ', ')) }
     if ($teKnippen.Count -gt 0) { $regels += ('Kniplijst klaar, wordt nu geknipt: ' + (($teKnippen | ForEach-Object { $_.BaseName }) -join ', ')) }
     if ($regels.Count -eq 0) { $regels += 'Alles is bij. Kliplab wacht op je volgende stream.' }
-    if (-not (Zoeker-Klaar)) { $regels += 'Let op: de onderdelen (ffmpeg en de momenten-zoeker) zijn nog niet geinstalleerd. Ga naar Aan de slag en klik bij Onderdelen op Installeren.' }
+    if (-not (Zoeker-Klaar)) { $regels += 'Let op: de onderdelen (ffmpeg en de momenten-zoeker) zijn nog niet geïnstalleerd. Ga naar Aan de slag en klik bij Onderdelen op Installeren.' }
     return ($regels -join "`r`n")
 }
 
@@ -1905,10 +1908,12 @@ function Teken-WachtTegel($s, $g) {
             $th = [System.Windows.Forms.TextRenderer]::MeasureText($tt, $fKlein, (New-Object System.Drawing.Size(($w - 18), 1000)), $tf).Height
             $vak = New-Object System.Drawing.Rectangle(9, ($h - 9 - $th), ($w - 18), $th)
             [System.Windows.Forms.TextRenderer]::DrawText($g, $tt, $fKlein, $vak, [System.Drawing.Color]::White, $tf)
+            $knopY = 19
             # Linksboven: waarom hij niet in de wachtrij staat, of anders de viraal-score.
             if ($st.Label) {
                 $tw = [System.Windows.Forms.TextRenderer]::MeasureText($st.Label, $fKlein, (New-Object System.Drawing.Size(500, 30)), [System.Windows.Forms.TextFormatFlags]'NoPadding, NoPrefix').Width
                 $bw2 = [Math]::Min($w - 16, $tw + 16)
+                if ((8 + $bw2) -gt ($w - 38)) { $knopY = 46 }   # lang label: het afspeelknopje eronder, niet eroverheen
                 $pil = Rond-Pad 8 8 $bw2 22 11
                 $pb = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(200, 12, 14, 24)); $g.FillPath($pb, $pil); $pb.Dispose()
                 $pp = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(120, 255, 255, 255), 1); $g.DrawPath($pp, $pil); $pp.Dispose(); $pil.Dispose()
@@ -1924,7 +1929,7 @@ function Teken-WachtTegel($s, $g) {
             }
             # Afspeelknopje rechtsboven (weg zolang hij speelt).
             if ($st.H -lt 0.5 -or -not $st.Gif) {
-                $cx = $w - 22; $cy = 19
+                $cx = $w - 22; $cy = $knopY
                 $bb = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(150, 0, 0, 0)); $g.FillEllipse($bb, ($cx - 12), ($cy - 12), 24, 24); $bb.Dispose()
                 $dr = [System.Drawing.PointF[]]@((New-Object System.Drawing.PointF(($cx - 4), ($cy - 6))), (New-Object System.Drawing.PointF(($cx + 6), $cy)), (New-Object System.Drawing.PointF(($cx - 4), ($cy + 6))))
                 $g.FillPolygon([System.Drawing.Brushes]::White, $dr)
@@ -2083,6 +2088,9 @@ function Ververs-Wachtrij([switch]$Nu) {
         $lblHeld.Text = 'Er wordt niets gepost.'; $lblWachtKlein.Text = [string]$kw + $(if ($kw -eq 1) { ' wacht' } else { ' wachten' }) + ' op jou'
         $lKeurWacht.Text = $(if ($kw -eq 1) { '1 clip wacht' } else { [string]$kw + ' clips wachten' }) + ' op je goedkeuring. Tot die tijd gaat er niets online.'
     }
+    # Of alles wacht op nakijken of beluisteren (je privélijst, of een uitspraak die je eerst zelf moet horen).
+    $nk = $(if ($script:posterGeladen -and -not $q.Count -and -not $kw) { (Get-NakijkTekst $script:All).Trim() } else { '' })
+    if ($nk) { $lblHeld.Text = 'Er wordt niets gepost.'; $lblWachtKlein.Text = 'eerst nakijken'; $lKeurWacht.Text = $nk }
     # Er ligt wel iets klaar, maar er is al een dag niets gepost (bijvoorbeeld posten op pauze of de Windows-taak die niet
     # start): ook dat staat hier, met de reden. Hooguit elke 5 minuten nakijken, want de Windows-taak opvragen kost tijd.
     if ($script:posterGeladen -and ($Nu -or ((Get-Date) - $w.StilLaatst).TotalMinutes -ge 5)) {
@@ -2091,7 +2099,7 @@ function Ververs-Wachtrij([switch]$Nu) {
     }
     $stil = $(if ($kw) { $null } else { $w.Stil24 })
     if ($stil) { $lblHeld.Text = 'Er wordt niets gepost.'; $lKeurWacht.Text = $stil.Tekst }
-    $lKeurWacht.Visible = [bool]($kw -or $stil); $rijKeurWacht.Visible = [bool]$kw
+    $lKeurWacht.Visible = [bool]($kw -or $nk -or $stil); $rijKeurWacht.Visible = [bool]$kw
     # Minder dan zes in de wachtrij: aanvullen met je nieuwste andere clips (met een label waarom ze niet in de wachtrij staan),
     # zodat je hier altijd je clips ziet zolang er clips zijn.
     $tegels = New-Object System.Collections.Generic.List[object]
@@ -2101,7 +2109,7 @@ function Ververs-Wachtrij([switch]$Nu) {
         foreach ($c in @($(if ($script:posterGeladen) { $script:All } else { @() }) | Where-Object { $_.Mp4 -and -not $gezien.ContainsKey([string]$_.Mp4) } | Sort-Object @{ Expression = { [datetime]$_.Toegevoegd }; Descending = $true })) {
             if ($tegels.Count -ge 6) { break }
             if (-not (Test-Path -LiteralPath ([string]$c.Mp4))) { continue }
-            $l = $(if ($c.Gepost) { 'Gepost' } elseif ($c.Zwak) { 'Te lage score' } elseif ($c.MuziekNodig) { 'Muziek nodig' } elseif ([string]$c.Probleem -match 'afgekeurd bij het keuren') { 'Afgekeurd' } elseif ([string]$c.Probleem -match '^wacht op je goedkeuring|bij het keuren') { 'Wacht op keuring' } elseif ([string]$c.Probleem -like 'zelfde moment als*') { 'Zelfde moment' } elseif ($c.Probleem) { 'Mist iets' } else { 'Niet in wachtrij' })
+            $l = $(if ($c.Gepost) { 'Gepost' } elseif ($c.Afgekeurd) { 'Afgekeurd' } elseif ($c.Nakijken) { 'Eerst nakijken' } elseif ($c.Zwak) { 'Te lage score' } elseif ($c.MuziekNodig) { 'Muziek nodig' } elseif ([string]$c.Probleem -match '^wacht op je goedkeuring|bij het keuren') { 'Te keuren' } elseif ([string]$c.Probleem -like 'zelfde moment als*') { 'Zelfde moment' } elseif ($c.Prive) { 'Wordt beluisterd' } elseif ($c.Probleem) { 'Mist iets' } else { 'Niet in wachtrij' })
             $tegels.Add(@{ Clip = $c; Label = $l }); $gezien[[string]$c.Mp4] = $true
         }
     }
@@ -2171,7 +2179,7 @@ function Wacht-Pomp {
             try { $b.Proces.Kill() } catch { }
         }
         $w.Bezig = $null
-        $tijdelijk = $b.Gif + '.bezig.gif'
+        $tijdelijk = $b.Tijdelijk   # .bezig.jpg (stilstaand beeld) of .bezig.gif (voorbeeld)
         $goed = $false
         $code = $null; try { $code = $b.Proces.ExitCode } catch { }
         try { $goed = ($code -eq 0) -and (Test-Path -LiteralPath $tijdelijk) -and ((Get-Item -LiteralPath $tijdelijk).Length -gt 500) } catch { }
@@ -2201,6 +2209,7 @@ function Wacht-Pomp {
         $vf = 'fps={0},scale={1}:-2:flags=lanczos,split[a][b];[a]palettegen=max_colors=160:stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4' -f [int]$w.Fps, [int]$w.Breed
         $arg = '-hide_banner -loglevel error -y -ss 1 -t 5 -i "{0}" -an -vf "{1}" -loop 0 "{2}"' -f $b.Mp4, $vf, $tijdelijk
     }
+    $b.Tijdelijk = $tijdelijk
     try {
         $b.Proces = Start-Process -FilePath $w.Ffmpeg -ArgumentList $arg -WindowStyle Hidden -PassThru -ErrorAction Stop
         $null = $b.Proces.Handle   # anders geeft ExitCode later soms niets terug
@@ -2214,7 +2223,12 @@ function Ruim-Voorbeelden {
         $houden = @{}
         foreach ($t in $script:Wacht.Tegels) { if ($t.Tag.Clip) { $p = Wacht-GifPad $t.Tag.Clip; if ($p) { $houden[$p] = $true } } }
         $alle = @(Get-ChildItem -LiteralPath $script:Wacht.Map -File -Filter '*.gif' -ErrorAction SilentlyContinue | Sort-Object LastWriteTimeUtc -Descending)
-        foreach ($f in ($alle | Select-Object -Skip 30)) { if (-not $houden.ContainsKey($f.FullName)) { Remove-Item -LiteralPath $f.FullName -Force -ErrorAction SilentlyContinue } }
+        $n = 0
+        foreach ($f in $alle) { $n++; if ($n -le 30) { $houden[$f.FullName] = $true } elseif (-not $houden.ContainsKey($f.FullName)) { Remove-Item -LiteralPath $f.FullName -Force -ErrorAction SilentlyContinue } }
+        # Het stilstaande beeld gaat samen met zijn voorbeeld weg. Halve bestanden (.bezig) ook: er loopt nu niets meer.
+        foreach ($f in @(Get-ChildItem -LiteralPath $script:Wacht.Map -File -Filter '*.jpg' -ErrorAction SilentlyContinue)) {
+            if ($f.Name -like '*.bezig.*' -or -not $houden.ContainsKey([IO.Path]::ChangeExtension($f.FullName, '.gif'))) { Remove-Item -LiteralPath $f.FullName -Force -ErrorAction SilentlyContinue }
+        }
     } catch { }
 }
 function Ververs-Samenvoegen {
@@ -2496,6 +2510,8 @@ function Is-TeKeuren($c, $t = $null) {
     if ($c.Gepost -or $c.Bron -ne 'Socials') { return $false }
     if (-not $t) { $t = $script:KeurT }
     if (-not $t) { try { $t = Telefoon-Lees $script:TelefoonMap } catch { return $false } }
+    # Eerst zelf nakijken (privélijst of een uitspraak): altijd bij Te keuren, ook als keuren op de telefoon uit staat.
+    if ($c.Nakijken) { $pn = $t.Clips.PSObject.Properties[(Keur-Naam $c)]; return -not ($pn -and [string]$pn.Value.Status -eq 'afgekeurd') }
     if (-not $t.Aan -or -not [string]$t.Map) { return $false }
     try { if ([IO.Path]::GetFullPath([string]$t.Map).TrimEnd('\', '/') -ne [IO.Path]::GetFullPath([string]$SocialsDir).TrimEnd('\', '/')) { return $false } } catch { return $false }
     $p = $t.Clips.PSObject.Properties[(Keur-Naam $c)]
@@ -2504,13 +2520,13 @@ function Is-TeKeuren($c, $t = $null) {
 }
 # Knoppen Goedkeuren, Afkeuren en Aanpassen bij de gekozen clip, en de keurstand in de regel eronder.
 function Toon-Keuren($c) {
-    $toon = [bool]($c -and -not $c.Gepost -and $c.Bron -eq 'Socials' -and (Keuren-Aan))
+    $toon = [bool]($c -and -not $c.Gepost -and $c.Bron -eq 'Socials' -and ((Keuren-Aan) -or $c.Nakijken -or $c.Afgekeurd))
     $script:KeurStand = ''
     if ($toon) {
         $t = Telefoon-Lees $script:TelefoonMap
         $script:KeurStand = Telefoon-StandTekst $t (Keur-Naam $c)
         $st = [string]$(if ($t.Clips.PSObject.Properties[(Keur-Naam $c)]) { $t.Clips.PSObject.Properties[(Keur-Naam $c)].Value.Status } else { 'nieuw' })
-        $knopGoed.Enabled = ($st -ne 'goed'); $knopAf.Enabled = ($st -ne 'afgekeurd')
+        $knopGoed.Enabled = ($st -ne 'goed' -or [bool]$c.Nakijken); $knopAf.Enabled = ($st -ne 'afgekeurd')
         $miTerug.Enabled = ($st -eq 'goed' -or $st -eq 'afgekeurd')
     }
         $script:KeurAan = $toon
@@ -2949,6 +2965,7 @@ $lvPost.Add_SelectedIndexChanged({
         $vi += "`r`n"
     }
     $ps = Pro-Stand $c; if ($ps) { $vi += $ps + "`r`n" }
+    if ($c.Prive -and -not $c.Gepost) { $vi += 'Privélijst: ' + $(if ($c.Nakijken) { $c.Nakijken } else { [string]$c.Probleem }) + "`r`n" }
     if ($script:KeurStand) { $vi += $script:KeurStand + "`r`n" }
     if ($c.Gepost -and $c.YouTubeId -ne 'al eerder gepost') { Set-Status ($vi + 'Al op YouTube: https://youtube.com/shorts/' + $c.YouTubeId) }
     elseif (-not ($script:posterGeladen -and $script:Cfg.AutoGepauzeerd)) { Set-Status ($vi + 'Bestand: ' + $c.Mp4) }
@@ -2972,6 +2989,7 @@ function Post-YouTube($c, [bool]$daarna) {
             if (-not (Vraag ('Deze clip wordt normaal overgeslagen (' + $waarom + '). Toch uploaden?'))) { return }
         }
         if (-not $tbPTitel.Text.Trim()) { Meld 'Vul een titel in.'; return }
+        if (-not $c.Prive -and -not (Vraag-Prive $c ($tbPTitel.Text + "`n" + $tbPTekst.Text))) { return }
         try { $token = Get-AccessToken } catch { Set-Status ('Inloggen bij YouTube mislukt: ' + $_.Exception.Message); return }
         $priv = @('public', 'unlisted', 'private')[[math]::Max(0, $cmbPriv.SelectedIndex)]
         $script:Cfg.Privacy = $priv; Save-Cfg
@@ -3035,6 +3053,7 @@ function Post-Alles($c) {
     $ErrorActionPreference = 'Stop'
     try { Reload-State; $c.Gepost = [bool]([string](Get-State $c.Key).youtube) } catch { }
     if (-not $c.Gepost) { Post-YouTube $c $true; return }
+    if (-not (Vraag-Prive $c)) { return }
     $rest = Post-Rest $c
     Set-Status $(if ($rest) { $rest } else { 'Deze clip staat al overal.' })
     Refresh-List
@@ -3319,7 +3338,7 @@ $cmbLengte.Font = $fBasis; $cmbLengte.Width = 640; $cmbLengte.Margin = '0,0,0,8'
 function Gekozen-Lengte { if ($cmbLengte.SelectedIndex -ge 0) { return [int](@($LengteKeuzes.Keys)[$cmbLengte.SelectedIndex]) } else { return 60 } }
 $script:chkHook = Nieuw-Vinkje 'Hooktekst groot in beeld in de eerste 3 seconden (met een Claude-sleutel bedacht door Claude, anders de titel)' $cTekst
 [void](Regel $kInstViraal $chkHook)
-$script:chkOnder = Nieuw-Vinkje 'Ondertitels in beeld, woord voor woord (op deze pc, eenmalig ongeveer 0,5 GB download)' $cTekst
+$script:chkOnder = Nieuw-Vinkje 'Ondertitels in beeld, woord voor woord (op deze pc, eenmalig ongeveer 1,6 GB download)' $cTekst
 [void](Regel $kInstViraal $chkOnder)
 $script:chkZoom = Nieuw-Vinkje 'Auto-zoom: op het hoogtepunt zoomt het spelbeeld even in (1 van de 5 clips zonder, om te vergelijken)' $cTekst
 [void](Regel $kInstViraal $chkZoom)
@@ -3327,6 +3346,20 @@ $script:chkStiltes = Nieuw-Vinkje 'Dode stukken eruit: een lange stilte waarin o
 [void](Regel $kInstViraal $chkStiltes)
 $script:chkPro = Nieuw-Vinkje 'Pro-bewerking bij elke nieuwe clip: webcam-zoom op je reactie, glijdende zooms, geluidseffecten, voortgangsbalk (anders alleen via Clips > Aanpassen)' $cTekst
 [void](Regel $kInstViraal $chkPro)
+# Echte reacties van kijkers: Claude gebruikt hun woorden in de hooktekst (Lees-KijkersReacties in maak-staand.ps1).
+function Open-KijkersReacties {
+    $p = Join-Path $cfgMap 'kijkersreacties.txt'
+    try {
+        if (-not (Test-Path -LiteralPath $p)) {
+            New-Item -ItemType Directory -Force -Path $cfgMap | Out-Null
+            [IO.File]::WriteAllLines($p, [string[]]@(
+                '# Plak hieronder echte reacties van je kijkers, een per regel (10 is genoeg, de laatste 20 tellen mee).',
+                '# Kliplab gebruikt hun woorden in de hooktekst. Dit werkt alleen met een Claude-sleutel: de reacties gaan dan mee naar Claude.',
+                '# Namen (@iemand) en links haalt Kliplab er zelf uit. Regels die met # beginnen tellen niet mee.', ''), (New-Object System.Text.UTF8Encoding($true)))
+        }
+        Start-Process notepad.exe -ArgumentList ('"' + $p + '"')
+    } catch { Meld ('Het bestand met reacties openen lukte niet: ' + $_.Exception.Message) }
+}
 # Clipstijl: hoe de staande clips eruitzien (technieken van grote gaming-clipaccounts, maak-staand.ps1).
 [void](Regel $kInstViraal (Label-Maak 'Clipstijl' $fKlein $cZacht))
 $script:StijlKeuzes = [ordered]@{
@@ -3387,6 +3420,14 @@ function Ververs-Koppelingen {
             ('Meldingen op je telefoon: {0}' -f $tel) + "`r`n" + ('Clips keuren op je telefoon: {0}' -f (Get-TelefoonTekst)) + "`r`n" + ('Posttijden: {0}' -f $tijden)
     } catch { $lKoppel.Text = '' }
 }
+# Privélijst: wat niet vanzelf online mag. De woorden zelf staan hier niet (dit scherm kan in je stream te zien zijn).
+$kInstPrive = Kaart 'Privélijst'
+$script:lPrive = Regel $kInstPrive (Label-Maak '' $fBasis $cZacht)
+[void](Regel $kInstPrive (Knoppenrij @((Knop 'Privélijst aanpassen' 'gewoon' { Poster-Doe { Show-Privelijst; Refresh-List }; Ververs-Prive }))))
+function Ververs-Prive {
+    if (-not $script:posterGeladen) { $lPrive.Text = ''; return }
+    try { $lPrive.Text = 'Namen, woorden en onderwerpen die niet vanzelf online mogen. Kliplab controleert wat er gezegd wordt, de titel en de hooktekst.' + "`r`n" + 'Nu: ' + (Get-PriveTekst) + '.' } catch { $lPrive.Text = [string]$_.Exception.Message }
+}
 # Deze pc: clip-hulp met Windows starten, en opslag en logboek bekijken.
 $kInstPc = Kaart 'Deze pc'
 $script:chkOpstart = Nieuw-Vinkje 'Clip-hulp vanzelf starten met de computer (dan maakt Kliplab na elke stream clips)' $cTekst
@@ -3401,6 +3442,7 @@ $chkBeweging.Add_Click({ try { Zet-Beweging $chkBeweging.Checked } catch { Meld 
 $script:menuOnderhoud = Nieuw-Menu
 [void](Menu-Item $menuOnderhoud 'Opslag bekijken (opnames die weg kunnen)' { Toon-Pagina 'Opslag' })
 [void](Menu-Item $menuOnderhoud 'Logboek' { Toon-Pagina 'Logboek' })
+[void](Menu-Item $menuOnderhoud 'Reacties van kijkers (voor je hookteksten)' { Open-KijkersReacties })
 [void](Menu-Item $menuOnderhoud 'Kliplab-map openen' { Open-Map (Kliplab-Hoofdmap) })
 [void](Menu-Item $menuOnderhoud 'Alle clipbestanden (mappen, kluis, prullenbak)' { Toon-Pagina 'Clips' })
 [void](Menu-Item $menuOnderhoud '-' $null)
@@ -3408,7 +3450,7 @@ $script:menuOnderhoud = Nieuw-Menu
 [void](Menu-Item $menuOnderhoud 'OBS opnieuw koppelen' { Invoke-ObsKoppelen })
 [void](Menu-Item $menuOnderhoud 'Onderdelen opnieuw installeren (ongeveer 300 MB)' { Start-Zoeker-Installatie; Ververs-Instellingen })
 [void](Regel $kInstPc (Knoppenrij @((Menu-Knop 'Onderhoud' $menuOnderhoud))))
-foreach ($k in $kInstKanaal, $kInstKoppel, $kInstMappen, $kInstPc, $kInstZoeker, $kInstAccount) { [void](Regel $instRol $k) }
+foreach ($k in $kInstKanaal, $kInstPrive, $kInstKoppel, $kInstMappen, $kInstPc, $kInstZoeker, $kInstAccount) { [void](Regel $instRol $k) }
 
 $kOpslaan = Knop 'Opslaan' 'hoofd' {
     $n = Standaard-Instellingen
@@ -3460,7 +3502,7 @@ function Vul-Velden {
 }
 Vul-Velden
 function Ververs-Instellingen {
-    Ververs-Koppelingen
+    Ververs-Koppelingen; Ververs-Prive
     try { $chkOpstart.Checked = (Test-Path -LiteralPath $opstartLnk) } catch { }
     $st = Zoeker-Installatie-Status
     $balkZoeker.Visible = ($st -like 'STAP*')
@@ -3481,7 +3523,7 @@ function Ververs-Instellingen {
             Start-ClipHulp
         }
     } else {
-        $tekst = 'Nog niet geinstalleerd. Nodig om clips te maken. Kliplab installeert ffmpeg, Python en de momenten-zoeker (internet nodig, ongeveer 300 MB).'
+        $tekst = 'Nog niet geïnstalleerd. Nodig om clips te maken. Kliplab installeert ffmpeg, Python en de momenten-zoeker (internet nodig, ongeveer 300 MB).'
         if ($st -like 'MISLUKT*') { $tekst = $st + "`r`nProbeer het opnieuw. Details: " + $zoekerLog }
         $lZoeker.Text = $tekst; $lZoeker.ForeColor = $cRood; $kZoeker.Text = 'Installeren'; $kZoeker.Visible = $true
     }

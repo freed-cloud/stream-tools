@@ -2,7 +2,23 @@
 
 **Installeren:** download `Kliplab-Setup.exe` hieronder en dubbelklik. Geen beheerdersrechten nodig. Een eerdere versie van Kliplab wordt netjes bijgewerkt; je instellingen en koppelingen blijven staan.
 
-**Nieuw in 1.25.0: veel minder knoppen**
+**Nieuw in 1.26.0: jij bepaalt wat privé blijft**
+- *Privélijst:* zet bij *Instellingen > Privélijst aanpassen* namen, woorden en onderwerpen neer die niet online mogen. Kliplab vergelijkt wat er in elke clip gezegd wordt, de titel, de tekst en de hooktekst ermee. Zit er iets in, dan gaat de clip niet vanzelf online en staat hij bij *Clips > Te keuren*, met de reden.
+- *Ook voor clips die al klaarstaan:* de clip-hulp beluistert ze een voor een, de nieuwste eerst. Tot een clip beluisterd is, wordt hij niet vanzelf gepost. Een woord dat je toevoegt geldt meteen voor alle clips in de wachtrij.
+- *Namen die anders gespeld worden* maar hetzelfde klinken worden ook gevonden.
+- *Blijft op je pc:* de lijst en de uitgeschreven tekst gaan nergens heen. Werkt zonder Claude.
+- *Eerst zelf luisteren:* ook een clip met een mogelijk discriminerende uitspraak, bedreiging, misbruik of privégegevens gaat niet vanzelf online.
+- *Geen wachtrijscherm of landkaart als Top-clip:* een nieuwe clip met vooral het wachtrijscherm van een server wordt niet gemaakt, en een clip met bijna alleen de landkaart gaat niet vanzelf online.
+- *Titels:* geen halve zinnen meer als titel, en meer scheldwoorden worden afgeplakt in de ondertitels.
+- Kliplab gooit niets weg: goedkeuren of zelf posten kan altijd.
+- *Kliplab zegt het zelf als er een dag niets gepost is*, met de reden: op Overzicht en een keer per dag op je telefoon (als meldingen aan staan).
+- *Afgekeurd blijft afgekeurd*, ook als je Clips keuren op je telefoon daarna uitzet.
+- *Titel of tekst veranderd?* Dan zie je dat ook op je telefoon, en je keuzes blijven staan als je keuren uit en weer aan zet.
+- *Hookteksten (met een Claude-sleutel):* Claude bedenkt er per clip meer, kraakt ze af als een kritische kijker en kiest de beste. Bij *Instellingen > Onderhoud > Reacties van kijkers* zet je hoe je kijkers praten.
+- *Beeld op Overzicht:* nieuwe clips tonen meteen een scherp beeld. Tot nu toe mislukte dat bij elke nieuwe clip en stond er eerst "Geen voorbeeld".
+- *Opgeknapt:* het afspeelknopje valt niet meer over het label van een clip, het oude losse posten-venster opent nu gewoon Kliplab, de link naar de telefoonapp is die van de QR-code, en de opnamemap uit OBS staat er zonder dubbele backslashes.
+
+**Ook in 1.25.0: veel minder knoppen**
 - *Vier tabbladen in plaats van zes:* Overzicht, Clips, Viraal en Instellingen. Clips en Posten zijn samen een tabblad *Clips*: al je clips, keuren en posten op een plek. Sneltoetsen: Ctrl+1 t/m Ctrl+4.
 - *Per clip hooguit vier knoppen:* *Goedkeuren* en *Afkeuren* (als Clips keuren aan staat), *Aanpassen* (Pro-bewerking, Hook wisselen, Effecten minder, Opnieuw maken, Game kiezen, Afspelen) en *Posten* (nu op alle socials, of op een platform). Dubbelklik op een clip speelt hem af.
 - *Hele wachtrij:* wat voor alle clips tegelijk geldt staat in een menu: volgende clip nu posten, TikTok-ronde, Pro-bewerking voor de hele wachtrij, oude clips opnieuw maken, muziek, controle en opruimen. De bestanden zelf (mappen, kluis, prullenbak) vind je daar ook.
