@@ -1721,7 +1721,8 @@ $lWachtKop = Label-Maak 'Volgende in de wachtrij' $fBasis $cZacht; $lWachtKop.An
 $script:lWachtHint = Label-Maak 'Klik op een clip om hem af te spelen, rechtsklik om hem te posten' $fKlein $cZacht; $lWachtHint.Anchor = 'Right'
 $kopWacht.Controls.Add($lWachtKop, 0, 0); $kopWacht.Controls.Add($lWachtHint, 1, 0)
 [void](Regel $kWacht $kopWacht)
-# Alleen te zien als er niets gepost wordt doordat alle clips op je goedkeuring wachten (zie Ververs-Wachtrij).
+# Alleen te zien als er niets gepost wordt: alle clips wachten op je goedkeuring, of het posten staat al een dag stil
+# (zie Ververs-Wachtrij). De twee knoppen horen alleen bij het keuren.
 $script:lKeurWacht = Regel $kWacht (Label-Maak '' $fBasis (Kleur '#F5B942'))
 $script:rijKeurWacht = Regel $kWacht (Knoppenrij @((Knop 'Clips keuren' 'hoofd' { Toon-Pagina 'Posten'; $cmbBeeld.SelectedIndex = 4 }), (Knop 'Posten zonder keuren' 'gewoon' { Vraag-PostenZonderKeuren })))
 $lKeurWacht.Visible = $false; $rijKeurWacht.Visible = $false
@@ -1757,7 +1758,7 @@ $raster.Controls.Add($kMappen, 2, 3); $raster.SetColumnSpan($kMappen, 2)
 # Hulp\voorbeelden. Het eerste beeldje is de stilstaande tegel; onder de muis groeit de tegel en speelt het voorbeeld.
 # De beeldjes worden door de klok van de beweging (Bw-Stap) gewisseld, niet door een eigen draad van Windows.
 $script:Wacht = @{
-    Tegels = (New-Object System.Collections.Generic.List[object]); Laatst = [datetime]::MinValue; Sleutel = ''
+    Tegels = (New-Object System.Collections.Generic.List[object]); Laatst = [datetime]::MinValue; StilLaatst = [datetime]::MinValue; Stil24 = $null; Sleutel = ''
     Banen = (New-Object System.Collections.Generic.List[object]); Bezig = $null; Map = (Join-Path $hulp 'voorbeelden'); Mislukt = @{}
     Ffmpeg = $null; Fps = 10.0; Breed = 200; Stil = 0
 }
@@ -2082,7 +2083,15 @@ function Ververs-Wachtrij([switch]$Nu) {
         $lblHeld.Text = 'Er wordt niets gepost.'; $lblWachtKlein.Text = [string]$kw + $(if ($kw -eq 1) { ' wacht' } else { ' wachten' }) + ' op jou'
         $lKeurWacht.Text = $(if ($kw -eq 1) { '1 clip wacht' } else { [string]$kw + ' clips wachten' }) + ' op je goedkeuring. Tot die tijd gaat er niets online.'
     }
-    $lKeurWacht.Visible = [bool]$kw; $rijKeurWacht.Visible = [bool]$kw
+    # Er ligt wel iets klaar, maar er is al een dag niets gepost (bijvoorbeeld posten op pauze of de Windows-taak die niet
+    # start): ook dat staat hier, met de reden. Hooguit elke 5 minuten nakijken, want de Windows-taak opvragen kost tijd.
+    if ($script:posterGeladen -and ($Nu -or ((Get-Date) - $w.StilLaatst).TotalMinutes -ge 5)) {
+        $w.StilLaatst = Get-Date
+        try { Reload-State; $w.Stil24 = Get-Stilstand $script:All $q } catch { $w.Stil24 = $null; Schrijf-WachtFout ('Kijken of het posten stilstaat lukte niet: ' + $_.Exception.Message) }
+    }
+    $stil = $(if ($kw) { $null } else { $w.Stil24 })
+    if ($stil) { $lblHeld.Text = 'Er wordt niets gepost.'; $lKeurWacht.Text = $stil.Tekst }
+    $lKeurWacht.Visible = [bool]($kw -or $stil); $rijKeurWacht.Visible = [bool]$kw
     # Minder dan zes in de wachtrij: aanvullen met je nieuwste andere clips (met een label waarom ze niet in de wachtrij staan),
     # zodat je hier altijd je clips ziet zolang er clips zijn.
     $tegels = New-Object System.Collections.Generic.List[object]
