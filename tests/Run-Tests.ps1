@@ -677,9 +677,20 @@ Check (-not ($q.Key -contains '2026-11-16 15-14-01 m01')) 'zwakke clip niet in d
 Check (($all | ? Key -eq '2026-11-17 21-23-08 m09').Hook -eq 'Hook van Replay 2026-11-17 21-23-08 moment 09') 'hooktekst gelezen'
 Check (@($all | ? { $_.Score -lt 0 }).Count -gt 10) 'clips zonder info.json: score onbekend, gewoon in de rij'
 Check ((Get-Checks $all) -match 'zwakke clips' ) 'controle meldt zwakke clips'
+# Een uitspraak die je eerst zelf moet horen: ook een Top-clip gaat dan niet vanzelf online.
+$nkPad = Join-Path $SocialsDir 'Replay 2026-11-17 21-23-08 moment 09 - info.json'
+$nkOud = [IO.File]::ReadAllText($nkPad)
+$nkObj = $nkOud | ConvertFrom-Json
+$nkObj | Add-Member -NotePropertyName nakijken -NotePropertyValue @('bedreiging')
+[IO.File]::WriteAllText($nkPad, ($nkObj | ConvertTo-Json), (New-Object System.Text.UTF8Encoding($false)))
+$nkAll = @(Get-AllClips); $nkClip = $nkAll | ? Key -eq '2026-11-17 21-23-08 m09'
+Check ($nkClip.Score -eq 92 -and $nkClip.Zwak -and $nkClip.ZwakReden -like 'eerst zelf luisteren*' -and -not (@(Get-Queue $nkAll).Key -contains '2026-11-17 21-23-08 m09')) 'Top-clip met een uitspraak om na te kijken: niet in de wachtrij, met de reden'
+[IO.File]::WriteAllText($nkPad, $nkOud, (New-Object System.Text.UTF8Encoding($false)))
 # Kliplab zegt ook waarom een clip zwak is (uit info.json, ook bij clips die er al stonden).
 Check ((Get-ZwakReden ([pscustomobject]@{ keuze = 'rustig'; menu = 0 })) -eq 'geen lach, gil of harde roep gehoord') 'reden zwak: geen hoogtepunt'
 Check ((Get-ZwakReden ([pscustomobject]@{ keuze = 'rustig'; menu = 0.4 })) -like 'veel menu*') 'reden zwak: menu in beeld'
+Check ((Get-ZwakReden ([pscustomobject]@{ keuze = 'teaser'; menu = 0; kaart = 1 })) -like '*landkaart*' -and (Get-ZwakReden ([pscustomobject]@{ keuze = 'rustig'; menu = 0; kaart = 0.3 })) -like 'geen lach*') 'reden zwak: bijna alleen de landkaart in beeld'
+Check ((Get-NakijkReden ([pscustomobject]@{ score = 100; nakijken = @('bedreiging') })) -match 'zelf luisteren.*bedreiging' -and (Get-NakijkReden ([pscustomobject]@{ nakijken = @() })) -eq '' -and (Get-NakijkReden ([pscustomobject]@{ score = 100 })) -eq '' -and (Get-NakijkReden $null) -eq '') 'eerst zelf luisteren: alleen als er iets gevonden is'
 Check ((Get-ZwakReden ([pscustomobject]@{ keuze = 'rustig'; gesprek = '4' })) -eq 'gesprek niet sterk genoeg, 4 van 10') 'reden zwak: gesprek'
 Check ((Get-ZwakReden ([pscustomobject]@{ keuze = 'direct'; claude = '3' })) -eq 'Claude gaf een 3 van 10') 'reden zwak: laag cijfer van Claude'
 Check ((Get-ZwakReden ([pscustomobject]@{ keuze = 'direct'; claude = '10' })) -like 'start en hoogtepunt*' -and (Get-ZwakReden $null) -eq '') 'reden zwak: anders de algemene reden, zonder gegevens leeg'
@@ -2203,6 +2214,62 @@ Check (-not (Menu-IsMenu 'Activiteiten')) 'een zwak menuwoord alleen: geen menu'
 Check (-not (Menu-IsMenu 'Locate the command tent inside the base and maintain a superior military presence. SEIZE COASTAL BASE CHOTAIN Show on map Assign task')) 'spelkaart van Arma: geen menu'
 Check (-not (Menu-IsMenu 'Tower Entre-Deux Montignac KUKLA Coastal Base Chotain Pinewood Lake 38.0 MHz')) 'gewone kaart in het spel: geen menu'
 Check (-not (Menu-IsMenu '') -and -not (Menu-IsMenu $null)) 'geen tekst: geen menu'
+# Wachtrij van een server en de landkaart: teksten zoals gelezen uit de echte clips van 20, 21 en 24 december.
+$mnRij = 'All Community Official Favorite Recently played You are waiting in the server queue Position in queue: 4 Maximum queue size: 40 Leave queue'
+Check (Menu-IsMenu $mnRij) 'wachtrij van een server: menu'
+Check (Menu-IsMenu 'YOU ARE WAITIN Position in queue 11') 'wachtrij half gelezen: nog steeds menu'
+Check (-not (Menu-IsMenu 'we stonden in de wachtrij van de server')) 'praten over een wachtrij (ondertitel): geen menu'
+$mnKaart = 'Tyrone AMBER Military Hospital NEW YORK Gravette VESPER Montignac VIRGINIA Entre-Deux CALIFORNIA Villeneuve CHICAGO'
+Check ((Menu-IsKaart $mnKaart) -and -not (Menu-IsMenu $mnKaart)) 'landkaart met veel plaatsen: kaart, geen menu'
+Check (Menu-IsKaart 'Meaux PRINCETON Crabapple Bay 034 035 036 037 038 039 040') 'ingezoomde kaart: herkend aan de coordinaten'
+Check (-not (Menu-IsKaart 'SEIZE COASTAL BASE CHOTAIN Montignac 38.0 MHz 034 m 0:35 01:36 12 13 14 15')) 'opdracht, afstand, tijd en gewone getallen: geen kaart'
+Check (-not (Menu-IsKaart '') -and -not (Menu-IsKaart $null)) 'geen tekst: geen kaart'
+Check ((Menu-Deel ([bool[]]@($true, $false, $true, $true))) -eq 0.75 -and (Menu-Deel ([bool[]]@())) -eq 0) 'deel van de beelden'
+# Klaarstaande clips een keer nakijken. Het lezen zelf is hier nagemaakt (tekst per clip).
+$msLos = [IO.File]::ReadAllText((Join-Path $repo 'Kliplab/app/maak-staand.ps1'))
+$mcMap = Join-Path ([IO.Path]::GetTempPath()) 'kliplab-menucheck-test'
+Remove-Item -Recurse -Force $mcMap -ErrorAction SilentlyContinue; New-Item -ItemType Directory -Force $mcMap | Out-Null
+$mcKlaar = Join-Path $mcMap 'nagekeken.txt'
+function Mc-Clip([string]$n, [int]$score, [string]$label) {
+    [IO.File]::WriteAllText((Join-Path $mcMap ($n + ' - staand.mp4')), 'x')
+    [IO.File]::WriteAllText((Join-Path $mcMap ($n + ' - info.json')), ([pscustomobject]@{ naam = $n; score = $score; label = $label; edits = @('balken'); twitch = [pscustomobject]@{ van = '2026-12-20T19:16:13.7Z' }; menu = 0 } | ConvertTo-Json -Depth 4))
+}
+function Mc-Info([string]$n) { return [IO.File]::ReadAllText((Join-Path $mcMap ($n + ' - info.json'))) | ConvertFrom-Json }
+Mc-Clip 'Kliplab 2026-12-20 20-06-50 moment 01' 93 'Top'      # wachtrij
+Mc-Clip 'Kliplab 2026-12-20 20-06-50 moment 05' 100 'Top'     # gewoon spel
+Mc-Clip 'Kliplab 2026-12-20 20-06-50 moment 09' 35 'Zwak'     # al zwak
+Mc-Clip 'Kliplab 2026-12-20 20-06-50 moment 02' 94 'Top'      # wachtrij, maar al gepost
+Mc-Clip 'Kliplab 2026-12-24 00-08-56 moment 10' 100 'Top'     # landkaart
+Mc-Clip 'Kliplab 2026-12-24 01-00-00' 88 'Top'                # F9-clip, tekst niet te lezen
+Mc-Clip 'Kliplab 2026-12-19 22-22-16' 87 'Top'                # F9-clip met de landkaart: zelf gekozen
+& {
+    $script:McGelezen = 0
+    function GameTekst-Start { return $true }
+    function Menu-Teksten([string]$Ffmpeg, [string]$Pad, [double]$Start, [double]$Eind, [string]$Werk, [switch]$Staand) {
+        $script:McGelezen++
+        if ($Pad -match 'moment 0[12] ') { return @($mnRij, $mnRij, $mnRij, 'ja hoor') }
+        if ($Pad -match 'moment 10 |22-22-16') { return @($mnKaart, $mnKaart, $mnKaart) }
+        if ($Pad -match 'moment 05 ') { return @('Leeroy capping Morton Valley', $mnKaart, '') }
+        return $null
+    }
+    $mcArg = @{ Socials = $mcMap; Ffmpeg = 'x'; Werk = $mcMap; KlaarPad = $mcKlaar; Gepost = @{ '2026-12-20 20-06-50 m02' = $true }; Max = 2 }
+    $mc1 = @(Menu-ControleerKlaar @mcArg)
+    Check ($mc1.Count -eq 1 -and $mc1[0].Naam -like '*moment 10' -and $mc1[0].Score -eq 100 -and $script:McGelezen -eq 2 -and -not (Test-Path -LiteralPath $mcKlaar)) 'nakijken: nieuwste eerst, twee per ronde, kaartclip gevonden'
+    $mc2 = @(Menu-ControleerKlaar @mcArg)
+    Check ($mc2.Count -eq 1 -and $mc2[0].Naam -like '*moment 01' -and $mc2[0].Wat -match 'wachtrij') 'nakijken: volgende ronde de wachtrijclip'
+    $mc3 = @(Menu-ControleerKlaar @mcArg)
+    $null = @(Menu-ControleerKlaar @mcArg)
+    Check ($mc3.Count -eq 0 -and $script:McGelezen -eq 5 -and (Test-Path -LiteralPath $mcKlaar)) "nakijken: daarna klaar, elke clip een keer ($($script:McGelezen) gelezen)"
+    Remove-Item -LiteralPath (Join-Path $mcMap 'Kliplab 2026-12-20 20-06-50 moment 05 - info.json')
+    $null = @(Menu-ControleerKlaar @mcArg)
+    Check ($script:McGelezen -eq 5) 'nakijken: klaar blijft klaar'
+}
+$mcA = Mc-Info 'Kliplab 2026-12-20 20-06-50 moment 01'; $mcF = Mc-Info 'Kliplab 2026-12-19 22-22-16'; $mcB = Mc-Info 'Kliplab 2026-12-24 00-08-56 moment 10'
+Check ($mcA.score -eq 40 -and $mcA.label -eq 'Zwak' -and $mcA.scoreVoorCheck -eq 93 -and (Get-ZwakReden $mcA) -match 'wachtrij' -and @($mcA.edits)[0] -eq 'balken' -and $mcA.twitch.van) 'wachtrijclip is Zwak met de reden, de rest van de gegevens blijft'
+Check ($mcF.score -eq 87 -and $mcF.menuCheck -eq 1 -and $msLos -match "Soort -eq 'F9-clip'") 'zelf geknipte F9-clip met de landkaart: score blijft'
+Check ($mcB.score -eq 40 -and (Get-ZwakReden $mcB) -match 'landkaart') 'kaartclip is Zwak met de reden'
+Check ((Mc-Info 'Kliplab 2026-12-20 20-06-50 moment 02').score -eq 94 -and (Mc-Info 'Kliplab 2026-12-20 20-06-50 moment 09').score -eq 35 -and (Mc-Info 'Kliplab 2026-12-24 01-00-00').score -eq 88) 'al gepost, al zwak of niet te lezen: score blijft'
+Remove-Item -Recurse -Force $mcMap -ErrorAction SilentlyContinue
 $mp1 = Menu-Plan ([bool[]]@($true, $true, $true, $false, $false, $false, $false, $false, $false, $false)) 100 110 105.0
 Check ($mp1.Start -eq 103 -and $mp1.Weg -eq 3 -and $mp1.Deel -eq 0) "menu aan het begin: 3 s eraf ($($mp1.Start), $($mp1.Deel))"
 $mp2 = Menu-Plan ([bool[]]@($true, $true, $true, $false, $false, $false, $false, $false, $false, $false)) 100 110 101.0
@@ -2216,7 +2283,7 @@ Check ($mp5.Start -eq 0 -and $mp5.Deel -eq 0.25) 'menu alleen in het midden: nie
 Check ((Menu-Plan ([bool[]]@()) 0 10 $null).Deel -eq 0) 'niets gemeten: niets veranderd'
 # maak-staand gebruikt het: menu-stuk aan het begin eraf, vooral menu = overslaan, veel menu = Zwak.
 $msTekst = [IO.File]::ReadAllText((Join-Path (Join-Path (Join-Path $repo 'Kliplab') 'app') 'maak-staand.ps1'))
-Check ($msTekst -match "menu-herkenning\.ps1" -and $msTekst -match 'Menu-Meet \$Ffmpeg' -and $msTekst -match "vooral menu of laadscherm in beeld" -and $msTekst -match '\$menuDeel -ge 0\.25 -and \$score -gt 40') 'maak-staand: menu-check zit in het maken van een clip'
+Check ($msTekst -match "menu-herkenning\.ps1" -and $msTekst -match 'Menu-Teksten \$Ffmpeg' -and $msTekst -match "vooral menu, laadscherm of wachtrij in beeld" -and $msTekst -match '\$kaartDeel -ge \$script:KaartGrens -and \$score -gt 40' -and $msTekst -match 'Menu-ControleerKlaar -Socials \$socials' -and $msTekst -match '\$menuDeel -ge 0\.25 -and \$score -gt 40') 'maak-staand: menu-check zit in het maken van een clip'
 # Op Windows met tekstlezer: echt lezen. Een filmpje van 3 s met het PS5-menu en 3 s spelbeeld zonder tekst.
 $mnFf = Get-Command ffmpeg -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
 if ([Environment]::OSVersion.Platform -eq 'Win32NT' -and $mnFf -and (GameTekst-Start)) {
@@ -2226,7 +2293,7 @@ if ([Environment]::OSVersion.Platform -eq 'Win32NT' -and $mnFf -and (GameTekst-S
     $mnTeken = [scriptblock]::Create(@'
 param($map)
 Add-Type -AssemblyName System.Drawing
-foreach ($b in @(@{ n = 'menu'; t = @('Game spelen', 'Trofeeen   Vrienden die dit spelen') }, @{ n = 'spel'; t = @() })) {
+foreach ($b in @(@{ n = 'menu'; t = @('Game spelen', 'Trofeeen   Vrienden die dit spelen') }, @{ n = 'spel'; t = @() }, @{ n = 'rij'; t = @('You are waiting in the server queue', 'Position in queue: 4') }, @{ n = 'kaart'; t = @('034   035   036   037   038', 'Meaux   Montignac', 'Provins   Gravette   Tyrone') })) {
     $bm = New-Object System.Drawing.Bitmap 1920, 1080; $gr = [System.Drawing.Graphics]::FromImage($bm)
     $gr.Clear([System.Drawing.Color]::FromArgb(20, 30, 40)); $gr.FillEllipse([System.Drawing.Brushes]::DarkOliveGreen, 300, 300, 700, 400)
     $fnt = New-Object System.Drawing.Font('Arial', 48); $y = 200
@@ -2237,11 +2304,19 @@ foreach ($b in @(@{ n = 'menu'; t = @('Game spelen', 'Trofeeen   Vrienden die di
     & $mnTeken $mnMap
     $mnVid = Join-Path $mnMap 'clip.mp4'
     & $mnFf.Source -v error -y -loop 1 -t 3 -i (Join-Path $mnMap 'menu.png') -loop 1 -t 3 -i (Join-Path $mnMap 'spel.png') -filter_complex '[0:v][1:v]concat=n=2:v=1,fps=10,format=yuv420p[v]' -map '[v]' $mnVid 2>$null
-    $mnM = Menu-Meet $mnFf.Source $mnVid 0 6 $mnMap
+    $mnM = [bool[]]@((Menu-Teksten $mnFf.Source $mnVid 0 6 $mnMap) | ForEach-Object { Menu-IsMenu $_ })
     $mnTekst = (@($mnM) | ForEach-Object { if ($_) { 'M' } else { '.' } }) -join ''
     Check ($mnTekst -match '^MM+\.\.+$') "tekstlezer van Windows: menu in de eerste seconden gezien, spelbeeld niet ($mnTekst)"
     $mnP = Menu-Plan $mnM 0 6 $null 2
     Check ($mnP.Weg -ge 2 -and $mnP.Deel -eq 0) "menu-stuk gaat eraf ($($mnP.Weg) s)"
+    # Een klare staande clip (1080x1920) met de wachtrij en met de kaart in het midden.
+    foreach ($soort in 'rij', 'kaart') {
+        $mnV2 = Join-Path $mnMap ($soort + '.mp4')
+        & $mnFf.Source -v error -y -loop 1 -t 4 -i (Join-Path $mnMap ($soort + '.png')) -vf 'scale=1080:-2,pad=1080:1920:0:700,fps=10,format=yuv420p' $mnV2 2>$null
+        $mnT2 = Menu-Teksten $mnFf.Source $mnV2 0 40 $mnMap -Staand
+        $mnD = $(if ($soort -eq 'rij') { Menu-Deel ([bool[]]@($mnT2 | ForEach-Object { Menu-IsMenu $_ })) } else { Menu-Deel ([bool[]]@($mnT2 | ForEach-Object { Menu-IsKaart $_ })) })
+        Check ($mnD -ge 0.6) "tekstlezer van Windows: $soort herkend in een staande clip ($mnD; $(@($mnT2)[0]))"
+    }
     Remove-Item -Recurse -Force $mnMap -ErrorAction SilentlyContinue
 } else { '  (tekstlezer van Windows niet op deze pc: menu lezen niet getest)' }
 

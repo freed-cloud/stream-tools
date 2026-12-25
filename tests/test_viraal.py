@@ -214,6 +214,27 @@ class Ondertitels(unittest.TestCase):
         self.assertEqual(viraal.plak_af("flikkeren"), "flikkeren")
         self.assertEqual(viraal.plak_af("auto"), "auto")
         self.assertEqual(viraal.plak_af("shit"), "s***")
+        # Stond op 24 december voluit in de ondertitels van een clip met label Top.
+        self.assertEqual(viraal.plak_af("motherfucking"), "m************")
+        self.assertEqual(viraal.plak_af("Bullshit!"), "B*******!")
+        self.assertEqual(viraal.plak_af("gefuckt"), "g******")
+        self.assertEqual(viraal.plak_af("bitch,"), "b****,")
+        for gewoon in ("luister", "hoeraatje", "assistent", "Shotgun", "Kijkuit"):
+            self.assertEqual(viraal.plak_af(gewoon), gewoon)
+
+    def test_nakijken(self):
+        for zin, soort in (("Ja die kutmarokkanen weer", "discriminatie"), ("Wat een vieze homo!", "discriminatie"),
+                           ("Sieg Heil!", "discriminatie"), ("ik ga je vermoorden", "bedreiging"),
+                           ("Ik weet waar je woont.", "bedreiging"), ("I'm gonna kill you", "bedreiging"),
+                           ("die pedo weer", "misbruik"), ("mijn wachtwoord is", "privegegevens"),
+                           ("bel 06-12 34 56 78", "privegegevens")):
+            self.assertEqual(viraal.nakijken(zin), [soort], zin)
+
+    def test_gewone_spelpraat_is_niet_nakijken(self):
+        for zin in ("Ik schiet hem neer!", "Schiet hem dood, schiet hem dood", "Die zwarte auto daar", "kut, ik ben dood",
+                    "Hij is Pools en hij is aardig", "Ik maak je blij", "ik ga je helpen", "we vliegen over de Turkse grens",
+                    "Er zit een bom onder die auto", "homo's zijn welkom hier", "", "ik pak je zo wel terug"):
+            self.assertEqual(viraal.nakijken(zin), [], zin)
 
     def test_verzinsels(self):
         self.assertTrue(viraal.is_verzinsel(" Ondertiteling door de Amara.org gemeenschap"))
@@ -289,7 +310,13 @@ class EchtGeluid(unittest.TestCase):
         env = dict(os.environ, KLIPLAB_TEST_WOORDEN=woorden)
         j = self.draai("--sterk", "--ondertitels", env=env)
         self.assertEqual([w["w"] for w in j["woorden"]], ["Nee!", "s***"])
+        self.assertEqual(j["nakijken"], [])
         self.assertEqual(j["woorden"][0]["s"], 12.1)
+        with open(woorden, "w", encoding="utf-8") as f:
+            json.dump([{"w": "kutmarokkaan", "s": 12.1, "e": 12.4, "p": 0.9}], f)
+        j = self.draai("--sterk", "--ondertitels", env=env)
+        self.assertEqual(j["nakijken"], ["discriminatie"])
+        self.assertEqual(j["woorden"][0]["w"], "k***********")      # het woord zelf gaat niet mee naar buiten
 
     def test_ondertitels_zonder_model_geeft_nette_fout(self):
         # Zonder internet of zonder faster-whisper: geen crash, wel een melding.
