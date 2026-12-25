@@ -3316,6 +3316,20 @@ $script:chkStiltes = Nieuw-Vinkje 'Dode stukken eruit: een lange stilte waarin o
 [void](Regel $kInstViraal $chkStiltes)
 $script:chkPro = Nieuw-Vinkje 'Pro-bewerking bij elke nieuwe clip: webcam-zoom op je reactie, glijdende zooms, geluidseffecten, voortgangsbalk (anders alleen via Clips > Aanpassen)' $cTekst
 [void](Regel $kInstViraal $chkPro)
+# Echte reacties van kijkers: Claude gebruikt hun woorden in de hooktekst (Lees-KijkersReacties in maak-staand.ps1).
+function Open-KijkersReacties {
+    $p = Join-Path $cfgMap 'kijkersreacties.txt'
+    try {
+        if (-not (Test-Path -LiteralPath $p)) {
+            New-Item -ItemType Directory -Force -Path $cfgMap | Out-Null
+            [IO.File]::WriteAllLines($p, [string[]]@(
+                '# Plak hieronder echte reacties van je kijkers, een per regel (10 is genoeg, de laatste 20 tellen mee).',
+                '# Kliplab gebruikt hun woorden in de hooktekst. Dit werkt alleen met een Claude-sleutel: de reacties gaan dan mee naar Claude.',
+                '# Namen (@iemand) en links haalt Kliplab er zelf uit. Regels die met # beginnen tellen niet mee.', ''), (New-Object System.Text.UTF8Encoding($true)))
+        }
+        Start-Process notepad.exe -ArgumentList ('"' + $p + '"')
+    } catch { Meld ('Het bestand met reacties openen lukte niet: ' + $_.Exception.Message) }
+}
 # Clipstijl: hoe de staande clips eruitzien (technieken van grote gaming-clipaccounts, maak-staand.ps1).
 [void](Regel $kInstViraal (Label-Maak 'Clipstijl' $fKlein $cZacht))
 $script:StijlKeuzes = [ordered]@{
@@ -3390,6 +3404,7 @@ $chkBeweging.Add_Click({ try { Zet-Beweging $chkBeweging.Checked } catch { Meld 
 $script:menuOnderhoud = Nieuw-Menu
 [void](Menu-Item $menuOnderhoud 'Opslag bekijken (opnames die weg kunnen)' { Toon-Pagina 'Opslag' })
 [void](Menu-Item $menuOnderhoud 'Logboek' { Toon-Pagina 'Logboek' })
+[void](Menu-Item $menuOnderhoud 'Reacties van kijkers (voor je hookteksten)' { Open-KijkersReacties })
 [void](Menu-Item $menuOnderhoud 'Kliplab-map openen' { Open-Map (Kliplab-Hoofdmap) })
 [void](Menu-Item $menuOnderhoud 'Alle clipbestanden (mappen, kluis, prullenbak)' { Toon-Pagina 'Clips' })
 [void](Menu-Item $menuOnderhoud '-' $null)

@@ -1029,6 +1029,39 @@ $env:KLIPLAB_TESTROOT = $kroot
     Check ($tel.Count -eq 4 -and @($tel.Values | ? { $_ -lt 25 }).Count -eq 0) "hooksoorten wisselen ($(($tel.Keys | Sort-Object | % { $_ + ' ' + $tel[$_] }) -join ', '))"
     Check ((Kies-HookSoort 'a') -eq (Kies-HookSoort 'a')) 'zelfde clip = zelfde hooksoort (ook bij opnieuw maken)'
     Check ((Hook-Opdracht 'vraag') -match 'een vraag die nieuwsgierig maakt' -and (Hook-Opdracht '') -match 'nieuwsgierig') 'opdracht voor Claude per hooksoort'
+    "== Hooktekst: invalshoeken, taal van kijkers en de kritische kijker"
+    $ho = Hoeken-Opdracht
+    Check ($HookHoeken.Count -eq 6 -and @($HookHoeken.Keys | ? { $ho -notmatch $_ }).Count -eq 0 -and $ho -match 'Geen twee') 'een hook per invalshoek, geen variaties'
+    $krPad = Join-Path $kCfg 'kijkersreacties.txt'
+    Check ((Kijkers-Deel) -eq '') 'geen reacties ingevuld: niets extra naar Claude'
+    [IO.File]::WriteAllLines($krPad, [string[]](@('# uitleg', '', '@jan.123 ik ging stuk https://x.nl/a') + @(1..24 | % { "reactie nummer $_" })))
+    $kr = @(Lees-KijkersReacties)
+    Check ($kr.Count -eq 20 -and $kr[-1] -eq 'reactie nummer 24' -and ($kr -join ' ') -notmatch 'uitleg') "de laatste 20 reacties, zonder uitlegregels ($($kr.Count))"
+    [IO.File]::WriteAllLines($krPad, [string[]]@('# uitleg', '@jan.123 ik ging stuk https://x.nl/a'))
+    $kd = Kijkers-Deel
+    Check ($kd -match '- "ik ging stuk"' -and $kd -notmatch 'jan|https') 'namen en links gaan niet mee naar Claude'
+    Check ((Schone-Hook 'Hij vertrouwde de verkeerde') -and -not (Schone-Hook 'Kijk') -and -not (Schone-Hook 'een twee drie vier vijf zes zeven acht negen') -and -not (Schone-Hook 'Kijk dit #gta') -and -not (Schone-Hook $null)) 'alleen een korte, schone hooktekst is bruikbaar'
+    $o = '{"hook":"Wacht op het einde","hooks":["Wacht op het einde","Mama liet hem gewoon staan","x"],"gebeurt":"Mama rijdt weg zonder papa","waarom":"grappig"}' | ConvertFrom-Json
+    Check ((@(Hook-Kandidaten $o) -join '|') -eq 'Wacht op het einde|Mama liet hem gewoon staan') 'kandidaten: geen dubbele en geen onbruikbare'
+    $echteRoep = ${function:Roep-Claude}
+    function Roep-Claude([string]$sleutel, $inhoud, [int]$maxTokens) { $script:krVraag = [string]$inhoud[0].text; return $script:krAntwoord }
+    $script:krAntwoord = '{"kritiek":"al honderd keer gelezen","beste":"Papa bleef ALLEEN achter","waarom":"ik wil weten waarom"}' | ConvertFrom-Json
+    $kh = Kraak-Hook 'sleutel' $o 'rij maar' 'schok' 'Oude hook hier'
+    Check ($kh.Hook -eq 'Papa bleef ALLEEN achter' -and $kh.Kritiek -eq 'al honderd keer gelezen') 'de kritische kijker mag een betere hook kiezen'
+    Check ($script:krVraag -match 'Waarom scrol je' -and $script:krVraag -match 'Mama rijdt weg zonder papa' -and $script:krVraag -match 'ik ging stuk' -and $script:krVraag -match 'Oude hook hier' -and $script:krVraag -match 'uitroep dat er iets misgaat') 'de vraag bevat wat er gebeurt, de taal van kijkers, de soort en de afgekeurde hook'
+    Check ($null -eq (Kraak-Hook 'sleutel' $o '' 'schok' 'Papa bleef alleen achter')) 'hook wisselen: nooit de oude hook terug'
+    $script:krAntwoord = '{"beste":"veel te lang om in drie seconden groot in beeld te lezen"}' | ConvertFrom-Json
+    Check ($null -eq (Kraak-Hook 'sleutel' $o '' 'schok')) 'onbruikbaar antwoord: de eerste hook blijft staan'
+    $script:krAntwoord = $null
+    Check ($null -eq (Kraak-Hook 'sleutel' $o '' 'schok')) 'geen antwoord van Claude: de eerste hook blijft staan'
+    ${function:Roep-Claude} = $echteRoep
+    $script:krBody = ''
+    function Invoke-RestMethod { param($Method, $Uri, $TimeoutSec, $Headers, $ContentType, $Body) $script:krBody = [Text.Encoding]::UTF8.GetString($Body); return [pscustomobject]@{ content = @([pscustomobject]@{ type = 'text'; text = 'Hier: {"beste":"Hij koos de verkeerde vriend"}' }) } }
+    $kh = Kraak-Hook 'sleutel' $o 'rij maar' ''
+    $kb = $script:krBody | ConvertFrom-Json
+    Check ($kh.Hook -eq 'Hij koos de verkeerde vriend' -and $kb.max_tokens -eq 700 -and @($kb.messages[0].content).Count -eq 1 -and $kb.messages[0].content[0].type -eq 'text') 'de tweede vraag is alleen tekst (geen beelden) en het antwoord wordt gelezen'
+    Remove-Item Function:\Invoke-RestMethod
+    Remove-Item -LiteralPath $krPad -Force
     "== Clips keuren op je telefoon: een andere versie bij Hook wisselen, Effecten minder en Opnieuw maken"
     $bjMap = Join-Path $kroot 'briefjes'; New-Item -ItemType Directory -Force $bjMap | Out-Null
     [IO.File]::WriteAllLines((Join-Path $bjMap 'a.txt'), [string[]]@('telefoon', 'keuze=hook', 'ronde=3'))
