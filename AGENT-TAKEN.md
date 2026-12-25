@@ -63,6 +63,9 @@ Nagekeken op de pc (21 december, alleen gelezen): 237 staande clips in `Clips vo
 - [x] Afgekeurde clips gingen alsnog online als je Clips keuren op je telefoon uitzette. Nu blijven ze weg; terugdraaien kan met Aanpassen > Toch weer keuren.
 - [x] Afgekeurde clips bleven meetellen bij "moet je eerst zelf nakijken".
 - [x] Zette YouTube een video op privé, dan zei Kliplab "Vraag de gratis audit aan". Dat klopt niet meer: YouTube heeft die regel op 2 november 2026 geschrapt. Nu staat er wat je wel kunt doen.
+- [x] Langere clips (#76) samen met de privélijst en "eerst zelf nakijken": de wijzigingen botsten in `viraal.py`. Nu tellen ook de extra aanleiding en reactie mee bij beide controles, met een test.
+- [x] Cijfers per lengte: clips van 35 tot 45 en 45 tot 60 seconden apart, nu clips tot 60 seconden kunnen worden.
+- [ ] Nakijken na de eerste stream met deze versie: hoe lang worden echte clips, en zijn de langere ook beter? Let op: het percentage dat blijft kijken is bij korte clips vanzelf hoger, dus Kliplab trekt snel de conclusie dat kort beter is. Beter vergelijken op gekeken seconden?
 - [ ] Twitch-clips: Kliplab maakt ook een openbare Twitch-clip van een moment dat je hebt afgekeurd. Freddy: is dat de bedoeling?
 - [x] Twitch-clips: "Request rate limited" telde als fout van de clip, en na 3 fouten maakt Kliplab hem nooit meer. Op de pc 90 keer gebeurd sinds 20 december. Nu wacht Kliplab 20 seconden, en stopt anders tot de volgende posttijd.
 

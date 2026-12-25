@@ -288,3 +288,13 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 - Kliplab: alleen die ene melding aangepast, in pull request #73.
 - Agents: deze run geen agent aangepast. Volgende beurt: Kliplab, daarna een agent (Socials is het langst geleden).
 - Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld; niet nodig voor deze taak), en de live site zelf openen.
+
+## 2026-12-25 (run 23:09)
+
+- Project: Kliplab, zelfde branch en pull request (#73).
+- Gevonden: #76 (langere clips) botste met #73 en #75 in `viraal.py`. Dat is de plek waar ook de privélijst en "eerst zelf nakijken" hun tekst vandaan halen. Koos je bij het samenvoegen de kant van #76, dan stonden die twee controles stil bij nieuwe clips.
+- Veranderd: #75 en #76 zitten nu in #73, met een test die de langere clip en de controles samen nakijkt. De cijfers per lengte kennen nu ook 35 tot 45 en 45 tot 60 seconden (alles boven 35 viel op een hoop).
+- Veranderd: README-plaatje "Zo ziet een Kliplab-clip eruit" (Filmisch beloofde "tot 45 seconden", maar die grens werd nergens gebruikt) en de releasetekst van 1.26.0.
+- Nagerekend: buurclips overlappen door de extra ruimte hoogstens een paar seconden, dus ze houden elkaar niet tegen. Een voorvertoning van 60 seconden blijft onder de grens van 25 MB van de server.
+- Agents: deze run geen agent aangepast. Volgende beurt: een agent (Socials is het langst geleden), daarna Kliplab.
+- Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld; niet nodig voor deze taak).

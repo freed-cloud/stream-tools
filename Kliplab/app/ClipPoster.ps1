@@ -3141,7 +3141,7 @@ $LeerMinimum = 5
 # Lengtegroepen per soort kanaal: korte clips (gamen, humor, muziek, stream) of langere video's (uitleg, les, vlog).
 function Get-Lengtegroep([double]$d) {
     if ((Get-KanaalProfiel).KorteClips) {
-        if ($d -lt 15) { return 'korter dan 15 s' } elseif ($d -lt 25) { return '15 tot 25 s' } elseif ($d -le 35) { return '25 tot 35 s' } else { return 'langer dan 35 s' }
+        if ($d -lt 15) { return 'korter dan 15 s' } elseif ($d -lt 25) { return '15 tot 25 s' } elseif ($d -le 35) { return '25 tot 35 s' } elseif ($d -le 45) { return '35 tot 45 s' } elseif ($d -le 60) { return '45 tot 60 s' } else { return 'langer dan 60 s' }
     }
     if ($d -lt 30) { return 'korter dan 30 s' } elseif ($d -lt 45) { return '30 tot 45 s' } elseif ($d -le 60) { return '45 tot 60 s' } elseif ($d -le 90) { return '60 tot 90 s' } else { return 'langer dan 90 s' }
 }
@@ -3241,7 +3241,7 @@ function Format-Geleerd($g) {
     }
     $wat = $(if ($prof.Clips) { 'clips' } else { 'video''s' })
     $l = $g.lengte
-    if ($l.beste -and $prof.Clips) { $regels.Add(('Lengte: clips van {0} houden kijkers het best vast ({1}%). Pas de maximale lengte aan als dat nodig is.' -f $l.beste, $l.groepen[$l.beste].bleef)) }
+    if ($l.beste -and $prof.Clips) { $regels.Add(('Lengte: clips van {0} houden kijkers het best vast ({1}%). De langste clip stel je in bij Viraal > Clip-recept.' -f $l.beste, $l.groepen[$l.beste].bleef)) }
     elseif ($l.beste) { $regels.Add(('Lengte: video''s van {0} houden kijkers het best vast ({1}%). Maak je volgende video''s ongeveer zo lang.' -f $l.beste, $l.groepen[$l.beste].bleef)) }
     elseif (-not $prof.Clips) { $regels.Add(('Lengte: nog te weinig {0} om lengtes te vergelijken (nodig: {1} per lengte, bij minstens 2 lengtes).' -f $wat, $l.nodig)) }
     $ht = $g.hashtags

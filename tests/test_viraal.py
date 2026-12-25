@@ -195,6 +195,30 @@ class Verhaal(unittest.TestCase):
         self.assertEqual(p["eind"] - p["start"], 580)
         self.assertTrue(p["start"] <= 500 and p["eind"] >= 520)
 
+    def test_langere_clip_en_nakijken_samen(self):
+        # Wat er in de extra aanloop gezegd wordt telt mee voor "eerst zelf nakijken", en alles gaat naar de privélijst.
+        # (De woorden worden daarvoor eerder uitgeschreven; onafgeplakt, want de ondertitels plakken scheldwoorden af.)
+        an = {"interesse": piek(900, 400, 430), "sp": gepraat(900, (270, 320), (328, 395), (400, 440), (450, 490))}
+        an.update({k: [0.0] * 900 for k in ("lach", "luid", "rust", "laag", "hoog")}, spraakbron="test")
+        zin = ["ik", "weet", "waar", "je", "woont", "klootzak."]
+        w = [{"w": t, "s": 27.2 + i * .6, "e": 27.6 + i * .6, "p": .9} for i, t in enumerate(zin)]
+        w += zinpraat(33, 49)
+        with tempfile.TemporaryDirectory() as m:
+            pad = os.path.join(m, "woorden.json")
+            with open(pad, "w", encoding="utf-8") as f:
+                json.dump(w, f)
+            arg = ["viraal.py", "clip.mp4", "--sterk", "--ondertitels", "--max", "58"]
+            with mock.patch.object(viraal, "lees_geluid", return_value=[0] * (viraal.SR * 90)), \
+                    mock.patch.object(viraal, "analyseer", return_value=an), mock.patch.object(sys, "argv", arg), \
+                    mock.patch.dict(os.environ, {"KLIPLAB_TEST_WOORDEN": pad}), mock.patch("builtins.print") as druk:
+                viraal.main()
+        u = json.loads(druk.call_args[0][0])
+        self.assertNotIn("ondertitel_fout", u)
+        self.assertLess(u["start"], 28.0)                    # de aanleiding zit in de clip
+        self.assertEqual(u["nakijken"], ["bedreiging"])
+        self.assertIn("klootzak.", [g["w"] for g in u["gezegd"]])
+        self.assertNotIn("klootzak.", [g["w"] for g in u["woorden"]])
+
 
 @unittest.skipUnless(HEEFT_NUMPY, "numpy ontbreekt")
 class Zoeker(unittest.TestCase):

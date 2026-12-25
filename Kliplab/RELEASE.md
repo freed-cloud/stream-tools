@@ -14,6 +14,8 @@
 - *Kliplab zegt het zelf als er een dag niets gepost is*, met de reden: op Overzicht en een keer per dag op je telefoon (als meldingen aan staan).
 - *Afgekeurd blijft afgekeurd*, ook als je Clips keuren op je telefoon daarna uitzet.
 - *Titel of tekst veranderd?* Dan zie je dat ook op je telefoon, en je keuzes blijven staan als je keuren uit en weer aan zet.
+- *Clips zo lang als het moment nodig heeft:* loopt het gesprek rond een lach of gil door, dan gaan de aanleiding en de reactie mee. Is het eromheen stil, dan blijft de clip kort. De langste clip kies je bij *Viraal > Clip-recept*: 35, 45 of 60 seconden (standaard 60). Geldt voor nieuwe streams.
+- *Cijfers per lengte:* clips van 35 tot 45 en van 45 tot 60 seconden tellen nu apart, zodat je ziet of langer ook beter werkt.
 - *Hookteksten (met een Claude-sleutel):* Claude bedenkt er per clip meer, kraakt ze af als een kritische kijker en kiest de beste. Bij *Instellingen > Onderhoud > Reacties van kijkers* zet je hoe je kijkers praten.
 - *Beeld op Overzicht:* nieuwe clips tonen meteen een scherp beeld. Tot nu toe mislukte dat bij elke nieuwe clip en stond er eerst "Geen voorbeeld".
 - *Opgeknapt:* het afspeelknopje valt niet meer over het label van een clip, het oude losse posten-venster opent nu gewoon Kliplab, de link naar de telefoonapp is die van de QR-code, en de opnamemap uit OBS staat er zonder dubbele backslashes.

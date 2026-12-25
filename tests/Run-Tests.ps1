@@ -874,7 +874,7 @@ Check ($tl -match 'Soort hooktekst:' -and $tl -match 'Zoom op het hoogtepunt:' -
 Check ($tl -match 'Wat Kliplab hiervan leert' -and $tl -match 'de soort "vraag" houdt kijkers het best vast' -and $tl -match 'clips met zoom houden kijkers beter vast') 'cijfers: wat Kliplab leert, in gewone taal'
 $tw = @(Format-Geleerd $g2) -join ' '
 Check ($tw -match 'wisselt nog tussen 4 soorten' -and $tw -match 'nog te weinig clips om te vergelijken') "nog niets geleerd: uitleg wat nodig is"
-Check ((Get-Lengtegroep 12) -eq 'korter dan 15 s' -and (Get-Lengtegroep 35) -eq '25 tot 35 s' -and (Get-Lengtegroep 40) -eq 'langer dan 35 s') 'lengtegroepen'
+Check ((Get-Lengtegroep 12) -eq 'korter dan 15 s' -and (Get-Lengtegroep 35) -eq '25 tot 35 s' -and (Get-Lengtegroep 40) -eq '35 tot 45 s' -and (Get-Lengtegroep 58) -eq '45 tot 60 s' -and (Get-Lengtegroep 61) -eq 'langer dan 60 s') 'lengtegroepen: ook voor clips tot 60 seconden'
 "== Leren van populaire Shorts (nep-YouTube)"
 Check ((ConvertFrom-IsoDuur 'PT45S') -eq 45 -and (ConvertFrom-IsoDuur 'PT1M5S') -eq 65 -and (ConvertFrom-IsoDuur 'PT1H') -eq 3600 -and (ConvertFrom-IsoDuur 'onzin') -eq -1) 'lengte uit YouTube (PT1M5S) omrekenen'
 $tgRows = @($lr) + @(1..3 | % { [pscustomobject]@{ Game = 'Arma Reforger' } }) + @([pscustomobject]@{ Game = '' })
