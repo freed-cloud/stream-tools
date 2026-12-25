@@ -192,6 +192,7 @@ def _eind_bij_pauze(sp, doel, lo, hi, n):
 GAT_PRAAT = 20        # tot 2 s stil: hetzelfde gesprek loopt nog door
 GAT_REACTIE = 30      # tot 3 s stil als er daarna weer gelachen of geroepen wordt
 AANLOOP = 150         # hoogstens 15 s praten voor het moment (de aanleiding)
+AANLOOP_MAX = 200     # ook met eerdere lachjes erin: het hoogtepunt komt binnen 20 s, anders haken kijkers af
 NASLEEP = 100         # hoogstens 10 s praten na het laatste lachen of roepen (de reactie)
 RUSTIG_MAX = 350      # een clip zonder hoogtepunt blijft 35 s, tenzij het gesprek goed is (verleng_gesprek)
 
@@ -227,13 +228,14 @@ def verhaal_na(interesse, sp, eind, anker, drempel):
 def verhaal_voor(interesse, sp, start, anker, drempel):
     """Het nieuwe begin: de aanleiding, zolang er zonder lange stilte naar het moment toe gepraat wordt."""
     nieuw = pos = start
+    grens = anker - AANLOOP_MAX
     for b, e in reversed(_praatblokken(sp, 0, start)):
         levendig = max(interesse[b:e]) >= drempel
         if pos - e > (GAT_REACTIE if levendig else GAT_PRAAT) or anker - e > AANLOOP:
             break
         if levendig:
             anker = min(k for k in range(b, e) if interesse[k] >= drempel)
-        if anker - b > AANLOOP:
+        if anker - b > AANLOOP or b < grens:
             break
         pos = b
         nieuw = max(0, b - 2)

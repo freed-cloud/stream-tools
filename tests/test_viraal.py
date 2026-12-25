@@ -167,6 +167,7 @@ class Verhaal(unittest.TestCase):
             self.assertLessEqual(viraal._lengte(p), grens, p)
             self.assertGreaterEqual(viraal._lengte(p), grens - 30, p)
             self.assertTrue(p["start"] < p["piek"] < p["eind"], p)
+            self.assertLessEqual(p["begin_moment"] - p["start"], viraal.AANLOOP_MAX + 2, p)
 
     def test_zinnen_heel_en_antwoord_mee(self):
         w = zinpraat(10.0, 20.0) + [{"w": x, "s": 20.5 + i * .4, "e": 20.8 + i * .4, "p": .9} for i, x in
