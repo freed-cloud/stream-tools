@@ -3299,6 +3299,14 @@ $script:chkSterk = Nieuw-Vinkje 'Sterke start: de clip begint bij de actie (bij 
 [void](Regel $kInstViraal $chkSterk)
 $script:chkHook = Nieuw-Vinkje 'Hooktekst groot in beeld in de eerste 3 seconden (met een Claude-sleutel bedacht door Claude, anders de titel)' $cTekst
 [void](Regel $kInstViraal $chkHook)
+$script:chkOnder = Nieuw-Vinkje 'Ondertitels in beeld, woord voor woord (op deze pc, eenmalig ongeveer 0,5 GB download)' $cTekst
+[void](Regel $kInstViraal $chkOnder)
+$script:chkZoom = Nieuw-Vinkje 'Auto-zoom: op het hoogtepunt zoomt het spelbeeld even in (1 van de 5 clips zonder, om te vergelijken)' $cTekst
+[void](Regel $kInstViraal $chkZoom)
+$script:chkStiltes = Nieuw-Vinkje 'Dode stukken eruit: een lange stilte waarin ook het beeld stilstaat wordt uit de clip geknipt' $cTekst
+[void](Regel $kInstViraal $chkStiltes)
+$script:chkPro = Nieuw-Vinkje 'Pro-bewerking bij elke nieuwe clip: webcam-zoom op je reactie, glijdende zooms, geluidseffecten, voortgangsbalk (anders alleen via Clips > Aanpassen)' $cTekst
+[void](Regel $kInstViraal $chkPro)
 # Echte reacties van kijkers: Claude gebruikt hun woorden in de hooktekst (Lees-KijkersReacties in maak-staand.ps1).
 function Open-KijkersReacties {
     $p = Join-Path $cfgMap 'kijkersreacties.txt'
@@ -3314,14 +3322,6 @@ function Open-KijkersReacties {
     } catch { Meld ('Het bestand met reacties openen lukte niet: ' + $_.Exception.Message) }
 }
 [void](Regel $kInstViraal (Knoppenrij @((Knop 'Reacties van kijkers' 'gewoon' { Open-KijkersReacties }))))
-$script:chkOnder = Nieuw-Vinkje 'Ondertitels in beeld, woord voor woord (op deze pc, eenmalig ongeveer 0,5 GB download)' $cTekst
-[void](Regel $kInstViraal $chkOnder)
-$script:chkZoom = Nieuw-Vinkje 'Auto-zoom: op het hoogtepunt zoomt het spelbeeld even in (1 van de 5 clips zonder, om te vergelijken)' $cTekst
-[void](Regel $kInstViraal $chkZoom)
-$script:chkStiltes = Nieuw-Vinkje 'Dode stukken eruit: een lange stilte waarin ook het beeld stilstaat wordt uit de clip geknipt' $cTekst
-[void](Regel $kInstViraal $chkStiltes)
-$script:chkPro = Nieuw-Vinkje 'Pro-bewerking bij elke nieuwe clip: webcam-zoom op je reactie, glijdende zooms, geluidseffecten, voortgangsbalk (anders alleen via Clips > Aanpassen)' $cTekst
-[void](Regel $kInstViraal $chkPro)
 # Clipstijl: hoe de staande clips eruitzien (technieken van grote gaming-clipaccounts, maak-staand.ps1).
 [void](Regel $kInstViraal (Label-Maak 'Clipstijl' $fKlein $cZacht))
 $script:StijlKeuzes = [ordered]@{

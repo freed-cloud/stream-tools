@@ -1877,13 +1877,13 @@ foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $M
     $twitch = Twitch-MomentTijd $clip $mi $plan $piekOrig ([double]$a.Duur)
     $info = [ordered]@{
         versie = 2; naam = $n; soort = $soort; score = $score; label = $label; hook = $hook
+        hookkritiek = $(if ($kritiek -and $hook -eq $kritiek.Hook) { $kritiek.Kritiek } else { '' }); hookwaarom = $(if ($kritiek -and $hook -eq $kritiek.Hook) { $kritiek.Waarom } else { '' })
         hooksoort = $(if ($hook -and $assNaam) { $hookSoort } else { '' }); zoom = @($plan.Zoom).Count; edits = @($edits); game = $game; stijl = $stijlNaam; pro = $pro; freeze = $(if ($plan.Bevries) { [double]$plan.Bevries[0] } else { $null }); geknipt = [Math]::Round($geknipt, 1)
         teaser = [bool]$plan.Teaser; ondertitels = ([bool]$assNaam -and $woorden.Count -gt 0); duur = [Math]::Round($nieuweDuur, 1)
         claude = $(if ($oordeel -and $null -ne $oordeel.viraal) { [string]$oordeel.viraal } else { '' })
         grappig = $(if ($oordeel -and $oordeel.PSObject.Properties.Name -contains 'grappig') { [string]$oordeel.grappig } else { '' })
         waarom = $(if ($oordeel) { [string]$oordeel.waarom } else { '' })
         gesprek = $(if ($gesprek -ge 0) { [string][Math]::Round($gesprek) } else { '' }); conclusie = $conclusie
-        hookkritiek = $(if ($kritiek -and $hook -eq $kritiek.Hook) { $kritiek.Kritiek } else { '' }); hookwaarom = $(if ($kritiek -and $hook -eq $kritiek.Hook) { $kritiek.Waarom } else { '' })
         keuze = $(if ($vi) { [string]$vi.keuze } else { '' }); gemaakt = (Get-Date).ToString('yyyy-MM-dd HH:mm', $inv); kliplab = (Get-KliplabVersie)
         twitch = $twitch
         rustig = [bool]$rustig; telefoon = $telKeuze; ronde = $telRonde
