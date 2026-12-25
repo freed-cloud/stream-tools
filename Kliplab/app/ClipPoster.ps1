@@ -22,13 +22,14 @@
 # Opstarten zonder venster (voor de Windows-taak):  ClipPoster.ps1 -Auto
 # Alleen kijken wat er gepost zou worden:              ClipPoster.ps1 -Auto -Proef
 # Voor een extra kanaal:                              ClipPoster.ps1 -Auto -Kanaal <naam>
+# Alleen kijken of het posten stilstaat (clip-hulp):  ClipPoster.ps1 -Bewaak
 
-param([switch]$Auto, [switch]$Proef, [switch]$GeenVenster, [switch]$AlsModule, [string]$Kanaal = '')
+param([switch]$Auto, [switch]$Bewaak, [switch]$Proef, [switch]$GeenVenster, [switch]$AlsModule, [string]$Kanaal = '')
 
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 } catch { }
-$script:HasGui = -not ($Auto -or $GeenVenster)
+$script:HasGui = -not ($Auto -or $Bewaak -or $GeenVenster)
 if ($script:HasGui) {
     Add-Type -AssemblyName System.Windows.Forms
     Add-Type -AssemblyName System.Drawing
@@ -1037,6 +1038,62 @@ function Set-PostenZonderKeuren {
     Write-Log 'Clips keuren op je telefoon: posten gaat door zonder goedkeuring (gekozen op Overzicht).'
 }
 
+# ---------------------------------------------------------------- staat het posten stil?
+# Automatisch posten staat aan en er liggen clips klaar, maar er is al een dag niets op YouTube of Instagram gezet.
+# Dan moet Kliplab dat zelf zeggen, met de reden, ook als de Windows-taak helemaal niet meer draait.
+# Zwakke en afgekeurde clips tellen niet mee: die houdt Kliplab met opzet tegen.
+function Get-LaatstGepost {
+    $laatst = $null; $d = [datetime]::MinValue
+    foreach ($s in $script:Done.Values) {
+        foreach ($n in 'datum', 'instaDatum') {
+            $t = ([string]$s.$n).Trim(); if ($t.Length -lt 16) { continue }
+            if ([datetime]::TryParseExact($t.Substring(0, 16), 'yyyy-MM-dd HH:mm', [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::None, [ref]$d)) {
+                if ($null -eq $laatst -or $d -gt $laatst) { $laatst = $d }
+            }
+        }
+    }
+    return $laatst
+}
+# Geeft $null als alles loopt, anders de uren, de reden (Soort) en een zin voor het venster en de telefoon.
+function Get-Stilstand($all, $q, [datetime]$nu = (Get-Date)) {
+    $laatst = Get-LaatstGepost
+    if ($null -eq $laatst) { return $null }                       # nog nooit gepost: niets om mee te vergelijken
+    $keur = @($all | Where-Object { -not $_.Gepost -and [string]$_.Probleem -eq 'wacht op je goedkeuring' })
+    $game = @($all | Where-Object { -not $_.Gepost -and [string]$_.Probleem -like 'game onbekend*' })
+    $mis  = @($all | Where-Object { -not $_.Gepost -and [string]$_.Probleem -eq 'upload 3 keer mislukt' })
+    $wacht = @(@($q) + $keur + $game + $mis | Where-Object { $_ })
+    if (-not $wacht.Count) { return $null }
+    # Pas tellen vanaf het moment dat er iets klaarlag. Met een posttijd per dag zit er al 24 uur tussen twee posts.
+    $sinds = @($wacht | ForEach-Object { [datetime]$_.Toegevoegd } | Sort-Object)[0]
+    if ($sinds -lt $laatst) { $sinds = $laatst }
+    $grens = $(if (@($script:Cfg.Tijden).Count -ge 2) { 24 } else { 26 })
+    if (($nu - $sinds).TotalHours -lt $grens) { return $null }
+    if (-not (Get-AutoTask)) { return $null }                     # automatisch posten staat uit: dat heb je zelf gekozen
+    if ($script:Cfg.AutoGepauzeerd) { $soort = 'pauze'; $reden = 'Posten staat op pauze: ' + [string]$script:Cfg.AutoReden }
+    elseif (@($q).Count) { $soort = 'taak'; $reden = ('Er staan {0} clip(s) in de wachtrij, maar het posten lukt niet of start niet. Open Kliplab en kijk bij Clips onderaan wat de laatste melding was.' -f @($q).Count) }
+    elseif ($keur.Count) { $soort = 'keuren'; $reden = Get-KeurWachtTekst $keur.Count }
+    elseif ($game.Count) { $soort = 'game'; $reden = (Get-GeenGameTekst $all).Trim() }
+    else { $soort = 'mislukt'; $reden = ('{0} clip(s) zijn 3 keer niet gelukt. Je vindt ze bij Clips > Overgeslagen.' -f $mis.Count) }
+    return [pscustomobject]@{ Laatst = $laatst; Uren = [int][math]::Floor(($nu - $laatst).TotalHours); Soort = $soort; Reden = $reden
+        Tekst = ('Er is sinds {0} om {1} niets gepost. {2}' -f (Format-NlDatum $laatst), $laatst.ToString('HH:mm', [Globalization.CultureInfo]::InvariantCulture), $reden) }
+}
+# Een keer per dag een melding op de telefoon. De datum staat in een eigen bestandje, niet in config.json: deze controle
+# draait los naast het venster en mag nooit een net gewijzigde instelling terugzetten.
+function Get-StilGemeld { try { return ([IO.File]::ReadAllText((Join-Path $script:AppDir 'stilstand-gemeld.txt'))).Trim() } catch { return '' } }
+function Invoke-Stilstand([datetime]$nu = (Get-Date)) {
+    Reload-Cfg; Reload-State
+    $vandaag = $nu.ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)
+    # Vandaag al gemeld, hier of bij een lege wachtrij (Invoke-AutoPost)? Dan niet nog eens.
+    if ((Get-StilGemeld) -eq $vandaag -or [string]$script:Cfg.LeegGemeld -eq $vandaag) { return $null }
+    $all = @(Get-AllClips); $st = Get-Stilstand $all @(Get-Queue $all) $nu
+    if (-not $st) { return $null }
+    $gelukt = Send-PhoneCore ($Merk + ': er wordt niets gepost') $st.Tekst 'high'
+    if ($script:Cfg.NtfyTopic -and -not $gelukt) { return $st }    # geen internet: over een uur opnieuw proberen
+    Write-Log ('Posten staat stil. ' + $st.Tekst)
+    [IO.File]::WriteAllText((Join-Path $script:AppDir 'stilstand-gemeld.txt'), $vandaag)
+    return $st
+}
+
 # De regels van de soort kanaal op een clip toepassen. Harde regels: de clip gaat niet vanzelf online en staat
 # bij Overgeslagen met de reden erbij (met de hand posten kan nog, na een vraag).
 function Set-KanaalRegels($c, $p) {
@@ -1177,6 +1234,8 @@ function Get-Checks($all) {
     if (-not (Test-Path -LiteralPath $SocialsDir)) { $msgs.Add(('De map met clips bestaat niet: {0}. Kliplab ziet daardoor geen clips. Kies de goede map bij Instellingen > Mappen en programma''s.' -f $SocialsDir)) }
     # Een oudere Kliplab kan verklaren waarom een clip niet doet wat je verwacht (gezet door Stream-app.ps1).
     if ([string]$script:UpdateRegel) { $msgs.Add([string]$script:UpdateRegel) }
+    $stil = Get-Stilstand $all @(Get-Queue $all)
+    if ($stil -and $stil.Soort -ne 'keuren') { $msgs.Add($stil.Tekst) }
     $kw = Get-KeurWacht $all
     if ($kw) { $msgs.Add((Get-KeurWachtTekst $kw)) }
     # Volgorde in Vandaag posten: oplopende nummers moeten ook oud-naar-nieuw zijn.
@@ -2397,7 +2456,7 @@ function Invoke-AutoPost {
         $leeg = $(if ($wachtTel) { 'Er wordt niets gepost. ' + (Get-KeurWachtTekst $wachtTel) } else { 'Er staan geen clips meer klaar om te posten. Zet nieuwe clips klaar.' }) + $extraZwak
         Write-Log $leeg
         $vandaag = Get-Date -Format 'yyyy-MM-dd'
-        if ([string]$script:Cfg.LeegGemeld -ne $vandaag) { Send-Phone ($Merk + ': ' + $kop) $leeg 'high'; Set-Prop $script:Cfg 'LeegGemeld' $vandaag; Save-Cfg }
+        if ([string]$script:Cfg.LeegGemeld -ne $vandaag -and (Get-StilGemeld) -ne $vandaag) { Send-Phone ($Merk + ': ' + $kop) $leeg 'high'; Set-Prop $script:Cfg 'LeegGemeld' $vandaag; Save-Cfg }
         # Ook zonder nieuwe clip: een eerder mislukte Instagram-post nog een keer proberen.
         if (-not $Proef -and (Enter-UploadLock)) { try { Invoke-InstaHerkansing (Get-Koppeling $InstaFile) '' } finally { Exit-UploadLock } }
         return
@@ -3404,6 +3463,7 @@ function Get-NextTikTokSlot {
 }
 
 if ($Auto) { Invoke-AutoPost; return }
+if ($Bewaak) { [void](Invoke-Stilstand); return }
 if ($GeenVenster) { return }   # alleen de functies laden (voor testen)
 
 # ---------------------------------------------------------------- venster

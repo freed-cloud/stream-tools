@@ -395,6 +395,28 @@ function Volg-Update {
         -Headers @{ Title = 'Kliplab: nieuwe versie'; Tags = 'arrow_up' } -ContentType 'text/plain; charset=utf-8' | Out-Null
 }
 
+# Staat het posten stil? ClipPoster.ps1 -Bewaak kijkt dat na en stuurt hooguit een keer per dag een melding. De clip-hulp
+# start hem, want als de Windows-taak zelf niet meer draait, zegt die ook niets. Pas een uur na het opstarten (of nadat de
+# pc uit de slaapstand komt): dan heeft de taak eerst de kans gehad om een gemiste posttijd in te halen.
+$script:bewaakVolgende = (Get-Date).AddMinutes(60); $script:bewaakRonde = Get-Date
+function Volg-Stilstand {
+    $nu = Get-Date
+    if (($nu - $script:bewaakRonde).TotalMinutes -gt 30 -and $script:bewaakVolgende -lt $nu.AddMinutes(60)) { $script:bewaakVolgende = $nu.AddMinutes(60) }
+    $script:bewaakRonde = $nu
+    if ($nu -lt $script:bewaakVolgende) { return }
+    $script:bewaakVolgende = $nu.AddMinutes(60)
+    $poster = Join-Path $PSScriptRoot 'ClipPoster.ps1'
+    $basis = Kliplab-Gegevensmap 'Posten' 'ClipPoster'
+    if (-not (Test-Path -LiteralPath (Join-Path $basis 'config.json'))) { return }      # posten is nog niet ingesteld
+    $kanalen = @('') + @(Get-ChildItem -LiteralPath (Join-Path $basis 'Kanalen') -Directory -ErrorAction SilentlyContinue |
+        Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName 'config.json') } | ForEach-Object { $_.Name })
+    foreach ($k in $kanalen) {
+        $a = '-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "{0}" -Bewaak' -f $poster
+        if ($k) { $a += ' -Kanaal "' + $k + '"' }
+        Start-Process -FilePath 'powershell.exe' -ArgumentList $a -WindowStyle Hidden
+    }
+}
+
 function Herken-Games {
     # Clips zonder game (geen #gta6 enz. in de tekst) worden niet gepost. Kliplab vult de game per stream aan
     # (game-herkenning.ps1). Weet hij de game van een stream niet, dan een keer een melding op de telefoon.
@@ -475,6 +497,7 @@ while ($true) {
     try { Volg-Twitch } catch { Zeg ('Fout bij Twitch: ' + $_.Exception.Message) }
     try { Volg-Telefoon } catch { Zeg ('Fout bij clips keuren op je telefoon: ' + $_.Exception.Message) }
     try { Volg-Update } catch { Zeg ('Fout bij zoeken naar een nieuwe versie: ' + $_.Exception.Message) }
+    try { Volg-Stilstand } catch { Zeg ('Fout bij kijken of het posten stilstaat: ' + $_.Exception.Message) }
     try { Herken-Games } catch { Zeg ('Fout bij game herkennen: ' + $_.Exception.Message) }
     Start-Sleep -Seconds 60
 }
