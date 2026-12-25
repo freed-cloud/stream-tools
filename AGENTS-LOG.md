@@ -244,3 +244,14 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 - Kliplab: niet aan de code gewerkt.
 - Pc: bereikbaar, maar er waren geen mappen gekoppeld. Niet nodig voor deze run.
 - Volgende beurt: Kliplab, daarna een agent (Wekelijks streamplan of Socials).
+
+## 2026-12-25 (run 11:09)
+
+- Project: Kliplab, branch `claude/verbeter-20261225-11`. Bouwt verder op pull request #67.
+- Gevonden: veranderde de titel of tekst van een clip op de pc, dan bleef op de telefoon de oude staan. Je keurde dan iets anders dan er gepost wordt. Dat geldt ook voor de titels die #67 herstelt.
+- Gevonden: na keuren uit en weer aan stonden goedgekeurde en afgekeurde clips op de telefoon weer bij Keuren.
+- Veranderd: titel, tekst, game en score worden apart bijgewerkt, de open app laat ze meteen zien, en keuzes komen goed terug na uit en aan.
+- Pc: de clipsmap was na een vraag om toegang te lezen (alleen lezen). De nieuwste clips zijn van 24 december, van vandaag staan er geen.
+- Open pull requests nagekeken: #67 en #68 zitten helemaal in #69.
+- Agents: deze run geen agent aangepast. Volgende beurt: een agent (Wekelijks streamplan of Socials).
+- Kon niet: Kliplab of git op de pc draaien (geen opdrachtregel).
