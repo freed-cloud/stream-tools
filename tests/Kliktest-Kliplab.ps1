@@ -609,6 +609,15 @@ try {
         if (-not $lKeurWacht.Visible -or -not $rijKeurWacht.Visible -or $lblHeld.Text -ne 'Er wordt niets gepost.') { $script:klikFouten.Add('Overzicht zegt niet dat alles op goedkeuring wacht: ' + $lblHeld.Text) }
         else { $script:klikRegels.Add('KEUREN     Overzicht: ' + $lKeurWacht.Text) }
     }
+    # Staat het posten om een andere reden al een dag stil, dan staat dat er ook, zonder de keurknoppen. (Nep: posten op pauze.)
+    & { function Get-KeurWacht($all) { return 0 }
+        function Get-Stilstand($all, $q, $nu) { return [pscustomobject]@{ Uren = 30; Soort = 'pauze'; Tekst = 'Er is sinds 24 december 2026 om 10:50 niets gepost. Posten staat op pauze: test' } }
+        Ververs-Wachtrij -Nu; [System.Windows.Forms.Application]::DoEvents(); Bewaar-Scherm 'kliplab-posten-staat-stil'
+        if (-not $lKeurWacht.Visible -or $rijKeurWacht.Visible -or $lblHeld.Text -ne 'Er wordt niets gepost.' -or $lKeurWacht.Text -notmatch 'op pauze') { $script:klikFouten.Add('Overzicht zegt niet dat het posten stilstaat: ' + $lblHeld.Text + ' / ' + $lKeurWacht.Text) }
+        else { $script:klikRegels.Add('STILSTAND  Overzicht: ' + $lKeurWacht.Text) }
+    }
+    Ververs-Wachtrij -Nu; [System.Windows.Forms.Application]::DoEvents()
+    if ($lKeurWacht.Text -match 'op pauze: test' -and $lKeurWacht.Visible) { $script:klikFouten.Add('Overzicht: de stilstandmelding blijft staan nadat het posten weer loopt') }
     Toon-Pagina 'Posten'
     $cmbBeeld.SelectedIndex = 4; [System.Windows.Forms.Application]::DoEvents()
     $nKeur = $lvPost.Items.Count

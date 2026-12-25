@@ -2992,5 +2992,90 @@ Check ($bron -match "'Alles', 'Te keuren'\)" -and $bron -match '4 \{ \$script:Sh
 $chBron = Get-Content -Raw -LiteralPath (Join-Path $repo 'Kliplab/app/clip-hulp.ps1')
 Check ($chBron -match "telefoon\.ps1" -and $chBron -match 'try \{ Volg-Telefoon \}') 'de clip-hulp houdt de telefoon elke minuut bij'
 
+"=================== De hele route: van nieuwe clip tot gepost, en melden als het stilstaat ==================="
+# Op 21 tot en met 24 december 2026 ging er bij de gebruiker niets online. Elke losse knop werkte en alle tests waren groen,
+# maar niemand keek of er aan het eind van de rit iets gepost werd. Deze test loopt de route af, met een telefoon.json van
+# een oudere versie (1.21 tot 1.23.1): daarin stond "Pas posten nadat ik een clip heb goedgekeurd" standaard aan.
+$env:CLIPPOSTER_TESTROOT = New-TestRoot 'clipposter-test-route'
+. $src -GeenVenster
+function Get-AutoTask { if ($script:rtTaak) { return 'taak' } else { return $null } }     # geen echte Windows-taak nodig
+$script:rtTaak = $true
+$script:Cfg.NtfyTopic = 'test'; $script:Cfg.Tijden = @('12:07', '16:04', '19:06', '21:03'); $script:Cfg.MinScore = 0; Save-Cfg
+New-Item -ItemType Directory -Force $script:TelefoonMap | Out-Null
+([ordered]@{ Aan = $true; VoorPosten = $true; Map = $SocialsDir; Clips = @{}; Keuzes = @() } | ConvertTo-Json -Depth 5) | Set-Content -LiteralPath (Telefoon-Pad $script:TelefoonMap) -Encoding UTF8
+$rtHulp = Join-Path $env:CLIPPOSTER_TESTROOT 'Hulp'
+$rtNu = Get-Date
+function Zet-RouteClip([string]$naam, [double]$urenOud) {
+    $m = Join-Path $SocialsDir ($naam + ' - staand.mp4')
+    [IO.File]::WriteAllBytes($m, [byte[]](1..200)); [IO.File]::WriteAllText((Join-Path $SocialsDir ($naam + ' - tekst.txt')), ("Papa pakt de basis in zijn eentje`n`n#armareforger #playingparentsnl"))
+    [IO.File]::WriteAllText((Join-Path $SocialsDir ($naam + ' - info.json')), '{"score":80,"label":"Goed"}')
+    (Get-Item -LiteralPath $m).LastWriteTime = $rtNu.AddHours(-$urenOud)
+}
+$rtA = 'Kliplab 2026-12-24 20-00-00 moment 01'; $rtB = 'Kliplab 2026-12-24 20-00-00 moment 02'; $rtC = 'Kliplab 2026-12-24 20-00-00 moment 03'
+$rtKA = '2026-12-24 20-00-00 m01'; $rtKB = '2026-12-24 20-00-00 m02'; $rtKC = '2026-12-24 20-00-00 m03'
+Zet-RouteClip $rtA 30; Zet-RouteClip $rtB 30; Zet-RouteClip $rtC 30
+# Laatste post: 72 uur geleden
+Reload-State; $rtS = Get-State '2026-11-08 20-14-16'; $rtS.datum = $rtNu.AddHours(-72).ToString('yyyy-MM-dd HH:mm'); Save-Status
+
+"== Alles wacht op keuring"
+$rtAll = @(Get-AllClips); $rtQ = @(Get-Queue $rtAll)
+Check (@($rtQ | ? Bron -eq 'Socials').Count -eq 0 -and @($rtAll | ? { $_.Key -in $rtKA, $rtKB, $rtKC -and $_.Probleem -eq 'wacht op je goedkeuring' }).Count -eq 3) 'oude instelling: nieuwe clips wachten op keuring en staan niet in de wachtrij'
+$rtKeur = @($rtAll | ? { -not $_.Gepost -and $_.Probleem -eq 'wacht op je goedkeuring' })
+$rtSt = Get-Stilstand $rtKeur @() $rtNu
+Check ($rtSt -and $rtSt.Soort -eq 'keuren' -and $rtSt.Uren -eq 72 -and $rtSt.Tekst -match '^Er is sinds .+ niets gepost\. \d+ clip\(s\) wachten op je goedkeuring') "stilstand met reden: $($rtSt.Tekst)"
+
+"== Keuren op de pc en op de telefoon, dan posten"
+[void](Telefoon-PcKeuze $script:TelefoonMap $SocialsDir $rtHulp $rtA 'goed')
+# De telefoon: dezelfde verwerking als bij een keuze die van de server komt (de server zelf is hierboven getest).
+$rtT = Telefoon-Lees $script:TelefoonMap; [void](Telefoon-VoerUit $rtT $rtB 'goed' 'op' $SocialsDir $rtHulp); [void](Telefoon-VoerUit $rtT $rtC 'afkeuren' '' $SocialsDir $rtHulp); Telefoon-Bewaar $script:TelefoonMap $rtT
+$rtQ = @((Get-Queue (Get-AllClips)).Key)
+Check ($rtQ -contains $rtKA) 'op de pc goedgekeurd: in de wachtrij'
+Check ($rtQ -contains $rtKB) 'op de telefoon goedgekeurd: in de wachtrij'
+Check ($rtQ -notcontains $rtKC) 'afgekeurd: niet in de wachtrij'
+$null = Complete-Upload $rtKA 'Arma Reforger' 'OK|route1|public|UC0EU7Am-oiUnpg_yv9FHJkQ|playingparentsnl'     # nep-upload
+$rtAll = @(Get-AllClips); $rtQ = @(Get-Queue $rtAll)
+Check (@($rtAll | ? Key -eq $rtKA)[0].Gepost -and $rtQ.Key -notcontains $rtKA -and $rtQ.Key -contains $rtKB) 'na de (nep-)upload: gepost, uit de wachtrij, de volgende blijft staan'
+Check ($null -eq (Get-Stilstand $rtAll $rtQ (Get-Date))) 'net gepost: geen stilstand'
+
+"== Stilstand: wanneer wel en niet"
+Reload-State; (Get-State $rtKA).datum = $rtNu.AddHours(-23).ToString('yyyy-MM-dd HH:mm'); Save-Status
+Check ($null -eq (Get-Stilstand $rtAll $rtQ $rtNu)) '23 uur geleden gepost: nog geen melding'
+(Get-State $rtKA).datum = $rtNu.AddHours(-25).ToString('yyyy-MM-dd HH:mm'); Save-Status
+$rtSt = Get-Stilstand $rtAll $rtQ $rtNu
+Check ($rtSt -and $rtSt.Soort -eq 'taak') "25 uur, clips in de wachtrij: $($rtSt.Tekst)"
+$rtVers = @([pscustomobject]@{ Gepost = $false; Probleem = ''; Toegevoegd = $rtNu.AddHours(-2) })
+Check ($null -eq (Get-Stilstand $rtVers $rtVers $rtNu)) 'de enige clip is 2 uur oud: geen vals alarm na een rustige week'
+$rtGame = @([pscustomobject]@{ Gepost = $false; Probleem = 'game onbekend (geen #gta6 in de tekst)'; Toegevoegd = $rtNu.AddHours(-60) })
+$rtFout = @([pscustomobject]@{ Gepost = $false; Probleem = 'upload 3 keer mislukt'; Toegevoegd = $rtNu.AddHours(-60) })
+$rtAf = @([pscustomobject]@{ Gepost = $false; Probleem = 'afgekeurd bij het keuren'; Toegevoegd = $rtNu.AddHours(-60) })
+Check ((Get-Stilstand $rtGame @() $rtNu).Soort -eq 'game' -and (Get-Stilstand $rtFout @() $rtNu).Soort -eq 'mislukt') 'ook bij een onbekende game en bij mislukte uploads'
+Check ($null -eq (Get-Stilstand $rtAf @() $rtNu)) 'alleen afgekeurde clips: geen melding, dat is met opzet'
+$script:Cfg.Tijden = @('19:06')
+Check ($null -eq (Get-Stilstand $rtAll $rtQ $rtNu)) 'een posttijd per dag: 25 uur is nog geen stilstand'
+$script:Cfg.Tijden = @('12:07', '16:04', '19:06', '21:03'); $script:rtTaak = $false
+Check ($null -eq (Get-Stilstand $rtAll $rtQ $rtNu)) 'automatisch posten staat uit: geen melding'
+$script:rtTaak = $true; $script:Cfg.AutoGepauzeerd = $true; $script:Cfg.AutoReden = 'verkeerd kanaal'
+$rtSt = Get-Stilstand $rtAll $rtQ $rtNu
+Check ($rtSt.Soort -eq 'pauze' -and $rtSt.Tekst -match 'op pauze: verkeerd kanaal') 'posten op pauze: de reden staat erbij'
+$script:Cfg.AutoGepauzeerd = $false; $script:Cfg.AutoReden = ''; Set-Prop $script:Cfg 'LeegGemeld' ''; Save-Cfg
+Check (@((Get-Checks $rtAll) -match '^Er is sinds .+ niets gepost').Count -eq 1) 'Controle van de wachtrij zegt het ook'
+
+"== Een melding per dag"
+$script:PhoneLog = @()
+[void](Invoke-Stilstand $rtNu); [void](Invoke-Stilstand $rtNu.AddMinutes(5))
+Check (@($script:PhoneLog).Count -eq 1 -and @($script:PhoneLog)[0] -match 'er wordt niets gepost: Er is sinds') "een melding op de telefoon: $(@($script:PhoneLog)[0])"
+[void](Invoke-Stilstand $rtNu.AddDays(1))
+Check (@($script:PhoneLog).Count -eq 2) 'de volgende dag weer een'
+Set-Prop $script:Cfg 'LeegGemeld' $rtNu.AddDays(2).ToString('yyyy-MM-dd'); Save-Cfg
+[void](Invoke-Stilstand $rtNu.AddDays(2))
+Check (@($script:PhoneLog).Count -eq 2) 'al gemeld bij een lege wachtrij: niet dubbel'
+# De clip-hulp start de controle als los proces met -Bewaak: dat moet zonder venster en zonder fout aflopen.
+$rtPs = (Get-Process -Id $PID).Path
+Remove-Item -LiteralPath (Join-Path $AppDir 'stilstand-gemeld.txt') -Force -ErrorAction SilentlyContinue
+$rtUit = & $rtPs -NoProfile -ExecutionPolicy Bypass -File $src -Bewaak 2>&1 | Out-String
+Check ($LASTEXITCODE -eq 0 -and $rtUit -notmatch 'ging iets mis') "ClipPoster.ps1 -Bewaak loopt zonder fout af $rtUit"
+$chBron = Get-Content -Raw -LiteralPath (Join-Path $repo 'Kliplab/app/clip-hulp.ps1')
+Check ($chBron -match 'try \{ Volg-Stilstand \}' -and $chBron -match '-File "\{0\}" -Bewaak') 'de clip-hulp kijkt elk uur of het posten stilstaat'
+
 ""
 if ($script:fails) { "MISLUKT: $script:fails test(s)"; exit 1 } else { 'ALLE TESTS GESLAAGD'; exit 0 }
