@@ -2753,6 +2753,30 @@ if (-not $nodeOk -or -not $ffT) {
         Check (@($lijst.clips).Count -eq 3) 'tweede beurt: de derde clip ook; al gestuurde clips niet nog eens'
         $s3 = Telefoon-Sync -CfgMap $tCfg -SocialsMap $tSoc -HulpMap $tHulp -Server $srv -Ffmpeg $ffT
         Check ($s3 -eq '') 'niets nieuw: niets gestuurd, niets in het logboek'
+        # Titel op de pc veranderd: alleen de tekst gaat naar de telefoon, geen nieuwe video en geen nieuwe keuring
+        $txtT = Join-Path $tSoc ($namenT[0] + ' - tekst.txt')
+        [IO.File]::WriteAllText($txtT, "Een veel betere titel`r`n`r`n#gaming`r`n", (New-Object System.Text.UTF8Encoding($false)))
+        $sT = Telefoon-Sync -CfgMap $tCfg -SocialsMap $tSoc -HulpMap $tHulp -Server $srv -Ffmpeg $ffT
+        $cT = @((Invoke-RestMethod -Uri "$srv/telefoon/clips" -Headers @{ Authorization = "Bearer $sessieT" }).clips | ? { $_.naam -eq $namenT[0] })[0]
+        Check ($cT.titel -eq 'Een veel betere titel' -and $cT.versie -eq 1 -and $cT.status -eq 'keuren' -and $cT.info.stijl -eq 'chaos' -and @($cT.info.edits).Count -eq 1 -and $sT -match 'bijgewerkt op je telefoon: 1 clip' -and $sT -notmatch 'gestuurd') "titel op de pc veranderd: telefoon toont de nieuwe titel, video blijft ($sT)"
+        Check ((Telefoon-Sync -CfgMap $tCfg -SocialsMap $tSoc -HulpMap $tHulp -Server $srv -Ffmpeg $ffT) -eq '') 'titel bijgewerkt: daarna rust'
+        # Een server die dit nog niet kent (nog niet bijgewerkt): geen melding, en later alsnog
+        [IO.File]::WriteAllText($txtT, "Titel nummer drie`r`n`r`n#gaming`r`n", (New-Object System.Text.UTF8Encoding($false)))
+        $apiOud = ${function:Telefoon-Api}
+        try {
+            ${function:Telefoon-Api} = { param($server, $methode, $pad, $body, $sessie, $bestand, $kop) if ($pad -eq '/telefoon/info') { return @{ Ok = $false; Status = 404; Data = [pscustomobject]@{ error = 'not_found' } } }; return (& $apiOud $server $methode $pad $body $sessie $bestand $kop) }
+            $sO = Telefoon-Sync -CfgMap $tCfg -SocialsMap $tSoc -HulpMap $tHulp -Server $srv -Ffmpeg $ffT
+        } finally { ${function:Telefoon-Api} = $apiOud }
+        Check ($sO -eq '' -and (Telefoon-Waarom $tCfg (Telefoon-Lees $tCfg) $true) -eq '') 'server nog niet bijgewerkt: geen foutmelding'
+        [void](Telefoon-Sync -CfgMap $tCfg -SocialsMap $tSoc -HulpMap $tHulp -Server $srv -Ffmpeg $ffT)
+        $cT = @((Invoke-RestMethod -Uri "$srv/telefoon/clips" -Headers @{ Authorization = "Bearer $sessieT" }).clips | ? { $_.naam -eq $namenT[0] })[0]
+        Check ($cT.titel -eq 'Titel nummer drie') 'server daarna wel bijgewerkt: de titel komt alsnog aan'
+        # De server is een clip kwijt terwijl de pc denkt dat hij er staat: bij een gewijzigde tekst komt hij terug
+        [void](Telefoon-Api $srv 'POST' '/telefoon/weg' @{ namen = @($namenT[0]) } $sessieT)
+        [IO.File]::WriteAllText($txtT, "Dit ging NIET goed, deel vier`r`n`r`n#gaming`r`n", (New-Object System.Text.UTF8Encoding($false)))
+        $sW = Telefoon-Sync -CfgMap $tCfg -SocialsMap $tSoc -HulpMap $tHulp -Server $srv -Ffmpeg $ffT
+        $lW = @((Invoke-RestMethod -Uri "$srv/telefoon/clips" -Headers @{ Authorization = "Bearer $sessieT" }).clips)
+        Check ($lW.Count -eq 3 -and $lW.naam -contains $namenT[0] -and $sW -match 'gestuurd') 'server was de clip kwijt: hij staat weer op de telefoon'
         # Keuzes op de telefoon
         $kies = { param($naam, $keuze, $duim) $b = @{ naam = $naam; keuze = $keuze }; if ($duim) { $b.duim = $duim }; Invoke-RestMethod -Method Post -Uri "$srv/telefoon/keuze" -Headers @{ Authorization = "Bearer $sessieT" } -ContentType 'application/json' -Body ($b | ConvertTo-Json) | Out-Null }
         & $kies $namenT[0] 'goed' 'op'
@@ -2943,7 +2967,9 @@ if (-not $nodeOk -or -not $ffT) {
         [void](& $sync)
         $l = & $haal
         Check ($l.Count -gt 0 -and @($l | ? { $_.status -eq 'keuren' -or $_.status -eq 'goed' -or $_.status -eq 'afgekeurd' }).Count -eq $l.Count) "weer aangezet: de clips gaan weer naar de telefoon ($($l.Count))"
-        $tc = Telefoon-Lees $tCfg
+        for ($i = 0; $i -lt 8 -and (& $sync); $i++) { }   # tot alles gestuurd is
+        $l = & $haal; $tc = Telefoon-Lees $tCfg
+        Check (@($l | ? naam -eq $n12)[0].status -eq 'goed' -and @($l | ? naam -eq $n11)[0].status -eq 'afgekeurd' -and @($l | ? { $_.status -ne [string]$tc.Clips.($_.naam).Status }).Count -eq 0) "weer aangezet: goedgekeurd en afgekeurd staan ook op de telefoon zo ($(@($l | % { $_.naam.Substring($_.naam.Length - 2) + '=' + $_.status }) -join ', '))"
         $tc.Aan = $false; Telefoon-Bewaar $tCfg $tc
         [void](Telefoon-Sync -CfgMap $tCfg -SocialsMap $tSoc -HulpMap $tHulp -Server $srv -Ffmpeg $ffT)
         $tc = Telefoon-Lees $tCfg
