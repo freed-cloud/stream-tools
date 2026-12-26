@@ -68,7 +68,10 @@ Nagekeken op de pc (21 december, alleen gelezen): 237 staande clips in `Clips vo
 - [x] De beste lengte werd gekozen op het percentage dat bleef kijken. Dat is bij korte clips vanzelf hoger, dus kort won altijd. Nu telt het aantal weergaven per platform, pas bij 8 clips per lengte en een verschil dat groter is dan toeval. De cijfers tonen ook de gekeken seconden.
 - [ ] Nakijken na de eerste stream met deze versie: hoe lang worden echte clips, en zijn de langere ook beter?
 - [ ] Zelfde soort scheefheid bij hooktekst, zoom, clipstijl en opmaak: voor Instagram schat Kliplab "bleef kijken" als kijktijd gedeeld door cliplengte. Een stijl of opmaak die vaak lange clips oplevert lijkt dan slechter, en Kliplab kiest die minder. Eerst nakijken met echte cijfers (`geleerd.json`), dan pas aanpassen, want dit stuurt het maken van nieuwe clips.
-- [ ] Twitch-clips: Kliplab maakt ook een openbare Twitch-clip van een moment dat je hebt afgekeurd. Freddy: is dat de bedoeling?
+- [x] Twitch-clips: Kliplab maakte ook een openbare Twitch-clip van een moment dat je had afgekeurd. Nu niet meer. Keur je hem later toch goed, dan komt de Twitch-clip alsnog. Twitch-clips die er al staan blijven staan.
+- [ ] Freddy: staat "Pas posten nadat ik een clip heb goedgekeurd" aan, dan maakt Kliplab van een nog niet gekeurde clip wel al een Twitch-clip (de uitzending verdwijnt na een tijdje van Twitch). Zo laten, of ook laten wachten?
+- [x] Uitspraak die je eerst zelf moet horen: de telefoon liet daar niets van zien, dus je kon zo'n clip met een tik goedkeuren zonder het te weten. Nu staat er "Eerst goed luisteren" bij (zonder te zeggen wat).
+- [x] Keurde je op de pc terwijl de clip-hulp bezig was, dan ging het tijdstip verloren. Was de telefoon vol, dan verdween de clip meteen bij Goed of Afgekeurd.
 - [x] Twitch-clips: "Request rate limited" telde als fout van de clip, en na 3 fouten maakt Kliplab hem nooit meer. Op de pc 90 keer gebeurd sinds 20 december. Nu wacht Kliplab 20 seconden, en stopt anders tot de volgende posttijd.
 
 - [x] Uitspraken die je eerst zelf moet horen (discriminatie, bedreiging, misbruik, privegegevens): zo'n clip gaat niet vanzelf online, ook niet met een hoge score. Kliplab verwijdert niets. Gevraagd door Freddy op 24 december.

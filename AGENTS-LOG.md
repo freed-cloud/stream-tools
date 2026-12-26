@@ -340,3 +340,12 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 - Agents: opdrachten bekeken, niets aangepast.
 - Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel). Niet nodig voor deze run.
 - Volgende beurt: Kliplab, daarna een agent (IT-scout Venlo of Vacature-agent), daarna Factcheckbot of ict-portfolio.
+
+## 2026-12-26 (run 17:09)
+
+- Project: Kliplab, nieuwe branch `claude/verbeter-20261226-17` (#73 en de rest zijn samengevoegd, er stond niets meer open).
+- Gevonden: drie fouten rond het keuren. Van een afgekeurde clip kwam toch een openbare Twitch-clip. De telefoon waarschuwde niet bij een uitspraak die je eerst zelf moet horen. En keurde je op de pc tijdens een ronde van de clip-hulp, dan ging het tijdstip verloren, waardoor de clip van een volle telefoon meteen verdween.
+- Veranderd: alle drie opgelost, met nieuwe tests. Venster Twitch-clips, README en releasetekst van 1.26.0 bijgewerkt.
+- Agents: opdrachten bekeken, niets aangepast.
+- Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel). Niet nagekeken op de echte pc, telefoon of Twitch.
+- Volgende beurt: een agent (IT-scout Venlo of Vacature-agent), daarna Kliplab, daarna Factcheckbot of ict-portfolio.
