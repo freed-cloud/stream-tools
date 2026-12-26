@@ -41,7 +41,7 @@ try {
         Remove-Item -LiteralPath $zip -ErrorAction SilentlyContinue
         $ff = Zoek-Ffmpeg
     }
-    if (-not $ff -or -not (Zoek-Ffprobe $ff)) { L 'MISLUKT: ffmpeg kon niet worden geinstalleerd. Controleer je internet en probeer het opnieuw.'; exit 1 }
+    if (-not $ff -or -not (Zoek-Ffprobe $ff)) { L 'MISLUKT: ffmpeg kon niet worden geïnstalleerd. Controleer je internet en probeer het opnieuw.'; exit 1 }
     L ('ffmpeg: ' + $ff)
 
     # 2. Python en de momenten-zoeker
@@ -61,7 +61,7 @@ try {
             [void](Voer-Uit $inst '/quiet InstallAllUsers=0 PrependPath=0 Include_launcher=0 Include_test=0')
             $py = Zoek-Python
         }
-        if (-not $py) { L 'MISLUKT: Python kon niet worden geinstalleerd.'; exit 1 }
+        if (-not $py) { L 'MISLUKT: Python kon niet worden geïnstalleerd.'; exit 1 }
     }
     L ('Python: ' + $py)
     L 'STAP: Onderdelen downloaden en installeren (ongeveer 200 MB)'
@@ -69,7 +69,7 @@ try {
     $code = Voer-Uit $py ('-m pip install --disable-pip-version-check ' + $KliplabPipPakketten)
     L 'STAP: Controleren'
     $ok = Start-Process -FilePath $py -ArgumentList '-E -P -c "import faster_whisper.vad, numpy"' -WindowStyle Hidden -Wait -PassThru
-    if ($ok.ExitCode -eq 0) { L 'KLAAR: alle onderdelen zijn geinstalleerd.' }
+    if ($ok.ExitCode -eq 0) { L 'KLAAR: alle onderdelen zijn geïnstalleerd.' }
     else { L ('MISLUKT: de onderdelen werken nog niet (pip gaf code ' + $code + ').') }
 } catch {
     L ('MISLUKT: ' + $_.Exception.Message)

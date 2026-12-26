@@ -10,7 +10,7 @@
 import { encode as qrEncode } from './vendor/uqr.js';
 import { icoon192, icoon512, apple180 } from './telefoon-iconen.js';
 
-export const APP_VERSIE = '1';
+export const APP_VERSIE = '2';
 
 export function telefoonApp(request, pad, env = {}) {
   const url = new URL(request.url);
@@ -135,6 +135,7 @@ button:disabled{opacity:.5}
 .chip.groen{color:var(--accent);border-color:#3B4A1E}
 .chip.paars{color:var(--paars);border-color:#3C3463}
 .chip.rood{color:var(--rood);border-color:#5A2A26}
+.nakijken{margin:0 0 12px;padding:10px 12px;border-radius:12px;background:#2A1614;color:var(--rood);font-size:14px;font-weight:600}
 .rij{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .rij3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:8px}
 .rij3 button{font-size:13px;padding:10px 6px;line-height:1.2}
@@ -296,7 +297,7 @@ function teken() {
   for (const c of zicht) {
     const k = c.naam + '|' + c.versie + '|' + c.status;
     const el = oud.get(k);
-    lijst.appendChild(el && !bezigMet.has(c.naam) && !linkOud(el, c.video) ? el : kaart(c));
+    lijst.appendChild(el && !bezigMet.has(c.naam) && !linkOud(el, c.video) && !tekstOud(el, c) ? el : kaart(c));
   }
 }
 // Een videolink is 6 uur geldig. Blijft de app langer open, dan krijgt de kaart de nieuwe link (behalve als hij net speelt).
@@ -331,6 +332,9 @@ function speel(vlak, link) {
   vlak.replaceWith(v);
   const p = v.play(); if (p && p.catch) p.catch(() => {});
 }
+// Titel, tekst of game veranderd op de pc: kaart opnieuw maken, behalve als de video net speelt.
+function kaartTekst(c) { return JSON.stringify([c.titel, c.info]); }
+function tekstOud(el, c) { const v = el.querySelector('video'); return (!v || v.paused) && el.dataset.tekst !== kaartTekst(c); }
 function chip(tekst, soort) { const s = document.createElement('span'); s.className = 'chip' + (soort ? ' ' + soort : ''); s.textContent = tekst; return s; }
 function knop(tekst, klasse, fn) { const b = document.createElement('button'); b.type = 'button'; b.textContent = tekst; if (klasse) b.className = klasse; b.addEventListener('click', fn); return b; }
 // Laadt een video niet, zeg dat dan in plaats van een zwart vlak. Vernieuwen haalt een nieuwe link op.
@@ -342,7 +346,7 @@ function videoFout(v) {
 }
 function kaart(c) {
   const d = document.createElement('article');
-  d.className = 'kaart clip'; d.dataset.naam = c.naam; d.dataset.versie = c.versie; d.dataset.status = c.status;
+  d.className = 'kaart clip'; d.dataset.naam = c.naam; d.dataset.versie = c.versie; d.dataset.status = c.status; d.dataset.tekst = kaartTekst(c);
   if (c.video) {
     d.dataset.video = c.video;
     d.appendChild(speelVlak(c.video));
@@ -361,6 +365,7 @@ function kaart(c) {
   if (i.ronde) chips.appendChild(chip('Versie ' + (i.ronde + 1)));
   if (c.versie > 1 && !i.ronde) chips.appendChild(chip('Versie ' + c.versie));
   b.appendChild(chips);
+  if (i.nakijken) { const p = document.createElement('p'); p.className = 'nakijken'; p.textContent = i.nakijken; b.appendChild(p); }
   if (i.hook) { const p = document.createElement('p'); p.className = 'klein zacht'; p.style.margin = '0 0 12px'; p.textContent = 'Hook: ' + i.hook; b.appendChild(p); }
 
   if (c.status === 'bezig') {

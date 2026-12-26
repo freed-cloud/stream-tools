@@ -23,7 +23,7 @@ async function sessie(env, email = 'streamer@voorbeeld.nl') {
 }
 function mp4(n = 2000, vul = 1) { const d = new Uint8Array(n).fill(vul); d.set([0, 0, 0, 24, 0x66, 0x74, 0x79, 0x70], 0); return d; }
 const info = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
-function upload(naam, token, data = mp4(), i = { titel: 'Dit ging NIET goed', stijl: 'chaos', score: 72, hook: 'Wie zag dit aankomen?' }) {
+function upload(naam, token, data = mp4(), i = { titel: 'Dit ging NIET goed', stijl: 'chaos', score: 72, hook: 'Wie zag dit aankomen?', nakijken: 'Eerst goed luisteren' }) {
   return new Request(`${base}/telefoon/clip?naam=${encodeURIComponent(naam)}`, { method: 'PUT', headers: { authorization: 'Bearer ' + token, 'content-type': 'video/mp4', 'x-kliplab-info': info(i) }, body: data });
 }
 const NAAM = 'Kliplab 2026-12-19 20-01-02 moment 03';
@@ -53,6 +53,7 @@ test('pc stuurt clip, telefoon ziet hem met afspeelbare link (ook in stukjes voo
   assert.equal(c.titel, 'Dit ging NIET goed');
   assert.equal(c.info.stijl, 'chaos');
   assert.equal(c.info.score, 72);
+  assert.equal(c.info.nakijken, 'Eerst goed luisteren');
   assert.ok(c.video.startsWith(base + '/telefoon/video?'));
   // Hele video zonder sessie (de link is ondertekend)
   const v = await route(get(c.video), env);
@@ -219,6 +220,17 @@ test('app: video pas laden na tikken, en steeds maar een tegelijk (anders sluit 
   assert.match(speel, /querySelectorAll\('video'\)\) stopVideo/);
 });
 
+test('app: een kaart met een oude titel wordt vernieuwd, tenzij de video speelt', async () => {
+  const html = await (await route(get('/app'), {})).text();
+  const stuk = html.slice(html.indexOf('function kaartTekst('), html.indexOf('function chip('));
+  const { kaartTekst, tekstOud } = new Function(stuk + '; return { kaartTekst, tekstOud };')();
+  const c = { titel: 'Nieuw', info: { score: 7 } };
+  const kaart = (tekst, paused = true) => ({ dataset: { tekst }, querySelector: () => ({ paused }) });
+  assert.equal(tekstOud(kaart(kaartTekst(c)), c), false);
+  assert.equal(tekstOud(kaart(kaartTekst({ ...c, titel: 'Oud' })), c), true);
+  assert.equal(tekstOud(kaart(kaartTekst({ ...c, titel: 'Oud' }), false), c), false);
+});
+
 test('een ander account ziet en wijzigt jouw clips niet', async () => {
   const env = { DB: nepD1(), ACCOUNT_SLEUTEL: sleutel, CLIPS: nepR2() };
   const a = await sessie(env, 'a@voorbeeld.nl');
@@ -291,4 +303,30 @@ test('de app zelf: pagina, manifest, service worker, pictogrammen en QR', async 
   assert.equal(q3.url, base + '/app');
   assert.ok(q.qr.length >= 21 && /^[01]+$/.test(q.qr[0]));
   assert.equal((await route(get('/app/bestaat-niet'), env)).status, 404);
+});
+
+test('titel gewijzigd op de pc: alleen de tekst verandert, video, status en een wachtende keuze blijven', async () => {
+  const env = { DB: nepD1(), ACCOUNT_SLEUTEL: sleutel, CLIPS: nepR2() };
+  const s = await sessie(env);
+  const lijst = async () => (await (await route(get('/telefoon/clips', s), env)).json()).clips;
+  await route(upload(NAAM, s), env);
+  await route(post('/telefoon/keuze', { naam: NAAM, keuze: 'goed', duim: 'op' }, s), env);
+  const voor = (await lijst())[0];
+  const r = await route(post('/telefoon/info', { naam: NAAM, info: { titel: 'Nieuwe titel', tekst: 'Nieuwe titel\n#gaming' } }, s), env);
+  assert.equal(r.status, 200);
+  const na = (await lijst())[0];
+  assert.equal(na.titel, 'Nieuwe titel');
+  assert.equal(na.info.tekst, 'Nieuwe titel\n#gaming');
+  assert.deepEqual([na.info.stijl, na.info.score, na.info.hook], [voor.info.stijl, voor.info.score, voor.info.hook]);
+  assert.deepEqual([na.versie, na.status, na.duim, na.opdracht], [1, 'goed', 'op', 'goed']);
+  assert.equal((await (await route(get('/telefoon/opdrachten', s), env)).json()).opdrachten.length, 1);
+  // Onbekende clip, een ander account, geen info, niet ingelogd
+  const weg = await route(post('/telefoon/info', { naam: 'Kliplab bestaat niet', info: { titel: 'x' } }, s), env);
+  assert.equal(weg.status, 404);
+  assert.equal((await weg.json()).error, 'niet_gevonden');
+  const ander = await sessie(env, 'ander@voorbeeld.nl');
+  assert.equal((await route(post('/telefoon/info', { naam: NAAM, info: { titel: 'x' } }, ander), env)).status, 404);
+  for (const info of [undefined, 'tekst', ['x']]) assert.equal((await route(post('/telefoon/info', { naam: NAAM, info }, s), env)).status, 400);
+  assert.equal((await route(post('/telefoon/info', { naam: NAAM, info: { titel: 'x' } }), env)).status, 401);
+  assert.equal((await lijst())[0].titel, 'Nieuwe titel');
 });

@@ -16,6 +16,7 @@
 //   PUT  /telefoon/clip?naam=...    (pc) body = mp4, header x-kliplab-info = base64url(JSON) -> { versie }
 //   GET  /telefoon/opdrachten       (pc) -> { opdrachten: [{ naam, opdracht, nr, duim }] }
 //   POST /telefoon/klaar            (pc) { naam, nr, status? } -> { ok }
+//   POST /telefoon/info             (pc) { naam, info } -> { ok }   alleen titel, tekst enz.; video en keuze blijven
 //   POST /telefoon/weg              (pc) { namen: [...] } -> { ok, weg }
 //   GET  /telefoon/clips            (telefoon) -> { clips: [...], opslag }
 //   POST /telefoon/keuze            (telefoon) { naam, keuze, duim? } -> { ok, status }
@@ -61,6 +62,7 @@ export async function telefoon(request, env, pad) {
   switch (pad) {
     case '/telefoon/keuze': return keuze(env, g, body);
     case '/telefoon/klaar': return klaar(env, g, body);
+    case '/telefoon/info': return infoBijwerken(env, g, body);
     case '/telefoon/weg': return weg(env, g, body);
     default: return json({ error: 'not_found' }, 404);
   }
@@ -104,6 +106,21 @@ async function clipOpslaan(request, env, g, url) {
   // Pas nu de vorige versie weghalen: ging er hierboven iets mis, dan speelt de oude video nog.
   if (bestaand) await videosWeg(env, g.id, naam, gemaakt, versie - 1);
   return json({ ok: true, versie });
+}
+
+// Titel, tekst of game is op de pc veranderd: alleen dat bijwerken. De video, de status en een keuze die nog wacht
+// blijven staan. Velden die de pc niet meestuurt houden hun waarde.
+async function infoBijwerken(env, g, b) {
+  const naam = normNaam(b.naam);
+  const nieuw = b.info;
+  if (!naam || !nieuw || typeof nieuw !== 'object' || Array.isArray(nieuw)) return fout('invalid_request', 'naam en info zijn nodig.');
+  const rij = await env.DB.prepare('SELECT info FROM telefoon_clips WHERE user_id = ? AND naam = ?').bind(g.id, naam).first();
+  if (!rij) return fout('niet_gevonden', 'Deze clip staat niet op de server.', 404);
+  let oud = {};
+  try { oud = JSON.parse(rij.info || '{}') || {}; } catch { oud = {}; }
+  const info = schoonInfo({ ...oud, ...nieuw });
+  await env.DB.prepare('UPDATE telefoon_clips SET titel = ?, info = ? WHERE user_id = ? AND naam = ?').bind(info.titel, JSON.stringify(info), g.id, naam).run();
+  return json({ ok: true });
 }
 
 async function opdrachten(env, g) {
@@ -242,7 +259,7 @@ function schoonInfo(i) {
   const getal = (v) => (Number.isFinite(Number(v)) && v !== '' && v !== null ? Number(v) : null);
   return {
     titel: tekst(i.titel, 200), tekst: tekst(i.tekst, 2200), game: tekst(i.game, 80), stijl: tekst(i.stijl, 30),
-    hook: tekst(i.hook, 200), hooksoort: tekst(i.hooksoort, 30), score: getal(i.score), label: tekst(i.label, 40),
+    hook: tekst(i.hook, 200), hooksoort: tekst(i.hooksoort, 30), score: getal(i.score), label: tekst(i.label, 40), nakijken: tekst(i.nakijken, 120),
     duur: getal(i.duur), pro: !!i.pro, rustig: !!i.rustig, ronde: getal(i.ronde) || 0,
     edits: Array.isArray(i.edits) ? i.edits.slice(0, 30).map((e) => tekst(e, 40)) : [],
   };
