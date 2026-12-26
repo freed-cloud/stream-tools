@@ -131,6 +131,22 @@ function Zonder-Overlap($stukken, $momenten) {
     }
     return , $uit
 }
+# Zoom-stukken op het hoogtepunt (van, tot) als webcam-moment, voor het hele streambeeld. Minstens 1,8 s, en niet
+# binnen 1,5 s van een moment dat er al is.
+function Hoogtepunt-Momenten($stukken, $momenten, $u, [double]$teaserLen, [double]$duur) {
+    $uit = @()
+    foreach ($z in @($stukken)) {
+        if ($null -eq $z -or @($z).Count -lt 2) { continue }
+        $a = [double]$z[0]; $inTeaser = ($teaserLen -gt 0 -and $a -lt $teaserLen)
+        $grens = $(if ($inTeaser) { $teaserLen } else { $duur })
+        $b = [Math]::Min($grens, [Math]::Max([double]$z[1], $a + 1.8))
+        if ($b - $a -lt 1.2) { continue }
+        if (@(@($momenten) + $uit | Where-Object { $_ -and $a -lt $_.Tot + 1.5 -and $b -gt $_.Van - 1.5 }).Count) { continue }
+        $uit += [pscustomobject]@{ Van = [Math]::Round($a, 2); Tot = [Math]::Round($b, 2); Soort = 'hoogtepunt'; U = $u
+            Hard = [bool]($a -le 0.05 -or ($teaserLen -gt 0 -and [Math]::Abs($a - $teaserLen) -lt 0.05)); HardUit = [bool](($inTeaser -and [Math]::Abs($b - $teaserLen) -lt 0.05) -or $b -ge $duur - 0.05) }
+    }
+    return , $uit
+}
 # Van 0 (gewone opmaak) naar 1 (webcam groot) en terug, als ffmpeg-formule in t. Zacht in en uit; op een knip hard.
 function Moment-Expr($m) {
     if ($m.Hard) { $in = 'gte(t,' + (T $m.Van) + ')' } else { $c = "clip((t-$(T $m.Van))/0.4,0,1)"; $in = "$c*$c*(3-2*$c)" }

@@ -1121,6 +1121,10 @@ $env:KLIPLAB_TESTROOT = $kroot
     Check ($wmo.Count -eq 2 -and $wmo[0].Van -eq 0 -and $wmo[0].Hard -and $wmo[1].Van -eq 10 -and $wmo[1].Tot -eq 12 -and -not $wmo[1].Hard) 'webcam-moment: in de teaser en op de goede tijd in het verhaal'
     $wmz = Webcam-Momenten $wb $wp 2.0 14.0 $oc $true
     Check (@($wmz).Count -eq 0) 'clips zonder zoom (ter vergelijking): alleen momenten met jullie samen'
+    $hmo = Hoogtepunt-Momenten @(@(0.8, 2.0), @(5.0, 6.5), @(10.5, 11.5)) $wmo $us 2.0 14.0
+    Check ($hmo.Count -eq 1 -and $hmo[0].Van -eq 5 -and $hmo[0].Tot -eq 6.8 -and $hmo[0].Soort -eq 'hoogtepunt' -and -not $hmo[0].Hard) 'heel streambeeld: op het hoogtepunt komt de webcam naar voren (minstens 1,8 s), niet vlak bij een moment dat er al is'
+    $hmt = Hoogtepunt-Momenten @(, @(0.8, 2.0)) @() $us 2.0 14.0
+    Check ($hmt.Count -eq 1 -and $hmt[0].Tot -eq 2 -and $hmt[0].HardUit) 'in de teaser stopt het op de knip'
     $zo = Zonder-Overlap @(@(0.5, 1.5), @(5.0, 6.0)) $wmo
     Check ($zo.Count -eq 1 -and $zo[0][0] -eq 5) 'geen spelzoom tijdens een webcam-moment'
     "== Clipstijlen (presets)"
@@ -1252,7 +1256,7 @@ if (-not $ffmpegCmd -or -not $ffprobeCmd -or -not $pyNumpy) {
     Check ([math]::Abs([double]$info.duur - $duur) -lt 0.6) 'lengte in info.json klopt met de video'
     $appVersie = ''; foreach ($r in [IO.File]::ReadLines((Join-Path $repo 'Kliplab/app/Stream-app.ps1'))) { if ($r -match "^\`$KliplabVersie\s*=\s*'([\d.]+)'") { $appVersie = $Matches[1]; break } }
     Check ($info -and $appVersie -and [string]$info.kliplab -eq $appVersie) "info.json: gemaakt met Kliplab $($info.kliplab) (voor oud tegen nieuw bij de cijfers)"
-    Check ($info -and [int]$info.versie -eq 2 -and ([int]$info.zoom -ge 1) -eq $script:zoomVoorClip01 -and (@($info.edits) -contains 'zoom') -eq $script:zoomVoorClip01 -and @($info.edits) -contains 'teaser' -and @($info.edits) -contains 'hooktekst') "info.json: wat er gedaan is ($(@($info.edits) -join ', '))"
+    Check ($info -and [int]$info.versie -eq 2 -and ([int]$info.zoom -ge 1) -eq ($script:zoomVoorClip01 -and $info.opmaak -ne 'heel') -and (@($info.edits) -contains 'zoom') -eq ($script:zoomVoorClip01 -and $info.opmaak -ne 'heel') -and @($info.edits) -contains 'teaser' -and @($info.edits) -contains 'hooktekst') "info.json: wat er gedaan is ($(@($info.edits) -join ', '))"
     Check ($info -and $info.hooksoort -eq 'titel' -and $info.game -eq 'GTA 6') 'info.json: hooksoort en game (om later te leren wat werkt)'
     # Twitch: wanneer gebeurde het stuk in echte tijd? Opname begon 2026-12-01 20:00:00, de clip zit op 100 s in de opname.
     $twBegin = [datetime]::new(2026, 12, 1, 20, 0, 0, [DateTimeKind]::Local).ToUniversalTime().AddSeconds(100)
