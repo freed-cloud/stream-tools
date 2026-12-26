@@ -372,3 +372,13 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 - Agents: opdrachten bekeken, niets aangepast.
 - Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel). Niet getest met de echte YouTube en Instagram.
 - Volgende beurt: ict-portfolio (24 december), daarna Kliplab, daarna een agent (IT-scout Venlo is het langst geleden).
+
+## 2026-12-26 (run 23:09)
+
+- Project: ict-portfolio, zelfde branch en pull request (1 in die repo).
+- Gevonden: de pagina over de Factcheckbot ging nog uit van de oude pull request, er was geen korte route voor een werkgever, en de README beloofde elke week een update.
+- Veranderd: alle drie opgelost, tijdlijn aangevuld. Bestanden en git-geschiedenis doorzocht op geheimen en contactgegevens: niets gevonden. De repo staat nog op prive.
+- Kliplab: alleen `SECURITY.md`. Daar stond dat voorvertoningen op de server blijven als je keuren uitzet. De code haalt ze weg (sinds 22 december) en de README zegt dat ook.
+- Agents: opdrachten deels bekeken, niets aangepast.
+- Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel). Niet nodig voor deze run.
+- Volgende beurt: Kliplab, daarna een agent (IT-scout Venlo is het langst geleden), daarna privacytool.
