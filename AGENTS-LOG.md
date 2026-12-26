@@ -363,3 +363,12 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 - Kliplab: niet aan de code gewerkt.
 - Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel). Niet nodig voor deze run.
 - Volgende beurt: Kliplab, daarna ict-portfolio (24 december), daarna een agent (IT-scout Venlo is het langst geleden).
+
+## 2026-12-26 (run 21:09)
+
+- Project: Kliplab, nieuwe branch `claude/verbeter-20261226-21` (er stond niets open).
+- Gevonden: viel het internet weg tijdens het posten, dan kon een clip dubbel op YouTube of Instagram komen. En elke storing telde als fout van de clip: na 3 keer verdween een goede clip voorgoed uit de wachtrij.
+- Veranderd: Kliplab vraagt eerst na wat er al binnen is of online staat, en een storing telt niet meer als fout van de clip. Nieuwe tests met een nep-server die de verbinding laat vallen.
+- Agents: opdrachten bekeken, niets aangepast.
+- Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel). Niet getest met de echte YouTube en Instagram.
+- Volgende beurt: ict-portfolio (24 december), daarna Kliplab, daarna een agent (IT-scout Venlo is het langst geleden).

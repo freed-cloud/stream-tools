@@ -2149,6 +2149,66 @@ Check ([string]$script:Done['kans2'].instagram -eq '1799' -and $null -eq (Get-In
 $InstaJob = $ihJob; $script:Done = $ihDone
 Remove-Item function:Save-Status, function:Reload-State, function:Get-InstaToken, function:Send-Phone -ErrorAction SilentlyContinue
 Remove-Item -Recurse -Force $ihMap -ErrorAction SilentlyContinue
+
+"=================== Uploaden met storingen (nep-server) ==================="
+# De echte uploadtaken tegen een server die de verbinding laat vallen. Er mag nooit twee keer dezelfde video online komen.
+$upMap = Join-Path ([IO.Path]::GetTempPath()) 'clipposter-test-upload'
+Remove-Item -Recurse -Force $upMap -ErrorAction SilentlyContinue; New-Item -ItemType Directory -Force $upMap | Out-Null
+$upVid = Join-Path $upMap 'clip.mp4'; $upTekst = -join (1..60000 | % { [char](97 + $_ % 26) }); [IO.File]::WriteAllText($upVid, $upTekst)
+$upPoort = Join-Path $upMap 'poort.txt'
+$upSrv = Start-Process -FilePath (Get-Command $py).Source -ArgumentList ('"{0}" "{1}"' -f (Join-Path $PSScriptRoot 'nep_upload_server.py'), $upPoort) -PassThru -RedirectStandardError (Join-Path $upMap 'fout.txt')
+try {
+    for ($i = 0; $i -lt 100 -and -not (Test-Path -LiteralPath $upPoort); $i++) { Start-Sleep -Milliseconds 200 }
+    Check (Test-Path -LiteralPath $upPoort) 'nep-server gestart'
+    $upUrl = 'http://127.0.0.1:' + ([IO.File]::ReadAllText($upPoort)).Trim()
+    function Up([string]$scenario) { return [string](& $UploadJob 'token' $upVid '{"snippet":{}}' ($upUrl + '/' + $scenario) @(0, 0, 0) | Select-Object -Last 1) }
+    function Up-Stand([string]$scenario) { return (Invoke-RestMethod -Uri ($upUrl + '/' + $scenario + '/stand')) }
+    $o = Up 'goed'; $s = Up-Stand 'goed'
+    Check ($o -eq 'OK|vid-goed|public|UC1|Kanaal' -and $s.online -eq 1 -and $s.vragen -eq 0 -and $s.binnen -ceq $upTekst) "gewone upload: $o"
+    $o = Up 'weg'; $s = Up-Stand 'weg'
+    Check ($o -like 'OK|vid-weg|*' -and $s.online -eq 1 -and $s.puts -eq 1 -and $s.begonnen -eq 1) "alles binnen maar geen antwoord: nagevraagd, niet nog een keer geupload ($o)"
+    $o = Up 'deel'; $s = Up-Stand 'deel'
+    Check ($o -like 'OK|vid-deel|*' -and $s.online -eq 1 -and $s.begonnen -eq 1 -and $s.puts -eq 2 -and $s.binnen -ceq $upTekst) "halverwege weg: alleen de rest gestuurd, video is heel ($o)"
+    $o = Up 'niets'; $s = Up-Stand 'niets'
+    Check ($o -like 'OK|vid-niets|*' -and $s.online -eq 1 -and $s.binnen -ceq $upTekst) "storing zonder iets bewaard: opnieuw vanaf het begin ($o)"
+    $o = Up 'dood'; Check ($o -like 'STORING|*' -and (Up-Stand 'dood').vragen -eq 3) "internet blijft weg: storing, geen fout van de clip ($o)"
+    $o = Up 'vergeten'; Check ($o -like 'STORING|*') "YouTube kent de upload niet meer: storing ($o)"
+    $o = Up 'afgekeurd'; Check ($o -like 'FOUT|*invalidVideo*' -and (Up-Stand 'afgekeurd').puts -eq 1) 'video geweigerd: fout van de clip, niet blijven proberen'
+    $o = Up 'init400'; Check ($o -like 'FOUT|*invalidTitle*') 'titel geweigerd: fout van de clip'
+    foreach ($x in 'init503', 'init403') { $o = Up $x; Check ($o -like 'STORING|*') "$x : ligt niet aan de clip" }
+    $o = [string](& $UploadJob 'token' $upVid '{}' 'http://127.0.0.1:9' @(0) | Select-Object -Last 1); Check ($o -like 'STORING|*') "geen verbinding: storing ($o)"
+    $o = [string](& $UploadJob 'token' (Join-Path $upMap 'bestaat-niet.mp4') '{}' ($upUrl + '/goed') @(0) | Select-Object -Last 1); Check ($o -like 'FOUT|*') 'bestand weg: fout van de clip'
+    # Zo start het venster hem: in een aparte taak.
+    $upJob = Start-Job -ScriptBlock $UploadJob -ArgumentList 'token', $upVid, '{}', ($upUrl + '/taak')
+    [void](Wait-Job $upJob -Timeout 60); $o = [string](Receive-Job $upJob | Select-Object -Last 1); Remove-Job $upJob -Force
+    Check ($o -like 'OK|vid-taak|*') "ook in een achtergrondtaak ($o)"
+
+    function Ig([string]$scenario) { return [string](& $InstaJob 'token' '77' $upVid "Lachen!`n#arma é" $true 'v25.0' ($upUrl + '/' + $scenario) 0 | Select-Object -Last 1) }
+    $o = Ig 'ig-goed'; Check ($o -eq 'OK|1799|https://www.instagram.com/reel/abc/') "Instagram gewoon ($o)"
+    $o = Ig 'ig-hapering'; Check ($o -like 'OK|1799|*') "Instagram: een hapering bij het verwerken is geen mislukte post ($o)"
+    $o = Ig 'ig-toch'; Check ($o -eq 'OK|1801|https://www.instagram.com/reel/abc/' -and (Up-Stand 'ig-toch').online -eq 1) "Instagram: geen antwoord maar Reel staat er wel: telt als gelukt, met het goede nummer ($o)"
+    $o = Ig 'ig-toch-zonder'; Check ($o -eq 'OK|geplaatst|') "Instagram: Reel staat er, nummer niet gevonden ($o)"
+    $o = Ig 'ig-nee'; Check ($o -like 'FOUT|publiceren:*' -and (Up-Stand 'ig-nee').online -eq 0) "Instagram: echt niet geplaatst: mislukt ($o)"
+} finally { try { $upSrv.Kill() } catch { } }
+Remove-Item function:Up, function:Up-Stand, function:Ig -ErrorAction SilentlyContinue
+Remove-Item -Recurse -Force $upMap -ErrorAction SilentlyContinue
+
+# Een storing telt niet als fout van de clip; blijft het bij dezelfde clip misgaan, dan uiteindelijk wel.
+$stDone = $script:Done; $script:Done = @{}
+function Save-Status { }
+function Reload-State { }
+function Send-Phone([string]$title, [string]$msg, [string]$prio = 'default') { }
+$m = ''; 1..6 | % { $m = Complete-Upload 'st1' 'GTA 6' 'STORING|geen verbinding' }
+Check ([int]$script:Done['st1'].fouten -eq 0 -and [int]$script:Done['st1'].storingen -eq 6) '6 storingen: clip blijft in de wachtrij'
+Check ($m -match 'ligt niet aan de clip' -and $m -notmatch 'STORING') "melding zegt waarom ($m)"
+1..3 | % { $m = Complete-Upload 'st1' 'GTA 6' 'STORING|geen verbinding' }
+Check ([int]$script:Done['st1'].fouten -eq 3 -and $m -match 'Overgeslagen') 'blijft het misgaan, dan wordt de clip na 9 keer toch overgeslagen'
+$null = Complete-Upload 'st2' 'GTA 6' 'STORING|quotaExceeded'
+Check (-not $script:Done.ContainsKey('st2')) 'daglimiet van YouTube telt niet mee'
+$null = Complete-Upload 'st3' 'GTA 6' 'FOUT|invalidTitle'
+Check ([int]$script:Done['st3'].fouten -eq 1) 'fout van de clip telt wel mee'
+$script:Done = $stDone
+Remove-Item function:Save-Status, function:Reload-State, function:Send-Phone -ErrorAction SilentlyContinue
 Remove-Item Env:CLIPPOSTER_TESTROOT
 
 

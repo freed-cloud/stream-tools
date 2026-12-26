@@ -545,8 +545,8 @@ function Save-Status {
 function Get-State([string]$key) {
     if (-not $script:Done.ContainsKey($key)) { $script:Done[$key] = [pscustomobject]@{ youtube = ''; kanaal = ''; tiktok = $false; datum = ''; verkeerd = ''; fouten = 0 } }
     $s = $script:Done[$key]
-    foreach ($n in 'youtube', 'kanaal', 'tiktok', 'datum', 'verkeerd', 'fouten', 'muziekFouten', 'instagram', 'twitch', 'twitchFouten', 'instaPogingen') {
-        if (-not ($s.PSObject.Properties.Name -contains $n)) { Set-Prop $s $n $(if ($n -eq 'tiktok') { $false } elseif ($n -like '*outen' -or $n -eq 'instaPogingen') { 0 } else { '' }) }
+    foreach ($n in 'youtube', 'kanaal', 'tiktok', 'datum', 'verkeerd', 'fouten', 'muziekFouten', 'instagram', 'twitch', 'twitchFouten', 'instaPogingen', 'storingen') {
+        if (-not ($s.PSObject.Properties.Name -contains $n)) { Set-Prop $s $n $(if ($n -eq 'tiktok') { $false } elseif ($n -like '*outen' -or $n -in 'instaPogingen', 'storingen') { 0 } else { '' }) }
     }
     return $s
 }
@@ -2026,7 +2026,7 @@ function Get-InstaBasis($k) { if ($k -and [string]$k.Soort -eq 'instagram') { re
 # Upload naar Instagram als Reel (achtergrondtaak): container maken, bestand uploaden, wachten tot Instagram
 # klaar is met verwerken, publiceren. Geeft OK|media-id|link of FOUT|melding.
 $InstaJob = {
-    param($token, $igId, $path, $caption, [bool]$feed, $versie, $basis)
+    param($token, $igId, $path, $caption, [bool]$feed, $versie, $basis, [int]$tel = 5)   # $tel = seconden tussen twee controles
     $ProgressPreference = 'SilentlyContinue'
     try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 } catch { }
     Add-Type -AssemblyName System.Net.Http
@@ -2056,15 +2056,33 @@ $InstaJob = {
         $resp = $hc.SendAsync($req).GetAwaiter().GetResult()
         if (-not $resp.IsSuccessStatusCode) { throw ('uploaden gaf {0}: {1}' -f [int]$resp.StatusCode, $resp.Content.ReadAsStringAsync().GetAwaiter().GetResult()) }
         $fs.Dispose(); $fs = $null
-        $eind = (Get-Date).AddMinutes(15)
+        $eind = (Get-Date).AddMinutes(15); $mis = 0
         while ($true) {
-            Start-Sleep -Seconds 5
-            try { $st = Invoke-RestMethod -TimeoutSec 30 -Uri ($g + '/' + $id) -Body @{ fields = 'status_code,status'; access_token = $token } } catch { throw ('status: ' + (Fout $_)) }
+            Start-Sleep -Seconds $tel
+            try { $st = Invoke-RestMethod -TimeoutSec 30 -Uri ($g + '/' + $id) -Body @{ fields = 'status_code,status'; access_token = $token }; $mis = 0 }
+            catch { $mis++; if ($mis -ge 5) { throw ('status: ' + (Fout $_)) }; continue }   # een hapering is geen mislukte post
             if ($st.status_code -eq 'FINISHED') { break }
             if ($st.status_code -in 'ERROR', 'EXPIRED') { throw ('Instagram kon de video niet verwerken: ' + [string]$st.status) }
             if ((Get-Date) -gt $eind) { throw 'Instagram is na 15 minuten nog niet klaar met verwerken.' }
         }
-        try { $pub = Invoke-RestMethod -TimeoutSec 60 -Method Post -Uri ($g + '/' + $igId + '/media_publish') -Body @{ creation_id = $id; access_token = $token } } catch { throw ('publiceren: ' + (Fout $_)) }
+        $pub = $null
+        try { $pub = Invoke-RestMethod -TimeoutSec 60 -Method Post -Uri ($g + '/' + $igId + '/media_publish') -Body @{ creation_id = $id; access_token = $token } }
+        catch {
+            # Geen antwoord betekent niet dat het mislukt is: soms staat de Reel er al. Eerst nakijken, anders zet Kliplab hem
+            # bij de volgende posttijd nog een keer online.
+            $pf = Fout $_; $staat = ''
+            for ($n = 0; $n -lt 6 -and $staat -ne 'PUBLISHED'; $n++) {
+                Start-Sleep -Seconds $tel
+                try { $staat = [string](Invoke-RestMethod -TimeoutSec 30 -Uri ($g + '/' + $id) -Body @{ fields = 'status_code'; access_token = $token }).status_code } catch { }
+            }
+            if ($staat -ne 'PUBLISHED') { throw ('publiceren: ' + $pf) }
+            # Het nummer van de Reel opzoeken (nodig voor de cijfers): de nieuwste met hetzelfde bijschrift.
+            try {
+                $zelfde = { param($x) (([string]$x) -replace '\s+', ' ').Trim() }
+                $pub = @((Invoke-RestMethod -TimeoutSec 30 -Uri ($g + '/' + $igId + '/media') -Body @{ fields = 'id,caption'; limit = 5; access_token = $token }).data) | Where-Object { (& $zelfde $_.caption) -eq (& $zelfde $caption) } | Select-Object -First 1
+            } catch { }
+            if (-not $pub -or -not $pub.id) { return 'OK|geplaatst|' }
+        }
         $link = ''
         try { $link = [string](Invoke-RestMethod -TimeoutSec 30 -Uri ($g + '/' + $pub.id) -Body @{ fields = 'permalink'; access_token = $token }).permalink } catch { }
         "OK|$([string]$pub.id)|$link"
@@ -2081,7 +2099,7 @@ function Complete-Insta($c, [string]$out) {
     $parts = $out.Split('|')
     Reload-State; $s = Get-State $c.Key; $s.instagram = $parts[1]; Set-Prop $s 'instaDatum' (Get-Date -Format 'yyyy-MM-dd HH:mm'); Save-Status
     $c.Instagram = $true
-    $msg = 'Op Instagram gezet: ' + $(if ($parts[2]) { $parts[2] } else { 'Reel ' + $parts[1] })
+    $msg = 'Op Instagram gezet: ' + $(if ($parts[2]) { $parts[2] } elseif ($parts[1] -match '^\d+$') { 'Reel ' + $parts[1] } else { 'de link kon Kliplab niet ophalen, kijk op je profiel' })
     Write-Log $msg; Send-Phone 'Kliplab: op Instagram' ('[{0}] {1}' -f $c.Game, $msg) 'low'
     return $msg
 }
@@ -2136,25 +2154,84 @@ function Invoke-InstaHerkansing($ki, [string]$behalve = '') {
 }
 
 # ---------------------------------------------------------------- uploaden
+# Geeft OK|video-id|zichtbaarheid|kanaal-id|kanaalnaam, FOUT|melding (ligt aan de clip) of STORING|melding (ligt niet aan
+# de clip: geen internet, storing bij YouTube, te druk, of de inlog).
+# Valt de verbinding weg, dan vraagt Kliplab YouTube eerst hoeveel er al binnen is. Alles binnen: klaar, dus niet nog een
+# keer uploaden (anders staat de clip er dubbel op). Een deel binnen: alleen de rest sturen.
+# https://developers.google.com/youtube/v3/guides/using_resumable_upload_protocol
 $UploadJob = {
-    param($token, $path, $metaJson)
+    param($token, $path, $metaJson, [string]$basis = 'https://www.googleapis.com', $wachten = @(5, 15, 30, 60, 120, 180))
     $ProgressPreference = 'SilentlyContinue'
     try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 } catch { }
+    Add-Type -AssemblyName System.Net.Http
+    function Schoon([string]$t) { return ($t -replace '[\r\n|]+', ' ') }
+    # 400, 404 en dergelijke: YouTube wil deze video niet. De rest (ook geen antwoord: 0) ligt niet aan de clip.
+    function Is-Storing([int]$code) { return ($code -eq 0 -or $code -in 401, 403, 408, 429 -or $code -ge 500) }
+    function Diepste($e) { while ($e.InnerException) { $e = $e.InnerException }; return [string]$e.Message }
+    # Stuurt de video vanaf byte $van, of (met $van = -1) alleen de vraag hoeveel er al binnen is.
+    function Stuur([long]$van) {
+        $fs = $null; $req = $null; $resp = $null
+        try {
+            $req = New-Object System.Net.Http.HttpRequestMessage([System.Net.Http.HttpMethod]::Put, $location)
+            [void]$req.Headers.TryAddWithoutValidation('Authorization', 'Bearer ' + $token)
+            if ($van -lt 0) {
+                $req.Content = New-Object System.Net.Http.StringContent('')
+                [void]$req.Content.Headers.TryAddWithoutValidation('Content-Range', "bytes */$size")
+            } else {
+                $fs = [IO.File]::Open($path, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read)
+                [void]$fs.Seek($van, [IO.SeekOrigin]::Begin)
+                $req.Content = New-Object System.Net.Http.StreamContent($fs)
+                $req.Content.Headers.ContentType = [System.Net.Http.Headers.MediaTypeHeaderValue]::Parse('video/mp4')
+                if ($van -gt 0) { [void]$req.Content.Headers.TryAddWithoutValidation('Content-Range', "bytes $van-$($size - 1)/$size") }
+            }
+            $resp = $hc.SendAsync($req).GetAwaiter().GetResult()
+            $tekst = [string]$resp.Content.ReadAsStringAsync().GetAwaiter().GetResult()
+            $tot = [long]0
+            foreach ($h in $resp.Headers) { if ($h.Key -eq 'Range' -and (@($h.Value) -join '') -match '-(\d+)$') { $tot = [long]$Matches[1] + 1 } }
+            return @{ Code = [int]$resp.StatusCode; Tekst = $tekst; Binnen = $tot }
+        } catch { return @{ Code = 0; Tekst = (Diepste $_.Exception); Binnen = [long]0 } }
+        finally { if ($resp) { $resp.Dispose() }; if ($req) { $req.Dispose() }; if ($fs) { $fs.Dispose() } }
+    }
+    $hc = $null
     try {
-        $size = (Get-Item -LiteralPath $path).Length
+        $size = [long](Get-Item -LiteralPath $path).Length
         # Reclame (betaalde productplaatsing) staat in een eigen deel van de video-gegevens.
         $delen = 'snippet,status'; if ($metaJson -match '"paidProductPlacementDetails"') { $delen += ',paidProductPlacementDetails' }
-        $init = Invoke-WebRequest -UseBasicParsing -TimeoutSec 60 -Method Post `
-            -Uri ('https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=' + $delen) `
-            -Headers @{ Authorization = "Bearer $token"; 'X-Upload-Content-Type' = 'video/mp4'; 'X-Upload-Content-Length' = "$size" } `
-            -ContentType 'application/json; charset=UTF-8' -Body ([Text.Encoding]::UTF8.GetBytes($metaJson))
-        $location = [string]$init.Headers['Location']
-        $video = Invoke-RestMethod -TimeoutSec 1800 -Method Put -Uri $location -InFile $path -ContentType 'video/mp4' -Headers @{ Authorization = "Bearer $token" }
-        "OK|$($video.id)|$($video.status.privacyStatus)|$($video.snippet.channelId)|$($video.snippet.channelTitle)"
+        try {
+            $init = Invoke-WebRequest -UseBasicParsing -TimeoutSec 60 -Method Post `
+                -Uri ($basis + '/upload/youtube/v3/videos?uploadType=resumable&part=' + $delen) `
+                -Headers @{ Authorization = "Bearer $token"; 'X-Upload-Content-Type' = 'video/mp4'; 'X-Upload-Content-Length' = "$size" } `
+                -ContentType 'application/json; charset=UTF-8' -Body ([Text.Encoding]::UTF8.GetBytes($metaJson))
+        } catch {
+            $code = 0; try { $code = [int]$_.Exception.Response.StatusCode } catch { }
+            $detail = if ($_.ErrorDetails -and $_.ErrorDetails.Message) { $_.ErrorDetails.Message } else { $_.Exception.Message }
+            return ('{0}|{1}' -f $(if (Is-Storing $code) { 'STORING' } else { 'FOUT' }), (Schoon $detail))
+        }
+        $location = [string](@($init.Headers['Location'])[0])
+        $hh = New-Object System.Net.Http.HttpClientHandler; $hh.AllowAutoRedirect = $false   # 308 betekent hier: nog niet alles binnen
+        $hc = New-Object System.Net.Http.HttpClient($hh); $hc.Timeout = [TimeSpan]::FromMinutes(25)
+        $begin = Get-Date
+        $a = Stuur 0; $fout = $a
+        foreach ($sec in @($wachten)) {
+            # Opnieuw proberen helpt alleen bij een weggevallen verbinding of drukte. En nooit langer dan het uploadslot duurt.
+            if ($a.Code -notin 0, 308, 408, 429 -and $a.Code -lt 500) { break }
+            if (((Get-Date) - $begin).TotalMinutes -gt 25) { break }
+            Start-Sleep -Seconds $sec
+            $a = Stuur (-1)                                       # wat is er al binnen?
+            if ($a.Code -eq 308 -and $a.Binnen -lt $size) { $a = Stuur ([long]$a.Binnen) } # alleen de rest
+            if ($a.Code -notin 200, 201, 308) { $fout = $a }
+        }
+        if ($a.Code -in 200, 201) {
+            $video = $a.Tekst | ConvertFrom-Json
+            return "OK|$($video.id)|$($video.status.privacyStatus)|$($video.snippet.channelId)|$($video.snippet.channelTitle)"
+        }
+        $detail = Schoon $(if ($fout.Tekst) { $fout.Tekst } else { 'YouTube gaf code ' + $fout.Code })
+        if ($a.Code -eq 308 -or (Is-Storing $a.Code)) { return ('STORING|de verbinding viel weg tijdens het uploaden: ' + $detail) }
+        # 404 of 410 bij het hervatten: YouTube kent deze upload niet meer. Dat ligt ook niet aan de clip.
+        return ('{0}|{1}' -f $(if ($a.Code -in 404, 410) { 'STORING' } else { 'FOUT' }), $detail)
     } catch {
-        $detail = if ($_.ErrorDetails -and $_.ErrorDetails.Message) { $_.ErrorDetails.Message } else { $_.Exception.Message }
-        "FOUT|$($detail -replace '[\r\n|]+', ' ')"
-    }
+        "FOUT|$(Schoon (Diepste $_.Exception))"
+    } finally { if ($hc) { $hc.Dispose() } }
 }
 
 # De vaste regel onder elke post (bijvoorbeeld je Twitch-link, of je website en openingstijden). Staat hij er al, dan niet nog een keer.
@@ -2185,11 +2262,24 @@ function New-UploadMeta([string]$title, [string]$text, [string]$privacy, $clip =
     return ($meta | ConvertTo-Json -Depth 5 -Compress)
 }
 
+$StoringGrens = 6
 # Verwerk het antwoord van een upload. Geeft een tekst terug voor de status.
 function Complete-Upload([string]$key, [string]$game, [string]$out, [string]$wantPrivacy = 'public') {
     if ($out -notlike 'OK|*') {
-        $msg = 'Upload mislukt: ' + ($out -replace '^FOUT\|', '')
+        $msg = 'Upload mislukt: ' + ($out -replace '^(FOUT|STORING)\|', '')
         if ($msg -match 'quotaExceeded|uploadLimitExceeded') { $msg += ' (YouTube-limiet voor vandaag bereikt; morgen gaat het vanzelf verder.)' }
+        elseif ($out -like 'STORING|*') {
+            # Geen internet, storing bij YouTube of een probleem met de inlog: niet de schuld van de clip. Anders verdween bij een
+            # lange storing de ene goede clip na de andere voorgoed uit de wachtrij. Blijft het bij dezelfde clip misgaan, dan
+            # telt het na $StoringGrens keer toch mee, zodat een clip nooit de hele wachtrij blokkeert.
+            $weg = $false
+            if ($key) {
+                Reload-State; $s = Get-State $key; Set-Prop $s 'storingen' ([int]$s.storingen + 1)
+                if ([int]$s.storingen -gt $StoringGrens) { $s.fouten = [int]$s.fouten + 1 }
+                $weg = ([int]$s.fouten -ge 3); Save-Status
+            }
+            $msg += $(if ($weg) { ' (Dit lukte bij deze clip te vaak niet. Hij staat nu bij Clips > Overgeslagen.)' } else { ' (Dit ligt niet aan de clip: hij blijft in de wachtrij.)' })
+        }
         elseif ($key) {
             # Telt mee: na 3 mislukte pogingen wordt de clip overgeslagen, zodat de rest gewoon doorgaat.
             Reload-State; $s = Get-State $key; $s.fouten = [int]$s.fouten + 1; Save-Status

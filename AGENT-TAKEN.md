@@ -78,6 +78,13 @@ Nagekeken op de pc (21 december, alleen gelezen): 237 staande clips in `Clips vo
 - [ ] Clips van voor deze versie hebben dat veld niet. Ze krijgen het pas als ze opnieuw gemaakt worden.
 - [ ] Het is een woordenlijst: hij mist wat de spraakherkenning verkeerd verstaat en begrijpt geen context.
 
+- [x] Internet weg tijdens het uploaden naar YouTube: Kliplab begon bij de volgende posttijd opnieuw, ook als de video al helemaal binnen was. De clip kon dan dubbel online komen. Nu vraagt Kliplab eerst na wat er binnen is en stuurt alleen de rest.
+- [x] Instagram gaf geen antwoord bij het plaatsen terwijl de Reel er al stond: Kliplab zette hem later nog een keer online. Nu kijkt hij eerst.
+- [x] Elke mislukte upload telde als fout van de clip, ook bij een storing of een probleem met de inlog. Na 3 keer verdween de clip voorgoed uit de wachtrij. Nu telt een storing pas mee na 6 keer bij dezelfde clip.
+- [ ] Clips die door een oude storing op "upload 3 keer mislukt" staan komen niet vanzelf terug: waarom het misging is niet bewaard. Freddy: kijk bij Clips > Overgeslagen en post ze zelf.
+- [ ] Blijft het internet na het uploaden langer dan ongeveer 7 minuten weg, of gaat de pc precies dan uit, dan weet Kliplab nog steeds niet of de video er staat. Op te lossen door het adres van de upload te bewaren en later na te vragen.
+- [ ] TikTok nakijken op hetzelfde: wat gebeurt er als het antwoord na het plaatsen wegvalt?
+
 ## 3. Afwerking
 
 - [x] README, SECURITY.md en het plaatje "Wat blijft op je pc, wat gaat online" noemden Clips keuren op je telefoon niet. De README zei zelfs dat alleen geposte clips online gaan. Nu staat erin wat er naar de server gaat en wanneer het weer weg is. De bron van het plaatje staat in `docs/img/bron`.
