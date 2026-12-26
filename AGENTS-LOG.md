@@ -330,3 +330,13 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 - Agents: deze run geen agent aangepast.
 - Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel).
 - Volgende beurt: een ander project (welkom-terug, Factcheckbot en ict-portfolio zijn het langst geleden, alle drie 24 december).
+
+## 2026-12-26 (run 15:09)
+
+- Project: welkom-terug, zelfde branch en pull request (1 in die repo).
+- Gevonden: bij beschadigde opslag begon de app opnieuw en overschreef alles stil. Bij een volle opslag kreeg de gast toch "Bedankt". Een gerecht zonder prijs werd 0 euro. Twee open tabbladen (gast en keuken) overschreven elkaars bestellingen. Een langere bewaartermijn gold ook voor gasten die voor een kortere toestemming gaven.
+- Veranderd: opgelost, met 13 nieuwe tests die op de vorige versie mislukken (31 in totaal, allemaal geslaagd).
+- Kliplab: niet aan de code gewerkt.
+- Agents: opdrachten bekeken, niets aangepast.
+- Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel). Niet nodig voor deze run.
+- Volgende beurt: Kliplab, daarna een agent (IT-scout Venlo of Vacature-agent), daarna Factcheckbot of ict-portfolio.
