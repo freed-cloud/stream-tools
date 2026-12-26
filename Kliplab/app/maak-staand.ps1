@@ -1715,6 +1715,16 @@ foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $M
         $wm = Webcam-Momenten $beeld $plan $teaserLen $nieuweDuur $cam (-not ($pro -or (Zoom-Bij $n))); $plan.Webcam = @($wm)
         if ($plan.Webcam.Count) { $zo = Zonder-Overlap $plan.Zoom $plan.Webcam; $plan.Zoom = @($zo) }
     }
+    # Heel streambeeld: inzoomen op het midden van het hele beeld snijdt de webcam en de randen af en laat niets zien.
+    # Op het hoogtepunt komt daar de webcam naar voren (de reactie). Zit er niemand, dan geen zoom.
+    if ($opmaak -eq 'heel' -and @($plan.Zoom).Count) {
+        if ($cam -and $beeld -and [double]$beeld.clip.gezicht -ge 0.3) {
+            $hu = Webcam-Uitsnede $cam ([double]$beeld.clip.x) ([double]$beeld.clip.breedte)
+            $hm = Hoogtepunt-Momenten $plan.Zoom $plan.Webcam $hu $teaserLen $nieuweDuur
+            $plan.Webcam = @(@($plan.Webcam) + @($hm) | Where-Object { $_ } | Sort-Object Van)
+        }
+        $plan.Zoom = @()
+    }
     $pieken = Piek-Tijden $vi $plan $teaserLen; $pieken = @(@($pieken) | ForEach-Object { Na-Knip $plan.Knip $teaserLen ([double]$_) })
     $kern = Kies-Kern $oordeel $woorden; $kern = @($kern)
     # Een echte clou (het hoogtepunt steekt duidelijk uit)? Alleen dan een dreun, slow motion of freeze.
