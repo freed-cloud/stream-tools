@@ -307,3 +307,15 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 - Veranderd: releasetekst van 1.26.0, README, SECURITY.md en het plaatje van de clipopbouw noemen de webcam-zoom en de drie opmaken.
 - Agents: opdrachten bekeken, niets aangepast. Het voorstel voor IT-scout Venlo van 24 december is nog niet overgenomen (de opdracht zegt nog "wissel elke dag", de taak draait een keer per week). Volgende beurt: een agent (Socials is het langst geleden).
 - Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld).
+
+## 2026-12-26 (run 11:09)
+
+- Agent: Socials: weekrapport en groeitips. **Voorstel, niet doorgevoerd.** Een geplande run mag een andere taak niet wijzigen zonder bericht van Freddy. Dat is eerder steeds geweigerd, dus niet opnieuw geprobeerd. De nieuwe tekst staat in het bericht van deze run.
+  - Gevonden: Chrome was om 11:15 niet verbonden. De agent slaat een platform dan over en probeert het niet opnieuw. Is dat zondag om 19:24 ook zo, dan staan er geen eigen cijfers in het rapport. Voorstel: later in de run nog een keer proberen, en in de eerste zin melden als cijfers ontbreken.
+  - Gevonden: de kanaalpagina's op YouTube en TikTok openen met WebFetch geeft een toestemmingsvraag. In deze run stond die vraag ongeveer 5 minuten open zonder antwoord. Voorstel: WebFetch nooit voor kanaalpagina's gebruiken.
+  - Gevonden: de agent zoekt elke week dezelfde advertentie-uitleg opnieuw uit. Voorstel: de gecontroleerde feiten met datum en bron in de opdracht, en alleen melden wat veranderd is.
+  - Nog steeds zo: er is geen map aan deze taak gekoppeld, dus het dashboard wordt niet bijgewerkt. Dat kan alleen Freddy instellen.
+  - Veiligheidsregels (niets posten, niets kopen, geen wachtwoorden) blijven ongewijzigd.
+- Kliplab: niet aan de code gewerkt. Nagekeken dat #65, #67 tot en met #71, #75 en main helemaal in #73 zitten en dat #73 geen conflicten heeft.
+- Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld).
+- Volgende beurt: Kliplab, daarna een ander project (welkom-terug, Factcheckbot en ict-portfolio zijn het langst geleden, alle drie 24 december).
