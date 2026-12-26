@@ -677,13 +677,96 @@ Check (-not ($q.Key -contains '2026-11-16 15-14-01 m01')) 'zwakke clip niet in d
 Check (($all | ? Key -eq '2026-11-17 21-23-08 m09').Hook -eq 'Hook van Replay 2026-11-17 21-23-08 moment 09') 'hooktekst gelezen'
 Check (@($all | ? { $_.Score -lt 0 }).Count -gt 10) 'clips zonder info.json: score onbekend, gewoon in de rij'
 Check ((Get-Checks $all) -match 'zwakke clips' ) 'controle meldt zwakke clips'
+# Een uitspraak die je eerst zelf moet horen: ook een Top-clip gaat dan niet vanzelf online.
+$nkPad = Join-Path $SocialsDir 'Replay 2026-11-17 21-23-08 moment 09 - info.json'
+$nkOud = [IO.File]::ReadAllText($nkPad)
+$nkObj = $nkOud | ConvertFrom-Json
+$nkObj | Add-Member -NotePropertyName nakijken -NotePropertyValue @('bedreiging')
+[IO.File]::WriteAllText($nkPad, ($nkObj | ConvertTo-Json), (New-Object System.Text.UTF8Encoding($false)))
+$nkAll = @(Get-AllClips); $nkClip = $nkAll | ? Key -eq '2026-11-17 21-23-08 m09'
+Check ($nkClip.Score -eq 92 -and $nkClip.Zwak -and $nkClip.ZwakReden -like 'eerst zelf luisteren*' -and -not (@(Get-Queue $nkAll).Key -contains '2026-11-17 21-23-08 m09')) 'Top-clip met een uitspraak om na te kijken: niet in de wachtrij, met de reden'
+[IO.File]::WriteAllText($nkPad, $nkOud, (New-Object System.Text.UTF8Encoding($false)))
 # Kliplab zegt ook waarom een clip zwak is (uit info.json, ook bij clips die er al stonden).
 Check ((Get-ZwakReden ([pscustomobject]@{ keuze = 'rustig'; menu = 0 })) -eq 'geen lach, gil of harde roep gehoord') 'reden zwak: geen hoogtepunt'
 Check ((Get-ZwakReden ([pscustomobject]@{ keuze = 'rustig'; menu = 0.4 })) -like 'veel menu*') 'reden zwak: menu in beeld'
+Check ((Get-ZwakReden ([pscustomobject]@{ keuze = 'teaser'; menu = 0; kaart = 1 })) -like '*landkaart*' -and (Get-ZwakReden ([pscustomobject]@{ keuze = 'rustig'; menu = 0; kaart = 0.3 })) -like 'geen lach*') 'reden zwak: bijna alleen de landkaart in beeld'
+Check ((Get-NakijkReden ([pscustomobject]@{ score = 100; nakijken = @('bedreiging') })) -match 'zelf luisteren.*bedreiging' -and (Get-NakijkReden ([pscustomobject]@{ nakijken = @() })) -eq '' -and (Get-NakijkReden ([pscustomobject]@{ score = 100 })) -eq '' -and (Get-NakijkReden $null) -eq '') 'eerst zelf luisteren: alleen als er iets gevonden is'
 Check ((Get-ZwakReden ([pscustomobject]@{ keuze = 'rustig'; gesprek = '4' })) -eq 'gesprek niet sterk genoeg, 4 van 10') 'reden zwak: gesprek'
 Check ((Get-ZwakReden ([pscustomobject]@{ keuze = 'direct'; claude = '3' })) -eq 'Claude gaf een 3 van 10') 'reden zwak: laag cijfer van Claude'
 Check ((Get-ZwakReden ([pscustomobject]@{ keuze = 'direct'; claude = '10' })) -like 'start en hoogtepunt*' -and (Get-ZwakReden $null) -eq '') 'reden zwak: anders de algemene reden, zonder gegevens leeg'
 Check ($zwak.ZwakReden -and -not @($all | ? Key -eq '2026-11-17 21-23-08 m09')[0].ZwakReden -and (@(Get-Checks $all) -match 'zwakke clips.*Waarom: 1 keer ')) 'clip en controle zeggen waarom hij zwak is'
+"=================== Privélijst: wat niet vanzelf online mag ==================="
+# (Alleen neutrale testwoorden: deze repository is openbaar.)
+$pvMap = Join-Path ([IO.Path]::GetTempPath()) 'kliplab-prive-test'
+Remove-Item -Recurse -Force $pvMap -ErrorAction SilentlyContinue; New-Item -ItemType Directory -Force $pvMap | Out-Null
+Check (-not (Prive-Lees $pvMap).Aan) 'privélijst: zonder lijst staat de controle uit'
+[void](Prive-Bewaar $pvMap "# uitleg`n`nVakantie: camping, tent, caravan*, *weer`nViktor`nOud huis; Dorpsstraat 12`nVakantie: ijsje")
+$pv = Prive-Lees $pvMap
+Check ($pv.Aan -and $pv.Aantal -eq 8 -and @($pv.Groepen).Count -eq 2 -and @($pv.Groepen)[0].Naam -eq 'Vakantie') "privélijst: onderwerpen en losse woorden ($($pv.Aantal))"
+foreach ($z in 'Wij gaan naar de camping!', 'CAMPINGS', 'de cam ping was vol', 'twee tenten', 'een ijsje', 'bij het caravanpark', 'wat een hondenweer') { Check (@(Prive-Zoek $pv $z) -contains 'Vakantie') "gevonden: $z" }
+foreach ($z in 'dat zei Victor net', 'Viktór!', "Viktor' auto", 'in het oude huis', 'ons oudhuis', 'dorpsstraat 12 dus') {
+    $h = @(Prive-Zoek $pv $z); $verwacht = ($z -ne 'in het oude huis'); Check (($h.Count -eq 1 -and $h[0] -eq '') -eq $verwacht) "losse woorden, $(if ($verwacht) { 'gevonden' } else { 'andere vorm niet' }): $z"
+}
+foreach ($z in 'schiet hem neer bij de basis', 'weerstand is zinloos', 'potent', 'dorpsstraat 120', 'de intentie', '', 'pak de auto en rijd weg') { Check (@(Prive-Zoek $pv $z).Count -eq 0) "niet gevonden: $z" }
+Check (-not (Prive-Bewaar $pvMap (Prive-LeesTekst $pvMap)) -and (Prive-Lees $pvMap).Stempel -eq $pv.Stempel) 'privélijst: zonder wijziging bewaren verandert niets (goedkeuringen blijven gelden)'
+Check ((Prive-Sleutel 'C:/x/Kliplab 2026-12-20 20-06-50 moment 01 - staand.mp4') -eq '2026-12-20 20-06-50 moment 01' -and (Prive-Sleutel '/x/Replay 2026-12-20 20-06-50 - staand.mp4') -eq '2026-12-20 20-06-50') 'gesproken tekst: een naam per moment'
+
+# Beluisteren van clips die klaarstaan: nieuwste eerst, een per ronde, hooguit 3 keer proberen, geen lijst = niets doen.
+$pvS = Join-Path $pvMap 'clips'; $pvV = Join-Path $pvS 'Vandaag posten'; New-Item -ItemType Directory -Force $pvV | Out-Null
+$i = 0
+foreach ($n in 'Kliplab 2026-12-20 20-06-50 moment 01 - staand', 'Kliplab 2026-12-21 20-06-50 moment 02 - staand', 'Vandaag posten/1 - Iets') {
+    $f = Join-Path $pvS ($n + '.mp4'); [IO.File]::WriteAllText($f, 'xx'); $i++
+    $fi = Get-Item -LiteralPath $f; $fi.LastWriteTime = (Get-Date).AddDays(-10 + $i)
+}
+$script:pvGehoord = @()
+$pvL = { param($p) $script:pvGehoord += (Split-Path $p -Leaf); if ($p -match 'moment 02') { return $null }; if ($p -match 'moment 01') { return 'we stonden op de camping' }; return '' }
+$pvM = @(Prive-Mappen $pvS (Join-Path $pvMap 'Posten') '')
+$pvR = @(1..6 | ForEach-Object { Prive-LuisterKlaar -CfgMap $pvMap -Mappen $pvM -Luister $pvL })
+Check ($script:pvGehoord[0] -eq '1 - Iets.mp4' -and $pvR.Count -eq 5 -and @($pvR | Where-Object { $_.Gelukt }).Count -eq 2 -and @($script:pvGehoord -match 'moment 02').Count -eq 3) "beluisteren: nieuwste eerst, mislukt hooguit 3 keer ($($pvR.Count) keer)"
+$pc1 = Prive-Controleer $pvMap $pv (Join-Path $pvS 'Kliplab 2026-12-20 20-06-50 moment 01 - staand.mp4') 'Titel' 'Tekst' ''
+$pc2 = Prive-Controleer $pvMap $pv (Join-Path $pvS 'Kliplab 2026-12-21 20-06-50 moment 02 - staand.mp4') 'Titel' 'Tekst' ''
+$pc3 = Prive-Controleer $pvMap $pv (Join-Path $pvV '1 - Iets.mp4') 'Titel' 'Tekst' ''
+Check ($pc1.Soort -eq 'gevonden' -and $pc1.Reden -match 'gezegd \(Vakantie\)' -and $pc1.Reden -notmatch 'camping') 'gezegd: gevonden, met het onderwerp en zonder het woord'
+Check ($pc2.Soort -eq 'onbekend' -and $pc2.Reden -match 'lukte niet' -and $pc3.Soort -eq '') 'niet te beluisteren: zelf nakijken; niets gezegd: in orde'
+Check ((Prive-Controleer $pvMap $pv (Join-Path $pvV '1 - Iets.mp4') 'Naar de camping' '' '').Reden -match 'in de titel' -and (Prive-Controleer $pvMap $pv (Join-Path $pvV '1 - Iets.mp4') '' '' 'In de tent').Reden -match 'hooktekst') 'ook in de titel en de hooktekst'
+$vi1 = '{"gezegd":[{"s":3,"w":"camping"},{"s":12,"w":"hallo"},{"s":40,"w":"tent"}]}' | ConvertFrom-Json
+Check ((Prive-Gezegd $vi1 10 30) -eq 'hallo' -and $null -eq (Prive-Gezegd ('{"woorden":[]}' | ConvertFrom-Json) 0 30) -and (Prive-Gezegd ('{"gezegd":[]}' | ConvertFrom-Json) 0 30) -eq '') 'alleen wat in de clip valt; niet uitgeschreven is niet hetzelfde als stil'
+foreach ($f in Get-ChildItem (Join-Path $pvMap 'gesproken')) { $f.LastWriteTime = (Get-Date).AddDays(-40) }
+Remove-Item -LiteralPath (Join-Path $pvV '1 - Iets.mp4'); Prive-Opruimen $pvMap $pvM
+Check (@(Get-ChildItem (Join-Path $pvMap 'gesproken')).Count -eq 2) 'gesproken tekst van een clip die weg is wordt opgeruimd'
+Remove-Item -Recurse -Force $pvMap -ErrorAction SilentlyContinue
+
+# De wachtrij: alle clips onbekend = niets vanzelf; beluisterd en in orde = weer in de wachtrij; gevonden = Te keuren.
+$pvQ0 = @(Get-Queue @(Get-AllClips)).Count
+Check ($pvQ0 -gt 2) 'privélijst leeg: wachtrij zoals altijd'
+[void](Prive-Bewaar $script:TelefoonMap 'Vakantie: camping')
+$pvA = @(Get-AllClips)
+Check (@(Get-Queue $pvA).Count -eq 0 -and @($pvA | Where-Object { $_.Prive -eq 'onbekend' }).Count -ge $pvQ0 -and (Get-NakijkTekst $pvA) -match 'nog beluisterd') 'nog niet beluisterd: niets gaat vanzelf online'
+Check (@(@(Get-Checks $pvA) -match 'wordt nog beluisterd').Count -eq 0) 'Controle: een regel voor alles wat nog beluisterd wordt, niet per clip'
+foreach ($c in $pvA) { Prive-BewaarGesproken $script:TelefoonMap $c.Mp4 'gewoon een potje' }
+Check (@(Get-Queue @(Get-AllClips)).Count -eq $pvQ0) 'beluisterd en niets gevonden: alles weer in de wachtrij'
+$pvC = @(Get-Queue @(Get-AllClips) | Where-Object { $_.Bron -eq 'Socials' })[0]
+Prive-BewaarGesproken $script:TelefoonMap $pvC.Mp4 'toen op de camping'
+$pvA = @(Get-AllClips); $pvX = $pvA | Where-Object { $_.Key -eq $pvC.Key }
+Check ($pvX.Prive -eq 'gevonden' -and $pvX.Probleem -match 'privélijst.*Vakantie' -and $pvX.Nakijken -and -not (@(Get-Queue $pvA).Key -contains $pvC.Key) -and @(Get-Queue $pvA).Count -eq ($pvQ0 - 1)) 'gevonden: niet in de wachtrij, met de reden'
+$pvN = (Split-Path $pvC.Mp4 -Leaf) -replace ' - staand\.mp4$', ''
+[void](Telefoon-PcKeuze $script:TelefoonMap $SocialsDir $SocialsDir $pvN 'goed')
+Check (@(Get-Queue @(Get-AllClips)).Key -contains $pvC.Key) 'zelf goedgekeurd (keuren op de telefoon staat uit): mag online'
+Start-Sleep -Milliseconds 50
+[void](Prive-Bewaar $script:TelefoonMap "Vakantie: camping`ntent")
+Check (-not (@(Get-Queue @(Get-AllClips)).Key -contains $pvC.Key)) 'lijst veranderd na het goedkeuren: Kliplab vraagt het opnieuw'
+Reload-State; $pvSt = Get-State $pvC.Key; $pvOud = $pvSt | ConvertTo-Json
+Set-Prop $pvSt 'youtube' 'abc'; Set-Prop $pvSt 'instaPogingen' 1; Set-Prop $pvSt 'datum' (Get-Date -Format 'yyyy-MM-dd HH:mm'); Save-Status
+Check ($null -eq (Get-InstaHerkansing @(Get-AllClips))) 'staat hij al op YouTube: niet vanzelf nog naar Instagram'
+[void](Prive-Bewaar $script:TelefoonMap '')
+$pvH = Get-InstaHerkansing @(Get-AllClips)
+Check ($pvH -and $pvH.Key -eq $pvC.Key) 'zonder privélijst wel'
+Reload-State; $script:Done.Remove($pvC.Key); Save-Status
+Check (@(Get-Queue @(Get-AllClips)).Count -eq $pvQ0) 'lijst leeggemaakt: alles zoals het was'
+Remove-Item -Recurse -Force (Join-Path $script:TelefoonMap 'gesproken'), (Prive-Pad $script:TelefoonMap), (Telefoon-Pad $script:TelefoonMap) -ErrorAction SilentlyContinue
+$pvMs = [IO.File]::ReadAllText((Join-Path $repo 'Kliplab/app/maak-staand.ps1'))
+Check ($pvMs -match 'Prive-BewaarGesproken \$cfgMap \$doel' -and $pvMs -match 'Prive-LuisterKlaar -CfgMap \$cfgMap') 'maak-staand bewaart wat er gezegd wordt en beluistert clips die klaarstaan'
+
 # Twee clips van hetzelfde moment (tijden van echte F9-clips van 22 december: ongeveer 5 seconden overlap).
 function Zet-Moment([string]$naam, [int]$score, [string]$van, [string]$tot) {
     [IO.File]::WriteAllText((Join-Path $SocialsDir ($naam + ' - staand.mp4')), 'x'); [IO.File]::WriteAllText((Join-Path $SocialsDir ($naam + ' - tekst.txt')), "Test $naam`n`n#armareforger")
@@ -800,7 +883,7 @@ Check ($tl -match 'Soort hooktekst:' -and $tl -match 'Zoom op het hoogtepunt:' -
 Check ($tl -match 'Wat Kliplab hiervan leert' -and $tl -match 'de soort "vraag" houdt kijkers het best vast' -and $tl -match 'clips met zoom houden kijkers beter vast') 'cijfers: wat Kliplab leert, in gewone taal'
 $tw = @(Format-Geleerd $g2) -join ' '
 Check ($tw -match 'wisselt nog tussen 4 soorten' -and $tw -match 'nog te weinig clips om te vergelijken') "nog niets geleerd: uitleg wat nodig is"
-Check ((Get-Lengtegroep 12) -eq 'korter dan 15 s' -and (Get-Lengtegroep 35) -eq '25 tot 35 s' -and (Get-Lengtegroep 40) -eq 'langer dan 35 s') 'lengtegroepen'
+Check ((Get-Lengtegroep 12) -eq 'korter dan 15 s' -and (Get-Lengtegroep 35) -eq '25 tot 35 s' -and (Get-Lengtegroep 40) -eq '35 tot 45 s' -and (Get-Lengtegroep 58) -eq '45 tot 60 s' -and (Get-Lengtegroep 61) -eq 'langer dan 60 s') 'lengtegroepen: ook voor clips tot 60 seconden'
 "== Leren van populaire Shorts (nep-YouTube)"
 Check ((ConvertFrom-IsoDuur 'PT45S') -eq 45 -and (ConvertFrom-IsoDuur 'PT1M5S') -eq 65 -and (ConvertFrom-IsoDuur 'PT1H') -eq 3600 -and (ConvertFrom-IsoDuur 'onzin') -eq -1) 'lengte uit YouTube (PT1M5S) omrekenen'
 $tgRows = @($lr) + @(1..3 | % { [pscustomobject]@{ Game = 'Arma Reforger' } }) + @([pscustomobject]@{ Game = '' })
@@ -1043,6 +1126,39 @@ $env:KLIPLAB_TESTROOT = $kroot
     Check ($tel.Count -eq 4 -and @($tel.Values | ? { $_ -lt 25 }).Count -eq 0) "hooksoorten wisselen ($(($tel.Keys | Sort-Object | % { $_ + ' ' + $tel[$_] }) -join ', '))"
     Check ((Kies-HookSoort 'a') -eq (Kies-HookSoort 'a')) 'zelfde clip = zelfde hooksoort (ook bij opnieuw maken)'
     Check ((Hook-Opdracht 'vraag') -match 'een vraag die nieuwsgierig maakt' -and (Hook-Opdracht '') -match 'nieuwsgierig') 'opdracht voor Claude per hooksoort'
+    "== Hooktekst: invalshoeken, taal van kijkers en de kritische kijker"
+    $ho = Hoeken-Opdracht
+    Check ($HookHoeken.Count -eq 6 -and @($HookHoeken.Keys | ? { $ho -notmatch $_ }).Count -eq 0 -and $ho -match 'Geen twee') 'een hook per invalshoek, geen variaties'
+    $krPad = Join-Path $kCfg 'kijkersreacties.txt'
+    Check ((Kijkers-Deel) -eq '') 'geen reacties ingevuld: niets extra naar Claude'
+    [IO.File]::WriteAllLines($krPad, [string[]](@('# uitleg', '', '@jan.123 ik ging stuk https://x.nl/a') + @(1..24 | % { "reactie nummer $_" })))
+    $kr = @(Lees-KijkersReacties)
+    Check ($kr.Count -eq 20 -and $kr[-1] -eq 'reactie nummer 24' -and ($kr -join ' ') -notmatch 'uitleg') "de laatste 20 reacties, zonder uitlegregels ($($kr.Count))"
+    [IO.File]::WriteAllLines($krPad, [string[]]@('# uitleg', '@jan.123 ik ging stuk https://x.nl/a'))
+    $kd = Kijkers-Deel
+    Check ($kd -match '- "ik ging stuk"' -and $kd -notmatch 'jan|https') 'namen en links gaan niet mee naar Claude'
+    Check ((Schone-Hook 'Hij vertrouwde de verkeerde') -and -not (Schone-Hook 'Kijk') -and -not (Schone-Hook 'een twee drie vier vijf zes zeven acht negen') -and -not (Schone-Hook 'Kijk dit #gta') -and -not (Schone-Hook $null)) 'alleen een korte, schone hooktekst is bruikbaar'
+    $o = '{"hook":"Wacht op het einde","hooks":["Wacht op het einde","Mama liet hem gewoon staan","x"],"gebeurt":"Mama rijdt weg zonder papa","waarom":"grappig"}' | ConvertFrom-Json
+    Check ((@(Hook-Kandidaten $o) -join '|') -eq 'Wacht op het einde|Mama liet hem gewoon staan') 'kandidaten: geen dubbele en geen onbruikbare'
+    $echteRoep = ${function:Roep-Claude}
+    function Roep-Claude([string]$sleutel, $inhoud, [int]$maxTokens) { $script:krVraag = [string]$inhoud[0].text; return $script:krAntwoord }
+    $script:krAntwoord = '{"kritiek":"al honderd keer gelezen","beste":"Papa bleef ALLEEN achter","waarom":"ik wil weten waarom"}' | ConvertFrom-Json
+    $kh = Kraak-Hook 'sleutel' $o 'rij maar' 'schok' 'Oude hook hier'
+    Check ($kh.Hook -eq 'Papa bleef ALLEEN achter' -and $kh.Kritiek -eq 'al honderd keer gelezen') 'de kritische kijker mag een betere hook kiezen'
+    Check ($script:krVraag -match 'Waarom scrol je' -and $script:krVraag -match 'Mama rijdt weg zonder papa' -and $script:krVraag -match 'ik ging stuk' -and $script:krVraag -match 'Oude hook hier' -and $script:krVraag -match 'uitroep dat er iets misgaat') 'de vraag bevat wat er gebeurt, de taal van kijkers, de soort en de afgekeurde hook'
+    Check ($null -eq (Kraak-Hook 'sleutel' $o '' 'schok' 'Papa bleef alleen achter')) 'hook wisselen: nooit de oude hook terug'
+    $script:krAntwoord = '{"beste":"veel te lang om in drie seconden groot in beeld te lezen"}' | ConvertFrom-Json
+    Check ($null -eq (Kraak-Hook 'sleutel' $o '' 'schok')) 'onbruikbaar antwoord: de eerste hook blijft staan'
+    $script:krAntwoord = $null
+    Check ($null -eq (Kraak-Hook 'sleutel' $o '' 'schok')) 'geen antwoord van Claude: de eerste hook blijft staan'
+    ${function:Roep-Claude} = $echteRoep
+    $script:krBody = ''
+    function Invoke-RestMethod { param($Method, $Uri, $TimeoutSec, $Headers, $ContentType, $Body) $script:krBody = [Text.Encoding]::UTF8.GetString($Body); return [pscustomobject]@{ content = @([pscustomobject]@{ type = 'text'; text = 'Hier: {"beste":"Hij koos de verkeerde vriend"}' }) } }
+    $kh = Kraak-Hook 'sleutel' $o 'rij maar' ''
+    $kb = $script:krBody | ConvertFrom-Json
+    Check ($kh.Hook -eq 'Hij koos de verkeerde vriend' -and $kb.max_tokens -eq 700 -and @($kb.messages[0].content).Count -eq 1 -and $kb.messages[0].content[0].type -eq 'text') 'de tweede vraag is alleen tekst (geen beelden) en het antwoord wordt gelezen'
+    Remove-Item Function:\Invoke-RestMethod
+    Remove-Item -LiteralPath $krPad -Force
     "== Clips keuren op je telefoon: een andere versie bij Hook wisselen, Effecten minder en Opnieuw maken"
     $bjMap = Join-Path $kroot 'briefjes'; New-Item -ItemType Directory -Force $bjMap | Out-Null
     [IO.File]::WriteAllLines((Join-Path $bjMap 'a.txt'), [string[]]@('telefoon', 'keuze=hook', 'ronde=3'))
@@ -1254,6 +1370,8 @@ if (-not $ffmpegCmd -or -not $ffprobeCmd -or -not $pyNumpy) {
     Check ($info -and $appVersie -and [string]$info.kliplab -eq $appVersie) "info.json: gemaakt met Kliplab $($info.kliplab) (voor oud tegen nieuw bij de cijfers)"
     Check ($info -and [int]$info.versie -eq 2 -and ([int]$info.zoom -ge 1) -eq $script:zoomVoorClip01 -and (@($info.edits) -contains 'zoom') -eq $script:zoomVoorClip01 -and @($info.edits) -contains 'teaser' -and @($info.edits) -contains 'hooktekst') "info.json: wat er gedaan is ($(@($info.edits) -join ', '))"
     Check ($info -and $info.hooksoort -eq 'titel' -and $info.game -eq 'GTA 6') 'info.json: hooksoort en game (om later te leren wat werkt)'
+    # Twee wijzigingen raakten dezelfde plek (webcam-opmaak en landkaart): allebei moeten erin blijven.
+    Check ($info -and $info.opmaak -in 'gesplitst', 'heel', 'webcam' -and $info.PSObject.Properties.Name -contains 'moment' -and $info.PSObject.Properties.Name -contains 'beeld' -and $info.PSObject.Properties.Name -contains 'kaart' -and [int]$info.menuCheck -ge 1) "info.json: opmaak ($($info.opmaak)) en kaartcontrole staan er allebei in"
     # Twitch: wanneer gebeurde het stuk in echte tijd? Opname begon 2026-12-01 20:00:00, de clip zit op 100 s in de opname.
     $twBegin = [datetime]::new(2026, 12, 1, 20, 0, 0, [DateTimeKind]::Local).ToUniversalTime().AddSeconds(100)
     $twVan = $null; $twTot = $null
@@ -1714,6 +1832,10 @@ Check (@((Get-Checks @()) -match 'staat klaar\. Werkt').Count -eq 0) 'Controle z
     [IO.File]::WriteAllText((Join-Path $prof 'basic.ini'), "[Output]`r`nMode=Simple`r`nFilenameFormatting=%CCYY%MM%DD`r`n`r`n[SimpleOutput]`r`nFilePath=C:/Users/Sam/Videos`r`n")
     $op = Lees-ObsOpname $o
     Check ($op.Map -eq ('C:' + $sep + 'Users' + $sep + 'Sam' + $sep + 'Videos') -and -not $op.ReplayBuffer) 'opnamemap uit eenvoudige uitvoer (global.ini, oudere OBS)'
+    # Dubbele backslashes, zoals OBS ze soms opslaat (gezien op de stream-pc)
+    [IO.File]::WriteAllText((Join-Path $prof 'basic.ini'), "[Output]`r`nMode=Simple`r`nFilenameFormatting=%CCYY%MM%DD`r`n`r`n[SimpleOutput]`r`nFilePath=C:\\Users\\Sam\\Videos`r`n")
+    Check ((Lees-ObsOpname $o).Map -eq 'C:\Users\Sam\Videos') 'opnamemap met dubbele backslashes wordt een gewoon pad'
+    Check ((Schoon-Pad '\\\\nas\\clips') -eq '\\nas\clips' -and (Schoon-Pad '\\nas\clips') -eq '\\nas\clips' -and (Schoon-Pad 'D:\Opnames') -eq 'D:\Opnames' -and (Schoon-Pad '') -eq '') 'netwerkmap en gewoon pad blijven kloppen'
     # WebSocket staat uit en het bestand bestaat nog niet: Kliplab zet hem aan met een wachtwoord
     $ws = Lees-ObsWebsocket $o
     Check (-not $ws.Gevonden -and -not $ws.Aan) 'geen WebSocket-instellingen: niet gevonden'
@@ -2273,6 +2395,62 @@ Check (-not (Menu-IsMenu 'Activiteiten')) 'een zwak menuwoord alleen: geen menu'
 Check (-not (Menu-IsMenu 'Locate the command tent inside the base and maintain a superior military presence. SEIZE COASTAL BASE CHOTAIN Show on map Assign task')) 'spelkaart van Arma: geen menu'
 Check (-not (Menu-IsMenu 'Tower Entre-Deux Montignac KUKLA Coastal Base Chotain Pinewood Lake 38.0 MHz')) 'gewone kaart in het spel: geen menu'
 Check (-not (Menu-IsMenu '') -and -not (Menu-IsMenu $null)) 'geen tekst: geen menu'
+# Wachtrij van een server en de landkaart: teksten zoals gelezen uit de echte clips van 20, 21 en 24 december.
+$mnRij = 'All Community Official Favorite Recently played You are waiting in the server queue Position in queue: 4 Maximum queue size: 40 Leave queue'
+Check (Menu-IsMenu $mnRij) 'wachtrij van een server: menu'
+Check (Menu-IsMenu 'YOU ARE WAITIN Position in queue 11') 'wachtrij half gelezen: nog steeds menu'
+Check (-not (Menu-IsMenu 'we stonden in de wachtrij van de server')) 'praten over een wachtrij (ondertitel): geen menu'
+$mnKaart = 'Tyrone AMBER Military Hospital NEW YORK Gravette VESPER Montignac VIRGINIA Entre-Deux CALIFORNIA Villeneuve CHICAGO'
+Check ((Menu-IsKaart $mnKaart) -and -not (Menu-IsMenu $mnKaart)) 'landkaart met veel plaatsen: kaart, geen menu'
+Check (Menu-IsKaart 'Meaux PRINCETON Crabapple Bay 034 035 036 037 038 039 040') 'ingezoomde kaart: herkend aan de coordinaten'
+Check (-not (Menu-IsKaart 'SEIZE COASTAL BASE CHOTAIN Montignac 38.0 MHz 034 m 0:35 01:36 12 13 14 15')) 'opdracht, afstand, tijd en gewone getallen: geen kaart'
+Check (-not (Menu-IsKaart '') -and -not (Menu-IsKaart $null)) 'geen tekst: geen kaart'
+Check ((Menu-Deel ([bool[]]@($true, $false, $true, $true))) -eq 0.75 -and (Menu-Deel ([bool[]]@())) -eq 0) 'deel van de beelden'
+# Klaarstaande clips een keer nakijken. Het lezen zelf is hier nagemaakt (tekst per clip).
+$msLos = [IO.File]::ReadAllText((Join-Path $repo 'Kliplab/app/maak-staand.ps1'))
+$mcMap = Join-Path ([IO.Path]::GetTempPath()) 'kliplab-menucheck-test'
+Remove-Item -Recurse -Force $mcMap -ErrorAction SilentlyContinue; New-Item -ItemType Directory -Force $mcMap | Out-Null
+$mcKlaar = Join-Path $mcMap 'nagekeken.txt'
+function Mc-Clip([string]$n, [int]$score, [string]$label) {
+    [IO.File]::WriteAllText((Join-Path $mcMap ($n + ' - staand.mp4')), 'x')
+    [IO.File]::WriteAllText((Join-Path $mcMap ($n + ' - info.json')), ([pscustomobject]@{ naam = $n; score = $score; label = $label; edits = @('balken'); twitch = [pscustomobject]@{ van = '2026-12-20T19:16:13.7Z' }; menu = 0 } | ConvertTo-Json -Depth 4))
+}
+function Mc-Info([string]$n) { return [IO.File]::ReadAllText((Join-Path $mcMap ($n + ' - info.json'))) | ConvertFrom-Json }
+Mc-Clip 'Kliplab 2026-12-20 20-06-50 moment 01' 93 'Top'      # wachtrij
+Mc-Clip 'Kliplab 2026-12-20 20-06-50 moment 05' 100 'Top'     # gewoon spel
+Mc-Clip 'Kliplab 2026-12-20 20-06-50 moment 09' 35 'Zwak'     # al zwak
+Mc-Clip 'Kliplab 2026-12-20 20-06-50 moment 02' 94 'Top'      # wachtrij, maar al gepost
+Mc-Clip 'Kliplab 2026-12-24 00-08-56 moment 10' 100 'Top'     # landkaart
+Mc-Clip 'Kliplab 2026-12-24 01-00-00' 88 'Top'                # F9-clip, tekst niet te lezen
+Mc-Clip 'Kliplab 2026-12-19 22-22-16' 87 'Top'                # F9-clip met de landkaart: zelf gekozen
+& {
+    $script:McGelezen = 0
+    function GameTekst-Start { return $true }
+    function Menu-Teksten([string]$Ffmpeg, [string]$Pad, [double]$Start, [double]$Eind, [string]$Werk, [switch]$Staand) {
+        $script:McGelezen++
+        if ($Pad -match 'moment 0[12] ') { return @($mnRij, $mnRij, $mnRij, 'ja hoor') }
+        if ($Pad -match 'moment 10 |22-22-16') { return @($mnKaart, $mnKaart, $mnKaart) }
+        if ($Pad -match 'moment 05 ') { return @('Leeroy capping Morton Valley', $mnKaart, '') }
+        return $null
+    }
+    $mcArg = @{ Socials = $mcMap; Ffmpeg = 'x'; Werk = $mcMap; KlaarPad = $mcKlaar; Gepost = @{ '2026-12-20 20-06-50 m02' = $true }; Max = 2 }
+    $mc1 = @(Menu-ControleerKlaar @mcArg)
+    Check ($mc1.Count -eq 1 -and $mc1[0].Naam -like '*moment 10' -and $mc1[0].Score -eq 100 -and $script:McGelezen -eq 2 -and -not (Test-Path -LiteralPath $mcKlaar)) 'nakijken: nieuwste eerst, twee per ronde, kaartclip gevonden'
+    $mc2 = @(Menu-ControleerKlaar @mcArg)
+    Check ($mc2.Count -eq 1 -and $mc2[0].Naam -like '*moment 01' -and $mc2[0].Wat -match 'wachtrij') 'nakijken: volgende ronde de wachtrijclip'
+    $mc3 = @(Menu-ControleerKlaar @mcArg)
+    $null = @(Menu-ControleerKlaar @mcArg)
+    Check ($mc3.Count -eq 0 -and $script:McGelezen -eq 5 -and (Test-Path -LiteralPath $mcKlaar)) "nakijken: daarna klaar, elke clip een keer ($($script:McGelezen) gelezen)"
+    Remove-Item -LiteralPath (Join-Path $mcMap 'Kliplab 2026-12-20 20-06-50 moment 05 - info.json')
+    $null = @(Menu-ControleerKlaar @mcArg)
+    Check ($script:McGelezen -eq 5) 'nakijken: klaar blijft klaar'
+}
+$mcA = Mc-Info 'Kliplab 2026-12-20 20-06-50 moment 01'; $mcF = Mc-Info 'Kliplab 2026-12-19 22-22-16'; $mcB = Mc-Info 'Kliplab 2026-12-24 00-08-56 moment 10'
+Check ($mcA.score -eq 40 -and $mcA.label -eq 'Zwak' -and $mcA.scoreVoorCheck -eq 93 -and (Get-ZwakReden $mcA) -match 'wachtrij' -and @($mcA.edits)[0] -eq 'balken' -and $mcA.twitch.van) 'wachtrijclip is Zwak met de reden, de rest van de gegevens blijft'
+Check ($mcF.score -eq 87 -and $mcF.menuCheck -eq 1 -and $msLos -match "Soort -eq 'F9-clip'") 'zelf geknipte F9-clip met de landkaart: score blijft'
+Check ($mcB.score -eq 40 -and (Get-ZwakReden $mcB) -match 'landkaart') 'kaartclip is Zwak met de reden'
+Check ((Mc-Info 'Kliplab 2026-12-20 20-06-50 moment 02').score -eq 94 -and (Mc-Info 'Kliplab 2026-12-20 20-06-50 moment 09').score -eq 35 -and (Mc-Info 'Kliplab 2026-12-24 01-00-00').score -eq 88) 'al gepost, al zwak of niet te lezen: score blijft'
+Remove-Item -Recurse -Force $mcMap -ErrorAction SilentlyContinue
 $mp1 = Menu-Plan ([bool[]]@($true, $true, $true, $false, $false, $false, $false, $false, $false, $false)) 100 110 105.0
 Check ($mp1.Start -eq 103 -and $mp1.Weg -eq 3 -and $mp1.Deel -eq 0) "menu aan het begin: 3 s eraf ($($mp1.Start), $($mp1.Deel))"
 $mp2 = Menu-Plan ([bool[]]@($true, $true, $true, $false, $false, $false, $false, $false, $false, $false)) 100 110 101.0
@@ -2286,7 +2464,7 @@ Check ($mp5.Start -eq 0 -and $mp5.Deel -eq 0.25) 'menu alleen in het midden: nie
 Check ((Menu-Plan ([bool[]]@()) 0 10 $null).Deel -eq 0) 'niets gemeten: niets veranderd'
 # maak-staand gebruikt het: menu-stuk aan het begin eraf, vooral menu = overslaan, veel menu = Zwak.
 $msTekst = [IO.File]::ReadAllText((Join-Path (Join-Path (Join-Path $repo 'Kliplab') 'app') 'maak-staand.ps1'))
-Check ($msTekst -match "menu-herkenning\.ps1" -and $msTekst -match 'Menu-Meet \$Ffmpeg' -and $msTekst -match "vooral menu of laadscherm in beeld" -and $msTekst -match '\$menuDeel -ge 0\.25 -and \$score -gt 40') 'maak-staand: menu-check zit in het maken van een clip'
+Check ($msTekst -match "menu-herkenning\.ps1" -and $msTekst -match 'Menu-Teksten \$Ffmpeg' -and $msTekst -match "vooral menu, laadscherm of wachtrij in beeld" -and $msTekst -match '\$kaartDeel -ge \$script:KaartGrens -and \$score -gt 40' -and $msTekst -match 'Menu-ControleerKlaar -Socials \$socials' -and $msTekst -match '\$menuDeel -ge 0\.25 -and \$score -gt 40') 'maak-staand: menu-check zit in het maken van een clip'
 # Op Windows met tekstlezer: echt lezen. Een filmpje van 3 s met het PS5-menu en 3 s spelbeeld zonder tekst.
 $mnFf = Get-Command ffmpeg -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
 if ([Environment]::OSVersion.Platform -eq 'Win32NT' -and $mnFf -and (GameTekst-Start)) {
@@ -2296,7 +2474,7 @@ if ([Environment]::OSVersion.Platform -eq 'Win32NT' -and $mnFf -and (GameTekst-S
     $mnTeken = [scriptblock]::Create(@'
 param($map)
 Add-Type -AssemblyName System.Drawing
-foreach ($b in @(@{ n = 'menu'; t = @('Game spelen', 'Trofeeen   Vrienden die dit spelen') }, @{ n = 'spel'; t = @() })) {
+foreach ($b in @(@{ n = 'menu'; t = @('Game spelen', 'Trofeeen   Vrienden die dit spelen') }, @{ n = 'spel'; t = @() }, @{ n = 'rij'; t = @('You are waiting in the server queue', 'Position in queue: 4') }, @{ n = 'kaart'; t = @('034   035   036   037   038', 'Meaux   Montignac', 'Provins   Gravette   Tyrone') })) {
     $bm = New-Object System.Drawing.Bitmap 1920, 1080; $gr = [System.Drawing.Graphics]::FromImage($bm)
     $gr.Clear([System.Drawing.Color]::FromArgb(20, 30, 40)); $gr.FillEllipse([System.Drawing.Brushes]::DarkOliveGreen, 300, 300, 700, 400)
     $fnt = New-Object System.Drawing.Font('Arial', 48); $y = 200
@@ -2307,11 +2485,19 @@ foreach ($b in @(@{ n = 'menu'; t = @('Game spelen', 'Trofeeen   Vrienden die di
     & $mnTeken $mnMap
     $mnVid = Join-Path $mnMap 'clip.mp4'
     & $mnFf.Source -v error -y -loop 1 -t 3 -i (Join-Path $mnMap 'menu.png') -loop 1 -t 3 -i (Join-Path $mnMap 'spel.png') -filter_complex '[0:v][1:v]concat=n=2:v=1,fps=10,format=yuv420p[v]' -map '[v]' $mnVid 2>$null
-    $mnM = Menu-Meet $mnFf.Source $mnVid 0 6 $mnMap
+    $mnM = [bool[]]@((Menu-Teksten $mnFf.Source $mnVid 0 6 $mnMap) | ForEach-Object { Menu-IsMenu $_ })
     $mnTekst = (@($mnM) | ForEach-Object { if ($_) { 'M' } else { '.' } }) -join ''
     Check ($mnTekst -match '^MM+\.\.+$') "tekstlezer van Windows: menu in de eerste seconden gezien, spelbeeld niet ($mnTekst)"
     $mnP = Menu-Plan $mnM 0 6 $null 2
     Check ($mnP.Weg -ge 2 -and $mnP.Deel -eq 0) "menu-stuk gaat eraf ($($mnP.Weg) s)"
+    # Een klare staande clip (1080x1920) met de wachtrij en met de kaart in het midden.
+    foreach ($soort in 'rij', 'kaart') {
+        $mnV2 = Join-Path $mnMap ($soort + '.mp4')
+        & $mnFf.Source -v error -y -loop 1 -t 4 -i (Join-Path $mnMap ($soort + '.png')) -vf 'scale=1080:-2,pad=1080:1920:0:700,fps=10,format=yuv420p' $mnV2 2>$null
+        $mnT2 = Menu-Teksten $mnFf.Source $mnV2 0 40 $mnMap -Staand
+        $mnD = $(if ($soort -eq 'rij') { Menu-Deel ([bool[]]@($mnT2 | ForEach-Object { Menu-IsMenu $_ })) } else { Menu-Deel ([bool[]]@($mnT2 | ForEach-Object { Menu-IsKaart $_ })) })
+        Check ($mnD -ge 0.6) "tekstlezer van Windows: $soort herkend in een staande clip ($mnD; $(@($mnT2)[0]))"
+    }
     Remove-Item -Recurse -Force $mnMap -ErrorAction SilentlyContinue
 } else { '  (tekstlezer van Windows niet op deze pc: menu lezen niet getest)' }
 
@@ -2332,6 +2518,20 @@ $ct2 = Kliplab-ClipTitel -Woorden $ctW -Kern @('schieten') -Game 'Arma Reforger'
 Check ($ct2.Bron -eq 'citaat' -and $ct2.Titel -match '^"Waar ging hij nou heen\?"') "citaat al gebruikt: de volgende zin ($($ct2.Titel))"
 $ct3 = Kliplab-ClipTitel -Woorden $ctW -Kern @('schieten') -Game 'Arma Reforger' -Soort 'dood met reactie' -Naam 'Kliplab 2026-12-16 23-31-19 moment 03' -Gebruikt $ctG
 Check ($ct3.Bron -eq 'soort' -and $ct3.Titel -notmatch '\*|zooi|tank|uh ja') "geen scheldwoord, geen twijfelachtige zin, geen vulwoorden: $($ct3.Titel)"
+# Een halve zin is geen titel (24 december: "Het is een ultra hardcore server en").
+function Ct-Bron($w) { return (Kliplab-ClipTitel -Woorden $w -Kern @() -Game 'Arma Reforger' -Soort 'algemeen' -Naam 'half' -Gebruikt @{}).Bron }
+foreach ($z in 'Het is een ultra hardcore server en', 'Die tank rijdt achter de...', 'We rennen snel weg omdat', 'Hij schiet gewoon door het') { Check ((Ct-Bron @(Ct-Woorden $z 0)) -eq 'soort') "halve zin is geen titel: $z" }
+foreach ($z in 'Die hond gaat helemaal tegen je', 'Beetje net zoals...', 'Close the - raise the gate!', 'We hebben een lekker knock -out.', 'Echt, ik neuk jou niet!') { Check ((Ct-Bron @(Ct-Woorden $z 0)) -eq 'soort') "niet af, dus geen titel: $z" }
+foreach ($z in 'Het is een ultra hardcore server.', 'Gaan we schieten of?', 'Ik ben alweer dood man.', 'Kijk uit achter je!', 'Wat een mooie knock-out!', 'Dan moet je erachter door.') { Check ((Ct-Bron @(Ct-Woorden $z 0)) -eq 'citaat') "hele zin mag wel: $z" }
+# Zoals maak-staand.ps1 het doet: de woorden uit viraal.py, met de clip van 10 tot 20 seconden.
+$cwAlle = @(Ct-Woorden 'Kom snel naar die grote brug' 9.4) + @(Ct-Woorden 'Daar rijdt een tank.' 13) + @(Ct-Woorden 'Niemand heeft nog kogels.' 16) + @(Ct-Woorden 'Straks gaan we allemaal kapot hier' 19.2)
+$cw = Clip-Woorden $cwAlle 10.0 20.0 2.0
+Check ($cw.Count -eq 15 -and $cw[0].w -eq 'naar' -and [Math]::Abs($cw[0].s - 2.0) -lt 0.01 -and $cw[0].p -eq 0.9) "woorden in de clip, met tijd en zekerheid ($($cw.Count))"
+foreach ($w in $cw) { $w.s = 2.0; $w.e = 2.1 }      # stiltes weggeknipt: aan de nieuwe tijden is geen pauze meer te zien
+$cz = @(ClipTitel-Citaten $cw @() | ForEach-Object { $_ })
+Check ($cz.Count -eq 2 -and (@($cz.Tekst | Sort-Object) -join '|') -ceq 'Daar rijdt een tank.|Niemand heeft nog kogels.') "na het wegknippen van stiltes: losse zinnen blijven los, half begin en eind vallen af ($(@($cz.Tekst) -join '|'))"
+Check ((Ct-Bron (Clip-Woorden @(Ct-Woorden 'Daar rijdt een grote tank' 1 0.3) 0 9 0)) -eq 'soort') 'slecht verstaan in de echte woorden: geen titel'
+Check ((Clip-Woorden @() 0 9 0).Count -eq 0 -and (Clip-Woorden $null 0 9 0).Count -eq 0) 'geen woorden: lege lijst'
 # 25 clips van dezelfde soort zonder woorden: allemaal een andere titel, nooit de oude vaste titel.
 $ctG = @{}
 $ctAlle = @(1..25 | ForEach-Object { (Kliplab-ClipTitel -Woorden @() -Kern @() -Game 'Arma Reforger' -Soort 'praten met anderen' -Naam ('Kliplab 2026-12-16 23-31-19 moment {0:D2}' -f $_) -Gebruikt $ctG).Titel })
@@ -2372,6 +2572,27 @@ Check (-not @($ctEerste | Where-Object { $_ -match '^Dit liep NIET goed af' }).C
 Check (-not @($ctTeksten | Where-Object { $_ -notmatch "`r`n`r`n#playingparentsnl #gamendeouders #armareforger`r`nRECLAME: nee`r`n$" }).Count) 'hashtags en andere regels blijven staan'
 Check ([IO.File]::ReadAllText((Join-Path (Join-Path $ctMap 'Gepost') 'Kliplab 2026-12-01 20-00-00 moment 01 - tekst.txt')).StartsWith('Weer een moment')) 'geposte clips blijven zoals ze zijn'
 Check ((Kliplab-VervangOudeTitels $ctMap) -eq 0) 'tweede keer: niets meer te doen'
+# Klaarstaande clips met een halve zin als titel (echte titels van 20 tot en met 24 december).
+$ctLach = [char]::ConvertFromUtf32(0x1F602)
+$ctZinnen = [ordered]@{
+    '01' = 'Het is een ultra hardcore server en'; '02' = 'Losgeslagen 25, net zoals'; '03' = 'Beetje net zoals...'; '04' = 'Coastal B -shooting.'
+    '05' = 'Ik ben een naked warrior.'; '06' = 'Can we have cash over?'; '07' = 'Krik in die bek'; '08' = 'Er staat erin'
+}
+foreach ($i in $ctZinnen.Keys) {
+    $b = 'Kliplab 2026-12-24 00-08-56 moment ' + $i
+    [IO.File]::WriteAllText((Join-Path $ctMap ($b + ' - tekst.txt')), ('"' + $ctZinnen[$i] + '" ' + $ctLach + "`r`n`r`n#playingparentsnl #armareforger`r`nRECLAME: nee`r`n"))
+    if ($i -ne '08') { [IO.File]::WriteAllText((Join-Path $ctMap ($b + ' - info.json')), '{"versie":2,"soort":"praten met anderen","score":88,"game":"Arma Reforger","twitch":{"van":"a","tot":"b"}}') }
+}
+# Zelf getypt (zonder de opmaak van Kliplab): blijft staan.
+[IO.File]::WriteAllText((Join-Path $ctMap 'Kliplab 2026-12-24 00-08-56 moment 09 - tekst.txt'), "Onze hond en`r`n`r`n#x`r`n")
+[IO.File]::WriteAllText((Join-Path $ctMap 'Kliplab 2026-12-24 00-08-56 moment 09 - info.json'), '{"soort":"praten met anderen"}')
+$ctH = @(Kliplab-HerstelHalveTitels $ctMap @{ 'Kliplab 2026-12-24 00-08-56 moment 07' = $true })
+Check ((@($ctH | ForEach-Object { $_.Naam.Substring($_.Naam.Length - 2) }) -join ',') -eq '01,02,03,04') "halve titels hersteld, hele zinnen, goedgekeurd, zelf getypt en zonder info blijven ($(@($ctH.Nieuw) -join ' / '))"
+$ctT1 = [IO.File]::ReadAllText((Join-Path $ctMap 'Kliplab 2026-12-24 00-08-56 moment 01 - tekst.txt'))
+Check ($ctT1.StartsWith($ctH[0].Nieuw + "`r`n`r`n#playingparentsnl #armareforger`r`nRECLAME: nee") -and $ctT1 -notmatch '"') 'halve titel weg, hashtags en andere regels blijven'
+$ctI1 = [IO.File]::ReadAllText((Join-Path $ctMap 'Kliplab 2026-12-24 00-08-56 moment 01 - info.json')) | ConvertFrom-Json
+Check ($ctI1.oudeTitel -eq ('"Het is een ultra hardcore server en" ' + $ctLach) -and $ctI1.score -eq 88 -and $ctI1.twitch.tot -eq 'b') 'oude titel bewaard in info.json, de rest ongewijzigd'
+Check (@(Kliplab-HerstelHalveTitels $ctMap @{ 'Kliplab 2026-12-24 00-08-56 moment 07' = $true }).Count -eq 0) 'halve titels: tweede keer niets meer te doen'
 Remove-Item -Recurse -Force $ctMap -ErrorAction SilentlyContinue
 
 $gr = Join-Path ([IO.Path]::GetTempPath()) 'kliplab-game-test'
@@ -2610,6 +2831,30 @@ if (-not $nodeOk -or -not $ffT) {
         Check (@($lijst.clips).Count -eq 3) 'tweede beurt: de derde clip ook; al gestuurde clips niet nog eens'
         $s3 = Telefoon-Sync -CfgMap $tCfg -SocialsMap $tSoc -HulpMap $tHulp -Server $srv -Ffmpeg $ffT
         Check ($s3 -eq '') 'niets nieuw: niets gestuurd, niets in het logboek'
+        # Titel op de pc veranderd: alleen de tekst gaat naar de telefoon, geen nieuwe video en geen nieuwe keuring
+        $txtT = Join-Path $tSoc ($namenT[0] + ' - tekst.txt')
+        [IO.File]::WriteAllText($txtT, "Een veel betere titel`r`n`r`n#gaming`r`n", (New-Object System.Text.UTF8Encoding($false)))
+        $sT = Telefoon-Sync -CfgMap $tCfg -SocialsMap $tSoc -HulpMap $tHulp -Server $srv -Ffmpeg $ffT
+        $cT = @((Invoke-RestMethod -Uri "$srv/telefoon/clips" -Headers @{ Authorization = "Bearer $sessieT" }).clips | ? { $_.naam -eq $namenT[0] })[0]
+        Check ($cT.titel -eq 'Een veel betere titel' -and $cT.versie -eq 1 -and $cT.status -eq 'keuren' -and $cT.info.stijl -eq 'chaos' -and @($cT.info.edits).Count -eq 1 -and $sT -match 'bijgewerkt op je telefoon: 1 clip' -and $sT -notmatch 'gestuurd') "titel op de pc veranderd: telefoon toont de nieuwe titel, video blijft ($sT)"
+        Check ((Telefoon-Sync -CfgMap $tCfg -SocialsMap $tSoc -HulpMap $tHulp -Server $srv -Ffmpeg $ffT) -eq '') 'titel bijgewerkt: daarna rust'
+        # Een server die dit nog niet kent (nog niet bijgewerkt): geen melding, en later alsnog
+        [IO.File]::WriteAllText($txtT, "Titel nummer drie`r`n`r`n#gaming`r`n", (New-Object System.Text.UTF8Encoding($false)))
+        $apiOud = ${function:Telefoon-Api}
+        try {
+            ${function:Telefoon-Api} = { param($server, $methode, $pad, $body, $sessie, $bestand, $kop) if ($pad -eq '/telefoon/info') { return @{ Ok = $false; Status = 404; Data = [pscustomobject]@{ error = 'not_found' } } }; return (& $apiOud $server $methode $pad $body $sessie $bestand $kop) }
+            $sO = Telefoon-Sync -CfgMap $tCfg -SocialsMap $tSoc -HulpMap $tHulp -Server $srv -Ffmpeg $ffT
+        } finally { ${function:Telefoon-Api} = $apiOud }
+        Check ($sO -eq '' -and (Telefoon-Waarom $tCfg (Telefoon-Lees $tCfg) $true) -eq '') 'server nog niet bijgewerkt: geen foutmelding'
+        [void](Telefoon-Sync -CfgMap $tCfg -SocialsMap $tSoc -HulpMap $tHulp -Server $srv -Ffmpeg $ffT)
+        $cT = @((Invoke-RestMethod -Uri "$srv/telefoon/clips" -Headers @{ Authorization = "Bearer $sessieT" }).clips | ? { $_.naam -eq $namenT[0] })[0]
+        Check ($cT.titel -eq 'Titel nummer drie') 'server daarna wel bijgewerkt: de titel komt alsnog aan'
+        # De server is een clip kwijt terwijl de pc denkt dat hij er staat: bij een gewijzigde tekst komt hij terug
+        [void](Telefoon-Api $srv 'POST' '/telefoon/weg' @{ namen = @($namenT[0]) } $sessieT)
+        [IO.File]::WriteAllText($txtT, "Dit ging NIET goed, deel vier`r`n`r`n#gaming`r`n", (New-Object System.Text.UTF8Encoding($false)))
+        $sW = Telefoon-Sync -CfgMap $tCfg -SocialsMap $tSoc -HulpMap $tHulp -Server $srv -Ffmpeg $ffT
+        $lW = @((Invoke-RestMethod -Uri "$srv/telefoon/clips" -Headers @{ Authorization = "Bearer $sessieT" }).clips)
+        Check ($lW.Count -eq 3 -and $lW.naam -contains $namenT[0] -and $sW -match 'gestuurd') 'server was de clip kwijt: hij staat weer op de telefoon'
         # Keuzes op de telefoon
         $kies = { param($naam, $keuze, $duim) $b = @{ naam = $naam; keuze = $keuze }; if ($duim) { $b.duim = $duim }; Invoke-RestMethod -Method Post -Uri "$srv/telefoon/keuze" -Headers @{ Authorization = "Bearer $sessieT" } -ContentType 'application/json' -Body ($b | ConvertTo-Json) | Out-Null }
         & $kies $namenT[0] 'goed' 'op'
@@ -2813,7 +3058,9 @@ if (-not $nodeOk -or -not $ffT) {
         [void](& $sync)
         $l = & $haal
         Check ($l.Count -gt 0 -and @($l | ? { $_.status -eq 'keuren' -or $_.status -eq 'goed' -or $_.status -eq 'afgekeurd' }).Count -eq $l.Count) "weer aangezet: de clips gaan weer naar de telefoon ($($l.Count))"
-        $tc = Telefoon-Lees $tCfg
+        for ($i = 0; $i -lt 8 -and (& $sync); $i++) { }   # tot alles gestuurd is
+        $l = & $haal; $tc = Telefoon-Lees $tCfg
+        Check (@($l | ? naam -eq $n12)[0].status -eq 'goed' -and @($l | ? naam -eq $n11)[0].status -eq 'afgekeurd' -and @($l | ? { $_.status -ne [string]$tc.Clips.($_.naam).Status }).Count -eq 0) "weer aangezet: goedgekeurd en afgekeurd staan ook op de telefoon zo ($(@($l | % { $_.naam.Substring($_.naam.Length - 2) + '=' + $_.status }) -join ', '))"
         $tc.Aan = $false; Telefoon-Bewaar $tCfg $tc
         [void](Telefoon-Sync -CfgMap $tCfg -SocialsMap $tSoc -HulpMap $tHulp -Server $srv -Ffmpeg $ffT)
         $tc = Telefoon-Lees $tCfg
@@ -2894,6 +3141,14 @@ $rtFout = @([pscustomobject]@{ Gepost = $false; Probleem = 'upload 3 keer misluk
 $rtAf = @([pscustomobject]@{ Gepost = $false; Probleem = 'afgekeurd bij het keuren'; Toegevoegd = $rtNu.AddHours(-60) })
 Check ((Get-Stilstand $rtGame @() $rtNu).Soort -eq 'game' -and (Get-Stilstand $rtFout @() $rtNu).Soort -eq 'mislukt') 'ook bij een onbekende game en bij mislukte uploads'
 Check ($null -eq (Get-Stilstand $rtAf @() $rtNu)) 'alleen afgekeurde clips: geen melding, dat is met opzet'
+# Je privélijst of een uitspraak houdt alles tegen: ook dan een melding, zonder het woord zelf. Wat je al afkeurde telt niet mee.
+$rtNk = @([pscustomobject]@{ Gepost = $false; Probleem = 'eerst zelf nakijken, iets van je privélijst: in de titel (Vakantie)'; Nakijken = 'eerst zelf nakijken, iets van je privélijst: in de titel (Vakantie)'; Prive = 'gevonden'; Afgekeurd = $false; Toegevoegd = $rtNu.AddHours(-60) })
+$rtLu = @([pscustomobject]@{ Gepost = $false; Probleem = 'wordt nog beluisterd voor je privélijst'; Nakijken = ''; Prive = 'onbekend'; Afgekeurd = $false; Toegevoegd = $rtNu.AddHours(-60) })
+$rtS1 = Get-Stilstand $rtNk @() $rtNu; $rtS2 = Get-Stilstand $rtLu @() $rtNu
+Check ($rtS1.Soort -eq 'nakijken' -and $rtS1.Tekst -match '1 clip\(s\) moet je eerst zelf nakijken' -and $rtS1.Tekst -notmatch 'Vakantie') "alles wacht op nakijken: $($rtS1.Tekst)"
+Check ($rtS2.Soort -eq 'nakijken' -and $rtS2.Tekst -match '1 clip\(s\) worden nog beluisterd') "alles wordt nog beluisterd: $($rtS2.Tekst)"
+$rtNk[0].Afgekeurd = $true
+Check ($null -eq (Get-Stilstand $rtNk @() $rtNu) -and (Get-NakijkTekst $rtNk) -eq '') 'nakijken en al afgekeurd: telt niet meer mee'
 $script:Cfg.Tijden = @('19:06')
 Check ($null -eq (Get-Stilstand $rtAll $rtQ $rtNu)) 'een posttijd per dag: 25 uur is nog geen stilstand'
 $script:Cfg.Tijden = @('12:07', '16:04', '19:06', '21:03'); $script:rtTaak = $false
@@ -2903,6 +3158,27 @@ $rtSt = Get-Stilstand $rtAll $rtQ $rtNu
 Check ($rtSt.Soort -eq 'pauze' -and $rtSt.Tekst -match 'op pauze: verkeerd kanaal') 'posten op pauze: de reden staat erbij'
 $script:Cfg.AutoGepauzeerd = $false; $script:Cfg.AutoReden = ''; Set-Prop $script:Cfg 'LeegGemeld' ''; Save-Cfg
 Check (@((Get-Checks $rtAll) -match '^Er is sinds .+ niets gepost').Count -eq 1) 'Controle van de wachtrij zegt het ook'
+
+"== De wachtrij is leeg door je privélijst: de taak zegt dat, en niet dat je nieuwe clips moet klaarzetten"
+[void](Prive-Bewaar $script:TelefoonMap 'Vakantie: camping')
+$rtT = Telefoon-Lees $script:TelefoonMap; $rtT.VoorPosten = $false; Telefoon-Bewaar $script:TelefoonMap $rtT
+$script:PhoneLog = @(); $rtLogVoor = (Get-Content -LiteralPath $LogFile -Encoding UTF8 -ErrorAction SilentlyContinue).Count
+Invoke-AutoPost
+$rtLeeg = @(Get-Content -LiteralPath $LogFile -Encoding UTF8 | Select-Object -Skip $rtLogVoor) -match 'niets gepost|klaar om te posten'
+Check (@($rtLeeg).Count -eq 1 -and @($rtLeeg)[0] -match 'Er wordt niets gepost\..*nog beluisterd' -and @($rtLeeg)[0] -notmatch 'Zet nieuwe clips klaar' -and @($script:PhoneLog)[0] -match 'er wordt niets gepost') "lege wachtrij door de privélijst: $(@($rtLeeg)[0])"
+[void](Prive-Bewaar $script:TelefoonMap ''); Set-Prop $script:Cfg 'LeegGemeld' ''; Save-Cfg
+$rtT = Telefoon-Lees $script:TelefoonMap; $rtT.VoorPosten = $true; Telefoon-Bewaar $script:TelefoonMap $rtT
+
+"== Keuren uitzetten: wat je afkeurde blijft weg"
+$rtT = Telefoon-Lees $script:TelefoonMap; $rtT.Aan = $false; Telefoon-Bewaar $script:TelefoonMap $rtT
+$rtU = @(Get-AllClips); $rtUC = @($rtU | ? Key -eq $rtKC)[0]
+Check (@(Get-Queue $rtU).Key -notcontains $rtKC -and $rtUC.Afgekeurd -and $rtUC.Probleem -match '^afgekeurd') 'keuren uit: een afgekeurde clip gaat niet alsnog online'
+Check (@(Get-Queue $rtU).Key -contains $rtKB) 'keuren uit: de andere clips gaan gewoon door'
+Check ((Telefoon-StandTekst $rtT $rtC) -match 'afgekeurd' -and (Telefoon-StandTekst $rtT $rtB) -eq '') 'keuren uit: bij de afgekeurde clip staat waarom'
+[void](Telefoon-PcKeuze $script:TelefoonMap $SocialsDir $rtHulp $rtC 'terug')
+Check (@(Get-Queue @(Get-AllClips)).Key -contains $rtKC) 'keuren uit: Toch weer keuren zet hem terug in de wachtrij'
+[void](Telefoon-PcKeuze $script:TelefoonMap $SocialsDir $rtHulp $rtC 'afkeuren')
+$rtT = Telefoon-Lees $script:TelefoonMap; $rtT.Aan = $true; Telefoon-Bewaar $script:TelefoonMap $rtT
 
 "== Een melding per dag"
 $script:PhoneLog = @()

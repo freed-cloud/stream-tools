@@ -7,19 +7,23 @@
 #     Goed en Afkeuren bewaart hij hier; de rest wordt een briefje in Hulp\opnieuw, dan maakt maak-staand.ps1 een
 #     nieuwe versie (elke keer een andere: "ronde" telt op, dus onbeperkt opnieuw).
 #  2. Stuurt van elke nieuwe of vernieuwde clip in de clipsmap een kleine voorvertoning (540x960) naar de server.
+#     Verandert daarna alleen de titel, tekst of game, dan gaat alleen dat naar de server (de video niet nog eens).
 #  3. Haalt clips die gepost of weg zijn van de server.
 #  4. Schrijft telefoon-geleerd.json: wat Kliplab van je keuzes leert (rustiger, stijl en hook die je goedkeurt).
 #  Staat keuren uit, dan haalt hij een keer de clips van de server (Telefoon-Opruimen) en doet daarna niets meer.
 #
 # Bestanden in de Kliplab-gegevensmap (%APPDATA%\Kliplab):
-#   telefoon.json          { Aan, VoorPosten, Map, Clips: { naam: { Versie, Status, Nr, Ronde, Sinds } }, Keuzes: [...] }
+#   telefoon.json          { Aan, VoorPosten, Map, Clips: { naam: { Versie, Status, Nr, Ronde, Sinds, GoedOp } }, Keuzes: [...] }
 #   telefoon.json.vorige   de vorige versie, voor als telefoon.json niet te lezen is
 #   telefoon-geleerd.json  { rustiger, beste_stijl, beste_hook, aantal }
 #   telefoon-stand.json    { Tijd, Tekst }   hoe de laatste ronde ging (voor het venster)
 # Er gaat alleen een kleine voorvertoning met de titel en tekst van de clip naar de server; de originele clips blijven
 # op de pc.
 
+. (Join-Path $PSScriptRoot 'prive-controle.ps1')     # je privélijst: wat niet vanzelf online mag
+
 $script:TelefoonMaxUpload = 3        # voorvertoningen per beurt (de clip-hulp draait elke minuut)
+$script:TelefoonMaxTeksten = 10      # gewijzigde titels en teksten per beurt
 $script:TelefoonMaxKeuzes = 200      # zoveel keuzes onthouden om van te leren
 $script:TelefoonMaxOpServer = 80     # zoveel clips bewaart de server per account (MAX_CLIPS in server/src/telefoon.js)
 
@@ -86,7 +90,7 @@ function Telefoon-BewaarRonde([string]$cfgMap, $t, $merk) {
             if (-not $id -or $id -eq [string]$merk.Pc[$p.Name]) { continue }
             if ($merk.Pc.ContainsKey($p.Name) -and -not $t.Clips.PSObject.Properties[$p.Name]) { continue }   # intussen gepost of weg
             $c = Telefoon-Clip $t $p.Name
-            foreach ($k in 'Status', 'Ronde', 'Sinds', 'Doorgeven', 'PcKeuze') { $c | Add-Member -NotePropertyName $k -NotePropertyValue $p.Value.$k -Force }
+            foreach ($k in 'Status', 'Ronde', 'Sinds', 'Doorgeven', 'PcKeuze', 'GoedOp') { $c | Add-Member -NotePropertyName $k -NotePropertyValue $p.Value.$k -Force }
             # Toch weer keuren, maar van de telefoon gehaald (Telefoon-PcKeuze): opnieuw sturen.
             if ([string]$merk.Versie[$p.Name] -and -not [string]$p.Value.Versie) { $c.Versie = ''; $c.PSObject.Properties.Remove('VanTelefoon') }
         }
@@ -126,15 +130,18 @@ function Telefoon-Clip($t, [string]$naam) {
 }
 
 # Mag deze clip gepost worden? Voor de Clip-poster. Geeft '' (ja), of de reden waarom niet.
-#  - Keuren staat uit, of de clip staat niet in de clipsmap die met de telefoon gekeurd wordt: ''.
-#  - Afgekeurd op de telefoon: nooit vanzelf.
+#  - De clip staat niet in de clipsmap die gekeurd wordt: ''.
+#  - Afgekeurd (op de telefoon of op de pc): nooit vanzelf. Ook niet als je keuren daarna uitzet: dan zou alles wat je
+#    afkeurde alsnog online gaan.
+#  - Keuren staat uit: verder ''.
 #  - "Pas posten na goedkeuring" aan: alleen goedgekeurde clips. Standaard uit (1.23.2): wat je niet keurt, gaat gewoon door.
 function Telefoon-Reden($t, [string]$map, [string]$naam) {
-    if (-not $t -or -not $t.Aan -or -not $t.Map) { return '' }
+    if (-not $t -or -not $t.Map) { return '' }
     if (-not $map -or ([IO.Path]::GetFullPath($map).TrimEnd('\', '/') -ne [IO.Path]::GetFullPath([string]$t.Map).TrimEnd('\', '/'))) { return '' }
     $c = $t.Clips.PSObject.Properties[$naam]
     $st = $(if ($c) { [string]$c.Value.Status } else { 'nieuw' })
     if ($st -eq 'afgekeurd') { return 'afgekeurd bij het keuren' }
+    if (-not $t.Aan) { return '' }
     if ($t.VoorPosten -and $st -ne 'goed') {
         if ($st -eq 'bezig') { return 'wordt opnieuw gemaakt (gevraagd bij het keuren)' }
         return 'wacht op je goedkeuring'
@@ -211,6 +218,14 @@ function Telefoon-Info([string]$map, [string]$naam) {
     if (-not $i['titel']) { $i['titel'] = $naam }
     return $i
 }
+# Moet je deze clip eerst zelf nakijken (iets van je privélijst, of een uitspraak)? Dan staat dat op de telefoon bij de clip.
+# Het woord en het onderwerp gaan niet mee naar de server.
+function Telefoon-Nakijken($t, [string]$cfgMap, $lijst, [string]$map, [string]$naam, [string]$mp4) {
+    $i = Telefoon-Info $map $naam
+    if ($lijst -and $lijst.Aan -and -not (Prive-IsGoed $t $naam $lijst) -and
+        (Prive-Controleer $cfgMap $lijst $mp4 ([string]$i['titel']) ([string]$i['tekst']) ([string]$i['hook'])).Soort -eq 'gevonden') { return 'Eerst goed luisteren: hier zit iets van je privélijst in.' }
+    return ''
+}
 # De tekst gaat mee in een kopregel van het verzoek, en die mag niet te lang zijn (anders weigert de server de clip,
 # elke minuut opnieuw). Inkorten tot wat de server toch maar bewaart (schoonInfo in server/src/telefoon.js).
 function Telefoon-Kort([string]$s, [int]$max) {
@@ -224,6 +239,24 @@ function Telefoon-KorteInfo($info) {
     }
     if ($null -ne $info['edits']) { $info['edits'] = @(@($info['edits']) | Select-Object -First 30 | ForEach-Object { Telefoon-Kort ([string]$_) 40 }) }
     return $info
+}
+# Verandert als de titel, tekst, game of score van een clip op de pc verandert. Staat als InfoVersie bij de clip in telefoon.json.
+function Telefoon-InfoVersie([string]$map, [string]$naam) {
+    $d = foreach ($x in ' - tekst.txt', ' - info.json') {
+        $f = New-Object IO.FileInfo (Join-Path $map ($naam + $x))
+        if ($f.Exists) { '{0}-{1}' -f $f.Length, $f.LastWriteTimeUtc.Ticks } else { '-' }
+    }
+    return ($d -join '|')
+}
+# De titel en tekst op de telefoon bijwerken; de video, je keuze en de status blijven zoals ze zijn. Geeft:
+#  'ok', 'weg' (de clip staat niet meer op de server), 'oud' (de server kent dit nog niet), of de foutmelding.
+function Telefoon-StuurInfo([string]$map, [string]$naam, $c, [string]$server, [string]$sessie) {
+    $info = Telefoon-KorteInfo (Telefoon-Info $map $naam)
+    $info['ronde'] = [int]$c.Ronde
+    $r = Telefoon-Api $server 'POST' '/telefoon/info' @{ naam = $naam; info = [pscustomobject]$info } $sessie
+    if ($r.Ok) { return 'ok' }
+    if ($r.Status -eq 404) { if ($r.Data -and [string]$r.Data.error -eq 'niet_gevonden') { return 'weg' }; return 'oud' }
+    return (Telefoon-Fouttekst $r)
 }
 function ConvertTo-Base64UrlTekst([string]$s) { return [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($s)).TrimEnd('=').Replace('+', '-').Replace('/', '_') }
 
@@ -278,8 +311,9 @@ function Telefoon-VoerUit($t, [string]$naam, [string]$k, [string]$duim, [string]
     $info = Telefoon-Info $SocialsMap $naam
     $status = ''; $logRegel = ''
     switch ($k) {
-        'goed'     { $c.Status = 'goed'; $status = 'goed'; $logRegel = 'goedgekeurd: ' + $naam; $c | Add-Member -NotePropertyName Gekeurd -NotePropertyValue (Get-Date).ToString('o') -Force }
-        'afkeuren' { $c.Status = 'afgekeurd'; $status = 'afgekeurd'; $logRegel = 'afgekeurd: ' + $naam; $c | Add-Member -NotePropertyName Gekeurd -NotePropertyValue (Get-Date).ToString('o') -Force }
+        # (GoedOp: is je privélijst daarna veranderd, dan telt deze goedkeuring niet meer voor een clip waar iets in zit. Gekeurd: volgorde in de telefoonapp.)
+        'goed'     { $c.Status = 'goed'; $c | Add-Member -NotePropertyName GoedOp -NotePropertyValue ([string][datetime]::UtcNow.Ticks) -Force; $c | Add-Member -NotePropertyName Gekeurd -NotePropertyValue (Get-Date).ToString('o') -Force; $status = 'goed'; $logRegel = 'goedgekeurd: ' + $naam }
+        'afkeuren' { $c.Status = 'afgekeurd'; $c | Add-Member -NotePropertyName Gekeurd -NotePropertyValue (Get-Date).ToString('o') -Force; $status = 'afgekeurd'; $logRegel = 'afgekeurd: ' + $naam }
         'terug'    { $c.Status = 'keuren'; $status = 'keuren' }
         default {
             $opnieuwMap = Join-Path $HulpMap 'opnieuw'
@@ -317,11 +351,12 @@ function Telefoon-PcKeuze([string]$CfgMap, [string]$SocialsMap, [string]$HulpMap
     } finally { Telefoon-SlotAf $slot }
     return [string]$u.Status
 }
-# Hoe staat deze clip bij het keuren? Voor de regel bij Posten. '' als keuren uit staat.
+# Hoe staat deze clip bij het keuren? Voor de regel bij Posten. Staat keuren uit, dan alleen iets bij een afgekeurde clip.
 function Telefoon-StandTekst($t, [string]$naam) {
-    if (-not $t -or -not $t.Aan) { return '' }
+    if (-not $t) { return '' }
     $c = $t.Clips.PSObject.Properties[$naam]
     $st = $(if ($c) { [string]$c.Value.Status } else { 'nieuw' })
+    if (-not $t.Aan -and $st -ne 'afgekeurd') { return '' }
     switch ($st) {
         'goed' { return 'Keuring: goedgekeurd' }
         'afgekeurd' { return 'Keuring: afgekeurd (gaat niet vanzelf online)' }
@@ -483,11 +518,17 @@ function Telefoon-DoeRonde {
 
     # 3. Nieuwe of vernieuwde clips naar de telefoon (nieuwste eerst)
     $gestuurd = 0; $nieuwGestuurd = 0
+    $tekstNog = $script:TelefoonMaxTeksten; $tekstGedaan = 0
     $opServer = @($t.Clips.PSObject.Properties | Where-Object { Telefoon-OpServer $_.Value }).Count
+    $lijst = $null; try { $lijst = Prive-Lees $CfgMap } catch { [void](Telefoon-Fout $_.Exception.Message) }
     foreach ($f in $opPc) {
         $naam = ($f.BaseName -replace '\s*-\s*staand$', '')
         $c = Telefoon-Clip $t $naam
         $v = Telefoon-Versie $f
+        # Iets van je privélijst gevonden: dan opnieuw sturen, met de melding erbij, en weer laten keuren.
+        $nakijken = ''
+        if ($lijst -and $lijst.Aan -and [string]$c.Status -ne 'afgekeurd') { $nakijken = Telefoon-Nakijken $t $CfgMap $lijst $SocialsMap $naam $f.FullName }
+        if ($nakijken -or [string]$c.Versie -eq ($v + '-prive')) { $v += '-prive' }
         # Een opnieuw-maken-opdracht die maak-staand niet kon uitvoeren (origineel weg): het briefje is weg, de clip
         # niet veranderd. Dan weer gewoon te keuren.
         if ($c.Status -eq 'bezig' -and $c.Versie -eq $v -and -not (Test-Path -LiteralPath (Join-Path $opnieuwMap ($naam + '.txt')))) {
@@ -496,7 +537,19 @@ function Telefoon-DoeRonde {
             $log.Add('kon niet opnieuw gemaakt worden (staat weer bij Keuren): ' + $naam)
             continue
         }
-        if ($c.Versie -eq $v) { continue }
+        if ($c.Versie -eq $v) {
+            # Zelfde video. Titel of tekst op de pc veranderd (of nog nooit vergeleken)? Dan alleen die bijwerken.
+            if ($tekstNog -le 0 -or [string]$c.Status -eq 'bezig' -or -not (Telefoon-OpServer $c)) { continue }
+            $iv = Telefoon-InfoVersie $SocialsMap $naam
+            if ([string]$c.InfoVersie -eq $iv) { continue }
+            $tekstNog--
+            $s = Telefoon-StuurInfo $SocialsMap $naam $c $Server $sessie
+            if ($s -eq 'ok') { $c | Add-Member -NotePropertyName InfoVersie -NotePropertyValue $iv -Force; $tekstGedaan++; continue }
+            if ($s -eq 'oud') { $tekstNog = 0; continue }   # de server is nog niet bijgewerkt: later weer
+            if ($s -ne 'weg') { $tekstNog = 0; [void](Telefoon-Fout ('Titel of tekst op je telefoon bijwerken lukte niet: ' + $s)); continue }
+            # De pc dacht dat de clip op de telefoon stond, maar de server heeft hem niet meer: opnieuw sturen.
+            $c.Versie = ''; $opServer--
+        }
         if ($gestuurd -ge $Max) { continue }
         if ($f.LastWriteTime -gt (Get-Date).AddSeconds(-60) -and $f.CreationTime -gt (Get-Date).AddSeconds(-60)) { continue }   # wordt misschien nog geschreven
         if (-not $Ffmpeg) { [void](Telefoon-Fout 'Clips keuren op je telefoon: ffmpeg ontbreekt.'); $log.Add('ffmpeg ontbreekt'); break }
@@ -507,11 +560,13 @@ function Telefoon-DoeRonde {
             if (-not (Telefoon-MaakPlaats $t $volgorde $naam $Server $sessie)) { break }
             $opServer--
         }
+        $iv = Telefoon-InfoVersie $SocialsMap $naam
         $tmp = Join-Path ([IO.Path]::GetTempPath()) ('kliplab-telefoon-' + [guid]::NewGuid().ToString('N') + '.mp4')
         try {
             if (-not (Telefoon-Voorvertoning $Ffmpeg $f.FullName $tmp)) { $log.Add('voorvertoning maken lukte niet: ' + $naam); [void](Telefoon-Fout ('Voorvertoning voor je telefoon maken lukte niet: ' + $naam)); continue }
             $info = Telefoon-KorteInfo (Telefoon-Info $SocialsMap $naam)
             $info['ronde'] = [int]$c.Ronde
+            if ($nakijken) { $info['nakijken'] = $nakijken }
             $kop = @{ 'x-kliplab-info' = (ConvertTo-Base64UrlTekst (([pscustomobject]$info) | ConvertTo-Json -Compress -Depth 4)) }
             $u = Telefoon-Api $Server 'PUT' ('/telefoon/clip?naam=' + [Uri]::EscapeDataString($naam)) $null $sessie $tmp $kop
             if ($u.Status -eq 409 -and (Telefoon-MaakPlaats $t $volgorde $naam $Server $sessie)) {
@@ -532,6 +587,10 @@ function Telefoon-DoeRonde {
                 if ($f.LastWriteTime -gt (Get-Date).AddDays(-2)) { $nieuwGestuurd++ }
             }
             $c.Versie = $v; $gestuurd++
+            # Versie 1 = de clip is nieuw voor de server, die telt de keuzes dan weer vanaf 0. Met het oude nummer zou de
+            # server je keuze negeren (goedgekeurd stond dan op de telefoon weer bij Keuren).
+            if ($u.Data -and [int]$u.Data.versie -eq 1) { $c.Nr = 0 }
+            $c | Add-Member -NotePropertyName InfoVersie -NotePropertyValue $iv -Force
             if ($c.PSObject.Properties.Name -contains 'VanTelefoon') { $c.PSObject.Properties.Remove('VanTelefoon') }
             if (-not $stondEr) { $opServer++ }
             if ($alGekeurd) { [void](Telefoon-Api $Server 'POST' '/telefoon/klaar' @{ naam = $naam; nr = [int]$c.Nr; status = [string]$c.Status } $sessie) }
@@ -540,6 +599,7 @@ function Telefoon-DoeRonde {
         } finally { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
     }
 
+    if ($tekstGedaan) { $log.Add('titel of tekst bijgewerkt op je telefoon: ' + $(if ($tekstGedaan -eq 1) { '1 clip' } else { [string]$tekstGedaan + ' clips' })) }
     [void](Telefoon-BewaarRonde $CfgMap $t $merk)
     [void](Telefoon-Leer $CfgMap $t)
     if ($nieuwGestuurd -and $Melding) { try { & $Melding $nieuwGestuurd } catch { } }
