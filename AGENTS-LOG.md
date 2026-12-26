@@ -340,3 +340,26 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 - Agents: opdrachten bekeken, niets aangepast.
 - Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel). Niet nodig voor deze run.
 - Volgende beurt: Kliplab, daarna een agent (IT-scout Venlo of Vacature-agent), daarna Factcheckbot of ict-portfolio.
+
+## 2026-12-26 (run 17:09)
+
+- Project: Kliplab, nieuwe branch `claude/verbeter-20261226-17` (#73 en de rest zijn samengevoegd, er stond niets meer open).
+- Gevonden: drie fouten rond het keuren. Van een afgekeurde clip kwam toch een openbare Twitch-clip. De telefoon waarschuwde niet bij een uitspraak die je eerst zelf moet horen. En keurde je op de pc tijdens een ronde van de clip-hulp, dan ging het tijdstip verloren, waardoor de clip van een volle telefoon meteen verdween.
+- Veranderd: alle drie opgelost, met nieuwe tests. Venster Twitch-clips, README en releasetekst van 1.26.0 bijgewerkt.
+- Agents: opdrachten bekeken, niets aangepast.
+- Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel). Niet nagekeken op de echte pc, telefoon of Twitch.
+- Volgende beurt: een agent (IT-scout Venlo of Vacature-agent), daarna Kliplab, daarna Factcheckbot of ict-portfolio.
+
+## 2026-12-26 (run 19:09)
+
+- Agent: Vacature-agent. **Voorstel, niet doorgevoerd.** Een geplande run mag een andere taak niet wijzigen zonder bericht van Freddy. Dat is eerder steeds geweigerd, dus niet opnieuw geprobeerd. De nieuwe tekst staat in het bericht van deze run (niet hier, want deze repo is openbaar).
+  - Gevonden: klaargezet werk blijft liggen. De agent stelt per vacature steeds dezelfde vragen, en het overzicht noemt alleen wat nieuw is.
+  - Voorstel: vaste vragen een keer stellen en het antwoord hergebruiken, en een kort kopje "Wacht nog op jou" in het overzicht.
+  - Gevonden: Chrome was op 2 van de laatste 3 avonden niet verbonden, en de agent probeert het niet opnieuw. Voorstel: later in de run nog een keer proberen.
+  - Veiligheidsregels blijven ongewijzigd.
+- Project: Factcheckbot, zelfde branch en pull request (3 in die repo).
+  - Gevonden: onder "Bronnen" stonden soms zoekresultaten waar de uitleg niet naar verwees. En ging het versturen een keer mis, dan kreeg de gebruiker niets.
+  - Veranderd: allebei opgelost, met 10 nieuwe tests (157 in totaal, allemaal geslaagd). De tests draaien nu ook op GitHub.
+- Kliplab: niet aan de code gewerkt.
+- Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel). Niet nodig voor deze run.
+- Volgende beurt: Kliplab, daarna ict-portfolio (24 december), daarna een agent (IT-scout Venlo is het langst geleden).

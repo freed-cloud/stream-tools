@@ -2296,6 +2296,18 @@ Check (-not $s7.twitch) 'moment zonder staande clip krijgt geen Twitch-clip'
 $zw = @(Get-AllClips | Where-Object { $_.Zwak })
 Check (@($zw | Where-Object { [string](Get-State $_.Key).twitch -like 'Clip*' }).Count -eq 0) 'zwakke clips (onder de viraal-score) niet naar Twitch'
 Check ((Invoke-TwitchClips 100) -eq 0 -and $script:twPosts.Count -eq $n1) 'nog een keer: geen dubbele Twitch-clips'
+# Afgekeurd bij het keuren: geen (openbare) Twitch-clip. Toch weer goed: dan alsnog.
+$twAf = @(Get-AllClips | Where-Object { $_.Bron -eq 'Socials' -and -not $_.Gepost -and $metClip -contains $_.Key })[0]
+$twAfNaam = ((Split-Path $twAf.Mp4 -Leaf) -replace '\s*-\s*staand\.mp4$', '')
+Reload-State; (Get-State $twAf.Key).twitch = ''; Save-Status
+[void](Telefoon-PcKeuze $script:TelefoonMap $SocialsDir $SocialsDir $twAfNaam 'afkeuren')
+$twNa = Invoke-TwitchClips 100; Reload-State
+Check ($twNa -eq 0 -and $script:twPosts.Count -eq $n1 -and -not [string](Get-State $twAf.Key).twitch) 'afgekeurde clip: geen Twitch-clip'
+[void](Telefoon-PcKeuze $script:TelefoonMap $SocialsDir $SocialsDir $twAfNaam 'goed')
+$twNa = Invoke-TwitchClips 100; Reload-State
+Check ($twNa -eq 1 -and [string](Get-State $twAf.Key).twitch -like 'Clip*') 'daarna toch goedgekeurd: de Twitch-clip komt alsnog'
+$n1 = $script:twPosts.Count
+Remove-Item -LiteralPath (Telefoon-Pad $script:TelefoonMap), ((Telefoon-Pad $script:TelefoonMap) + '.vorige') -Force -ErrorAction SilentlyContinue
 # Uitzending al weg (alleen een nieuwere): verlopen, en niet steeds opnieuw proberen.
 $sleutelX = '2026-11-08 22-14-12'
 Reload-State; (Get-State $sleutelX).twitch = ''; Save-Status
@@ -3057,6 +3069,27 @@ if (-not $nodeOk -or -not $ffT) {
         [void](& $sync)
         $l = & $haal
         Check (@($l | ? naam -eq $n12)[0].status -eq 'afgekeurd' -and @($l | ? naam -eq $nR)[0].status -eq 'afgekeurd' -and -not [string](Telefoon-Lees $tCfg).Clips.$nR.Doorgeven) 'de ronde erna: ook op de telefoon afgekeurd'
+        Check ((Telefoon-NetGekeurd (Telefoon-Lees $tCfg).Clips.$nR) -and (Telefoon-NetGekeurd (Telefoon-Lees $tCfg).Clips.$n12)) 'op de pc gekeurd tijdens een ronde: Kliplab weet dat het net was, dus de clip blijft op de telefoon staan'
+        # Een uitspraak die je eerst zelf moet horen (info.json), zonder privélijst: de telefoon waarschuwt, zonder te zeggen wat.
+        $nU = & $extra '21' 1
+        $uPad = Join-Path $tSoc ($nU + ' - info.json')
+        [IO.File]::WriteAllText($uPad, '{"score":90,"label":"Top","nakijken":["bedreiging"]}')
+        [void](& $sync)
+        $lu = @(& $haal | ? { $_.naam -eq $nU })
+        Check ($lu.Count -eq 1 -and $lu[0].info.nakijken -match '^Eerst goed luisteren' -and $lu[0].info.nakijken -notmatch 'bedreiging' -and $lu[0].status -eq 'keuren') 'uitspraak die je eerst zelf moet horen: de telefoon waarschuwt, zonder de soort'
+        Check (-not [string]@(& $haal | ? { $_.naam -eq $nR })[0].info.nakijken) 'gewone clip: geen waarschuwing op de telefoon'
+        Check ((& $sync) -eq '') 'uitspraak: de clip wordt niet elke minuut opnieuw gestuurd'
+        # Titel veranderd: de waarschuwing blijft staan.
+        [IO.File]::WriteAllText((Join-Path $tSoc ($nU + ' - tekst.txt')), 'Andere titel')
+        [void](& $sync)
+        $lu = @(& $haal | ? { $_.naam -eq $nU })
+        Check ($lu[0].titel -eq 'Andere titel' -and $lu[0].info.nakijken -match '^Eerst goed luisteren') 'uitspraak: andere titel, de waarschuwing blijft'
+        # Geluisterd en goedgekeurd: dat blijft zo, ook na de volgende rondes.
+        [void](Telefoon-PcKeuze $tCfg $tSoc $tHulp $nU 'goed')
+        [void](& $sync); $su = & $sync
+        Check ($su -eq '' -and [string](Telefoon-Lees $tCfg).Clips.$nU.Status -eq 'goed' -and @(& $haal | ? { $_.naam -eq $nU })[0].status -eq 'goed') 'uitspraak: na goedkeuren vraagt Kliplab het niet nog een keer'
+        Remove-Item -LiteralPath $uPad, (Join-Path $tSoc ($nU + ' - tekst.txt')), (Join-Path $tSoc ($nU + ' - staand.mp4')) -Force
+        [void](& $sync)
         # De pc valt uit vlak na een keuze op de telefoon: de keuze staat al op de pc voordat de server hem vergeet
         $null = & $kies $n11 'afkeuren'
         try {

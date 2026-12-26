@@ -2408,7 +2408,9 @@ function Invoke-TwitchClipsRonde([int]$max) {
     try { $vids = @((Invoke-TwitchApi 'Get' '/videos' ([ordered]@{ user_id = [string]$k.UserId; type = 'archive'; first = 100 })).data) }
     catch { Write-Log ('Twitch: opgeslagen uitzendingen ophalen lukte niet: ' + $_.Exception.Message); return 0 }
     # Oudste eerst: die uitzending verdwijnt het eerst. (Get-AllClips geeft elk moment maar een keer.)
-    $kand = @(Get-AllClips | Where-Object { $_.Key -match '^\d{4}-\d{2}-\d{2} \d{2}-\d{2}-\d{2}( m\d+)?$' -and -not $_.Zwak -and -not $_.Prive } | Sort-Object Key)
+    # Een Twitch-clip is meteen openbaar: afgekeurd, zwak of eerst zelf nakijken slaat Kliplab dus over. Keur je hem later
+    # toch goed, dan komt de Twitch-clip alsnog (als de uitzending er nog staat).
+    $kand = @(Get-AllClips | Where-Object { $_.Key -match '^\d{4}-\d{2}-\d{2} \d{2}-\d{2}-\d{2}( m\d+)?$' -and -not $_.Zwak -and -not $_.Prive -and -not $_.Afgekeurd } | Sort-Object Key)
     $gemaakt = 0
     foreach ($c in $kand) {
         if ($gemaakt -ge $max) { break }
@@ -4899,7 +4901,8 @@ function Show-Twitch {
     # Teksten zo hoog als ze nodig hebben (ook met grotere letters in Windows); alles eronder schuift mee.
     $uitleg = New-Lbl $cd ('Twitch laat apps geen video''s uploaden. Kliplab maakt daarom van elk moment een Twitch-clip uit je ' +
         'opgeslagen uitzending (tot 60 seconden), met dezelfde titel als op YouTube. Dat gebeurt bij elke beurt van ' +
-        'Automatisch posten, zolang de uitzending nog op Twitch staat (meestal 7 dagen).') 20 52 $Letter.Body $Kleur.Muted
+        'Automatisch posten, zolang de uitzending nog op Twitch staat (meestal 7 dagen). Zwakke en afgekeurde clips, en ' +
+        'clips die je eerst zelf moet nakijken, slaat Kliplab over.') 20 52 $Letter.Body $Kleur.Muted
     $uitleg.MaximumSize = New-Object System.Drawing.Size(548, 0); $uitleg.AutoSize = $true
     $y = $uitleg.Bottom + 14
     $lblTw = New-Lbl $cd '' 20 $y $Letter.Body $Kleur.Muted
@@ -4942,7 +4945,7 @@ function Show-Twitch {
         $lblSt.ForeColor = $Kleur.Text; $lblSt.Text = 'Bezig met Twitch-clips maken...'; $d.Refresh()
         try {
             $n = Invoke-TwitchClips 10
-            $lblSt.Text = $(if ($n) { '{0} Twitch-clip(s) gemaakt. Ze staan op Twitch bij je kanaal onder Clips.' -f $n } else { 'Geen nieuwe Twitch-clips: alle momenten hebben er al een, of hun uitzending staat (nog) niet op Twitch. Zie het logboek.' })
+            $lblSt.Text = $(if ($n) { '{0} Twitch-clip(s) gemaakt. Ze staan op Twitch bij je kanaal onder Clips.' -f $n } else { 'Geen nieuwe Twitch-clips: alle momenten hebben er al een, zijn zwak of afgekeurd, of hun uitzending staat (nog) niet op Twitch.' })
         } catch { $lblSt.ForeColor = $Kleur.Amber; $lblSt.Text = $_.Exception.Message }
         & $ververs
     })

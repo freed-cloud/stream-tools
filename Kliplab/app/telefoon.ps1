@@ -90,7 +90,7 @@ function Telefoon-BewaarRonde([string]$cfgMap, $t, $merk) {
             if (-not $id -or $id -eq [string]$merk.Pc[$p.Name]) { continue }
             if ($merk.Pc.ContainsKey($p.Name) -and -not $t.Clips.PSObject.Properties[$p.Name]) { continue }   # intussen gepost of weg
             $c = Telefoon-Clip $t $p.Name
-            foreach ($k in 'Status', 'Ronde', 'Sinds', 'Doorgeven', 'PcKeuze', 'GoedOp') { $c | Add-Member -NotePropertyName $k -NotePropertyValue $p.Value.$k -Force }
+            foreach ($k in 'Status', 'Ronde', 'Sinds', 'Doorgeven', 'PcKeuze', 'GoedOp', 'Gekeurd') { $c | Add-Member -NotePropertyName $k -NotePropertyValue $p.Value.$k -Force }
             # Toch weer keuren, maar van de telefoon gehaald (Telefoon-PcKeuze): opnieuw sturen.
             if ([string]$merk.Versie[$p.Name] -and -not [string]$p.Value.Versie) { $c.Versie = ''; $c.PSObject.Properties.Remove('VanTelefoon') }
         }
@@ -219,12 +219,29 @@ function Telefoon-Info([string]$map, [string]$naam) {
     return $i
 }
 # Moet je deze clip eerst zelf nakijken (iets van je privélijst, of een uitspraak)? Dan staat dat op de telefoon bij de clip.
-# Het woord en het onderwerp gaan niet mee naar de server.
+# Het woord, het onderwerp en de soort uitspraak gaan niet mee naar de server. Een uitspraak die je al hebt goedgekeurd
+# telt niet meer (net als in Get-AllClips).
 function Telefoon-Nakijken($t, [string]$cfgMap, $lijst, [string]$map, [string]$naam, [string]$mp4) {
-    $i = Telefoon-Info $map $naam
-    if ($lijst -and $lijst.Aan -and -not (Prive-IsGoed $t $naam $lijst) -and
-        (Prive-Controleer $cfgMap $lijst $mp4 ([string]$i['titel']) ([string]$i['tekst']) ([string]$i['hook'])).Soort -eq 'gevonden') { return 'Eerst goed luisteren: hier zit iets van je privélijst in.' }
+    if ($lijst -and $lijst.Aan -and -not (Prive-IsGoed $t $naam $lijst)) {
+        $i = Telefoon-Info $map $naam
+        if ((Prive-Controleer $cfgMap $lijst $mp4 ([string]$i['titel']) ([string]$i['tekst']) ([string]$i['hook'])).Soort -eq 'gevonden') { return 'Eerst goed luisteren: hier zit iets van je privélijst in.' }
+    }
+    if (-not (Telefoon-IsGoed $t $naam) -and (Telefoon-HeeftUitspraak $map $naam)) { return 'Eerst goed luisteren: er wordt misschien iets gezegd dat niet online mag.' }
     return ''
+}
+# Staat er in info.json dat je iets eerst zelf moet horen (discriminatie, bedreiging, misbruik, privégegevens)?
+# Onthouden zolang het bestand niet verandert: dit gebeurt elke minuut voor alle clips.
+$script:TelefoonUitspraak = @{}
+function Telefoon-HeeftUitspraak([string]$map, [string]$naam) {
+    $f = New-Object IO.FileInfo (Join-Path $map ($naam + ' - info.json'))
+    if (-not $f.Exists) { return $false }
+    $merk = '{0}-{1}' -f $f.Length, $f.LastWriteTimeUtc.Ticks
+    $oud = $script:TelefoonUitspraak[$f.FullName]
+    if ($oud -and $oud.Merk -eq $merk) { return $oud.Ja }
+    try { $j = [IO.File]::ReadAllText($f.FullName, [Text.Encoding]::UTF8) | ConvertFrom-Json } catch { return $false }   # wordt net geschreven: volgende ronde weer
+    $ja = [bool]($j -and ($j.PSObject.Properties.Name -contains 'nakijken') -and @(@($j.nakijken) | Where-Object { [string]$_ }).Count)
+    $script:TelefoonUitspraak[$f.FullName] = @{ Merk = $merk; Ja = $ja }
+    return $ja
 }
 # De tekst gaat mee in een kopregel van het verzoek, en die mag niet te lang zijn (anders weigert de server de clip,
 # elke minuut opnieuw). Inkorten tot wat de server toch maar bewaart (schoonInfo in server/src/telefoon.js).
@@ -525,9 +542,9 @@ function Telefoon-DoeRonde {
         $naam = ($f.BaseName -replace '\s*-\s*staand$', '')
         $c = Telefoon-Clip $t $naam
         $v = Telefoon-Versie $f
-        # Iets van je privélijst gevonden: dan opnieuw sturen, met de melding erbij, en weer laten keuren.
+        # Iets van je privélijst gevonden, of een uitspraak die je eerst zelf moet horen: dan opnieuw sturen, met de melding erbij, en weer laten keuren.
         $nakijken = ''
-        if ($lijst -and $lijst.Aan -and [string]$c.Status -ne 'afgekeurd') { $nakijken = Telefoon-Nakijken $t $CfgMap $lijst $SocialsMap $naam $f.FullName }
+        if ([string]$c.Status -ne 'afgekeurd') { $nakijken = Telefoon-Nakijken $t $CfgMap $lijst $SocialsMap $naam $f.FullName }
         if ($nakijken -or [string]$c.Versie -eq ($v + '-prive')) { $v += '-prive' }
         # Een opnieuw-maken-opdracht die maak-staand niet kon uitvoeren (origineel weg): het briefje is weg, de clip
         # niet veranderd. Dan weer gewoon te keuren.
