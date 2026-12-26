@@ -319,3 +319,14 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 - Kliplab: niet aan de code gewerkt. Nagekeken dat #65, #67 tot en met #71, #75 en main helemaal in #73 zitten en dat #73 geen conflicten heeft.
 - Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld).
 - Volgende beurt: Kliplab, daarna een ander project (welkom-terug, Factcheckbot en ict-portfolio zijn het langst geleden, alle drie 24 december).
+
+## 2026-12-26 (run 14:03)
+
+- Project: Kliplab, zelfde branch en pull request (#73). Geen nieuwe pull request: er staan er al 3 open van deze agent.
+- Gevonden: Kliplab koos de "beste lengte" op het percentage dat bleef kijken. Een korte clip wordt vanzelf voor een groter deel bekeken, dus kort won altijd. Nu clips tot 60 seconden kunnen worden (#76) zou Kliplab ten onrechte adviseren om ze korter te maken.
+- Veranderd: lengtes worden vergeleken op weergaven, per platform, pas bij 8 clips per lengte van 3 dagen of ouder en alleen als het verschil groter is dan toeval. Anders staat er dat er geen duidelijk verschil is. De cijfers tonen per lengte de gekeken seconden. 11 nieuwe tests.
+- Veranderd: #78 (zoom bij het hele streambeeld) zit nu ook in #73, zonder conflicten.
+- Gevonden, niet aangepast: bij hooktekst, zoom, clipstijl en opmaak speelt iets vergelijkbaars via de Instagram-cijfers. Dat stuurt het maken van clips, dus eerst nakijken met echte cijfers. Staat in `AGENT-TAKEN.md`.
+- Agents: deze run geen agent aangepast.
+- Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel).
+- Volgende beurt: een ander project (welkom-terug, Factcheckbot en ict-portfolio zijn het langst geleden, alle drie 24 december).

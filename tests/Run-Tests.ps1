@@ -863,7 +863,7 @@ $lr = 1..20 | % {
 }
 $g = Update-Geleerd $lr
 Check ($g.hooksoort.beste -eq 'vraag' -and $g.hooksoort.groepen['vraag'].clips -eq 5) "beste soort hooktekst: $($g.hooksoort.beste)"
-Check ($g.zoom.beste -eq 'met zoom' -and $g.lengte.beste) "zoom en lengte: $($g.zoom.beste), $($g.lengte.beste)"
+Check ($g.zoom.beste -eq 'met zoom') "zoom: $($g.zoom.beste)"
 $gj = Get-Content -LiteralPath $GeleerdFile -Raw | ConvertFrom-Json
 Check ($gj.hooksoort.beste -eq 'vraag' -and $gj.clips -eq 20 -and $GeleerdFile -like '*AppData*Kliplab*geleerd.json') 'geleerd.json staat bij de Kliplab-instellingen'
 # Opmaak: bij gesprekken werkt webcam groot, bij actie heel streambeeld (elk 5 clips).
@@ -884,6 +884,28 @@ Check ($tl -match 'Wat Kliplab hiervan leert' -and $tl -match 'de soort "vraag" 
 $tw = @(Format-Geleerd $g2) -join ' '
 Check ($tw -match 'wisselt nog tussen 4 soorten' -and $tw -match 'nog te weinig clips om te vergelijken') "nog niets geleerd: uitleg wat nodig is"
 Check ((Get-Lengtegroep 12) -eq 'korter dan 15 s' -and (Get-Lengtegroep 35) -eq '25 tot 35 s' -and (Get-Lengtegroep 40) -eq '35 tot 45 s' -and (Get-Lengtegroep 58) -eq '45 tot 60 s' -and (Get-Lengtegroep 61) -eq 'langer dan 60 s') 'lengtegroepen: ook voor clips tot 60 seconden'
+"== Welke lengte loopt het best (nepdata)"
+# Een korte clip wordt vanzelf voor een groter deel bekeken: 10 van de 15 seconden is meer procent dan 20 van de 50.
+function Lengte-Rijen([string]$lengte, $views, [int]$sec, [double]$deel, [string]$veld = 'Views', [double]$oud = 10) {
+    @($views) | % { $r = [pscustomobject]@{ Titel = "$lengte $_"; Game = 'GTA 6'; Uur = 19; Dag = 'za'; Views = 0; IgViews = 0; IgKijk = 0.0; Likes = 0; Id = 'x'; AnViews = $_; Engaged = [int]($_ * $deel); Procent = 100 * $deel
+            KijkSom = [double]$sec * $_; KijkViews = $_; Delen = 0; Abonnees = 0; Soort = ''; Label = ''; Score = 50; Start = ''; Ondertitels = ''; Hooksoort = ''; Zoom = ''; Lengte = $lengte; Oud = $oud }; $r.$veld = $_; $r } }
+$kort = 100, 110, 95, 120, 105, 90, 115, 100; $lang = 210, 190, 240, 200, 180, 220, 260, 205
+$lenRijen = @(Lengte-Rijen '45 tot 60 s' $lang 20 0.4) + @(Lengte-Rijen 'korter dan 15 s' $kort 10 0.8)
+$ls = Get-LengteStand $lenRijen
+Check ($ls.beste -eq '45 tot 60 s' -and $ls.groepen['45 tot 60 s'].seconden -eq 20) "lange clips met 2 keer zoveel weergaven winnen, ook al is het bekeken deel kleiner ($($ls.beste))"
+Check (@($ls.groepen.Keys)[0] -eq 'korter dan 15 s') 'lengtes staan van kort naar lang'
+Check ((Get-LengteStand (@(Lengte-Rijen '45 tot 60 s' $kort 20 0.4) + @(Lengte-Rijen 'korter dan 15 s' $kort 10 0.8))).beste -eq '') 'evenveel weergaven: geen winnaar (eerder won kort dan vanzelf)'
+Check ((Get-LengteStand (@(Lengte-Rijen '45 tot 60 s' (90, 100, 95, 110, 105, 100, 98, 5000) 20 0.4) + @(Lengte-Rijen 'korter dan 15 s' $kort 10 0.8))).beste -eq '') 'een uitschieter alleen is geen bewijs'
+Check ((Get-LengteStand (@(Lengte-Rijen '45 tot 60 s' ($lang | Select-Object -First 7) 20 0.4) + @(Lengte-Rijen 'korter dan 15 s' $kort 10 0.8))).beste -eq '') 'met 7 clips van een lengte nog geen oordeel'
+Check ((Get-LengteStand (@(Lengte-Rijen '45 tot 60 s' $lang 20 0.4 'Views' 1) + @(Lengte-Rijen 'korter dan 15 s' $kort 10 0.8))).vergeleken -eq 1) 'clips van gisteren tellen nog niet mee'
+# Instagram geeft hier 10 keer zoveel weergaven: dat mag een lengte die vooral op Instagram staat niet laten winnen.
+$mix = @(Lengte-Rijen '45 tot 60 s' $kort 20 0.4) + @(Lengte-Rijen 'korter dan 15 s' $kort 10 0.8) + @(Lengte-Rijen '45 tot 60 s' ($kort | % { $_ * 10 }) 20 0.4 'IgViews')
+Check ((Get-LengteStand $mix).beste -eq '') 'alleen op Instagram met meer weergaven per clip: telt niet als betere lengte'
+$lt = @(Format-Geleerd (Update-Geleerd $lenRijen)) -join ' '
+Check ($lt -match 'Lengte: clips van 45 tot 60 s halen de meeste weergaven, 2,\d keer zoveel als je andere lengtes \(8 clips, gemiddeld 20 s bekeken\)') 'en dat staat in gewone taal bij wat Kliplab leert'
+Check ((@(Format-Geleerd (Update-Geleerd $lr)) -join ' ') -match 'Lengte: nog te weinig clips om lengtes te vergelijken \(nodig: 8 per lengte') 'te weinig clips: uitleg wat nodig is'
+$ls2 = Format-Stats $lenRijen
+Check ($ls2 -match 'korter dan 15 s: gemiddeld 10 s bekeken, middelste clip op YouTube 10\d weergaven \(8 clips\)' -and $ls2 -notmatch '45 tot 60 s: \d+% bleef kijken') 'cijfers per lengte: seconden en weergaven, geen procent dat bleef kijken'
 "== Leren van populaire Shorts (nep-YouTube)"
 Check ((ConvertFrom-IsoDuur 'PT45S') -eq 45 -and (ConvertFrom-IsoDuur 'PT1M5S') -eq 65 -and (ConvertFrom-IsoDuur 'PT1H') -eq 3600 -and (ConvertFrom-IsoDuur 'onzin') -eq -1) 'lengte uit YouTube (PT1M5S) omrekenen'
 $tgRows = @($lr) + @(1..3 | % { [pscustomobject]@{ Game = 'Arma Reforger' } }) + @([pscustomobject]@{ Game = '' })
@@ -917,7 +939,7 @@ Check ($gj.trends.'GTA 6'.lengte -eq 24) 'en blijven de vorige populaire Shorts 
 "== Instagram-cijfers (nep-Instagram)"
 $oudDone = $script:Done
 $script:Done = @{ 'k1' = [pscustomobject]@{ instagram = '1801'; duur = 20.0 }; 'k2' = [pscustomobject]@{ instagram = 'FOUT'; duur = 20.0 }; 'k3' = [pscustomobject]@{ youtube = 'y3' } }
-$igRows = @('k1', 'k2', 'k3') | % { [pscustomobject]@{ Key = $_; IgViews = 0; IgKijk = 0.0; AnViews = 100; Engaged = 40; Views = 100; Titel = $_; Game = 'GTA 6'; Uur = 19; Dag = 'za'; Likes = 0; Id = $_; Procent = 50.0; Delen = 0; Abonnees = 0; Hooksoort = 'vraag'; Zoom = 'met zoom'; Lengte = '15 tot 25 s'; Soort = ''; Label = ''; Score = 50; Start = ''; Ondertitels = '' } }
+$igRows = @('k1', 'k2', 'k3') | % { [pscustomobject]@{ Key = $_; IgViews = 0; IgKijk = 0.0; AnViews = 100; Engaged = 40; Views = 100; Titel = $_; Game = 'GTA 6'; Uur = 19; Dag = 'za'; Likes = 0; Id = $_; Procent = 50.0; Delen = 0; Abonnees = 0; Hooksoort = 'vraag'; Zoom = 'met zoom'; Lengte = '15 tot 25 s'; Soort = ''; Label = ''; Score = 50; Start = ''; Ondertitels = ''; KijkSom = 400.0; KijkViews = 100 } }
 function Get-InstaToken { 'nep-insta' }
 $script:igUrls = New-Object System.Collections.Generic.List[string]
 function Invoke-RestMethod { param($Uri, $Body, $Headers)
@@ -926,6 +948,7 @@ function Invoke-RestMethod { param($Uri, $Body, $Headers)
 }
 Add-InstaCijfers $igRows
 Check ($script:igUrls.Count -eq 1 -and $script:igUrls[0] -match '/1801/insights\?views,ig_reels_avg_watch_time,shares$') 'alleen clips die op Instagram staan: weergaven en kijktijd van de Reel'
+Check ($igRows[0].KijkViews -eq 300 -and (Get-KijkSeconden @($igRows[0])) -eq 8) 'gekeken seconden: YouTube (100 keer 4 s) en Instagram (200 keer 10 s) samen 8 s'
 Check ($igRows[0].IgViews -eq 200 -and $igRows[0].IgKijk -eq 10 -and $igRows[0].AnViews -eq 300 -and $igRows[0].Engaged -eq 140) "Instagram telt mee: 200 weergaven, half bekeken = 100 bleven kijken (samen $($igRows[0].Engaged) van $($igRows[0].AnViews))"
 Check ($igRows[1].AnViews -eq 100 -and $igRows[2].IgViews -eq 0) 'clips zonder Instagram blijven zoals ze waren'
 $ts = Format-Stats $igRows

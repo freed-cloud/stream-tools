@@ -2891,7 +2891,7 @@ function New-CijferRij([string]$key, $s, $v) {
     $row = [pscustomobject]@{ Key = $key; IgViews = 0; IgKijk = 0.0; IgDelen = 0; Oud = $(if ($dt) { ((Get-Date) - $dt).TotalDays } else { -1 })
         Titel = $(if ($v) { [string]$v.snippet.title } elseif ($ci -and [string]$ci.naam) { [string]$ci.naam } else { $key }); Game = $game; Uur = $uur; Dag = $dag
         Views = $(if ($v) { [int]$v.statistics.viewCount } else { 0 }); Likes = $(if ($v) { [int]$v.statistics.likeCount } else { 0 }); Id = $(if ($v) { [string]$v.id } else { '' })
-        AnViews = 0; Engaged = 0; Procent = 0.0; Delen = 0; Abonnees = 0
+        AnViews = 0; Engaged = 0; Procent = 0.0; Delen = 0; Abonnees = 0; KijkSom = 0.0; KijkViews = 0
         Soort = [string](& $w 'soort'); Label = [string](& $w 'label'); Score = $(if ($null -ne (& $w 'score') -and [string](& $w 'score') -ne '') { [int](& $w 'score') } else { -1 }); Gekozen = [bool]$s.gekozen
         Start = $(if (& $heeft 'teaser') { if (& $w 'teaser') { 'hoogtepunt eerst' } else { 'direct bij de actie' } } else { '' })
         Ondertitels = $(if (& $heeft 'ondertitels') { if (& $w 'ondertitels') { 'met ondertitels' } else { 'zonder ondertitels' } } else { '' })
@@ -2942,6 +2942,7 @@ function Get-YouTubeStats {
                     if ($an.ContainsKey([string]$v.id)) {
                         $x = $an[[string]$v.id]
                         $row.AnViews = $x.Views; $row.Engaged = $x.Engaged; $row.Procent = $x.Procent; $row.Delen = $x.Delen; $row.Abonnees = $x.Abonnees
+                        $row.KijkSom = [double]$x.Duur * [int]$x.Views; $row.KijkViews = [int]$x.Views
                     }
                     $rows.Add($row)
                 }
@@ -3003,6 +3004,8 @@ function Add-InstaCijfers($rows) {
         $duur = 0.0; if ($s.PSObject.Properties.Name -contains 'duur') { $duur = [double]$s.duur }
         if ($duur -le 0 -and $r.PSObject.Properties.Name -contains 'Duur') { $duur = [double]$r.Duur }
         $r.IgViews = $c.Views; $r.IgKijk = [math]::Round($c.KijkSec, 1); if ($r.PSObject.Properties.Name -contains 'IgDelen') { $r.IgDelen = $c.Delen }
+        # Samen met YouTube: hoeveel seconden er gemiddeld gekeken werd (zie Get-LengteStand).
+        if ($c.Views -gt 0 -and $c.KijkSec -gt 0 -and $r.PSObject.Properties.Name -contains 'KijkSom') { $r.KijkSom += $c.KijkSec * $c.Views; $r.KijkViews += $c.Views }
         if ($c.Views -gt 0 -and $duur -gt 0) {
             $deel = [math]::Min(1.0, $c.KijkSec / $duur)
             $r.AnViews += $c.Views; $r.Engaged += [int][math]::Round($c.Views * $deel)
@@ -3183,7 +3186,48 @@ function Get-Leerstand($rows, [string]$veld, [string[]]$alleen = @()) {
     if ($genoeg.Count -ge 2) { $beste = @($genoeg | Sort-Object { - [int]$groepen[$_].bleef })[0] }
     return [ordered]@{ beste = $beste; groepen = $groepen; nodig = $LeerMinimum }
 }
-# Leert uit de cijfers welke soort hooktekst, zoom en lengte kijkers het best vasthouden, en bewaart dat in
+# Hoeveel seconden keek men gemiddeld? YouTube en Instagram samen, elke weergave telt even zwaar. -1 = onbekend.
+function Get-KijkSeconden($rows) {
+    $som = 0.0; $v = 0
+    foreach ($r in @($rows)) { if ([int]$r.KijkViews -gt 0) { $som += [double]$r.KijkSom; $v += [int]$r.KijkViews } }
+    if ($v -le 0) { return -1 }
+    return [math]::Round($som / $v, 1)
+}
+# Lengtegroepen van kort naar lang ("korter dan" vooraan, "langer dan" achteraan).
+function Sort-Lengtegroepen($groepen) {
+    return @(@($groepen) | Sort-Object { $n = [string]$_.Name; if ($n -like 'korter*') { 0 } elseif ($n -like 'langer*') { 999 } else { [int]([regex]::Match($n, '\d+').Value) } })
+}
+# Welke lengte loopt het best? Niet op "bleef kijken": een korte clip wordt vanzelf voor een groter deel bekeken, dus
+# dan wint kort altijd. Ook niet op seconden: dan wint lang. Wel op weergaven, per platform gedeeld door de middelste
+# clip van dat platform (een clip die maar op een van de twee staat, telt zo eerlijk mee).
+# Alleen clips van $InstaMinDagen dagen of ouder. Beste pas bij $InstaNodig clips per lengte, en als het verschil met
+# de andere lengtes minstens een kwart is en groter dan toeval (zelfde regel als Get-InstaConclusie).
+function Get-LengteStand($rows) {
+    $rijen = @(@($rows) | Where-Object { [string]$_.Lengte -and [double]$_.Oud -ge $InstaMinDagen -and ([int]$_.Views -gt 0 -or [int]$_.IgViews -gt 0) })
+    $mid = @{}
+    foreach ($veld in 'Views', 'IgViews') { $mid[$veld] = Get-Middelste @($rijen | Where-Object { [int]$_.$veld -gt 0 } | ForEach-Object { $_.$veld }) }
+    $groepen = [ordered]@{}; $waarden = @{}
+    foreach ($g in (Sort-Lengtegroepen @($rijen | Group-Object Lengte))) {
+        $naam = [string]$g.Name
+        $waarden[$naam] = @($g.Group | ForEach-Object {
+            $rij = $_; $l = @(foreach ($veld in 'Views', 'IgViews') { if ([int]$rij.$veld -gt 0) { [math]::Log([double]$rij.$veld / $mid[$veld]) } })
+            ($l | Measure-Object -Average).Average })
+        $groepen[$naam] = [ordered]@{ clips = $g.Count; seconden = (Get-KijkSeconden $g.Group); keer = 0.0 }
+    }
+    $genoeg = @($groepen.Keys | Where-Object { $groepen[$_].clips -ge $InstaNodig })
+    $stand = { param($x) $gem = ($x | Measure-Object -Average).Average; $som = 0.0; foreach ($y in $x) { $som += ($y - $gem) * ($y - $gem) }; @{ Gem = $gem; Fout2 = $som / ($x.Count - 1) / $x.Count } }
+    $beste = ''
+    if ($genoeg.Count -ge 2) {
+        foreach ($naam in $genoeg) {
+            $a = & $stand $waarden[$naam]; $b = & $stand @($genoeg | Where-Object { $_ -ne $naam } | ForEach-Object { $waarden[$_] })
+            $groepen[$naam].keer = [math]::Round([math]::Exp($a.Gem - $b.Gem), 2)
+            $duidelijk = ($a.Gem - $b.Gem) -ge 2 * [math]::Sqrt($a.Fout2 + $b.Fout2)
+            if ($duidelijk -and $groepen[$naam].keer -ge 1.25 -and (-not $beste -or $groepen[$naam].keer -gt $groepen[$beste].keer)) { $beste = $naam }
+        }
+    }
+    return [ordered]@{ beste = $beste; groepen = $groepen; nodig = $InstaNodig; vergeleken = $genoeg.Count }
+}
+# Leert uit de cijfers welke soort hooktekst en zoom kijkers het best vasthouden en welke lengte het best loopt, en bewaart dat in
 # geleerd.json. Het maken van clips leest dat en kiest dan vaker wat werkt (en blijft af en toe iets anders proberen).
 function Update-Geleerd($rows) {
     $g = [ordered]@{
@@ -3191,7 +3235,7 @@ function Update-Geleerd($rows) {
         clips = @(@($rows) | Where-Object { [int]$_.AnViews -gt 0 }).Count
         hooksoort = (Get-Leerstand $rows 'Hooksoort' $HookSoortNamen)
         zoom = (Get-Leerstand $rows 'Zoom')
-        lengte = (Get-Leerstand $rows 'Lengte')
+        lengte = (Get-LengteStand $rows)
         stijl = (Get-Leerstand $rows 'Stijl' $StijlNamen)
         opmaak = (Get-Leerstand $rows 'Opmaak' @($OpmaakNamen.Keys))
         hashtags = (Get-HashtagStand $rows)
@@ -3262,9 +3306,13 @@ function Format-Geleerd($g) {
     }
     $wat = $(if ($prof.Clips) { 'clips' } else { 'video''s' })
     $l = $g.lengte
-    if ($l.beste -and $prof.Clips) { $regels.Add(('Lengte: clips van {0} houden kijkers het best vast ({1}%). De langste clip stel je in bij Viraal > Clip-recept.' -f $l.beste, $l.groepen[$l.beste].bleef)) }
-    elseif ($l.beste) { $regels.Add(('Lengte: video''s van {0} houden kijkers het best vast ({1}%). Maak je volgende video''s ongeveer zo lang.' -f $l.beste, $l.groepen[$l.beste].bleef)) }
-    elseif (-not $prof.Clips) { $regels.Add(('Lengte: nog te weinig {0} om lengtes te vergelijken (nodig: {1} per lengte, bij minstens 2 lengtes).' -f $wat, $l.nodig)) }
+    if ($l.beste) {
+        $x = $l.groepen[$l.beste]; $nl = [Globalization.CultureInfo]'nl-NL'
+        $regels.Add(('Lengte: {0} van {1} halen de meeste weergaven, {2} keer zoveel als je andere lengtes ({3} {0}{4}). {5}' -f $wat, $l.beste, ([double]$x.keer).ToString('0.0', $nl), $x.clips,
+            $(if ($x.seconden -gt 0) { ', gemiddeld ' + ([double]$x.seconden).ToString('0.#', $nl) + ' s bekeken' } else { '' }),
+            $(if ($prof.Clips) { 'De langste clip stel je in bij Viraal > Clip-recept.' } else { 'Maak je volgende video''s ongeveer zo lang.' })))
+    } elseif ($l.vergeleken -ge 2) { $regels.Add(('Lengte: geen lengte loopt duidelijk beter dan de andere. Je hoeft de lengte van je {0} niet te veranderen.' -f $wat)) }
+    else { $regels.Add(('Lengte: nog te weinig {0} om lengtes te vergelijken (nodig: {1} per lengte van {2} dagen of ouder, bij minstens 2 lengtes).' -f $wat, $l.nodig, $InstaMinDagen)) }
     $ht = $g.hashtags
     if ($ht -and @($ht.beste).Count) {
         $delen = @(@($ht.beste) | ForEach-Object { '#' + $_ + ' (' + $ht.groepen[$_].bleef + '%)' })
@@ -3386,6 +3434,22 @@ function Add-Vergelijking($sb, [string]$kop, $rows, [string]$veld) {
     return $beste
 }
 
+# Per lengte: gekeken seconden en weergaven. Bewust geen "bleef kijken": dat is bij korte clips vanzelf hoger.
+function Add-LengteCijfers($sb, $rows) {
+    $groepen = @(Sort-Lengtegroepen @(@($rows) | Where-Object { [string]$_.Lengte -and ([int]$_.Views -gt 0 -or [int]$_.IgViews -gt 0) } | Group-Object Lengte))
+    if (-not $groepen.Count) { return }
+    [void]$sb.AppendLine(); [void]$sb.AppendLine('Lengte van de clip:')
+    foreach ($g in $groepen) {
+        $sec = Get-KijkSeconden $g.Group; $delen = @()
+        if ($sec -gt 0) { $delen += ('gemiddeld {0} s bekeken' -f ([double]$sec).ToString('0.#', [Globalization.CultureInfo]'nl-NL')) }
+        foreach ($pl in @(@{ Naam = 'YouTube'; Veld = 'Views' }, @{ Naam = 'Instagram'; Veld = 'IgViews' })) {
+            $v = @($g.Group | Where-Object { [int]$_.($pl.Veld) -gt 0 } | ForEach-Object { $_.($pl.Veld) })
+            if ($v.Count) { $delen += ('middelste clip op {0} {1} weergaven' -f $pl.Naam, [int](Get-Middelste $v)) }
+        }
+        [void]$sb.AppendLine(('  {0}: {1} ({2} clips)' -f $g.Name, ($delen -join ', '), $g.Count))
+    }
+}
+
 function Format-Stats($rows) {
     if (-not $rows -or -not @($rows).Count) { return ('Nog geen cijfers: er zijn nog geen clips met ' + $MerkDe + ' gepost.') }
     $rows = @($rows)
@@ -3422,7 +3486,7 @@ function Format-Stats($rows) {
         $s4 = Add-Vergelijking $sb 'Ondertitels:' $rows 'Ondertitels'
         [void](Add-Vergelijking $sb 'Soort hooktekst:' $rows 'Hooksoort')
         [void](Add-Vergelijking $sb 'Zoom op het hoogtepunt:' $rows 'Zoom')
-        [void](Add-Vergelijking $sb 'Lengte van de clip:' $rows 'Lengte')
+        Add-LengteCijfers $sb $rows
         $top = @($metAn | Where-Object { $_.Label -eq 'Top' }); $zwak = @($metAn | Where-Object { $_.Label -eq 'Zwak' })
         if ($top.Count -ge 3 -and $zwak.Count -ge 3 -and (Get-BleefProcent $zwak) -ge (Get-BleefProcent $top)) {
             $advies.Add('Zwakke clips doen het niet slechter dan Top-clips: zet de minimale viraal-score lager (Instellingen).')
