@@ -11,7 +11,10 @@
 #  4. Sterke start (viraal.py): de clip begint bij de actie. Komt het hoogtepunt pas laat, dan eerst
 #     2 seconden van het hoogtepunt (teaser) en daarna het verhaal. Loopt het gesprek rond
 #     het moment door, dan wordt de clip langer (instelbaar, hoogstens 60 seconden); anders blijft hij kort.
-#  5. Zoekt zelf de webcam (het oranje kader) en zet die boven, het spel eronder.
+#  5. Zoekt zelf de webcam (het oranje kader) en kijkt wat er in beeld gebeurt (beeld.py, zonder Claude): komen jullie
+#     bij elkaar, is er een grote reactie, is het spel druk? Daar hoort een opmaak bij (webcam boven en spel eronder,
+#     het hele streambeeld, of de webcam groot), en op zo'n moment neemt de webcam even het beeld over.
+#     Zie beeld-opmaak.ps1.
 #  6. Hooktekst groot in beeld in de eerste 3 seconden, en ondertitels woord voor woord (viraal.py,
 #     uitgeschreven op deze pc met faster-whisper). De hooktekst is steeds een andere soort (vraag, schok,
 #     uitspraak, herkenning), zodat later te zien is welke soort de meeste kijkers vasthoudt.
@@ -48,6 +51,7 @@ try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::
 . (Join-Path $PSScriptRoot 'game-tekst.ps1')        # tekstlezer van Windows (voor de menu-check)
 . (Join-Path $PSScriptRoot 'menu-herkenning.ps1')   # PS5-menu of laadscherm in beeld: geen clip
 . (Join-Path $PSScriptRoot 'prive-controle.ps1')    # je privélijst: wat er in de clip gezegd wordt bewaren
+. (Join-Path $PSScriptRoot 'beeld-opmaak.ps1')      # kijken wat er op de webcam gebeurt, en de opmaak kiezen
 # (KLIPLAB_TESTROOT is alleen voor testen: dan staan alle mappen daaronder.)
 if ($env:KLIPLAB_TESTROOT) {
     $v = Join-Path $env:KLIPLAB_TESTROOT 'Videos'
@@ -82,6 +86,7 @@ $hookAan     = Uit-CfgAan 'Hooktekst' $true
 $ondertitelsAan = Uit-CfgAan 'Ondertitels' $true
 $autoZoom    = Uit-CfgAan 'AutoZoom' $true
 $stiltesKnippen = Uit-CfgAan 'StiltesKnippen' $true    # dode stukken (lang stil, niets te beleven) uit de clip knippen
+$beeldKijken = Uit-CfgAan 'BeeldKijken' $true          # kijken wat er in beeld gebeurt (beeld.py)
 # Pro-bewerking (Clips > Aanpassen > Pro-bewerking, of voor elke nieuwe clip met het vinkje bij Viraal > Clip-recept):
 # alles van een professionele clipper tegelijk. Zie Pro-Plan hieronder.
 $proAltijd = Uit-CfgAan 'ProBewerking' $false
@@ -787,7 +792,18 @@ Antwoord ALLEEN met JSON, zonder uitleg eromheen:
 # ---------- indeling van het staande beeld (1080x1920) ----------
 # Webcam boven, spel eronder. HookY = waar de hooktekst komt (op de naad tussen webcam en spel),
 # OnderY = waar de ondertitels komen (in het spelbeeld, boven de knoppen van TikTok en YouTube).
-function Bepaal-Layout($cam) {
+# $opmaak: gesplitst (standaard), heel (het hele streambeeld) of webcam (webcam groot; $u = Webcam-Uitsnede).
+function Bepaal-Layout($cam, [string]$opmaak = 'gesplitst', $u = $null) {
+    if ($opmaak -eq 'heel') {
+        $gameH = 608; $gameY = 656
+        return [pscustomobject]@{ Opmaak = 'heel'; U = $null; Cam = [bool]$cam; Gx = 0; Gw = 1920; CamY = 0; CamH = 0; GameY = $gameY; GameH = $gameH
+            HookY = [int]($gameY - 150); OnderY = [int]($gameY + $gameH + 110) }
+    }
+    if ($opmaak -eq 'webcam' -and $cam -and $u) {
+        $basis = Bepaal-Layout $cam
+        return [pscustomobject]@{ Opmaak = 'webcam'; U = $u; Cam = $true; Gx = $basis.Gx; Gw = $basis.Gw; CamY = 0; CamH = $u.Hoog; GameY = $u.Hoog; GameH = [Math]::Min($basis.GameH, 1920 - $u.Hoog)
+            HookY = $u.Hoog; OnderY = [int][Math]::Min(1420, $u.Hoog + 330) }
+    }
     if ($cam) {
         if ($cam.W -ge 520) { $gx = 70;  $gw = 1180; $camY = 80;  $gameY = 660 }   # grote webcam
         else                { $gx = 110; $gw = 1380; $camY = 100; $gameY = 720 }   # kleine webcam
@@ -795,13 +811,30 @@ function Bepaal-Layout($cam) {
         $camH = [int][Math]::Round(1000.0 * $cam.H / $cam.W)
         if ($camY + $camH + 30 -gt $gameY) { $gameY = $camY + $camH + 30 }
         $gameH = [int][Math]::Round(1080.0 * 1080 / $gw)
-        return [pscustomobject]@{ Cam = $true; Gx = $gx; Gw = $gw; CamY = $camY; CamH = $camH; GameY = $gameY; GameH = $gameH
+        return [pscustomobject]@{ Opmaak = 'gesplitst'; U = $null; Cam = $true; Gx = $gx; Gw = $gw; CamY = $camY; CamH = $camH; GameY = $gameY; GameH = $gameH
             HookY = [int](($camY + $camH + $gameY) / 2); OnderY = [int][Math]::Min(1400, $gameY + $gameH * 0.68) }
     }
     $gameH = [int][Math]::Round(1080.0 * 1080 / 1380)
     $gameY = [int]((1920 - $gameH) / 2)
-    return [pscustomobject]@{ Cam = $false; Gx = 110; Gw = 1380; CamY = 0; CamH = 0; GameY = $gameY; GameH = $gameH
+    return [pscustomobject]@{ Opmaak = 'gesplitst'; U = $null; Cam = $false; Gx = 110; Gw = 1380; CamY = 0; CamH = 0; GameY = $gameY; GameH = $gameH
         HookY = [int]($gameY - 150); OnderY = [int]($gameY + $gameH + 60) }
+}
+
+# De indeling die bij dit plan hoort. Met webcam-momenten schuift het spel omlaag: de hooktekst en de voortgangsbalk
+# staan dan op een plek waar ze ook tijdens zo'n moment niet over een gezicht vallen.
+function Plan-Layout($plan, $cam, [bool]$hookBlijft = $false) {
+    $op = 'gesplitst'; $u = $null; $mo = @()
+    if ($plan.PSObject.Properties.Name -contains 'Opmaak' -and $plan.Opmaak) { $op = [string]$plan.Opmaak; $u = $plan.WebcamU }
+    if ($plan.PSObject.Properties.Name -contains 'Webcam') { $mo = @(@($plan.Webcam) | Where-Object { $_ }) }
+    $lay = Bepaal-Layout $cam $op $u
+    $lay | Add-Member -NotePropertyName BalkY -NotePropertyValue ([int][Math]::Min(1908, [int]$lay.GameY + [int]$lay.GameH)) -Force
+    if ($mo.Count) {
+        $lay.BalkY = 1908
+        $laagste = ($mo | ForEach-Object { $_.U.Hoog } | Measure-Object -Maximum).Maximum
+        if ($hookBlijft -or @($mo | Where-Object { $_.Van -lt 4.5 }).Count) { $lay.HookY = $(if ($op -eq 'heel') { 190 } else { [int][Math]::Max($lay.HookY, $laagste) }) }
+        $lay.OnderY = [int][Math]::Max($lay.OnderY, [Math]::Min(1420, $laagste + 300))
+    }
+    return $lay
 }
 
 # ---------- ondertitels en hooktekst (ASS-bestand, getekend door ffmpeg met libass) ----------
@@ -908,7 +941,7 @@ function Maak-Ass($woorden, [string]$hook, [double]$hookTot, $lay, [string]$font
     if ($pro -and $duur -gt 1) {
         # Voortgangsbalk: een dun streepje onder het spelbeeld dat in de lengte van de clip vol loopt.
         $kleur = $(if ($stijl.Licht) { $stijl.Licht } elseif ($stijl.Kern) { $stijl.Kern } else { 'FFFFFF' })
-        $by = [int][Math]::Min(1908, [int]$lay.GameY + [int]$lay.GameH)
+        $by = $(if ($lay.PSObject.Properties.Name -contains 'BalkY') { $lay.BalkY } else { [int][Math]::Min(1908, [int]$lay.GameY + [int]$lay.GameH) })
         $ms = [int][Math]::Round($duur * 1000)
         [void]$sb.Append('Dialogue: 3,' + (Ass-Tijd 0) + ',' + (Ass-Tijd $duur) + ',Balk,,0,0,0,,{\an7\pos(0,' + $by + ')\1c&H' + $kleur + '&\fscx0\t(0,' + $ms + ',\fscx100)\p1}m 0 0 l 1080 0 1080 12 0 12{\p0}' + $nl)
     }
@@ -1175,35 +1208,36 @@ function Maak-Video([string]$pad, $plan, $cam, [string]$doel, [string]$assNaam =
     } else { $vin = $sv; $ain = $sa }
     # Loop-stijlen: heel kort in- en uitfaden, zodat het opnieuw beginnen geen tik geeft.
     if ($stijl.Loop) { $af += ",afade=t=in:d=0.04,afade=t=out:st=$(T ([Math]::Max(0.0, $eindUit - 0.08))):d=0.08" }
-    $lay = Bepaal-Layout $cam
-    $spelZoom = $plan.Zoom; if ($stijl.CamZoom -and $cam) { $spelZoom = @() }   # reactie: de webcam zoomt, niet het spel
+    $lay = Plan-Layout $plan $cam
+    $mo = @(); if ($plan.PSObject.Properties.Name -contains 'Webcam') { $mo = @(@($plan.Webcam) | Where-Object { $_ }) }
+    $spelZoom = $plan.Zoom; if ($stijl.CamZoom -and $cam -and $lay.Opmaak -ne 'heel') { $spelZoom = @() }   # reactie: de webcam zoomt, niet het spel
     $zacht = $plan.Zacht   # (niet door een pijp: dan wordt 1 stuk (van, tot) twee losse getallen)
     $punch = $null; if ($plan.PSObject.Properties.Name -contains 'Punch') { $punch = $plan.Punch }
     $spel = Spel-Filter $lay.Gx $lay.Gw $spelZoom $stijl.Zoom 0 $zacht $punch
-    if (-not $cam) { $spel = Spel-Filter 110 1380 $plan.Zoom $stijl.Zoom 0 $zacht $punch }
+    if (-not $cam) { $spel = Spel-Filter $lay.Gx $lay.Gw $plan.Zoom $stijl.Zoom 0 $zacht $punch }
+    # Zwarte balken (filmisch) horen bij het spelbeeld en schuiven dus mee. Bij het hele streambeeld niet: daar is al
+    # ruimte boven en onder, en ze zouden de webcam afdekken.
+    if ($stijl.Balken -and $lay.Opmaak -ne 'heel') {
+        $bh = [int][Math]::Round($lay.GameH * 0.08)
+        $spel = ($spel -replace '\[game\]$', '') + ",drawbox=x=0:y=0:w=1080:h=$($bh):color=black:t=fill,drawbox=x=0:y=$($lay.GameH - $bh):w=1080:h=$($bh):color=black:t=fill[game]"
+    }
     # Glijdende zooms rekenen per beeldje (beeldje / 60 = tijd): dan moet de video precies 60 beeldjes per seconde hebben.
-    $camZoom = ($cam -and $stijl.CamZoom -and @($plan.Zoom).Count)
+    $camZoom = ($cam -and $stijl.CamZoom -and $lay.Opmaak -ne 'heel' -and @($plan.Zoom).Count)
     $vast = ''; if ($camZoom -or $spel -match 'perspective=') { $vast = 'fps=60,' }
-    if ($cam) {
-        $camDeel = "[b]crop=$($cam.W):$($cam.H):$($cam.X):$($cam.Y),scale=1000:-2[cam]"
+    # Bij het hele streambeeld zit de webcam al in het beeld: alleen apart nodig als hij even naar voren komt.
+    if ($cam -and ($lay.Opmaak -ne 'heel' -or $mo.Count)) {
+        $cf = ''
         if ($camZoom) {
             # Webcam glijdend inzoomen op het hoogtepunt (de reactie), binnen het eigen kader: zo blijft de rest staan.
             $cz = Zoom-Expr @($plan.Zoom | ForEach-Object { , @([double]$_[0], [double]$_[1], 0.15, 0.18, 0.45) })
-            $camDeel = "[b]crop=$($cam.W):$($cam.H):$($cam.X):$($cam.Y),scale=1000:-2,$(Zoom-Filter $cz 0.5 0.4)[cam]"
+            $cf = Zoom-Filter $cz 0.5 0.4
         }
-        $camOp = "[bg][cam]overlay=(W-w)/2:$($lay.CamY)[t1];[t1][game]overlay=0:$($lay.GameY)[t2]"
-        $fc = "$($vin)$($vast)scale=1920:1080,setsar=1,split=3[a][b][c];$bg;$camDeel;$spel;$camOp"
+        $fc = "$($vin)$($vast)scale=1920:1080,setsar=1,split=3[a][b][c];$bg;$(Opmaak-Filter $lay $cam $spel $cf $mo)"
     } else {
-        $fc = "$($vin)$($vast)scale=1920:1080,setsar=1,split=2[a][c];$bg;$spel;[bg][game]overlay=0:(H-h)/2[t2]"
+        $fc = "$($vin)$($vast)scale=1920:1080,setsar=1,split=2[a][c];$bg;$spel;[bg][game]overlay=0:$($lay.GameY)[t2]"
     }
-    # Kleur en balken (filmisch): alleen over het spelbeeld-deel, de webcam blijft gewoon.
     $na = @()
     if ($stijl.Kleur) { $na += $stijl.Kleur }
-    if ($stijl.Balken) {
-        $bh = [int][Math]::Round($lay.GameH * 0.08)
-        $na += "drawbox=x=0:y=$($lay.GameY):w=1080:h=$($bh):color=black:t=fill"
-        $na += "drawbox=x=0:y=$($lay.GameY + $lay.GameH - $bh):w=1080:h=$($bh):color=black:t=fill"
-    }
     if ($na.Count) { $fc += ";[t2]$($na -join ',')[t2k]" } else { $fc += ';[t2]null[t2k]' }
     if ($assNaam) { $fc += ";[t2k]$($tekst)[t3];[t3]subtitles=filename=$($assNaam):fontsdir=fonts[vx]" }
     else { $fc += ";[t2k]$($tekst)[vx]" }
@@ -1759,6 +1793,22 @@ foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $M
     $cam = Zoek-Webcam $clip.Pad @($midden, ($plan.Start + ($plan.Eind - $plan.Start) * 0.25), ($plan.Start + ($plan.Eind - $plan.Start) * 0.75))
     if ($cam) { $camTekst = 'webcam op x=' + $cam.X + ', y=' + $cam.Y + ' (' + $cam.W + 'x' + $cam.H + ')' } else { $camTekst = 'geen webcam gevonden, alleen spelbeeld' }
 
+    # Kijken wat er in beeld gebeurt (het verhaal en de teaser), en daar de opmaak bij kiezen.
+    $beeld = $null
+    if ($beeldKijken) {
+        $bvan = [double]$plan.Start; $btot = [double]$plan.Eind
+        if ($plan.Teaser) { $bvan = [Math]::Min($bvan, [double]$plan.Teaser[0]); $btot = [Math]::Max($btot, [double]$plan.Teaser[1]) }
+        $beeld = Vraag-Beeld $clip.Pad $bvan $btot $cam $vi
+    }
+    $momentSoort = Moment-Soort $beeld (Is-GesprekClip $vi $(if ($mi) { [string]$mi.Soort } else { '' }))
+    $oudeOpmaak = $(if ($oudInfo) { [string]$oudInfo.opmaak } else { '' })
+    if ($telKeuze -and $telKeuze -ne 'opnieuw' -and $Opmaken -contains $oudeOpmaak -and ($oudeOpmaak -ne 'webcam' -or ($cam -and $beeld))) { $opmaak = $oudeOpmaak }   # hook of rustig: zelfde opmaak
+    else { $opmaak = Kies-Opmaak $n $momentSoort ([bool]$cam) ($beeld -and [double]$beeld.clip.gezicht -ge 0.3) $(if ($telKeuze -eq 'opnieuw') { $(if ($oudeOpmaak) { $oudeOpmaak } else { 'gesplitst' }) } else { '' }) }
+    $plan | Add-Member -NotePropertyName Opmaak -NotePropertyValue $opmaak -Force
+    $plan | Add-Member -NotePropertyName WebcamU -NotePropertyValue $null -Force
+    $plan | Add-Member -NotePropertyName Webcam -NotePropertyValue @() -Force
+    if ($opmaak -eq 'webcam') { $plan.WebcamU = Webcam-Uitsnede $cam ([double]$beeld.clip.x) ([double]$beeld.clip.breedte) }
+
     # Clipstijl (nu de game en de webcam bekend zijn), en wat daarbij hoort: loop-einde, zoom, slow motion, bas.
     $game = ''
     if ($oordeel -and [string]$oordeel.game) { $game = [string]$oordeel.game } elseif ($titelInfo) { $game = $titelInfo.Game }
@@ -1803,6 +1853,12 @@ foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $M
     if ($autoZoom -and ($pro -or (Zoom-Bij $n)) -and ($stijl.Zoom -gt 1 -or $stijl.CamZoom)) {
         $zm = Bepaal-Zoom $vi $plan $teaserLen $duurVoorKnip; $zm = @($zm)
         $plan.Zoom = @($zm | ForEach-Object { , @((Na-Knip $plan.Knip $teaserLen ([double]$_[0])), (Na-Knip $plan.Knip $teaserLen ([double]$_[1]))) })
+    }
+    # Webcam-momenten: de webcam neemt even het beeld over. Bij 'webcam groot' staat hij al groot. Met 'Effecten minder'
+    # of zonder Auto-zoom niet. De clips zonder zoom (ter vergelijking) krijgen alleen de momenten met jullie samen.
+    if ($autoZoom -and $beeld -and $opmaak -ne 'webcam') {
+        $wm = Webcam-Momenten $beeld $plan $teaserLen $nieuweDuur $cam (-not ($pro -or (Zoom-Bij $n))); $plan.Webcam = @($wm)
+        if ($plan.Webcam.Count) { $zo = Zonder-Overlap $plan.Zoom $plan.Webcam; $plan.Zoom = @($zo) }
     }
     $pieken = Piek-Tijden $vi $plan $teaserLen; $pieken = @(@($pieken) | ForEach-Object { Na-Knip $plan.Knip $teaserLen ([double]$_) })
     $kern = Kies-Kern $oordeel $woorden; $kern = @($kern)
@@ -1858,7 +1914,7 @@ foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $M
     $txt  = Join-Path $socials ($n + ' - tekst.txt')
     $infoPad = Join-Path $socials ($n + ' - info.json')
     if ($Proef) {
-        Zeg ('  Zou ' + $(if ($clip.Opnieuw) { 'opnieuw ' } else { '' }) + 'maken: ' + $doel + ' (' + $planTekst + ', ' + [Math]::Round($nieuweDuur) + ' s, ' + $camTekst + ', viraal-score ' + $score + ', stijl ' + $stijlNaam + ', ' + $woorden.Count + ' woorden ondertitel' + $(if ($plan.Slowmo) { ', slow motion op ' + (T $plan.Slowmo[0]) + ' s' } else { '' }) + $(if (@($plan.Bas).Count) { ', bas op ' + ((@($plan.Bas) | ForEach-Object { T $_ }) -join ' en ') + ' s' } else { '' }) + $(if ($loopEinde) { ', loop-einde' } else { '' }) + $(if ($geknipt -gt 0) { ', ' + @($plan.Knip).Count + ' dode stukken eruit (' + (T ([Math]::Round($geknipt, 1))) + ' s)' } else { '' }) + $(if ($kern.Count) { ', kernwoorden: ' + ($kern -join ' ') } else { '' }) + $(if ($hook) { ', hook (' + $hookSoort + '): ' + $hook } else { '' }) + $(if (@($plan.Zoom).Count) { ', zoom op ' + ((@($plan.Zoom) | ForEach-Object { (T $_[0]) + '-' + (T $_[1]) + ' s' }) -join ' en ') } else { '' }) + $(if ($pro) { ', pro: ' + (Pro-Tekst $plan) } else { '' }) + ')')
+        Zeg ('  Zou ' + $(if ($clip.Opnieuw) { 'opnieuw ' } else { '' }) + 'maken: ' + $doel + ' (' + $planTekst + ', ' + [Math]::Round($nieuweDuur) + ' s, ' + $camTekst + ', viraal-score ' + $score + ', stijl ' + $stijlNaam + ', opmaak ' + $opmaak + $(if ($momentSoort) { ' (moment: ' + $momentSoort + ')' } else { '' }) + $(if (@($plan.Webcam).Count) { ', webcam naar voren op ' + ((@($plan.Webcam) | ForEach-Object { (T $_.Van) + '-' + (T $_.Tot) + ' s (' + $_.Soort + ')' }) -join ' en ') } else { '' }) + ', ' + $woorden.Count + ' woorden ondertitel' + $(if ($plan.Slowmo) { ', slow motion op ' + (T $plan.Slowmo[0]) + ' s' } else { '' }) + $(if (@($plan.Bas).Count) { ', bas op ' + ((@($plan.Bas) | ForEach-Object { T $_ }) -join ' en ') + ' s' } else { '' }) + $(if ($loopEinde) { ', loop-einde' } else { '' }) + $(if ($geknipt -gt 0) { ', ' + @($plan.Knip).Count + ' dode stukken eruit (' + (T ([Math]::Round($geknipt, 1))) + ' s)' } else { '' }) + $(if ($kern.Count) { ', kernwoorden: ' + ($kern -join ' ') } else { '' }) + $(if ($hook) { ', hook (' + $hookSoort + '): ' + $hook } else { '' }) + $(if (@($plan.Zoom).Count) { ', zoom op ' + ((@($plan.Zoom) | ForEach-Object { (T $_[0]) + '-' + (T $_[1]) + ' s' }) -join ' en ') } else { '' }) + $(if ($pro) { ', pro: ' + (Pro-Tekst $plan) } else { '' }) + ')')
         continue
     }
     # Hooktekst en ondertitels (alleen als ffmpeg ze kan tekenen).
@@ -1866,7 +1922,7 @@ foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $M
     if (($hook -or $woorden.Count) -and (Heeft-Libass)) {
         if (-not $script:fontNaam) { $script:fontNaam = Zet-Lettertype }
         $hookTot = [Math]::Min(4.0, [Math]::Max(3.0, $teaserLen + 1.5))
-        $ass = Maak-Ass $woorden $hook $hookTot (Bepaal-Layout $cam) $script:fontNaam $stijl $eerder $kern $pro $nieuweDuur
+        $ass = Maak-Ass $woorden $hook $hookTot (Plan-Layout $plan $cam $pro) $script:fontNaam $stijl $eerder $kern $pro $nieuweDuur
         [IO.File]::WriteAllText((Join-Path $werk 'onder.ass'), $ass, (New-Object System.Text.UTF8Encoding($false)))
         $assNaam = 'onder.ass'
     } elseif ($hook -or $woorden.Count) { Zeg '  Deze ffmpeg kan geen tekst in beeld zetten (libass ontbreekt): de clip komt er zonder hooktekst en ondertitels.' }
@@ -1874,12 +1930,12 @@ foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $M
     if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -ErrorAction SilentlyContinue }
     $r = Maak-Video $clip.Pad $plan $cam $tmp $assNaam $stijl
     $ok = Test-Gemaakt $r $tmp
-    if (-not $ok -and ($assNaam -or $plan.Teaser -or @($plan.Zoom).Count -or @($plan.Knip).Count -or $stijlNaam -ne 'klassiek' -or $pro)) {
+    if (-not $ok -and ($assNaam -or $opmaak -ne 'gesplitst' -or @($plan.Webcam).Count -or $plan.Teaser -or @($plan.Zoom).Count -or @($plan.Knip).Count -or $stijlNaam -ne 'klassiek' -or $pro)) {
         # Ging het mis met de tekst, de teaser, de zoom of de clipstijl? Dan nog een keer op de oude manier, zodat er wel een clip komt.
         Zeg ('  Maken met hooktekst/ondertitels/teaser/zoom/stijl ' + $stijlNaam + ' lukte niet (' + (Korte-Fout $r) + '). Ik maak hem zonder.')
         if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -ErrorAction SilentlyContinue }
-        $plan = [pscustomobject]@{ Start = $plan.Start; Eind = $plan.Eind; Teaser = $null; Zoom = @(); Bas = @(); Woesj = @(); Slowmo = $null; Knip = @(); Bevries = $null; Zacht = @(); Pop = @(); Punch = @() }
-        $assNaam = ''; $teaserLen = 0.0; $nieuweDuur = $plan.Eind - $plan.Start; $slowExtra = 0.0; $bevriesExtra = 0.0; $pro = $false; $geknipt = 0.0; $kern = @(); $stijlNaam = ''; $stijl = $null; $loopEinde = $false; $eerder = $null
+        $plan = [pscustomobject]@{ Start = $plan.Start; Eind = $plan.Eind; Teaser = $null; Zoom = @(); Bas = @(); Woesj = @(); Slowmo = $null; Knip = @(); Bevries = $null; Zacht = @(); Pop = @(); Punch = @(); Opmaak = 'gesplitst'; WebcamU = $null; Webcam = @() }
+        $assNaam = ''; $opmaak = 'gesplitst'; $teaserLen = 0.0; $nieuweDuur = $plan.Eind - $plan.Start; $slowExtra = 0.0; $bevriesExtra = 0.0; $pro = $false; $geknipt = 0.0; $kern = @(); $stijlNaam = ''; $stijl = $null; $loopEinde = $false; $eerder = $null
         $r = Maak-Video $clip.Pad $plan $cam $tmp ''
         $ok = Test-Gemaakt $r $tmp
     }
@@ -1921,7 +1977,8 @@ foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $M
     if ($hook -and $assNaam) { $edits += 'hooktekst' }
     if ($assNaam -and $woorden.Count -gt 0) { $edits += 'ondertitels' }
     if (@($plan.Zoom).Count) { $edits += 'zoom' }
-    if ($stijl -and $stijl.CamZoom -and $cam -and @($plan.Zoom).Count) { $edits += 'webcam-zoom' }
+    if ($stijl -and $stijl.CamZoom -and $cam -and $opmaak -ne 'heel' -and @($plan.Zoom).Count) { $edits += 'webcam-zoom' }
+    if (@($plan.Webcam).Count) { $edits += 'webcam-moment' }
     if ($plan.Slowmo) { $edits += 'slow motion' }
     if (@($plan.Bas | Where-Object { $null -ne $_ }).Count) { $edits += 'bas' }
     if (@($plan.Woesj | Where-Object { $null -ne $_ }).Count) { $edits += 'woesj' }
@@ -1955,6 +2012,8 @@ foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $M
         keuze = $(if ($vi) { [string]$vi.keuze } else { '' }); gemaakt = (Get-Date).ToString('yyyy-MM-dd HH:mm', $inv); kliplab = (Get-KliplabVersie)
         twitch = $twitch
         rustig = [bool]$rustig; telefoon = $telKeuze; ronde = $telRonde
+        opmaak = $opmaak; moment = $momentSoort
+        beeld = @(@($(if ($beeld) { $beeld.momenten })) | Where-Object { $_ } | ForEach-Object { [ordered]@{ soort = [string]$_.soort; van = [double]$_.van; tot = [double]$_.tot } })
         menu = $menuDeel; menuWeg = $(if ($mp) { [double]$mp.Weg } else { 0.0 })
         kaart = $kaartDeel; menuCheck = $script:MenuCheckVersie
     }
@@ -2001,8 +2060,9 @@ foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $M
     if ($info.ondertitels) { $extra += 'ondertitels' }
     if ($score -ge 0) { $extra += ('viraal-score ' + $score) }
     if ($stijlNaam) { $extra += ('stijl ' + $stijlNaam) }
+    if ($opmaak -ne 'gesplitst') { $extra += ('opmaak ' + $opmaak) }
     if ($pro) { $extra += 'pro-bewerking' }
     $regel = $n; if ($extra.Count) { $regel += ' (' + ($extra -join ', ') + ')' }
     Op-Lijst $regel
-    Zeg ('  Klaar: ' + $n + ' - staand.mp4 (' + $clip.Soort + $(if ($pro) { ', pro-bewerking' } else { '' }) + ', ' + [Math]::Round($nieuweDuur) + ' s, ' + $planTekst + ', ' + $camTekst + $(if ($score -ge 0) { ', viraal-score ' + $score + ' ' + $label } else { '' }) + ')')
+    Zeg ('  Klaar: ' + $n + ' - staand.mp4 (' + $clip.Soort + $(if ($pro) { ', pro-bewerking' } else { '' }) + ', ' + [Math]::Round($nieuweDuur) + ' s, ' + $planTekst + ', ' + $camTekst + ', opmaak ' + $opmaak + $(if (@($plan.Webcam).Count) { ' met ' + @($plan.Webcam).Count + ' webcam-moment(en)' } else { '' }) + $(if ($score -ge 0) { ', viraal-score ' + $score + ' ' + $label } else { '' }) + ')')
 }

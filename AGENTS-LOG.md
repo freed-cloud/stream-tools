@@ -298,3 +298,12 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 - Nagerekend: buurclips overlappen door de extra ruimte hoogstens een paar seconden, dus ze houden elkaar niet tegen. Een voorvertoning van 60 seconden blijft onder de grens van 25 MB van de server.
 - Agents: deze run geen agent aangepast. Volgende beurt: een agent (Socials is het langst geleden), daarna Kliplab.
 - Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld; niet nodig voor deze taak).
+
+## 2026-12-26 (run 10:09)
+
+- Project: Kliplab, zelfde branch en pull request (#73).
+- Gevonden: na het samenvoegen van #77 (webcam-zoom en drie opmaken) hadden #73 en #75 weer conflicten met main. Samenvoegen vanaf de telefoon kon dus niet.
+- Veranderd: main en de laatste stand van #75 zitten nu in #73. In `maak-staand.ps1` blijven de privelijst en de webcam-opmaak allebei staan. In `viraal.py` is de versie gehouden die een fout bij het uitschrijven opvangt. Een nieuwe test let op dat de gegevens van beide wijzigingen in `info.json` staan.
+- Veranderd: releasetekst van 1.26.0, README, SECURITY.md en het plaatje van de clipopbouw noemen de webcam-zoom en de drie opmaken.
+- Agents: opdrachten bekeken, niets aangepast. Het voorstel voor IT-scout Venlo van 24 december is nog niet overgenomen (de opdracht zegt nog "wissel elke dag", de taak draait een keer per week). Volgende beurt: een agent (Socials is het langst geleden).
+- Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld).

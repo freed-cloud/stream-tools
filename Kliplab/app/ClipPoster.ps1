@@ -2219,7 +2219,7 @@ function Complete-Upload([string]$key, [string]$game, [string]$out, [string]$wan
     $s.youtube = $parts[1]; $s.kanaal = $parts[3]; $s.datum = (Get-Date -Format 'yyyy-MM-dd HH:mm')
     # Viraal-gegevens bij de post bewaren: dan kunnen de cijfers later laten zien wat werkt.
     $ci = Get-ClipInfo $key
-    if ($ci) { foreach ($n in 'score', 'label', 'soort', 'teaser', 'ondertitels', 'duur', 'hook', 'hooksoort', 'zoom', 'edits', 'stijl', 'gesprek', 'gemaakt', 'kliplab', 'menuWeg') { if ($ci.PSObject.Properties.Name -contains $n) { Set-Prop $s $n $ci.$n } } }
+    if ($ci) { foreach ($n in 'score', 'label', 'soort', 'teaser', 'ondertitels', 'duur', 'hook', 'hooksoort', 'zoom', 'edits', 'stijl', 'opmaak', 'moment', 'gesprek', 'gemaakt', 'kliplab', 'menuWeg') { if ($ci.PSObject.Properties.Name -contains $n) { Set-Prop $s $n $ci.$n } } }
     Save-Status
     # Eerste geslaagde upload: dit kanaal onthouden, zodat een upload naar een ander kanaal later opvalt.
     if (-not $script:Cfg.KanaalId -and $parts[3]) {
@@ -2898,6 +2898,8 @@ function New-CijferRij([string]$key, $s, $v) {
         Hooksoort = $(if ($HookSoortNamen -contains [string](& $w 'hooksoort')) { [string](& $w 'hooksoort') } else { '' })
         Zoom = $(if (& $heeft 'zoom') { if ([int](& $w 'zoom') -gt 0) { 'met zoom' } else { 'zonder zoom' } } else { '' })
         Stijl = $(if ($StijlNamen -contains [string](& $w 'stijl')) { [string](& $w 'stijl') } else { '' })
+        Opmaak = $(if ($OpmaakNamen.Contains([string](& $w 'opmaak'))) { [string](& $w 'opmaak') } else { '' })
+        Moment = $(if ($MomentNamen.Contains([string](& $w 'moment'))) { [string](& $w 'moment') } else { '' })
         Lengte = $(if ($duur -gt 0) { Get-Lengtegroep $duur } else { '' })
         Duur = $duur
         Bewerking = (Get-Bewerking $s $ci)
@@ -3136,6 +3138,9 @@ function Update-BesteTijd($rows) {
 $HookSoortNamen = @('vraag', 'schok', 'uitspraak', 'herkenning')
 # De clipstijlen van maak-staand.ps1 (reactie, chaos, filmisch; klassiek = de stijl van voor 1.15).
 $StijlNamen = @('reactie', 'chaos', 'filmisch', 'klassiek')
+# De opmaak van het beeld en de soorten momenten (beeld-opmaak.ps1), met hoe ze in gewone taal heten.
+$OpmaakNamen = [ordered]@{ gesplitst = 'webcam boven, spel onder'; heel = 'heel streambeeld'; webcam = 'webcam groot' }
+$MomentNamen = [ordered]@{ samen = 'jullie samen op de webcam'; reactie = 'een grote reactie'; gesprek = 'een gesprek'; actie = 'actie in het spel'; gewoon = 'rustig spelen' }
 # Pas iets leren als elke groep die meetelt minstens zoveel clips met kijkcijfers heeft.
 $LeerMinimum = 5
 # Lengtegroepen per soort kanaal: korte clips (gamen, humor, muziek, stream) of langere video's (uitleg, les, vlog).
@@ -3188,6 +3193,7 @@ function Update-Geleerd($rows) {
         zoom = (Get-Leerstand $rows 'Zoom')
         lengte = (Get-Leerstand $rows 'Lengte')
         stijl = (Get-Leerstand $rows 'Stijl' $StijlNamen)
+        opmaak = (Get-Leerstand $rows 'Opmaak' @($OpmaakNamen.Keys))
         hashtags = (Get-HashtagStand $rows)
         soort = (Get-KanaalProfiel).Onderwerp
     }
@@ -3198,6 +3204,13 @@ function Update-Geleerd($rows) {
         if ($ls.beste) { $perGame[[string]$gg.Name] = $ls.beste }
     }
     $g.stijl['games'] = $perGame
+    # Per soort moment de beste opmaak (alleen momenten met genoeg clips per opmaak); maak-staand kiest daarmee.
+    $perMoment = [ordered]@{}
+    foreach ($mg in (@($rows) | Where-Object { [string]$_.Moment } | Group-Object Moment)) {
+        $ls = Get-Leerstand $mg.Group 'Opmaak' @($OpmaakNamen.Keys)
+        if ($ls.beste) { $perMoment[[string]$mg.Name] = $ls.beste }
+    }
+    $g.opmaak['momenten'] = $perMoment
     try {
         # De populaire Shorts (Update-Trends) staan ook in geleerd.json: die laten staan.
         $oud = Lees-GeleerdBestand
@@ -3238,6 +3251,14 @@ function Format-Geleerd($g) {
     } elseif ($st) {
         $nu = @($st.groepen.Keys | ForEach-Object { $_ + ' ' + $st.groepen[$_].clips }) -join ', '
         $regels.Add(('Clipstijl: Kliplab kiest nog per game en probeert af en toe een andere stijl. Nodig: per stijl {0} clips met cijfers{1}.' -f $st.nodig, $(if ($nu) { ' (nu: ' + $nu + ')' } else { '' })))
+    }
+    $op = $g.opmaak; if (-not $prof.Clips) { $op = $null }
+    if ($op -and ($op.beste -or @($op.momenten.Keys).Count)) {
+        if ($op.beste) { $regels.Add(('Opmaak: "{0}" houdt kijkers het best vast ({1}% bleef kijken). Kliplab kiest die vaker als hij bij het moment past.' -f $OpmaakNamen[$op.beste], $op.groepen[$op.beste].bleef)) }
+        foreach ($k in @($op.momenten.Keys)) { $regels.Add(('Opmaak bij {0}: "{1}" werkt het best.' -f $MomentNamen[$k], $OpmaakNamen[$op.momenten[$k]])) }
+    } elseif ($op) {
+        $nu = @($op.groepen.Keys | ForEach-Object { $OpmaakNamen[$_] + ' ' + $op.groepen[$_].clips }) -join ', '
+        $regels.Add(('Opmaak: Kliplab kijkt per moment welke opmaak past en wisselt af. Nodig: per opmaak {0} clips met cijfers{1}.' -f $op.nodig, $(if ($nu) { ' (nu: ' + $nu + ')' } else { '' })))
     }
     $wat = $(if ($prof.Clips) { 'clips' } else { 'video''s' })
     $l = $g.lengte

@@ -84,3 +84,6 @@ Nagekeken op de pc (21 december, alleen gelezen): 237 staande clips in `Clips vo
 - [x] Teksten met menupaden nagelopen na 1.25.0 (minder knoppen). Meldingen noemden knoppen die niet meer bestaan ("YouTube instellen", "Muziek eronder", Posten > ...). Een test in `tests/Run-Tests.ps1` controleert nu elke verwijzing als `Instellingen > Koppelingen` tegen het echte venster.
 - [x] Bij het vinkje Ondertitels en in de README stond een download van 0,5 GB. Sinds 1.22.0 is dat het grote spraakmodel van ongeveer 1,6 GB.
 - [ ] Losse knopnamen zonder `>` (zoals "klik op OBS koppelen") controleert die test niet.
+- [x] Na #77 (kijken naar de webcam, drie opmaken) klopten README, het plaatje "Zo ziet een Kliplab-clip eruit" en de releasetekst van 1.26.0 niet meer. In SECURITY.md staat nu dat het zoeken naar gezichten op de pc gebeurt.
+- [ ] Bij Filmisch met opmaak "heel streambeeld" komen er geen zwarte balken (die zouden de webcam afdekken). Freddy: op de eerste echte clips kijken of dat er goed uitziet.
+- [ ] De drie opmaken en de webcam-momenten zijn alleen met testbeelden nagekeken, niet met een echte clip van Freddy en Anne.

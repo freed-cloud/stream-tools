@@ -61,6 +61,8 @@ function Standaard-Instellingen {
         StiltesKnippen = $true    # dode stukken (lang stil en het beeld staat stil) uit de clip knippen; vinkje bij Viraal > Clip-recept
         ProBewerking = $false     # elke nieuwe clip met de Pro-bewerking (anders alleen via Clips > Aanpassen > Pro-bewerking)
         ClipStijl  = 'automatisch' # stijl van de staande clips: automatisch (per game, leert wat werkt), reactie, chaos, filmisch of klassiek
+        Opmaak     = 'automatisch' # beeld van de staande clips: automatisch (kijkt per moment wat past, leert wat werkt), gesplitst, heel of webcam
+        BeeldKijken = $true       # naar de webcam kijken (gezichten en beweging, op deze pc) voor de zoom en de opmaak
         MinScore   = 30
         LangsteClip = 60          # de langste staande clip (35, 45 of 60 s); korter als het moment niet meer nodig heeft
         OndertitelModel = ''
@@ -80,6 +82,7 @@ function Geleerd-Tekst {
     if ([string]$g.hooksoort.beste) { $t += 'hooktekst "' + [string]$g.hooksoort.beste + '" werkt het best' } else { $t += 'nog te weinig clips per soort hooktekst (' + [int]$g.hooksoort.nodig + ' nodig)' }
     if ([string]$g.zoom.beste) { $t += ', ' + [string]$g.zoom.beste + ' werkt beter' }
     if ($g.stijl -and [string]$g.stijl.beste) { $t += ', clipstijl "' + [string]$g.stijl.beste + '" werkt het best' }
+    if ($g.opmaak -and [string]$g.opmaak.beste) { $t += ', opmaak "' + @{ gesplitst = 'webcam boven, spel onder'; heel = 'heel streambeeld'; webcam = 'webcam groot' }[[string]$g.opmaak.beste] + '" werkt het best' }
     return $t + '. Meer bij Viraal > Cijfers nu ophalen.'
 }
 # OBS automatisch koppelen (en Schoon-Pad).
@@ -3468,7 +3471,7 @@ $kOpslaan = Knop 'Opslaan' 'hoofd' {
     $n.MinScore = $ms
     # Instellingen die niet op deze pagina staan, blijven zoals ze waren.
     # (Ook NamenOmgezet, Venster en UpdateOvergeslagen: die gingen voor 1.18.0 bij elke keer Opslaan verloren.)
-    foreach ($k in 'OndertitelModel', 'OpnieuwGevraagd', 'ObsGekoppeld', 'HookSoort', 'Animaties', 'NamenOmgezet', 'Venster', 'UpdateOvergeslagen') { $n[$k] = $Inst[$k] }
+    foreach ($k in 'OndertitelModel', 'OpnieuwGevraagd', 'ObsGekoppeld', 'HookSoort', 'Opmaak', 'BeeldKijken', 'Animaties', 'NamenOmgezet', 'Venster', 'UpdateOvergeslagen') { $n[$k] = $Inst[$k] }
     foreach ($k in 'OpnameMap', 'DataMap', 'AiMap', 'F9Map', 'SocialsMap') {
         if (-not $n[$k]) { Meld ('Vul een map in bij ' + $k + '.'); return }
         if ($n[$k] -match '[*?"<>|]') { Meld ('Deze map kan niet: ' + $n[$k]); return }
