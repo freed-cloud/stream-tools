@@ -6,16 +6,13 @@
 - *Privélijst:* zet bij *Instellingen > Privélijst aanpassen* namen, woorden en onderwerpen neer die niet online mogen. Kliplab vergelijkt wat er in elke clip gezegd wordt, de titel, de tekst en de hooktekst ermee. Zit er iets in, dan gaat de clip niet vanzelf online en staat hij bij *Clips > Te keuren*, met de reden.
 - *Ook voor clips die al klaarstaan:* de clip-hulp beluistert ze een voor een, de nieuwste eerst. Tot een clip beluisterd is, wordt hij niet vanzelf gepost. Een woord dat je toevoegt geldt meteen voor alle clips in de wachtrij.
 - *Namen die anders gespeld worden* maar hetzelfde klinken worden ook gevonden.
-- *Blijft op je pc:* de lijst en de uitgeschreven tekst gaan nergens heen. Werkt zonder Claude.
+- *Blijft op je pc:* de lijst gaat nergens heen. Werkt zonder Claude. Heb je zelf een Claude-sleutel ingevuld, dan gaat de uitgeschreven tekst van een nieuwe clip wel naar Claude.
 - *Eerst zelf luisteren:* ook een clip met een mogelijk discriminerende uitspraak, bedreiging, misbruik of privégegevens gaat niet vanzelf online. Keur je op je telefoon, dan staat bij zo'n clip dat je eerst goed moet luisteren.
 - *Geen wachtrijscherm of landkaart als Top-clip:* een nieuwe clip met vooral het wachtrijscherm van een server wordt niet gemaakt, en een clip met bijna alleen de landkaart gaat niet vanzelf online.
 - *Titels:* geen halve zinnen meer als titel, en meer scheldwoorden worden afgeplakt in de ondertitels.
 - Kliplab gooit niets weg: goedkeuren of zelf posten kan altijd.
 - *Kliplab zegt het zelf als er een dag niets gepost is*, met de reden: op Overzicht en een keer per dag op je telefoon (als meldingen aan staan).
 - *Afgekeurd blijft afgekeurd*, ook als je Clips keuren op je telefoon daarna uitzet. Van een afgekeurde clip maakt Kliplab ook geen openbare Twitch-clip meer.
-- *Internet weg tijdens het posten:* Kliplab vraagt YouTube eerst wat er al binnen is en stuurt alleen de rest. Zo komt een clip niet dubbel online. Ook na een lange storing of als de pc uitvalt kijkt hij de volgende keer eerst of de clip er al staat. Ook bij Instagram kijkt Kliplab eerst of de Reel er al staat, ook als je pc uitviel tijdens het plaatsen.
-- *TikTok zegt niet meer Mislukt als het toch gelukt is:* komt het antwoord van TikTok niet aan, dan vraagt Kliplab na wat er binnen is. Sluit je het venster of duurt het verwerken lang, dan kijkt Kliplab het na voordat dezelfde clip nog een keer gaat.
-- *Een storing kost je geen clips meer:* ligt het aan het internet, YouTube of je inlog, dan blijft de clip in de wachtrij. Eerst verdween hij na 3 mislukte pogingen voorgoed.
 - *Titel of tekst veranderd?* Dan zie je dat ook op je telefoon, en je keuzes blijven staan als je keuren uit en weer aan zet.
 - *Clips zo lang als het moment nodig heeft:* loopt het gesprek rond een lach of gil door, dan gaan de aanleiding en de reactie mee. Is het eromheen stil, dan blijft de clip kort. De langste clip kies je bij *Viraal > Clip-recept*: 35, 45 of 60 seconden (standaard 60). Geldt voor nieuwe streams.
 - *Zoom op je webcam:* komen jullie bij elkaar of is er een grote reactie, dan groeit de webcam even vloeiend naar voren en gaat daarna weer terug. Hoogstens 3 keer per clip. Bij het hele streambeeld komt op het hoogtepunt de webcam naar voren, in plaats van een zoom op het midden die de webcam half afsneed.
@@ -24,6 +21,11 @@
 - *Hookteksten (met een Claude-sleutel):* Claude bedenkt er per clip meer, kraakt ze af als een kritische kijker en kiest de beste. Bij *Instellingen > Onderhoud > Reacties van kijkers* zet je hoe je kijkers praten.
 - *Beeld op Overzicht:* nieuwe clips tonen meteen een scherp beeld. Tot nu toe mislukte dat bij elke nieuwe clip en stond er eerst "Geen voorbeeld".
 - *Opgeknapt:* het afspeelknopje valt niet meer over het label van een clip, het oude losse posten-venster opent nu gewoon Kliplab, de link naar de telefoonapp is die van de QR-code, en de opnamemap uit OBS staat er zonder dubbele backslashes.
+
+**Nieuw na 1.26.0: bij een storing geen dubbele posts en geen verdwenen clips**
+- *Internet weg tijdens het posten:* Kliplab vraagt YouTube eerst wat er al binnen is en stuurt alleen de rest. Zo komt een clip niet dubbel online. Ook na een lange storing of als de pc uitvalt kijkt hij de volgende keer eerst of de clip er al staat. Ook bij Instagram kijkt Kliplab eerst of de Reel er al staat, ook als je pc uitviel tijdens het plaatsen.
+- *TikTok zegt niet meer Mislukt als het toch gelukt is:* komt het antwoord van TikTok niet aan, dan vraagt Kliplab na wat er binnen is. Sluit je het venster of duurt het verwerken lang, dan kijkt Kliplab het na voordat dezelfde clip nog een keer gaat.
+- *Een storing kost je geen clips meer:* ligt het aan het internet, YouTube of je inlog, dan blijft de clip in de wachtrij. Eerst verdween hij na 3 mislukte pogingen voorgoed.
 
 **Ook in 1.25.0: veel minder knoppen**
 - *Vier tabbladen in plaats van zes:* Overzicht, Clips, Viraal en Instellingen. Clips en Posten zijn samen een tabblad *Clips*: al je clips, keuren en posten op een plek. Sneltoetsen: Ctrl+1 t/m Ctrl+4.

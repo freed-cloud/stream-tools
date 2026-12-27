@@ -416,3 +416,13 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 - Agents: opdrachten deels bekeken, niets aangepast.
 - Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel). Niet getest met het echte Instagram.
 - Volgende beurt: freed-cloud.github.io (25 december), daarna Kliplab, daarna een agent (Wekelijks streamplan is het langst geleden).
+
+## 2026-12-27 (run 15:09)
+
+- Project: freed-cloud.github.io, nieuwe branch `claude/verbeter-20261227-15`.
+- Gevonden: Kliplab 1.26.0 kwam vanmiddag uit, de site ging nog over 1.25. In het privacybeleid ontbraken de privélijst, het kijken naar de webcam, de reacties van kijkers en het weghalen van clips als je keuren uitzet. De bewaker meldde sinds 25 december drie keer "site niet bereikbaar", terwijl de site het om 15:15 gewoon deed vanaf de pc.
+- Veranderd: Kliplab-pagina, handleiding, privacybeleid (versie 10) en 12 afbeeldingen. De bewaker probeert het nu 8 minuten in plaats van 1 en zegt waarom het niet lukt.
+- Project: Kliplab, zelfde branch en pull request (#80). De releasetekst stond onder 1.26.0, maar die versie is uitgebracht zonder #80. Plaatje "Zo werkt Kliplab" noemt de drie opmaken. De releasetekst zegt nu dat de uitgeschreven tekst wel naar Claude gaat als je een sleutel invult.
+- Agents: opdrachten bekeken, niets aangepast.
+- Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel).
+- Volgende beurt: een agent (Wekelijks streamplan is het langst geleden), daarna Kliplab, daarna Welkom Terug of Factcheckbot (26 december).
