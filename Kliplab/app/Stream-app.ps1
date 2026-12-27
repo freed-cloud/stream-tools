@@ -25,7 +25,7 @@ try {
 } catch { }
 
 # ---------- paden ----------
-$KliplabVersie = '1.26.0'
+$KliplabVersie = '1.27.0'
 $app     = $PSScriptRoot                                           # programmabestanden
 . (Join-Path $app 'onderdelen.ps1')                                # standaardmappen, ffmpeg en Python zoeken
 . (Join-Path $app 'kliplab-namen.ps1')                             # alles heet Kliplab (clips, gegevens, taak)
@@ -2533,6 +2533,10 @@ function Toon-Keuren($c) {
         $miTerug.Enabled = ($st -eq 'goed' -or $st -eq 'afgekeurd')
     }
         $script:KeurAan = $toon
+    # Het opmerkingveld hoort bij een clip: een andere clip gekozen, dan is het weer leeg.
+    $on = $(if ($toon) { Keur-Naam $c } else { '' })
+    if ($on -ne $script:OpmVan) { $script:OpmVan = $on; $tbOpm.Text = '' }
+    $lOpm.Visible = $toon; $tbOpm.Visible = $toon
     foreach ($k in @($knopGoed, $knopAf)) { $k.Visible = $toon }
     foreach ($mi in @($miHook, $miRustig, $miTerug)) { $mi.Available = $toon }
 }
@@ -2548,7 +2552,11 @@ function Invoke-Keuren([string]$keuze) {
             Meld 'Het origineel van deze clip staat niet meer in de map met AI-clips, F9-clips of opnames. Een nieuwe versie maken kan dan niet.'; return
         }
     }
-    $st = Telefoon-PcKeuze $script:TelefoonMap $SocialsDir $hulp $naam $keuze
+    $opm = $(if ($tbOpm.Visible) { $tbOpm.Text.Trim() } else { '' })
+    $st = Telefoon-PcKeuze $script:TelefoonMap $SocialsDir $hulp $naam $keuze $opm
+    $tbOpm.Text = ''
+    # Wat begreep Kliplab van je opmerking? Dat staat meteen onder de knoppen.
+    $uitleg = ''; if ($opm -and $keuze -ne 'terug') { try { $uitleg = [string](Telefoon-Lees $script:TelefoonMap).Clips.PSObject.Properties[$naam].Value.Uitleg } catch { } }
     if ($st -eq 'bezig' -and -not (Clip-Hulp-Draait)) { Start-ClipHulp }
     $tekst = @{
         goed = 'Goedgekeurd: deze clip mag nu gepost worden.'
@@ -2558,6 +2566,7 @@ function Invoke-Keuren([string]$keuze) {
         opnieuw = 'Opnieuw maken: de nieuwe versie (andere stijl en hook) staat binnen een paar minuten weer bij Te keuren.'
         terug = 'Deze clip staat weer bij Te keuren.'
     }[$keuze]
+    if ($uitleg) { $tekst += "`r`n" + $uitleg }
     Refresh-List
     Set-Status $tekst
     $script:Wacht.Laatst = [datetime]::MinValue   # Overzicht: de tegels bij de volgende keer opnieuw lezen
@@ -2808,8 +2817,17 @@ $script:KeurAan = $false
 foreach ($k in @($knopGoed, $knopAf)) { $k.Visible = $false }
 foreach ($mi in @($miHook, $miRustig, $miTerug)) { $mi.Available = $false }
 $rijClip = Knoppenrij @($knopGoed, $knopAf, $knopAanpassen, $knopAlleen)
+# Wat kan er beter? Gaat mee met de knop die je daarna kiest (Goedkeuren, Afkeuren of iets bij Aanpassen).
+$script:OpmVan = ''
+$script:lOpm = Regel $kClip (Label-Maak 'Wat kan beter? Bijv. korter, ondertitels groter' $fKlein $cZacht)
+$lOpm.Margin = '0,4,0,0'; $lOpm.Visible = $false
+$script:tbOpm = New-Object System.Windows.Forms.TextBox
+$tbOpm.ForeColor = $cTekst; $tbOpm.Font = $fBasis; Mooi-Invoer $tbOpm
+$tbOpm.Anchor = 'Left,Right'; $tbOpm.Margin = '12,10,24,8'; $tbOpm.MaxLength = $OpmerkingMax; $tbOpm.Visible = $false
+$tbOpm.AccessibleName = 'Wat kan beter aan deze clip?'
+[void](Regel $kClip $tbOpm)
 # Knoppen en status staan vast onder het scrollvak, zodat ze altijd in beeld en binnen het vak blijven.
-$rijClip.Margin = '0,10,12,0'
+$rijClip.Margin = '0,6,12,0'
 [void](Regel $kClip $rijClip)
 $script:lPStatus = Regel $kClip (Label-Maak '' $fBasis $cTekst)
 $lPStatus.Margin = '0,4,12,0'
@@ -2971,7 +2989,7 @@ $lvPost.Add_SelectedIndexChanged({
     if ($c.Prive -and -not $c.Gepost) { $vi += 'Privélijst: ' + $(if ($c.Nakijken) { $c.Nakijken } else { [string]$c.Probleem }) + "`r`n" }
     if ($script:KeurStand) { $vi += $script:KeurStand + "`r`n" }
     if ($c.Gepost -and $c.YouTubeId -ne 'al eerder gepost') { Set-Status ($vi + 'Al op YouTube: https://youtube.com/shorts/' + $c.YouTubeId) }
-    elseif (-not ($script:posterGeladen -and $script:Cfg.AutoGepauzeerd)) { Set-Status ($vi + 'Bestand: ' + $c.Mp4) }
+    elseif (-not ($script:posterGeladen -and $script:Cfg.AutoGepauzeerd)) { Set-Status ($vi + 'Bestand: ' + (Split-Path -Leaf ([string]$c.Mp4))) }
 })
 
 # --- uploaden naar YouTube (daarna eventueel TikTok en Instagram)
@@ -3605,6 +3623,8 @@ function Ververs-Viraal {
     # Haalt de nieuwe bewerking (1.22 en later) meer views dan de oude? En de conclusie over Instagram.
     if ($script:posterGeladen) { try { $gi = Lees-GeleerdBestand; if ($gi -and $gi.bewerking) { $lt = 'Oude tegen nieuwe bewerking (' + [string]$gi.bewerking.datum + '): ' + (@($gi.bewerking.conclusie) -join ' ') + "`r`n`r`n" + $lt } } catch { } }
     if ($script:posterGeladen) { try { $gi = Lees-GeleerdBestand; if ($gi -and $gi.instagram) { $lt = 'Instagram (' + [string]$gi.instagram.datum + '): ' + (@($gi.instagram.conclusie) -join ' ') + "`r`n`r`n" + $lt } } catch { } }
+    # Wat je bij het keuren typte (telefoon-geleerd.json).
+    if ($script:posterGeladen) { try { $wr = Wens-Regel (Get-Content -LiteralPath (Join-Path $script:TelefoonMap 'telefoon-geleerd.json') -Raw -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json); if ($wr) { $lt += "`r`n`r`n" + $wr } } catch { } }
     $lViraalLeer.Text = $lt
     $tijd = ''
     if ($script:posterGeladen) {

@@ -2,7 +2,16 @@
 
 **Installeren:** download `Kliplab-Setup.exe` hieronder en dubbelklik. Geen beheerdersrechten nodig. Een eerdere versie van Kliplab wordt netjes bijgewerkt; je instellingen en koppelingen blijven staan.
 
-**Nieuw in 1.26.0: jij bepaalt wat privé blijft**
+**Nieuw in 1.27.0: zeg bij het keuren wat er beter kan**
+- *Tekstvak bij het keuren:* onder een clip bij *Clips > Te keuren*, en in de app op je telefoon, typ je als je wilt kort wat er anders moet. Bijvoorbeeld "te lang, ondertitels groter". Het gaat mee met de knop waar je daarna op klikt. Leeg laten mag altijd.
+- *Kliplab leert ervan:* nieuwe clips worden meteen een beetje aangepast. Zeg je hetzelfde bij meer clips, dan wordt het sterker. Zeg je later het omgekeerde, dan heft het elkaar op.
+- *Wat Kliplab begrijpt:* langer of korter, sneller beginnen of meer aanloop, eerder of later stoppen, meer of minder zoom, effecten en geluidseffecten, geen slow motion, grotere of kleinere ondertitels en hooktekst, webcam groter of juist het hele spelbeeld, en een andere hook.
+- *Alleen dat aanpassen:* kies je *Opnieuw maken* met een opmerking erbij, dan blijven de stijl, de hook en de opmaak hetzelfde en verandert alleen wat je vroeg.
+- *Je ziet wat hij begreep.* Kan Kliplab er niets mee, dan zegt hij dat en blijft je tekst bewaard. Wat hij van je onthoudt staat bij *Viraal > Wat werkt bij jouw kijkers*.
+- Werkt zonder Claude. Je tekst blijft op je pc; keur je op je telefoon, dan staat hij bij de clip op de Kliplab-server tot die clip daar weg is.
+- *Ondertitels:* een heel lang woord past nu altijd in beeld.
+
+**Ook in 1.26.0: jij bepaalt wat privé blijft**
 - *Privélijst:* zet bij *Instellingen > Privélijst aanpassen* namen, woorden en onderwerpen neer die niet online mogen. Kliplab vergelijkt wat er in elke clip gezegd wordt, de titel, de tekst en de hooktekst ermee. Zit er iets in, dan gaat de clip niet vanzelf online en staat hij bij *Clips > Te keuren*, met de reden.
 - *Ook voor clips die al klaarstaan:* de clip-hulp beluistert ze een voor een, de nieuwste eerst. Tot een clip beluisterd is, wordt hij niet vanzelf gepost. Een woord dat je toevoegt geldt meteen voor alle clips in de wachtrij.
 - *Namen die anders gespeld worden* maar hetzelfde klinken worden ook gevonden.

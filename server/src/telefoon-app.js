@@ -10,7 +10,7 @@
 import { encode as qrEncode } from './vendor/uqr.js';
 import { icoon192, icoon512, apple180 } from './telefoon-iconen.js';
 
-export const APP_VERSIE = '2';
+export const APP_VERSIE = '3';
 
 export function telefoonApp(request, pad, env = {}) {
   const url = new URL(request.url);
@@ -145,6 +145,12 @@ button:disabled{opacity:.5}
 .status{margin:0 0 10px;padding:10px 12px;border-radius:12px;background:var(--kaart2);font-size:14px;color:var(--zacht)}
 .status.goed{color:var(--accent);background:#16210F}
 .status.af{color:var(--rood);background:#2A1614}
+.opm{margin:0 0 12px}
+.opm label{margin:0 0 6px;font-size:13px}
+.opm input{font-size:16px;padding:11px 12px}
+.opm input::placeholder{color:#8088A6}
+.opmerking{margin:0 0 10px;padding:10px 12px;border-radius:12px;border:1px solid var(--rand);font-size:14px;overflow-wrap:anywhere}
+.opmerking p{margin:4px 0 0;color:var(--zacht);font-size:13px}
 .leeg{text-align:center;padding:30px 16px}
 .leeg b{display:block;font-size:18px;margin-bottom:6px}
 details{margin-top:10px}
@@ -199,6 +205,7 @@ let loginToken = '';
 let alle = [];
 let tab = 'keuren';
 let bezigMet = new Set();
+const concept = new Map();   // wat je typte en nog niet verstuurde, per clip (blijft staan als de lijst ververst)
 
 const TABS = [['keuren', 'Keuren'], ['bezig', 'In de maak'], ['goed', 'Goed'], ['afgekeurd', 'Afgekeurd']];
 const STIJL = { reactie: 'Reactie', chaos: 'Chaos', filmisch: 'Filmisch', klassiek: 'Klassiek' };
@@ -268,10 +275,18 @@ async function laad(knop) {
   if (!r.ok) { melding($('clipsFout'), r.data.error_description || 'Clips ophalen lukte niet.'); return; }
   melding($('clipsFout'), r.data.opslag ? '' : 'De opslag voor video\\'s staat nog niet aan op de Kliplab-server. Je ziet de clips zodra die aan staat.');
   alle = r.data.clips || [];
+  for (const n of [...concept.keys()]) if (!alle.some((c) => c.naam === n && c.status === 'keuren')) concept.delete(n);
+  if (typt()) { straks = true; return; }
   teken();
 }
+// Typ je net een opmerking, dan wacht het verversen van de lijst: anders valt het toetsenbord weg.
+let straks = false;
+function typt() { const a = document.activeElement; return !!(a && a.closest && a.closest('.opm')); }
+// Even wachten na het typen, zodat de knop waar je op tikt niet onder je vinger wordt vervangen.
+document.addEventListener('focusout', () => { setTimeout(() => { if (straks && !typt() && !bezigMet.size) { straks = false; teken(); } }, 600); });
 function aantal(t) { return alle.filter((c) => c.status === t).length; }
 function teken() {
+  straks = false;
   const tabs = $('tabs'); tabs.textContent = '';
   for (const [k, naam] of TABS) {
     const b = document.createElement('button'); b.type = 'button';
@@ -333,7 +348,7 @@ function speel(vlak, link) {
   const p = v.play(); if (p && p.catch) p.catch(() => {});
 }
 // Titel, tekst of game veranderd op de pc: kaart opnieuw maken, behalve als de video net speelt.
-function kaartTekst(c) { return JSON.stringify([c.titel, c.info]); }
+function kaartTekst(c) { return JSON.stringify([c.titel, c.info, c.opmerking || '', c.uitleg || '', c.opdracht && c.opmerking ? 1 : 0]); }
 function tekstOud(el, c) { const v = el.querySelector('video'); return (!v || v.paused) && el.dataset.tekst !== kaartTekst(c); }
 function chip(tekst, soort) { const s = document.createElement('span'); s.className = 'chip' + (soort ? ' ' + soort : ''); s.textContent = tekst; return s; }
 function knop(tekst, klasse, fn) { const b = document.createElement('button'); b.type = 'button'; b.textContent = tekst; if (klasse) b.className = klasse; b.addEventListener('click', fn); return b; }
@@ -343,6 +358,24 @@ function videoFout(v) {
   const t = document.createElement('p'); t.textContent = navigator.onLine === false ? 'Geen internet, dus de video laadt niet.' : 'De video laadt niet.';
   g.append(t, knop('Opnieuw laden', '', () => laad(true)));
   v.replaceWith(g);
+}
+// Korte tekst bij je keuze: wat kan er beter? Gaat mee met de knop waar je daarna op tikt.
+function opmerkingVeld(c) {
+  const d = document.createElement('div'); d.className = 'opm';
+  const l = document.createElement('label'); l.textContent = 'Wat kan beter? (mag leeg)';
+  const i = document.createElement('input'); i.type = 'text'; i.maxLength = 200; i.autocomplete = 'off'; i.enterKeyHint = 'done';
+  i.placeholder = 'Bijv. korter, ondertitels groter'; i.value = concept.get(c.naam) || '';
+  i.id = 'opm-' + c.naam; l.htmlFor = i.id;
+  i.addEventListener('input', () => { if (i.value.trim()) concept.set(c.naam, i.value); else concept.delete(c.naam); });
+  i.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); i.blur(); } });
+  d.append(l, i); return d;
+}
+// Wat je typte, en wat de pc ervan begreep zodra die het heeft verwerkt.
+function opmerkingTekst(c) {
+  const d = document.createElement('div'); d.className = 'opmerking'; d.textContent = 'Jouw opmerking: ' + c.opmerking;
+  const p = document.createElement('p'); p.textContent = c.uitleg || (c.opdracht ? 'Je pc leest dit zodra hij aan staat.' : '');
+  if (p.textContent) d.appendChild(p);
+  return d;
 }
 function kaart(c) {
   const d = document.createElement('article');
@@ -368,6 +401,7 @@ function kaart(c) {
   if (i.nakijken) { const p = document.createElement('p'); p.className = 'nakijken'; p.textContent = i.nakijken; b.appendChild(p); }
   if (i.hook) { const p = document.createElement('p'); p.className = 'klein zacht'; p.style.margin = '0 0 12px'; p.textContent = 'Hook: ' + i.hook; b.appendChild(p); }
 
+  if (c.opmerking && c.status !== 'keuren') b.appendChild(opmerkingTekst(c));
   if (c.status === 'bezig') {
     const s = document.createElement('div'); s.className = 'status';
     s.textContent = (OPDRACHT[c.opdracht] || 'Nieuwe versie') + ': je pc maakt een nieuwe versie. Die verschijnt vanzelf bij Keuren (staat je pc uit, dan gebeurt het zodra hij aan gaat).';
@@ -379,6 +413,7 @@ function kaart(c) {
     const s = document.createElement('div'); s.className = 'status af'; s.textContent = 'Afgekeurd. Deze clip wordt niet gepost.'; b.appendChild(s);
     b.appendChild(knop('Toch weer keuren', 'breed', () => kies(c, 'terug')));
   } else {
+    b.appendChild(opmerkingVeld(c));
     const rij = document.createElement('div'); rij.className = 'rij';
     rij.append(knop('Goed, posten', 'hoofd', () => kies(c, 'goed')), knop('Afkeuren', 'gevaar', () => kies(c, 'afkeuren')));
     b.appendChild(rij);
@@ -403,17 +438,22 @@ function kaart(c) {
 async function kies(c, keuze) {
   bezigMet.add(c.naam);
   for (const el of document.querySelectorAll('[data-naam] button')) if (el.closest('[data-naam]').dataset.naam === c.naam) el.disabled = true;
-  const r = await api('POST', '/telefoon/keuze', { naam: c.naam, keuze });
+  const body = { naam: c.naam, keuze };
+  if (c.status === 'keuren') body.opmerking = (concept.get(c.naam) || '').replace(/\\s+/g, ' ').trim();
+  const r = await api('POST', '/telefoon/keuze', body);
   bezigMet.delete(c.naam);
   if (!r.ok) { melding($('clipsFout'), r.data.error_description || 'Dat lukte niet. Probeer het nog eens.'); await laad(); return; }
   melding($('clipsFout'), '');
-  c.status = r.data.status; c.opdracht = keuze;
+  concept.delete(c.naam);
+  werkBij(c, { status: r.data.status, opdracht: keuze, opmerking: body.opmerking || '', uitleg: '' });
   teken();
 }
+// De lijst kan intussen ververst zijn: dan is c een oude kopie. Daarom ook de clip in de lijst van nu bijwerken.
+function werkBij(c, velden) { Object.assign(c, velden); const nu = alle.find((x) => x.naam === c.naam); if (nu && nu !== c) Object.assign(nu, velden); }
 async function duim(c, d) {
   const r = await api('POST', '/telefoon/keuze', { naam: c.naam, keuze: c.status === 'goed' ? 'goed' : c.status === 'afgekeurd' ? 'afkeuren' : 'terug', duim: d });
   if (!r.ok) { melding($('clipsFout'), r.data.error_description || 'Dat lukte niet.'); return; }
-  c.duim = d; c.status = r.data.status; bezigMet.add(c.naam); teken(); bezigMet.delete(c.naam);
+  werkBij(c, { duim: d, status: r.data.status }); bezigMet.add(c.naam); teken(); bezigMet.delete(c.naam);
 }
 
 // ---------- op het beginscherm zetten

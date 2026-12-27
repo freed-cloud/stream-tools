@@ -49,5 +49,7 @@ CREATE TABLE IF NOT EXISTS telefoon_clips (
   grootte INTEGER NOT NULL DEFAULT 0,
   gemaakt INTEGER NOT NULL,
   bijgewerkt INTEGER NOT NULL,
+  opmerking TEXT NOT NULL DEFAULT '',
+  uitleg TEXT NOT NULL DEFAULT '',
   PRIMARY KEY (user_id, naam)
 );

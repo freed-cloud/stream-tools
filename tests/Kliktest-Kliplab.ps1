@@ -641,9 +641,23 @@ try {
     $c0 = & $kies 0
     if (-not ($knopGoed.Visible -and $knopAf.Visible -and $knopAanpassen.Visible) -or $knopGoed.Parent -ne $rijClip) { throw 'Goedkeuren, Afkeuren of Aanpassen staat niet bij de gekozen clip' }
     if ($lPStatus.Text -notmatch 'Keuring: wacht op je keuze') { $script:klikFouten.Add('Posten: de keurstand staat niet onder de knoppen: ' + $lPStatus.Text) }
+    # Het opmerkingveld (1.27): leeg bij elke clip, blijft staan als de lijst ververst, en gaat mee met de knop.
+    if (-not $tbOpm.Visible -or -not $lOpm.Visible -or $tbOpm.Text -ne '' -or $tbOpm.Width -lt 200 -or $tbOpm.Right -gt $kClip.ClientSize.Width) { $script:klikFouten.Add(('Posten: het vak "Wat kan beter?" staat niet goed bij de gekozen clip (zichtbaar {0}, breedte {1})' -f $tbOpm.Visible, $tbOpm.Width)) }
+    if ($pClip.Height -lt 64) { $script:klikFouten.Add('Posten: het opmerkingveld duwt de titel uit beeld (nog ' + $pClip.Height + ' hoog)') } else { $script:klikRegels.Add('KEUREN     titelvak naast het opmerkingveld: ' + $pClip.Height + ' hoog') }
+    if ($lOpm.PreferredWidth -gt $lOpm.Width -and $lOpm.Height -lt 2 * $lOpm.Font.Height) { $script:klikFouten.Add('Posten: de tekst boven het opmerkingveld is afgekapt') }
+    $tbOpm.Text = 'te lang'; Toon-Keuren $c0
+    if ($tbOpm.Text -ne 'te lang') { $script:klikFouten.Add('Posten: je opmerking verdwijnt als de lijst ververst') }
+    [void](& $kies 1)
+    if ($tbOpm.Text -ne '') { $script:klikFouten.Add('Posten: de opmerking van de vorige clip staat bij een andere clip') }
+    $c0 = & $kies 0
+    $tbOpm.Text = 'te lang, ondertitels groter'; [System.Windows.Forms.Application]::DoEvents()
     Bewaar-Scherm 'kliplab-posten-keuren'
     $knopGoed.PerformClick(); [System.Windows.Forms.Application]::DoEvents()
     $st0 = $lPStatus.Text
+    $k0 = @((Telefoon-Lees $script:TelefoonMap).Keuzes)[-1]
+    if ($k0.Opmerking -ne 'te lang, ondertitels groter' -or (@($k0.Wensen) -join ',') -ne 'lengte:-1,tekst:1' -or $st0 -notmatch 'Begrepen: kortere clips, grotere ondertitels' -or $tbOpm.Text -ne '') { $script:klikFouten.Add(('Posten: de opmerking bij Goedkeuren werkt niet (bewaard "{0}", melding "{1}")' -f $k0.Opmerking, $st0)) }
+    else { $script:klikRegels.Add('KLIK ok    Posten > opmerking + Goedkeuren: bewaard en begrepen ("' + ($st0 -replace '\s+', ' ') + '")') }
+    Bewaar-Scherm 'kliplab-posten-opmerking'
     if (-not (Telefoon-IsGoed (Telefoon-Lees $script:TelefoonMap) (Keur-Naam $c0)) -or $lvPost.Items.Count -ne ($nKeur - 1) -or $st0 -notmatch '^Goedgekeurd') { $script:klikFouten.Add(('Posten: Goedkeuren werkt niet ({0} over bij Te keuren, melding "{1}")' -f $lvPost.Items.Count, $st0)) }
     else {
         $cmbBeeld.SelectedIndex = 0; [System.Windows.Forms.Application]::DoEvents()
@@ -653,8 +667,10 @@ try {
     }
     # Afkeuren
     $c1 = & $kies 0
+    $tbOpm.Text = 'saai filmpje'
     $knopAf.PerformClick(); [System.Windows.Forms.Application]::DoEvents()
     $st1 = $lPStatus.Text
+    if ($st1 -notmatch 'nog niets mee') { $script:klikFouten.Add('Posten: een opmerking die Kliplab niet begrijpt geeft geen eerlijke uitleg: ' + $st1) }
     $a1 = @(@(Get-AllClips) | Where-Object { [string]$_.Mp4 -eq [string]$c1.Mp4 })[0]
     if ([string](Telefoon-Lees $script:TelefoonMap).Clips.(Keur-Naam $c1).Status -ne 'afgekeurd' -or [string]$a1.Probleem -notmatch 'afgekeurd' -or $st1 -notmatch '^Afgekeurd') { $script:klikFouten.Add('Posten: Afkeuren werkt niet (melding "' + $st1 + '")') }
     else { $script:klikRegels.Add('KLIK ok    Posten > Afkeuren: gaat niet vanzelf online ("' + $st1 + '")') }
@@ -717,6 +733,7 @@ finally {
     try { if ($keurVoor) { $keurVoor.Aan = $false; Telefoon-Bewaar $script:TelefoonMap $keurVoor } } catch { }
     try { $cmbBeeld.SelectedIndex = 0; Refresh-List } catch { }
     if ($knopGoed.Visible) { $script:klikFouten.Add('Posten: Goedkeuren blijft staan als Clips keuren uit staat') }
+    if ($tbOpm.Visible -or $lOpm.Visible) { $script:klikFouten.Add('Posten: het opmerkingveld blijft staan als Clips keuren uit staat') }
 }
 }
 # Privélijst (1.26): Instellingen > Privélijst aanpassen, een neutraal woord uit een cliptitel erin zetten en bewaren.

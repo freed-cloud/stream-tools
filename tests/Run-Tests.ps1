@@ -1199,6 +1199,38 @@ $env:KLIPLAB_TESTROOT = $kroot
     $h2 = Andere-Hook @() @() 'GTA 6' 'dood met reactie' 'Kliplab 2026-12-19 20-00-00 moment 01' $h1 2
     $h3 = Andere-Hook @() @() 'GTA 6' 'dood met reactie' 'Kliplab 2026-12-19 20-00-00 moment 01' $h2 3
     Check ($h1 -and $h2 -and $h3 -and $h1 -ne $h2 -and $h2 -ne $h3 -and "$h1$h2$h3" -notmatch '[\uD800-\uDFFF]') "hook wisselen zonder Claude: steeds een andere hooktekst, zonder emoji ($h1 / $h2 / $h3)"
+    "== Wat je bij het keuren typte toepassen (wensen)"
+    [IO.File]::WriteAllLines((Join-Path $bjMap 'w.txt'), [string[]]@('telefoon', 'keuze=wens', 'ronde=2', 'wens=lengte:-2,tekst:1,hookanders:2'))
+    $bj = Lees-Briefje (Join-Path $bjMap 'w.txt')
+    Check ($bj.Keuze -eq 'wens' -and $bj.Ronde -eq 2 -and $bj.Wensen['lengte'] -eq -2 -and $bj.Wensen['tekst'] -eq 1 -and $bj.Wensen['hookanders'] -eq 2) 'briefje: wensen gelezen'
+    $zetGeleerd = { param($json) $p = Join-Path $kCfg 'telefoon-geleerd.json'; if ($json) { [IO.File]::WriteAllText($p, $json) } else { Remove-Item -LiteralPath $p -Force -ErrorAction SilentlyContinue }; $script:telGeleerd = $null }
+    & $zetGeleerd ''; $script:clipWensen = @{}
+    $wl = Wens-Lengte 58 40; $s0 = Wens-Stijl $ClipStijlen['chaos']
+    Check ($wl.Max -eq 58 -and $wl.Min -eq 10 -and (Wens-Stuk).Count -eq 0 -and $s0.Zoom -eq $ClipStijlen['chaos'].Zoom -and $s0.Grootte -eq $ClipStijlen['chaos'].Grootte -and $s0.Bas -eq $ClipStijlen['chaos'].Bas -and $s0.Slowmo -eq $ClipStijlen['chaos'].Slowmo) 'niets getypt: alles zoals het was'
+    & $zetGeleerd '{"wensen":{"lengte":-1,"tekst":1,"zoom":-1,"geluid":-1,"begin":-1,"einde":1,"hook":-1},"kort_van":30,"mijd_hooks":["Dit ging mis"]}'
+    $wl = Wens-Lengte 58 0; $s1 = Wens-Stijl $ClipStijlen['chaos']
+    Check ($wl.Max -eq 45 -and $wl.Min -eq 10) "een keer 'te lang' bij een clip van 30 s: hooguit 45 s ($($wl.Max))"
+    Check ($s1.Grootte -eq 92 -and $s1.Tekens -eq 13 -and $s1.Zoom -gt 1 -and $s1.Zoom -lt $ClipStijlen['chaos'].Zoom -and $s1.Bas -lt $ClipStijlen['chaos'].Bas -and $s1.HookMaat -eq 0.85 -and $ClipStijlen['chaos'].Grootte -eq 80) "geleerd: grotere ondertitels, minder zoom, zachtere effecten, kleinere hook; de stijl zelf blijft heel"
+    Check (((Wens-Stuk) -join ' ') -eq '--aanloop 5 --na 2') 'geleerd: sneller beginnen en later stoppen'
+    $script:clipWensen = @{ lengte = -2; tekst = 2; zoom = -2; slowmo = -2 }
+    $wl = Wens-Lengte 58 40; $s2 = Wens-Stijl $ClipStijlen['chaos']
+    Check ($wl.Max -eq 30 -and $s2.Grootte -eq 104 -and $s2.Zoom -eq 1 -and $s2.Slowmo -eq 0) 'voor deze clip gevraagd: een kwart korter, ondertitels fors groter, geen zoom of slow motion'
+    $script:clipWensen = @{ lengte = 2 }; $wl = Wens-Lengte 58 20
+    Check ($wl.Min -eq 28 -and $wl.Max -eq 58) 'voor deze clip langer: minstens 40% langer dan de vorige versie'
+    $script:clipWensen = @{ lengte = 2 }; $wl = Wens-Lengte 58 55
+    Check ($wl.Min -le $wl.Max -and $wl.Max -eq 58) 'langer dan mag kan niet'
+    # Een lang woord met grote letters valt niet buiten beeld: dat ene stukje wordt kleiner.
+    $script:clipWensen = @{ tekst = 2 }
+    $assG = Maak-Ass @([pscustomobject]@{ w = 'Verantwoordelijkheid'; s = 1.0; e = 1.8 }, [pscustomobject]@{ w = 'kijk'; s = 3.0; e = 3.3 }) '' 0 $lay 'Arial Black' (Wens-Stijl $ClipStijlen['reactie'])
+    $fsG = $(if ($assG -match '\\fs(\d+)[^\r\n]*Verantwoordelijkheid') { [int]$Matches[1] } else { 0 })
+    Check ($fsG -ge 60 -and $fsG -lt 114 -and $assG -notmatch '\\fs\d+[^\r\n]*kijk') "grotere ondertitels: een lang woord past nog in beeld (letters $fsG in plaats van 114)"
+    $script:clipWensen = @{ webcam = -2 }
+    Check (@(1..20 | ? { (Kies-Opmaak ('k' + $_) 'gesprek' $true $true 'heel') -ne 'heel' }).Count -eq 0) 'hele beeld laten zien, voor deze clip: altijd'
+    $script:clipWensen = @{}
+    $hVoor = Andere-Hook @() @() 'GTA 6' 'dood met reactie' 'Kliplab x' '' 1
+    & $zetGeleerd (([pscustomobject]@{ wensen = [pscustomobject]@{}; mijd_hooks = @($hVoor) }) | ConvertTo-Json)
+    Check ((Andere-Hook @() @() 'GTA 6' 'dood met reactie' 'Kliplab x' '' 1) -ne $hVoor) "een hooktekst die je niet goed vond komt niet terug ($hVoor)"
+    & $zetGeleerd ''
     "== Leren van je keuzes op de telefoon (telefoon-geleerd.json)"
     $gtaNamen = 1..200 | % { 'Kliplab 2026-12-0' + ($_ % 9) + ' 21-00-00 moment ' + $_ }
     $script:telGeleerd = $null
@@ -1459,6 +1491,16 @@ if (-not $ffmpegCmd -or -not $ffprobeCmd -or -not $pyNumpy) {
     $na = @(Get-AllClips) | ? Key -eq '2026-12-01 20-00-00 m02'
     Check ($na.Bron -eq 'Socials' -and $na.Score -ge 0) "na: de nieuwe versie staat in de wachtrij, met viraal-score $($na.Score)"
     if ($env:OS -eq 'Windows_NT') { Check (Test-FileReady $na.Mp4) 'de Clip-poster mag de nieuwe versie meteen posten' }
+    # Opnieuw maken met een opmerking: alleen dat verandert (stijl, hook en opmaak blijven).
+    $leesGr = { if ([IO.File]::ReadAllText((Join-Path (Join-Path (Join-Path (Join-Path $kVideos 'Hele streams') 'Hulp') 'staand-bezig') 'onder.ass')) -match 'Style: Onder,[^,]+,(\d+),') { [int]$Matches[1] } else { 0 } }
+    $gr3 = & $leesGr
+    Set-Content -LiteralPath (Join-Path $kOpn ($b02 + '.txt')) -Value @('telefoon', 'keuze=wens', 'ronde=1', 'wens=lengte:-2,tekst:2')
+    $uit5 = (Invoke-Native $shell @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $staand, '-Ffmpeg', $ff, '-Ffprobe', $fp, '-Python', $pyNumpy, '-Max', '1')).Out
+    $info5 = Load-Json (Join-Path $kSoc ($b02 + ' - info.json')) $null
+    $gr5 = & $leesGr
+    Check ($info5 -and $info5.stijl -eq $info3.stijl -and $info5.hook -eq $info3.hook -and $info5.hooksoort -eq $info3.hooksoort -and $info5.opmaak -eq $info3.opmaak -and $info5.wensen -eq 'kortere clips, grotere ondertitels') "opnieuw met een opmerking: zelfde stijl ($($info5.stijl)), hook ($($info5.hook)) en opmaak ($($info5.opmaak))"
+    Check ([double]$info5.duur -lt [double]$info3.duur -and $gr3 -gt 0 -and $gr5 -eq [int][Math]::Round($gr3 * 1.3)) "en wel korter ($($info3.duur) -> $($info5.duur) s) met grotere ondertitels ($gr3 -> $gr5)"
+    Check ($uit5 -match 'Volgens je opmerkingen bij het keuren: kortere clips, grotere ondertitels') 'het logboek noemt wat je vroeg'
     # Wordt de oude versie net gepost (bestand open)? Dan niet wisselen en het briefje laten staan.
     $s01 = Join-Path $kSoc ($b01 + ' - staand.mp4'); $voorTijd = (Get-Item -LiteralPath $s01).LastWriteTime
     Set-Content -LiteralPath (Join-Path $kOpn ($b01 + '.txt')) -Value 'test'
@@ -2963,6 +3005,34 @@ $lt.Keuzes = @(1..3 | % { [pscustomobject]@{ Keuze = 'goed'; Duim = ''; Stijl = 
 $lg = Telefoon-Leer $tCfg $lt
 Check (-not $lg.rustiger -and -not $lg.beste_stijl -and -not $lg.beste_hook) 'te weinig keuzes: nog niets geleerd'
 
+"== Opmerking bij het keuren: begrijpen wat je typt (zonder Claude)"
+$opZinnen = [ordered]@{
+    'te lang'='lengte:-1';'mag korter'='lengte:-1';'veel te lang!'='lengte:-1';'niet zo lang'='lengte:-1';'langer'='lengte:1';'mag wel iets langer'='lengte:1';'te kort'='lengte:1';'niet langer'='';'clip duurt te lang'='lengte:-1'
+    'ondertitels groter'='tekst:1';'ondertiteling is te klein'='tekst:1';'text kleiner'='tekst:-1';'tekst niet te lezen'='tekst:1';'ondertitels kloppen niet'='';'ondertitels vallen weg'='';'ondertitels langer in beeld'=''
+    'minder zoom'='zoom:-1';'zoom te veel'='zoom:-1';'niet inzoomen'='zoom:-1';'meer inzoomen op webcam'='zoom:1';'geen zoom meer'='zoom:-1';'zoom is irritant'='zoom:-1';'zoom is niet slecht'='';'zoom was goed'='';'in het begin te veel zoom'='zoom:-1'
+    'geluidseffecten zachter'='geluid:-1';'dreun te hard'='geluid:-1';'minder effecten'='effecten:-1';'te druk'='effecten:-1';'rustiger'='effecten:-1';'mag drukker'='effecten:1'
+    'andere hook'='hookanders:1';'hook te groot'='hook:-1';'hook slaat nergens op'='hookanders:1';'hook is goed'='';'leuke hook'='';'titel te groot'='hook:-1';'titel klopt niet'=''
+    'webcam groter'='webcam:1';'webcam te klein'='webcam:1';'webcam kleiner'='webcam:-1';'game groter'='webcam:-1';'hele beeld laten zien'='webcam:-1';'game geluid te hard'='';'verkeerde game'='';'webcam groter en game kleiner'='webcam:1'
+    'begint te laat'='begin:1';'begin duurt te lang'='begin:-1';'sneller beginnen'='begin:-1';'begin is saai'='begin:-1';'stopt te vroeg'='einde:1';'einde afgekapt'='einde:1';'eind te lang'='einde:-1';'abrupt einde'='einde:1'
+    'te lang, ondertitels groter en minder zoom'='lengte:-1 tekst:1 zoom:-1';'zoom en geluidseffecten minder'='geluid:-1 zoom:-1';'minder zoom en slow motion'='zoom:-1 slowmo:-1';'minder zoom, leuke hook'='zoom:-1';'geen slowmotion'='slowmo:-1'
+    'saai'='';'top!'='';'muziek eronder'='';'laat Anne niet zien'='';''='';'Goed zo, maar iets korter graag'='lengte:-1';'niet te lang maken'='lengte:-1';'te lang. nee toch te kort'='lengte:1'
+    'het duurt te lang voor er iets gebeurt'='begin:-1';'ze praat te zacht'='';'je hoort ons niet door het spel'='';'geluid te hard'='';'ondertitels en hook groter'='hook:1 tekst:1';'grotere ondertitels'='tekst:1';'kortere clip'='lengte:-1';'langere clips graag'='lengte:1';'de clip mag wat langer doorlopen op het einde'='einde:1'
+}
+$opFout = @(foreach ($z in $opZinnen.Keys) { $r = @(Lees-Opmerking $z) -join ' '; if ($r -ne $opZinnen[$z]) { "'$z' -> '$r' (verwacht '$($opZinnen[$z])')" } })
+Check ($opFout.Count -eq 0) "$($opZinnen.Count) zinnen goed begrepen$(if ($opFout.Count) { ', behalve: ' + ($opFout -join '; ') })"
+Check ((Opmerking-Uitleg 'te lang' @('lengte:-1') 'goed') -eq 'Begrepen: kortere clips. Kliplab let daarop bij nieuwe clips.' -and (Opmerking-Uitleg 'te lang' @('lengte:-1') 'opnieuw') -match 'nieuwe versie' -and (Opmerking-Uitleg 'top' @() 'goed') -match 'nog niets mee' -and (Opmerking-Uitleg '' @() 'goed') -eq '') 'uitleg: wat hij begreep, en eerlijk als hij er niets mee kan'
+Check (-not @($WensNamen.Keys | ? { -not (Wens-Tekst @($_)) }).Count -and -not (@($OpmerkingVoorbeeld -split ', ' | ? { -not @(Lees-Opmerking $_).Count }).Count)) 'alle voorbeelden die Kliplab noemt werken ook echt'
+$opK = { param($naam, $keuze, $wensen, $hook = '', $duur = 40) [pscustomobject]@{ Naam = $naam; Keuze = $keuze; Wensen = @($wensen); Hook = $hook; Duur = $duur } }
+$lw = Leer-Wensen @((& $opK 'a' 'goed' @('lengte:-1', 'tekst:1') '' 40), (& $opK 'b' 'afkeuren' @('lengte:-1', 'hookanders:1') 'Dit ging mis' 30), (& $opK 'b' 'afkeuren' @('lengte:-1') '' 30), (& $opK 'c' 'goed' @('zoom:-1')), (& $opK 'd' 'goed' @('zoom:1')))
+Check ($lw.Wensen.lengte -eq -2 -and $lw.Wensen.tekst -eq 1 -and -not $lw.Wensen.PSObject.Properties['zoom'] -and $lw.KortVan -eq 35 -and @($lw.MijdHooks)[0] -eq 'Dit ging mis') 'leren: elke clip telt een keer per onderwerp, tegengestelde opmerkingen heffen elkaar op'
+$lw = Leer-Wensen @(1..6 | % { & $opK ('n' + $_) 'goed' @('zoom:-1') })
+Check ($lw.Wensen.zoom -eq -3) 'leren: nooit sterker dan 3'
+$lw = Leer-Wensen @((& $opK 'a' 'goed' @('zoom:-1')), (& $opK 'a' 'terug' @()), (& $opK 'b' 'opnieuw' @('tekst:1')), (& $opK 'b' 'terug' @()))
+Check (-not $lw.Wensen.PSObject.Properties['zoom'] -and $lw.Wensen.tekst -eq 1) 'toch weer keuren: die opmerking telt niet meer; wat al in een nieuwe versie zit wel'
+Check (@((Leer-Wensen @([pscustomobject]@{ Keuze = 'goed'; Stijl = 'chaos' })).Wensen.PSObject.Properties).Count -eq 0) 'oude keuzes zonder opmerking: geen fout, niets geleerd'
+Check ((Briefje-Wensen @((& $opK 'a' 'hook' @('tekst:1', 'zoom:-1')), (& $opK 'b' 'goed' @('geluid:-1'))) 'a' @('zoom:1', 'hookanders:1')) -eq 'tekst:1,zoom:2,hookanders:2') 'briefje: wat je nu typte telt zwaarder dan wat je eerder bij deze clip typte'
+Check ((Wens-Regel ([pscustomobject]@{ wensen = [pscustomobject]@{ lengte = -2; tekst = 1 } })) -match 'kortere clips, grotere ondertitels' -and (Wens-Regel ([pscustomobject]@{ rustiger = $true })) -eq '' -and (Wens-Regel $null) -eq '') 'regel voor Viraal > Wat werkt'
+
 "== Sync met de server: clips sturen, keuzes uitvoeren, gepost = weg"
 $nodeCmd = Get-Command node -ErrorAction SilentlyContinue
 $nodeOk = $false
@@ -3093,6 +3163,32 @@ if (-not $nodeOk -or -not $ffT) {
         $lijst = (Invoke-RestMethod -Uri "$srv/telefoon/clips" -Headers @{ Authorization = "Bearer $sessieT" })
         Check ((Telefoon-IsGoed (Telefoon-Lees $tCfg) $namenT[1]) -and @($lijst.clips | ? { $_.naam -eq $namenT[1] })[0].status -eq 'goed') 'pc en telefoon tegelijk: de laatste keuze (op de telefoon) wint op allebei'
         Remove-Item -LiteralPath $brief2 -ErrorAction SilentlyContinue
+        # Een opmerking op de telefoon: de pc begrijpt hem, en de telefoon laat zien wat hij ervan maakte
+        $kiesO = { param($naam, $keuze, $opm) Invoke-RestMethod -Method Post -Uri "$srv/telefoon/keuze" -Headers @{ Authorization = "Bearer $sessieT" } -ContentType 'application/json' -Body (@{ naam = $naam; keuze = $keuze; opmerking = $opm } | ConvertTo-Json) | Out-Null }
+        $doeO = { [void](Telefoon-Sync -CfgMap $tCfg -SocialsMap $tSoc -HulpMap $tHulp -Server $srv -Ffmpeg $ffT); $script:tcO = Telefoon-Lees $tCfg; $script:clO = @((Invoke-RestMethod -Uri "$srv/telefoon/clips" -Headers @{ Authorization = "Bearer $sessieT" }).clips) }
+        & $kiesO $namenT[0] 'goed' 'Te lang en ondertitels groter'
+        & $doeO
+        $o1 = @($clO | ? { $_.naam -eq $namenT[0] })[0]
+        $lgO = Get-Content -LiteralPath (Join-Path $tCfg 'telefoon-geleerd.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+        Check ($o1.status -eq 'goed' -and $o1.opmerking -eq 'Te lang en ondertitels groter' -and $o1.uitleg -eq 'Begrepen: kortere clips, grotere ondertitels. Kliplab let daarop bij nieuwe clips.') "opmerking op de telefoon: de telefoon ziet wat Kliplab begreep ($($o1.uitleg))"
+        Check ($lgO.wensen.lengte -eq -1 -and $lgO.wensen.tekst -eq 1 -and @($tcO.Keuzes)[-1].Opmerking -eq 'Te lang en ondertitels groter') 'en Kliplab heeft ervan geleerd'
+        Check ((Telefoon-PcKeuze $tCfg $tSoc $tHulp $namenT[2] 'afkeuren' 'saai filmpje') -eq 'afgekeurd') 'opmerking op de pc: de keuze werkt gewoon'
+        & $doeO
+        $o2 = @($clO | ? { $_.naam -eq $namenT[2] })[0]
+        Check ($o2.opmerking -eq 'saai filmpje' -and $o2.uitleg -match 'nog niets mee' -and [string]$tcO.Clips.($namenT[2]).Uitleg -eq $o2.uitleg) 'niet begrepen: dat zegt hij eerlijk, ook op de telefoon; de tekst blijft bewaard'
+        [void](Telefoon-PcKeuze $tCfg $tSoc $tHulp $namenT[0] 'terug')
+        & $doeO
+        $lgO = Get-Content -LiteralPath (Join-Path $tCfg 'telefoon-geleerd.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+        Check (-not @($clO | ? { $_.naam -eq $namenT[0] })[0].opmerking -and -not $lgO.wensen.PSObject.Properties['lengte']) 'toch weer keuren: de opmerking is weg en telt niet meer'
+        [void](Telefoon-PcKeuze $tCfg $tSoc $tHulp $namenT[0] 'opnieuw' 'minder zoom')
+        $bO = Join-Path (Join-Path $tHulp 'opnieuw') ($namenT[0] + '.txt')
+        Check ([IO.File]::ReadAllText($bO) -match 'keuze=wens' -and [IO.File]::ReadAllText($bO) -match 'wens=[a-z0-9:,-]*zoom:-2') 'opnieuw maken met een opmerking: het briefje vraagt alleen die verandering'
+        [void](Telefoon-PcKeuze $tCfg $tSoc $tHulp $namenT[0] 'opnieuw' 'doe maar iets leuks')
+        Check ([IO.File]::ReadAllText($bO) -match 'keuze=opnieuw') 'opnieuw maken met iets wat hij niet begrijpt: gewoon een andere versie'
+        Remove-Item -LiteralPath $bO -Force
+        [void](Telefoon-PcKeuze $tCfg $tSoc $tHulp $namenT[0] 'goed'); [void](Telefoon-PcKeuze $tCfg $tSoc $tHulp $namenT[2] 'afkeuren')
+        & $doeO
+        Check (-not @($clO | ? { $_.naam -eq $namenT[0] })[0].opmerking) 'een nieuwe keuze zonder opmerking: de oude staat er niet meer bij'
         # Gepost: clip verdwijnt uit de clipsmap -> van de server
         foreach ($x in ' - staand.mp4', ' - tekst.txt', ' - info.json') { Remove-Item -LiteralPath (Join-Path $tSoc ($namenT[0] + $x)) }
         [void](Telefoon-Sync -CfgMap $tCfg -SocialsMap $tSoc -HulpMap $tHulp -Server $srv -Ffmpeg $ffT)

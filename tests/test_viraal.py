@@ -528,6 +528,39 @@ class SpraakModel(unittest.TestCase):
             viraal.schrijf_uit_veilig("x.wav", "small", "nl", "", nep)
 
 
+class WensenVanDeStreamer(unittest.TestCase):
+    """Wat je bij het keuren typte: sneller beginnen, meer aanloop, eerder of later stoppen."""
+
+    def setUp(self):
+        # 60 s: praten van 5 tot 45 s, een lach op 25-27 s.
+        self.sp = [50 <= i < 450 and i % 40 < 36 for i in range(600)]
+        self.interesse = [1.0 if 250 <= i < 270 else (0.15 if s else 0.0) for i, s in enumerate(self.sp)]
+
+    def kies(self, **k):
+        return viraal.kies_stuk(self.interesse, self.sp, (250, 270), True, 580, 100, **k)
+
+    def test_zonder_wens_verandert_er_niets(self):
+        self.assertEqual(self.kies(), self.kies(aanloop=0, nasleep=viraal.NASLEEP, voor=0, na=0))
+
+    def test_sneller_beginnen_en_meer_aanloop(self):
+        gewoon = self.kies()
+        self.assertGreaterEqual(self.kies(aanloop=30)["start"], 250 - 30 - 1)
+        self.assertLessEqual(self.kies(aanloop=30)["start"], 250)
+        self.assertLess(self.kies(voor=40)["start"], gewoon["start"])
+
+    def test_eerder_en_later_stoppen(self):
+        gewoon = self.kies()
+        self.assertLess(self.kies(nasleep=10)["eind"], gewoon["eind"])
+        self.assertGreater(self.kies(na=40)["eind"], gewoon["eind"])
+
+    def test_de_grenzen_blijven_gelden(self):
+        p = viraal.kies_stuk(self.interesse, self.sp, (250, 270), True, 150, 100, voor=40, na=40)
+        teaser = p["teaser"][1] - p["teaser"][0] if p["teaser"] else 0
+        self.assertLessEqual(p["eind"] - p["start"] + teaser, 150)
+        self.assertGreaterEqual(p["start"], 0)
+        self.assertLessEqual(p["eind"], 600)
+
+
 class LevendigeStukken(unittest.TestCase):
     def test_korte_gaten_horen_bij_elkaar(self):
         rij = [0.0] * 60
