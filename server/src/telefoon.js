@@ -7,19 +7,20 @@
 //   hook      -> opnieuw maken met een andere hooktekst
 //   rustig    -> opnieuw maken met minder effecten
 //   opnieuw   -> opnieuw maken met een andere stijl en hook (onbeperkt vaak)
-// plus een duim omhoog of omlaag. De keuze blijft hier staan als opdracht tot de pc hem ophaalt en uitvoert.
+// plus een duim omhoog of omlaag, en als je wilt een korte tekst (opmerking): wat kan er beter? De pc begrijpt die en
+// stuurt terug wat hij ervan maakte (uitleg). De keuze blijft hier staan als opdracht tot de pc hem ophaalt en uitvoert.
 //
 // Opslag: tabel telefoon_clips in D1 (binding DB), video's in R2 (binding CLIPS) of Workers KV (binding CLIPS_KV). Zonder beide werkt alles
 // behalve de video's (503 opslag_niet_ingesteld), zodat de pc een duidelijke melding kan geven.
 //
 // Routes (Authorization: Bearer <sessie van /account/login/code>):
 //   PUT  /telefoon/clip?naam=...    (pc) body = mp4, header x-kliplab-info = base64url(JSON) -> { versie }
-//   GET  /telefoon/opdrachten       (pc) -> { opdrachten: [{ naam, opdracht, nr, duim }] }
-//   POST /telefoon/klaar            (pc) { naam, nr, status? } -> { ok }
+//   GET  /telefoon/opdrachten       (pc) -> { opdrachten: [{ naam, opdracht, nr, duim, opmerking }] }
+//   POST /telefoon/klaar            (pc) { naam, nr, status?, opmerking?, uitleg? } -> { ok }
 //   POST /telefoon/info             (pc) { naam, info } -> { ok }   alleen titel, tekst enz.; video en keuze blijven
 //   POST /telefoon/weg              (pc) { namen: [...] } -> { ok, weg }
 //   GET  /telefoon/clips            (telefoon) -> { clips: [...], opslag }
-//   POST /telefoon/keuze            (telefoon) { naam, keuze, duim? } -> { ok, status }
+//   POST /telefoon/keuze            (telefoon) { naam, keuze, duim?, opmerking? } -> { ok, status }
 //   GET  /telefoon/video?...&sig=   (telefoon, link uit /telefoon/clips; ondertekend, 6 uur geldig, zonder sessie)
 
 import { sessieGebruiker, sleutelBytes } from './account.js';
@@ -29,6 +30,7 @@ export const MAX_VIDEO_KV = 25 * 1024 * 1024 - 1;   // Workers KV: een waarde is
 // Waar de video's staan: R2 (binding CLIPS) of, zonder R2, Workers KV (binding CLIPS_KV; gratis, geen betaalgegevens nodig).
 function heeftOpslag(env) { return !!(env.CLIPS || env.CLIPS_KV); }
 export const MAX_CLIPS = 80;                 // per account tegelijk op de server
+export const MAX_OPMERKING = 200;            // tekens (ook OpmerkingMax in Kliplab/app/opmerking.ps1)
 const VIDEO_UREN = 6;
 const KEUZES = new Set(['goed', 'afkeuren', 'hook', 'rustig', 'opnieuw', 'terug']);
 const DUIMEN = new Set(['op', 'neer', '']);
@@ -41,7 +43,16 @@ async function zorgVoorSchema(env) {
     user_id INTEGER NOT NULL, naam TEXT NOT NULL, titel TEXT NOT NULL DEFAULT '', info TEXT NOT NULL DEFAULT '{}',
     versie INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'keuren', opdracht TEXT, nr INTEGER NOT NULL DEFAULT 0,
     duim TEXT NOT NULL DEFAULT '', grootte INTEGER NOT NULL DEFAULT 0, gemaakt INTEGER NOT NULL, bijgewerkt INTEGER NOT NULL,
+    opmerking TEXT NOT NULL DEFAULT '', uitleg TEXT NOT NULL DEFAULT '',
     PRIMARY KEY (user_id, naam))`).run();
+  // Een tabel van voor 1.27 heeft deze twee kolommen nog niet.
+  try {
+    await env.DB.prepare('SELECT opmerking, uitleg FROM telefoon_clips LIMIT 1').first();
+  } catch {
+    for (const kolom of ['opmerking', 'uitleg']) {
+      try { await env.DB.prepare(`ALTER TABLE telefoon_clips ADD COLUMN ${kolom} TEXT NOT NULL DEFAULT ''`).run(); } catch { /* staat er al (een ander verzoek was eerder) */ }
+    }
+  }
   schemaKlaar = true;
 }
 
@@ -97,7 +108,7 @@ async function clipOpslaan(request, env, g, url) {
   else await env.CLIPS_KV.put(sleutel, data);
   if (bestaand) {
     // Een nieuwe versie (bijv. na Hook wisselen): opnieuw te keuren, oude opdracht is uitgevoerd.
-    await env.DB.prepare("UPDATE telefoon_clips SET titel = ?, info = ?, versie = ?, status = 'keuren', opdracht = NULL, duim = '', grootte = ?, bijgewerkt = ? WHERE user_id = ? AND naam = ?")
+    await env.DB.prepare("UPDATE telefoon_clips SET titel = ?, info = ?, versie = ?, status = 'keuren', opdracht = NULL, duim = '', opmerking = '', uitleg = '', grootte = ?, bijgewerkt = ? WHERE user_id = ? AND naam = ?")
       .bind(info.titel || '', JSON.stringify(info), versie, data.length, t, g.id, naam).run();
   } else {
     await env.DB.prepare("INSERT INTO telefoon_clips (user_id, naam, titel, info, versie, status, opdracht, nr, duim, grootte, gemaakt, bijgewerkt) VALUES (?, ?, ?, ?, ?, 'keuren', NULL, 0, '', ?, ?, ?)")
@@ -124,8 +135,8 @@ async function infoBijwerken(env, g, b) {
 }
 
 async function opdrachten(env, g) {
-  const r = await env.DB.prepare('SELECT naam, opdracht, nr, duim FROM telefoon_clips WHERE user_id = ? AND opdracht IS NOT NULL ORDER BY bijgewerkt').bind(g.id).all();
-  return json({ opdrachten: (r.results || []).map((x) => ({ naam: x.naam, opdracht: x.opdracht, nr: Number(x.nr), duim: x.duim || '' })) });
+  const r = await env.DB.prepare('SELECT naam, opdracht, nr, duim, opmerking FROM telefoon_clips WHERE user_id = ? AND opdracht IS NOT NULL ORDER BY bijgewerkt').bind(g.id).all();
+  return json({ opdrachten: (r.results || []).map((x) => ({ naam: x.naam, opdracht: x.opdracht, nr: Number(x.nr), duim: x.duim || '', opmerking: x.opmerking || '' })) });
 }
 
 // De pc heeft opdracht nr uitgevoerd. Alleen wissen als er intussen geen nieuwere keuze is gemaakt.
@@ -138,6 +149,11 @@ async function klaar(env, g, b) {
     await env.DB.prepare('UPDATE telefoon_clips SET opdracht = NULL, status = ?, bijgewerkt = ? WHERE user_id = ? AND naam = ? AND nr = ?').bind(status, Date.now(), g.id, naam, nr).run();
   } else {
     await env.DB.prepare('UPDATE telefoon_clips SET opdracht = NULL WHERE user_id = ? AND naam = ? AND nr = ?').bind(g.id, naam, nr).run();
+  }
+  // Wat je typte (ook als dat op de pc was) en wat de pc ervan begreep. Een oudere pc stuurt dit niet mee.
+  if (b.opmerking !== undefined || b.uitleg !== undefined) {
+    await env.DB.prepare('UPDATE telefoon_clips SET opmerking = ?, uitleg = ? WHERE user_id = ? AND naam = ? AND nr = ?')
+      .bind(schoneOpmerking(b.opmerking), String(b.uitleg ?? '').slice(0, 500), g.id, naam, nr).run();
   }
   return json({ ok: true });
 }
@@ -159,7 +175,7 @@ async function weg(env, g, b) {
 // ---------------------------------------------------------------- telefoon
 
 async function clipsLijst(env, g, url) {
-  const r = await env.DB.prepare('SELECT naam, titel, info, versie, status, opdracht, duim, gemaakt, bijgewerkt FROM telefoon_clips WHERE user_id = ? ORDER BY gemaakt DESC').bind(g.id).all();
+  const r = await env.DB.prepare('SELECT naam, titel, info, versie, status, opdracht, duim, opmerking, uitleg, gemaakt, bijgewerkt FROM telefoon_clips WHERE user_id = ? ORDER BY gemaakt DESC').bind(g.id).all();
   const tot = Date.now() + VIDEO_UREN * 3600 * 1000;
   const clips = [];
   for (const x of r.results || []) {
@@ -169,6 +185,7 @@ async function clipsLijst(env, g, url) {
     const q = new URLSearchParams({ u: String(g.id), n: x.naam, v: String(x.versie), g: String(x.gemaakt), tot: String(tot), sig });
     clips.push({
       naam: x.naam, titel: x.titel, info, versie: Number(x.versie), status: x.status, opdracht: x.opdracht || '', duim: x.duim || '',
+      opmerking: x.opmerking || '', uitleg: x.uitleg || '',
       bijgewerkt: Number(x.bijgewerkt), video: heeftOpslag(env) && sig ? `${url.origin}/telefoon/video?${q}` : '',
     });
   }
@@ -181,14 +198,18 @@ async function keuze(env, g, b) {
   if (!naam || !KEUZES.has(k)) return fout('invalid_request', 'naam of keuze klopt niet.');
   const duim = b.duim === undefined ? null : String(b.duim);
   if (duim !== null && !DUIMEN.has(duim)) return fout('invalid_request', 'duim klopt niet.');
-  const rij = await env.DB.prepare('SELECT status, duim FROM telefoon_clips WHERE user_id = ? AND naam = ?').bind(g.id, naam).first();
+  if (b.opmerking !== undefined && typeof b.opmerking !== 'string') return fout('invalid_request', 'opmerking klopt niet.');
+  const rij = await env.DB.prepare('SELECT status, duim, opmerking, uitleg FROM telefoon_clips WHERE user_id = ? AND naam = ?').bind(g.id, naam).first();
   if (!rij) return fout('niet_gevonden', 'Deze clip staat niet meer klaar (al gepost of weggehaald).', 404);
   if (rij.status === 'gepost') return fout('al_gepost', 'Deze clip is al gepost.', 409);
   // terug = een goedkeuring of afkeuring ongedaan maken: weer te keuren.
   const status = { goed: 'goed', afkeuren: 'afgekeurd', terug: 'keuren' }[k] || 'bezig';
   const d = duim === null ? (rij.duim || '') : duim;
-  await env.DB.prepare('UPDATE telefoon_clips SET status = ?, opdracht = ?, nr = nr + 1, duim = ?, bijgewerkt = ? WHERE user_id = ? AND naam = ?')
-    .bind(status, k, d, Date.now(), g.id, naam).run();
+  // Zonder opmerking erbij (alleen een duim) blijft staan wat je eerder typte. Terug naar keuren: weer leeg.
+  const o = k === 'terug' ? '' : b.opmerking === undefined ? (rij.opmerking || '') : schoneOpmerking(b.opmerking);
+  const uitleg = o && o === rij.opmerking ? (rij.uitleg || '') : '';
+  await env.DB.prepare('UPDATE telefoon_clips SET status = ?, opdracht = ?, nr = nr + 1, duim = ?, opmerking = ?, uitleg = ?, bijgewerkt = ? WHERE user_id = ? AND naam = ?')
+    .bind(status, k, d, o, uitleg, Date.now(), g.id, naam).run();
   return json({ ok: true, status });
 }
 
@@ -254,6 +275,7 @@ function normNaam(n) {
   const s = String(n ?? '').trim();
   return s.length >= 1 && s.length <= 160 && /^[\p{L}\p{N} ._()\-]+$/u.test(s) ? s : '';
 }
+function schoneOpmerking(v) { return String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, MAX_OPMERKING).trim(); }
 function schoonInfo(i) {
   const tekst = (v, max) => String(v ?? '').slice(0, max);
   const getal = (v) => (Number.isFinite(Number(v)) && v !== '' && v !== null ? Number(v) : null);

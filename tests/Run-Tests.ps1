@@ -1199,6 +1199,38 @@ $env:KLIPLAB_TESTROOT = $kroot
     $h2 = Andere-Hook @() @() 'GTA 6' 'dood met reactie' 'Kliplab 2026-12-19 20-00-00 moment 01' $h1 2
     $h3 = Andere-Hook @() @() 'GTA 6' 'dood met reactie' 'Kliplab 2026-12-19 20-00-00 moment 01' $h2 3
     Check ($h1 -and $h2 -and $h3 -and $h1 -ne $h2 -and $h2 -ne $h3 -and "$h1$h2$h3" -notmatch '[\uD800-\uDFFF]') "hook wisselen zonder Claude: steeds een andere hooktekst, zonder emoji ($h1 / $h2 / $h3)"
+    "== Wat je bij het keuren typte toepassen (wensen)"
+    [IO.File]::WriteAllLines((Join-Path $bjMap 'w.txt'), [string[]]@('telefoon', 'keuze=wens', 'ronde=2', 'wens=lengte:-2,tekst:1,hookanders:2'))
+    $bj = Lees-Briefje (Join-Path $bjMap 'w.txt')
+    Check ($bj.Keuze -eq 'wens' -and $bj.Ronde -eq 2 -and $bj.Wensen['lengte'] -eq -2 -and $bj.Wensen['tekst'] -eq 1 -and $bj.Wensen['hookanders'] -eq 2) 'briefje: wensen gelezen'
+    $zetGeleerd = { param($json) $p = Join-Path $kCfg 'telefoon-geleerd.json'; if ($json) { [IO.File]::WriteAllText($p, $json) } else { Remove-Item -LiteralPath $p -Force -ErrorAction SilentlyContinue }; $script:telGeleerd = $null }
+    & $zetGeleerd ''; $script:clipWensen = @{}
+    $wl = Wens-Lengte 58 40; $s0 = Wens-Stijl $ClipStijlen['chaos']
+    Check ($wl.Max -eq 58 -and $wl.Min -eq 10 -and (Wens-Stuk).Count -eq 0 -and $s0.Zoom -eq $ClipStijlen['chaos'].Zoom -and $s0.Grootte -eq $ClipStijlen['chaos'].Grootte -and $s0.Bas -eq $ClipStijlen['chaos'].Bas -and $s0.Slowmo -eq $ClipStijlen['chaos'].Slowmo) 'niets getypt: alles zoals het was'
+    & $zetGeleerd '{"wensen":{"lengte":-1,"tekst":1,"zoom":-1,"geluid":-1,"begin":-1,"einde":1,"hook":-1},"kort_van":30,"mijd_hooks":["Dit ging mis"]}'
+    $wl = Wens-Lengte 58 0; $s1 = Wens-Stijl $ClipStijlen['chaos']
+    Check ($wl.Max -eq 45 -and $wl.Min -eq 10) "een keer 'te lang' bij een clip van 30 s: hooguit 45 s ($($wl.Max))"
+    Check ($s1.Grootte -eq 92 -and $s1.Tekens -eq 13 -and $s1.Zoom -gt 1 -and $s1.Zoom -lt $ClipStijlen['chaos'].Zoom -and $s1.Bas -lt $ClipStijlen['chaos'].Bas -and $s1.HookMaat -eq 0.85 -and $ClipStijlen['chaos'].Grootte -eq 80) "geleerd: grotere ondertitels, minder zoom, zachtere effecten, kleinere hook; de stijl zelf blijft heel"
+    Check (((Wens-Stuk) -join ' ') -eq '--aanloop 5 --na 2') 'geleerd: sneller beginnen en later stoppen'
+    $script:clipWensen = @{ lengte = -2; tekst = 2; zoom = -2; slowmo = -2 }
+    $wl = Wens-Lengte 58 40; $s2 = Wens-Stijl $ClipStijlen['chaos']
+    Check ($wl.Max -eq 30 -and $s2.Grootte -eq 104 -and $s2.Zoom -eq 1 -and $s2.Slowmo -eq 0) 'voor deze clip gevraagd: een kwart korter, ondertitels fors groter, geen zoom of slow motion'
+    $script:clipWensen = @{ lengte = 2 }; $wl = Wens-Lengte 58 20
+    Check ($wl.Min -eq 28 -and $wl.Max -eq 58) 'voor deze clip langer: minstens 40% langer dan de vorige versie'
+    $script:clipWensen = @{ lengte = 2 }; $wl = Wens-Lengte 58 55
+    Check ($wl.Min -le $wl.Max -and $wl.Max -eq 58) 'langer dan mag kan niet'
+    # Een lang woord met grote letters valt niet buiten beeld: dat ene stukje wordt kleiner.
+    $script:clipWensen = @{ tekst = 2 }
+    $assG = Maak-Ass @([pscustomobject]@{ w = 'Verantwoordelijkheid'; s = 1.0; e = 1.8 }, [pscustomobject]@{ w = 'kijk'; s = 3.0; e = 3.3 }) '' 0 $lay 'Arial Black' (Wens-Stijl $ClipStijlen['reactie'])
+    $fsG = $(if ($assG -match '\\fs(\d+)[^\r\n]*Verantwoordelijkheid') { [int]$Matches[1] } else { 0 })
+    Check ($fsG -ge 60 -and $fsG -lt 114 -and $assG -notmatch '\\fs\d+[^\r\n]*kijk') "grotere ondertitels: een lang woord past nog in beeld (letters $fsG in plaats van 114)"
+    $script:clipWensen = @{ webcam = -2 }
+    Check (@(1..20 | ? { (Kies-Opmaak ('k' + $_) 'gesprek' $true $true 'heel') -ne 'heel' }).Count -eq 0) 'hele beeld laten zien, voor deze clip: altijd'
+    $script:clipWensen = @{}
+    $hVoor = Andere-Hook @() @() 'GTA 6' 'dood met reactie' 'Kliplab x' '' 1
+    & $zetGeleerd (([pscustomobject]@{ wensen = [pscustomobject]@{}; mijd_hooks = @($hVoor) }) | ConvertTo-Json)
+    Check ((Andere-Hook @() @() 'GTA 6' 'dood met reactie' 'Kliplab x' '' 1) -ne $hVoor) "een hooktekst die je niet goed vond komt niet terug ($hVoor)"
+    & $zetGeleerd ''
     "== Leren van je keuzes op de telefoon (telefoon-geleerd.json)"
     $gtaNamen = 1..200 | % { 'Kliplab 2026-12-0' + ($_ % 9) + ' 21-00-00 moment ' + $_ }
     $script:telGeleerd = $null
@@ -1459,6 +1491,16 @@ if (-not $ffmpegCmd -or -not $ffprobeCmd -or -not $pyNumpy) {
     $na = @(Get-AllClips) | ? Key -eq '2026-12-01 20-00-00 m02'
     Check ($na.Bron -eq 'Socials' -and $na.Score -ge 0) "na: de nieuwe versie staat in de wachtrij, met viraal-score $($na.Score)"
     if ($env:OS -eq 'Windows_NT') { Check (Test-FileReady $na.Mp4) 'de Clip-poster mag de nieuwe versie meteen posten' }
+    # Opnieuw maken met een opmerking: alleen dat verandert (stijl, hook en opmaak blijven).
+    $leesGr = { if ([IO.File]::ReadAllText((Join-Path (Join-Path (Join-Path (Join-Path $kVideos 'Hele streams') 'Hulp') 'staand-bezig') 'onder.ass')) -match 'Style: Onder,[^,]+,(\d+),') { [int]$Matches[1] } else { 0 } }
+    $gr3 = & $leesGr
+    Set-Content -LiteralPath (Join-Path $kOpn ($b02 + '.txt')) -Value @('telefoon', 'keuze=wens', 'ronde=1', 'wens=lengte:-2,tekst:2')
+    $uit5 = (Invoke-Native $shell @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $staand, '-Ffmpeg', $ff, '-Ffprobe', $fp, '-Python', $pyNumpy, '-Max', '1')).Out
+    $info5 = Load-Json (Join-Path $kSoc ($b02 + ' - info.json')) $null
+    $gr5 = & $leesGr
+    Check ($info5 -and $info5.stijl -eq $info3.stijl -and $info5.hook -eq $info3.hook -and $info5.hooksoort -eq $info3.hooksoort -and $info5.opmaak -eq $info3.opmaak -and $info5.wensen -eq 'kortere clips, grotere ondertitels') "opnieuw met een opmerking: zelfde stijl ($($info5.stijl)), hook ($($info5.hook)) en opmaak ($($info5.opmaak))"
+    Check ([double]$info5.duur -lt [double]$info3.duur -and $gr3 -gt 0 -and $gr5 -eq [int][Math]::Round($gr3 * 1.3)) "en wel korter ($($info3.duur) -> $($info5.duur) s) met grotere ondertitels ($gr3 -> $gr5)"
+    Check ($uit5 -match 'Volgens je opmerkingen bij het keuren: kortere clips, grotere ondertitels') 'het logboek noemt wat je vroeg'
     # Wordt de oude versie net gepost (bestand open)? Dan niet wisselen en het briefje laten staan.
     $s01 = Join-Path $kSoc ($b01 + ' - staand.mp4'); $voorTijd = (Get-Item -LiteralPath $s01).LastWriteTime
     Set-Content -LiteralPath (Join-Path $kOpn ($b01 + '.txt')) -Value 'test'
@@ -2149,6 +2191,156 @@ Check ([string]$script:Done['kans2'].instagram -eq '1799' -and $null -eq (Get-In
 $InstaJob = $ihJob; $script:Done = $ihDone
 Remove-Item function:Save-Status, function:Reload-State, function:Get-InstaToken, function:Send-Phone -ErrorAction SilentlyContinue
 Remove-Item -Recurse -Force $ihMap -ErrorAction SilentlyContinue
+
+"=================== Uploaden met storingen (nep-server) ==================="
+# De echte uploadtaken tegen een server die de verbinding laat vallen. Er mag nooit twee keer dezelfde video online komen.
+$upMap = Join-Path ([IO.Path]::GetTempPath()) 'clipposter-test-upload'
+Remove-Item -Recurse -Force $upMap -ErrorAction SilentlyContinue; New-Item -ItemType Directory -Force $upMap | Out-Null
+$upVid = Join-Path $upMap 'clip.mp4'; $upTekst = -join (1..60000 | % { [char](97 + $_ % 26) }); [IO.File]::WriteAllText($upVid, $upTekst)
+$upPoort = Join-Path $upMap 'poort.txt'
+$upSrv = Start-Process -FilePath (Get-Command $py).Source -ArgumentList ('"{0}" "{1}"' -f (Join-Path $PSScriptRoot 'nep_upload_server.py'), $upPoort) -PassThru -RedirectStandardError (Join-Path $upMap 'fout.txt')
+try {
+    for ($i = 0; $i -lt 100 -and -not (Test-Path -LiteralPath $upPoort); $i++) { Start-Sleep -Milliseconds 200 }
+    Check (Test-Path -LiteralPath $upPoort) 'nep-server gestart'
+    $upUrl = 'http://127.0.0.1:' + ([IO.File]::ReadAllText($upPoort)).Trim()
+    function Up([string]$scenario) { return [string](& $UploadJob 'token' $upVid '{"snippet":{}}' ($upUrl + '/' + $scenario) @(0, 0, 0) | Select-Object -Last 1) }
+    function Up-Stand([string]$scenario) { return (Invoke-RestMethod -Uri ($upUrl + '/' + $scenario + '/stand')) }
+    $o = Up 'goed'; $s = Up-Stand 'goed'
+    Check ($o -eq 'OK|vid-goed|public|UC1|Kanaal' -and $s.online -eq 1 -and $s.vragen -eq 0 -and $s.binnen -ceq $upTekst) "gewone upload: $o"
+    $o = Up 'weg'; $s = Up-Stand 'weg'
+    Check ($o -like 'OK|vid-weg|*' -and $s.online -eq 1 -and $s.puts -eq 1 -and $s.begonnen -eq 1) "alles binnen maar geen antwoord: nagevraagd, niet nog een keer geupload ($o)"
+    $o = Up 'deel'; $s = Up-Stand 'deel'
+    Check ($o -like 'OK|vid-deel|*' -and $s.online -eq 1 -and $s.begonnen -eq 1 -and $s.puts -eq 2 -and $s.binnen -ceq $upTekst) "halverwege weg: alleen de rest gestuurd, video is heel ($o)"
+    $o = Up 'niets'; $s = Up-Stand 'niets'
+    Check ($o -like 'OK|vid-niets|*' -and $s.online -eq 1 -and $s.binnen -ceq $upTekst) "storing zonder iets bewaard: opnieuw vanaf het begin ($o)"
+    $o = Up 'dood'; Check ($o -like 'STORING|*' -and (Up-Stand 'dood').vragen -eq 3) "internet blijft weg: storing, geen fout van de clip ($o)"
+    $o = Up 'vergeten'; Check ($o -like 'STORING|*') "YouTube kent de upload niet meer: storing ($o)"
+    $o = Up 'afgekeurd'; Check ($o -like 'FOUT|*invalidVideo*' -and (Up-Stand 'afgekeurd').puts -eq 1) 'video geweigerd: fout van de clip, niet blijven proberen'
+    $o = Up 'init400'; Check ($o -like 'FOUT|*invalidTitle*') 'titel geweigerd: fout van de clip'
+    foreach ($x in 'init503', 'init403') { $o = Up $x; Check ($o -like 'STORING|*') "$x : ligt niet aan de clip" }
+    $o = [string](& $UploadJob 'token' $upVid '{}' 'http://127.0.0.1:9' @(0) | Select-Object -Last 1); Check ($o -like 'STORING|*') "geen verbinding: storing ($o)"
+    $o = [string](& $UploadJob 'token' (Join-Path $upMap 'bestaat-niet.mp4') '{}' ($upUrl + '/goed') @(0) | Select-Object -Last 1); Check ($o -like 'FOUT|*') 'bestand weg: fout van de clip'
+    # Zo start het venster hem: in een aparte taak.
+    $upJob = Start-Job -ScriptBlock $UploadJob -ArgumentList 'token', $upVid, '{}', ($upUrl + '/taak')
+    [void](Wait-Job $upJob -Timeout 60); $o = [string](Receive-Job $upJob | Select-Object -Last 1); Remove-Job $upJob -Force
+    Check ($o -like 'OK|vid-taak|*') "ook in een achtergrondtaak ($o)"
+
+    # Lange storing of pc uit: de volgende keer eerst kijken of de vorige upload toch gelukt is.
+    $upBz = Join-Path (Join-Path $upMap 'uploads') 'x.json'
+    function Later([string]$scenario, [string]$meta = '{"snippet":{}}', [string]$kanaal = 'UC1', [string]$vid = $upVid) { return [string](& $UploadJob 'token' $vid $meta ($upUrl + '/' + $scenario) @(0) $upBz $kanaal | Select-Object -Last 1) }
+    function Weer-Aan([string]$scenario) { $null = Invoke-RestMethod -Uri ($upUrl + '/' + $scenario + '/aan') }
+    function Nieuw-Bz { Remove-Item -LiteralPath $upBz -Force -ErrorAction SilentlyContinue }
+    $o = Later 'later-alles'; Check ($o -like 'STORING|*' -and (Test-Path -LiteralPath $upBz)) "internet lang weg: adres van de upload bewaard ($o)"
+    if ($env:OS -eq 'Windows_NT') { Check ([IO.File]::ReadAllText($upBz) -notmatch 'sessie') 'adres staat er niet leesbaar in' }
+    $o = Later 'later-alles'; Check ($o -like 'STORING|kon niet nakijken*' -and (Up-Stand 'later-alles').begonnen -eq 1) "nog steeds weg: niet opnieuw beginnen ($o)"
+    Weer-Aan 'later-alles'; $o = Later 'later-alles'; $s = Up-Stand 'later-alles'
+    Check ($o -eq 'OK|vid-later-alles|public|UC1|Kanaal' -and $s.online -eq 1 -and $s.begonnen -eq 1 -and $s.puts -eq 1) "later toch gelukt: niet dubbel online ($o)"
+    $o = Later 'later-alles' '{"snippet":{"title":"anders"}}'; Check ($o -like 'OK|vid-later-alles|*' -and (Up-Stand 'later-alles').begonnen -eq 1) 'ook als de titel intussen anders is'
+    $upVid2 = Join-Path $upMap 'clip2.mp4'; [IO.File]::WriteAllText($upVid2, 'andere inhoud')
+    $o = Later 'later-alles' '{"snippet":{}}' 'UC1' $upVid2; Check ($o -like 'OK|vid-later-alles|*' -and (Up-Stand 'later-alles').begonnen -eq 1) 'ook als de video intussen opnieuw gemaakt is'
+    $o = Later 'later-alles' '{"snippet":{}}' 'UCander'; Check ((Up-Stand 'later-alles').begonnen -eq 2) 'ander YouTube-kanaal gekoppeld: nieuwe upload'
+    Nieuw-Bz; $null = Later 'later-deel'; Weer-Aan 'later-deel'; $o = Later 'later-deel'; $s = Up-Stand 'later-deel'
+    Check ($o -like 'OK|vid-later-deel|*' -and $s.begonnen -eq 1 -and $s.puts -eq 2 -and $s.binnen -ceq $upTekst) "later verder waar hij was, video is heel ($o)"
+    Nieuw-Bz; $null = Later 'later-titel'; Weer-Aan 'later-titel'; $o = Later 'later-titel' '{"snippet":{"title":"anders"}}'; $s = Up-Stand 'later-titel'
+    Check ($o -like 'OK|*' -and $s.begonnen -eq 2 -and $s.online -eq 1 -and $s.binnen -ceq $upTekst) "half verstuurd met een oude titel: opnieuw met de nieuwe ($o)"
+    Nieuw-Bz; $null = Later 'later-kwijt'; Weer-Aan 'later-kwijt'; $o = Later 'later-kwijt'
+    Check ($o -like 'OK|*' -and (Up-Stand 'later-kwijt').begonnen -eq 2) "YouTube kent hem niet meer: gewoon opnieuw ($o)"
+    [IO.File]::WriteAllText($upBz, 'kapot'); $o = Later 'goed2'; Check ($o -like 'OK|vid-goed2|*') 'kapot bestand houdt posten niet tegen'
+
+    # TikTok
+    function Tt([string]$scenario, [string]$modus = 'direct', [string]$vid = $upVid) { return [string](& $TikTokJob 'token' $vid '{"title":"x"}' $modus ($upUrl + '/' + $scenario) @(0, 0) | Select-Object -Last 1) }
+    $o = Tt 'tt-goed'; $s = Up-Stand 'tt-goed'; Check ($o -eq 'OK|p-tt-goed' -and $s.puts -eq 1 -and $s.status -eq 0) "TikTok gewoon ($o)"
+    $o = Tt 'tt-inbox' 'inbox'; Check ($o -like 'OK|*') "TikTok naar de inbox ($o)"
+    $o = Tt 'tt-weg'; $s = Up-Stand 'tt-weg'; Check ($o -eq 'OK|p-tt-weg' -and $s.puts -eq 1 -and $s.online -eq 1) "TikTok: alles binnen maar geen antwoord is niet mislukt ($o)"
+    $o = Tt 'tt-dood'; Check ($o -eq 'ONZEKER|p-tt-dood') "TikTok: geen antwoord en niet na te vragen: onzeker, niet mislukt ($o)"
+    $o = Tt 'tt-nee'; Check ($o -like 'FOUT|*400*' -and (Up-Stand 'tt-nee').puts -eq 1) "TikTok weigert de video: mislukt ($o)"
+    $o = Tt 'tt-mislukt'; Check ($o -eq 'FOUT|spam_risk') "TikTok zegt zelf dat het mislukt is ($o)"
+    $upGroot = Join-Path $upMap 'groot.mp4'; $gs = [IO.File]::Create($upGroot); $gs.SetLength(65MB); $gs.Dispose()
+    $o = Tt 'tt-deel' 'direct' $upGroot; $s = Up-Stand 'tt-deel'
+    Check ($o -eq 'OK|p-tt-deel' -and $s.online -eq 1 -and $s.begonnen -eq 1 -and $s.puts -eq 7 -and @($s.delen).Count -eq 6) "TikTok: alleen het deel dat wegviel gaat opnieuw ($o)"
+
+    function Ig([string]$scenario) { return [string](& $InstaJob 'token' '77' $upVid "Lachen!`n#arma é" $true 'v25.0' ($upUrl + '/' + $scenario) 0 | Select-Object -Last 1) }
+    $o = Ig 'ig-goed'; Check ($o -eq 'OK|1799|https://www.instagram.com/reel/abc/') "Instagram gewoon ($o)"
+    $o = Ig 'ig-hapering'; Check ($o -like 'OK|1799|*') "Instagram: een hapering bij het verwerken is geen mislukte post ($o)"
+    $o = Ig 'ig-toch'; Check ($o -eq 'OK|1801|https://www.instagram.com/reel/abc/' -and (Up-Stand 'ig-toch').online -eq 1) "Instagram: geen antwoord maar Reel staat er wel: telt als gelukt, met het goede nummer ($o)"
+    $o = Ig 'ig-toch-zonder'; Check ($o -eq 'OK|geplaatst|') "Instagram: Reel staat er, nummer niet gevonden ($o)"
+    $o = Ig 'ig-nee'; Check ($o -like 'FOUT|publiceren:*' -and (Up-Stand 'ig-nee').online -eq 0) "Instagram: echt niet geplaatst: mislukt ($o)"
+    function IgP([string]$scenario) { return [string](& $InstaJob 'token' '77' $upVid 'Lachen!' $true 'v25.0' ($upUrl + '/' + $scenario) 0 '' $true | Select-Object -Last 1) }
+    $o = IgP 'ig-proef'; $s = Up-Stand 'ig-proef'
+    Check ($o -eq 'OK|1799|https://www.instagram.com/reel/abc/|proef' -and ($s.proef | ConvertFrom-Json).graduation_strategy -eq 'SS_PERFORMANCE' -and -not $s.feed) "Instagram: als proefreel ($o)"
+    $o = IgP 'ig-geenproef'; $s = Up-Stand 'ig-geenproef'
+    Check ($o -eq 'OK|1799|https://www.instagram.com/reel/abc/' -and $s.containers -eq 2 -and $s.online -eq 1 -and $s.feed -eq 'true') "Instagram: proefreel mag niet, dan een gewone Reel ($o)"
+    Remove-Item function:IgP
+    # De pc valt uit tijdens het plaatsen, of het internet blijft weg: de volgende keer eerst kijken of de Reel er al staat.
+    $igBz = Join-Path (Join-Path $upMap 'uploads') 'x-insta.json'
+    function IgL([string]$scenario, [string]$tekst = "Lachen!`n#arma é", [string]$account = '77') { return [string](& $InstaJob 'token' $account $upVid $tekst $true 'v25.0' ($upUrl + '/' + $scenario) 0 $igBz | Select-Object -Last 1) }
+    function Ig-Weg { Remove-Item -LiteralPath $igBz -Force -ErrorAction SilentlyContinue }
+    $o = IgL 'igl-toch'; Check ($o -like 'FOUT|publiceren:*' -and (Test-Path -LiteralPath $igBz)) "Instagram: weg tijdens het plaatsen, container bewaard ($o)"
+    $o = IgL 'igl-toch'; Check ($o -like 'FOUT|kon niet nakijken*' -and (Up-Stand 'igl-toch').publiceer -eq 1 -and (Test-Path -LiteralPath $igBz)) "Instagram: nog steeds weg, niet nog een keer plaatsen ($o)"
+    Weer-Aan 'igl-toch'; $o = IgL 'igl-toch' 'intussen andere tekst'; $s = Up-Stand 'igl-toch'
+    Check ($o -eq 'OK|1801|https://www.instagram.com/reel/abc/' -and $s.online -eq 1 -and $s.publiceer -eq 1) "Instagram: Reel stond er al, niet dubbel, en niet het nummer van een andere clip met dezelfde tekst ($o)"
+    Ig-Weg; $null = IgL 'igl-onbekend'; Weer-Aan 'igl-onbekend'; $o = IgL 'igl-onbekend'
+    Check ($o -like 'OK|1801|*' -and (Up-Stand 'igl-onbekend').online -eq 1) "Instagram kent de container niet meer, Reel staat op het profiel ($o)"
+    Ig-Weg; $null = IgL 'igl-weg'; Weer-Aan 'igl-weg'; $null = IgL 'igl-weg'
+    Check ((Up-Stand 'igl-weg').publiceer -eq 2) 'Instagram kent de container niet meer en er staat niets op het profiel: opnieuw'
+    Ig-Weg; $null = IgL 'igl-niet'; Weer-Aan 'igl-niet'; $null = IgL 'igl-niet'; $s = Up-Stand 'igl-niet'
+    Check ($s.publiceer -eq 2 -and $s.online -eq 1) 'Instagram: vorige keer echt niet geplaatst, nu wel'
+    Ig-Weg; $null = IgL 'igl-ander'; Weer-Aan 'igl-ander'; $null = IgL 'igl-ander' 'x' '88'
+    Check ((Up-Stand 'igl-ander').publiceer -eq 2) 'Instagram: ander account gekoppeld, gewoon plaatsen'
+    [IO.File]::WriteAllText($igBz, 'kapot'); $o = IgL 'ig-goed2'; Check ($o -like 'OK|1799|*') "Instagram: kapot bestand houdt posten niet tegen ($o)"
+} finally { try { $upSrv.Kill() } catch { } }
+Remove-Item function:Up, function:Up-Stand, function:Ig, function:IgL, function:Ig-Weg, function:Later, function:Weer-Aan, function:Nieuw-Bz, function:Tt -ErrorAction SilentlyContinue
+Remove-Item -Recurse -Force $upMap -ErrorAction SilentlyContinue
+
+# Een storing telt niet als fout van de clip; blijft het bij dezelfde clip misgaan, dan uiteindelijk wel.
+$stDone = $script:Done; $script:Done = @{}
+function Save-Status { }
+function Reload-State { }
+function Send-Phone([string]$title, [string]$msg, [string]$prio = 'default') { }
+$m = ''; 1..6 | % { $m = Complete-Upload 'st1' 'GTA 6' 'STORING|geen verbinding' }
+Check ([int]$script:Done['st1'].fouten -eq 0 -and [int]$script:Done['st1'].storingen -eq 6) '6 storingen: clip blijft in de wachtrij'
+Check ($m -match 'ligt niet aan de clip' -and $m -notmatch 'STORING') "melding zegt waarom ($m)"
+1..3 | % { $m = Complete-Upload 'st1' 'GTA 6' 'STORING|geen verbinding' }
+Check ([int]$script:Done['st1'].fouten -eq 3 -and $m -match 'Overgeslagen') 'blijft het misgaan, dan wordt de clip na 9 keer toch overgeslagen'
+$null = Complete-Upload 'st2' 'GTA 6' 'STORING|quotaExceeded'
+Check (-not $script:Done.ContainsKey('st2')) 'daglimiet van YouTube telt niet mee'
+$null = Complete-Upload 'st3' 'GTA 6' 'FOUT|invalidTitle'
+Check ([int]$script:Done['st3'].fouten -eq 1) 'fout van de clip telt wel mee'
+# Het bewaarde adres van een upload: blijft bij een storing, weg zodra het resultaat bekend is. Zo'n clip gaat voor.
+$bzMap = Join-Path $script:AppDir 'uploads'; New-Item -ItemType Directory -Force $bzMap | Out-Null
+function Bz([string]$key) { [IO.File]::WriteAllText((Get-UploadBezig $key), '{}') }
+Bz 'st1'; $null = Complete-Upload 'st1' 'GTA 6' 'STORING|geen verbinding'; Check (Test-Path -LiteralPath (Get-UploadBezig 'st1')) 'storing: adres blijft bewaard'
+$null = Complete-Upload 'st1' 'GTA 6' 'FOUT|invalidTitle'; Check (-not (Test-Path -LiteralPath (Get-UploadBezig 'st1'))) 'clip geweigerd: adres weg'
+$bzQ = @([pscustomobject]@{ Key = 'st4' }, [pscustomobject]@{ Key = 'st5: "raar"' })
+Check ($null -eq (Get-Afgebroken $bzQ)) 'geen afgebroken upload'
+Bz 'st5: "raar"'; Check ((Get-Afgebroken $bzQ).Key -eq 'st5: "raar"') 'afgebroken upload gaat voor'
+(Get-Item -LiteralPath (Get-UploadBezig 'st5: "raar"')).LastWriteTime = (Get-Date).AddDays(-8)
+Check ($null -eq (Get-Afgebroken $bzQ) -and -not (Test-Path -LiteralPath (Get-UploadBezig 'st5: "raar"'))) 'na een week telt hij niet meer en wordt hij opgeruimd'
+$ua = Get-UploadArgs ([pscustomobject]@{ Key = 'st4'; Mp4 = 'a.mp4' }) 'tok' '{}'
+Check ($ua.Count -eq 7 -and $ua[3] -eq 'https://www.googleapis.com' -and @($ua[4]).Count -eq 6 -and $ua[5] -eq (Get-UploadBezig 'st4')) 'uploadtaak krijgt het adresbestand mee'
+$igC = [pscustomobject]@{ Key = 'st4'; Title = 'Test'; Game = 'GTA 6'; Instagram = $false }
+[IO.File]::WriteAllText((Get-InstaBezig 'st4'), '{}')
+Check ((Get-InstaBezig 'st4') -ne (Get-UploadBezig 'st4') -and $null -eq (Get-Afgebroken $bzQ)) 'Instagram heeft een eigen bestand en telt niet als YouTube-upload'
+$null = Complete-Insta $igC 'FOUT|publiceren: geen verbinding'; Check (Test-Path -LiteralPath (Get-InstaBezig 'st4')) 'Instagram mislukt: container blijft bewaard'
+$null = Complete-Insta $igC 'OK|1801|'; Check (-not (Test-Path -LiteralPath (Get-InstaBezig 'st4')) -and [string]$script:Done['st4'].instagram -eq '1801') 'Instagram gelukt: container weg'
+Remove-Item -Recurse -Force $bzMap -ErrorAction SilentlyContinue
+
+# TikTok: een clip die verstuurd is maar niet bevestigd, wordt eerst nagekeken.
+$ttC = [pscustomobject]@{ Key = 'tt1'; Title = 'Test'; TikTok = $false }; $ttAntw = 'PROCESSING_UPLOAD'
+$ttEcht = ${function:Get-TikTokStatus}
+function Get-TikTokStatus([string]$id) { if ($ttAntw -eq 'weg') { throw 'geen verbinding' }; return [pscustomobject]@{ status = $ttAntw; fail_reason = '' } }
+Check ((Get-TikTokVorige $ttC) -eq 'vrij') 'TikTok: nog nooit gestuurd'
+Set-TikTokBezig 'tt1' 'p1'
+Check ([string]$script:Done['tt1'].ttId -eq 'p1' -and [string]$script:Done['tt1'].ttTijd) 'TikTok: verstuurde clip onthouden'
+Check ((Get-TikTokVorige $ttC) -eq 'bezig') 'TikTok: nog bezig, eerst vragen'
+$ttAntw = 'weg'; Check ((Get-TikTokVorige $ttC) -eq 'bezig' -and [string]$script:Done['tt1'].ttId -eq 'p1') 'TikTok: niet na te kijken, eerst vragen'
+$ttAntw = 'SEND_TO_USER_INBOX'; Check ((Get-TikTokVorige $ttC) -eq 'inbox') 'TikTok: staat al in de inbox'
+$ttAntw = 'PUBLISH_COMPLETE'; Check ((Get-TikTokVorige $ttC) -eq 'gepost' -and $ttC.TikTok -and $script:Done['tt1'].tiktok -and -not [string]$script:Done['tt1'].ttId) 'TikTok: toch gelukt, wordt genoteerd'
+$ttC.Key = 'tt2'; Set-TikTokBezig 'tt2' 'p2'; $ttAntw = 'FAILED'
+Check ((Get-TikTokVorige $ttC) -eq 'vrij' -and -not [string]$script:Done['tt2'].ttId) 'TikTok: echt mislukt, mag opnieuw'
+Set-Item function:Get-TikTokStatus $ttEcht
+$script:Done = $stDone
+Remove-Item function:Save-Status, function:Reload-State, function:Send-Phone, function:Bz -ErrorAction SilentlyContinue
 Remove-Item Env:CLIPPOSTER_TESTROOT
 
 
@@ -2819,6 +3011,34 @@ $lt.Keuzes = @(1..3 | % { [pscustomobject]@{ Keuze = 'goed'; Duim = ''; Stijl = 
 $lg = Telefoon-Leer $tCfg $lt
 Check (-not $lg.rustiger -and -not $lg.beste_stijl -and -not $lg.beste_hook) 'te weinig keuzes: nog niets geleerd'
 
+"== Opmerking bij het keuren: begrijpen wat je typt (zonder Claude)"
+$opZinnen = [ordered]@{
+    'te lang'='lengte:-1';'mag korter'='lengte:-1';'veel te lang!'='lengte:-1';'niet zo lang'='lengte:-1';'langer'='lengte:1';'mag wel iets langer'='lengte:1';'te kort'='lengte:1';'niet langer'='';'clip duurt te lang'='lengte:-1'
+    'ondertitels groter'='tekst:1';'ondertiteling is te klein'='tekst:1';'text kleiner'='tekst:-1';'tekst niet te lezen'='tekst:1';'ondertitels kloppen niet'='';'ondertitels vallen weg'='';'ondertitels langer in beeld'=''
+    'minder zoom'='zoom:-1';'zoom te veel'='zoom:-1';'niet inzoomen'='zoom:-1';'meer inzoomen op webcam'='zoom:1';'geen zoom meer'='zoom:-1';'zoom is irritant'='zoom:-1';'zoom is niet slecht'='';'zoom was goed'='';'in het begin te veel zoom'='zoom:-1'
+    'geluidseffecten zachter'='geluid:-1';'dreun te hard'='geluid:-1';'minder effecten'='effecten:-1';'te druk'='effecten:-1';'rustiger'='effecten:-1';'mag drukker'='effecten:1'
+    'andere hook'='hookanders:1';'hook te groot'='hook:-1';'hook slaat nergens op'='hookanders:1';'hook is goed'='';'leuke hook'='';'titel te groot'='hook:-1';'titel klopt niet'=''
+    'webcam groter'='webcam:1';'webcam te klein'='webcam:1';'webcam kleiner'='webcam:-1';'game groter'='webcam:-1';'hele beeld laten zien'='webcam:-1';'game geluid te hard'='';'verkeerde game'='';'webcam groter en game kleiner'='webcam:1'
+    'begint te laat'='begin:1';'begin duurt te lang'='begin:-1';'sneller beginnen'='begin:-1';'begin is saai'='begin:-1';'stopt te vroeg'='einde:1';'einde afgekapt'='einde:1';'eind te lang'='einde:-1';'abrupt einde'='einde:1'
+    'te lang, ondertitels groter en minder zoom'='lengte:-1 tekst:1 zoom:-1';'zoom en geluidseffecten minder'='geluid:-1 zoom:-1';'minder zoom en slow motion'='zoom:-1 slowmo:-1';'minder zoom, leuke hook'='zoom:-1';'geen slowmotion'='slowmo:-1'
+    'saai'='';'top!'='';'muziek eronder'='';'laat Anne niet zien'='';''='';'Goed zo, maar iets korter graag'='lengte:-1';'niet te lang maken'='lengte:-1';'te lang. nee toch te kort'='lengte:1'
+    'het duurt te lang voor er iets gebeurt'='begin:-1';'ze praat te zacht'='';'je hoort ons niet door het spel'='';'geluid te hard'='';'ondertitels en hook groter'='hook:1 tekst:1';'grotere ondertitels'='tekst:1';'kortere clip'='lengte:-1';'langere clips graag'='lengte:1';'de clip mag wat langer doorlopen op het einde'='einde:1'
+}
+$opFout = @(foreach ($z in $opZinnen.Keys) { $r = @(Lees-Opmerking $z) -join ' '; if ($r -ne $opZinnen[$z]) { "'$z' -> '$r' (verwacht '$($opZinnen[$z])')" } })
+Check ($opFout.Count -eq 0) "$($opZinnen.Count) zinnen goed begrepen$(if ($opFout.Count) { ', behalve: ' + ($opFout -join '; ') })"
+Check ((Opmerking-Uitleg 'te lang' @('lengte:-1') 'goed') -eq 'Begrepen: kortere clips. Kliplab let daarop bij nieuwe clips.' -and (Opmerking-Uitleg 'te lang' @('lengte:-1') 'opnieuw') -match 'nieuwe versie' -and (Opmerking-Uitleg 'top' @() 'goed') -match 'nog niets mee' -and (Opmerking-Uitleg '' @() 'goed') -eq '') 'uitleg: wat hij begreep, en eerlijk als hij er niets mee kan'
+Check (-not @($WensNamen.Keys | ? { -not (Wens-Tekst @($_)) }).Count -and -not (@($OpmerkingVoorbeeld -split ', ' | ? { -not @(Lees-Opmerking $_).Count }).Count)) 'alle voorbeelden die Kliplab noemt werken ook echt'
+$opK = { param($naam, $keuze, $wensen, $hook = '', $duur = 40) [pscustomobject]@{ Naam = $naam; Keuze = $keuze; Wensen = @($wensen); Hook = $hook; Duur = $duur } }
+$lw = Leer-Wensen @((& $opK 'a' 'goed' @('lengte:-1', 'tekst:1') '' 40), (& $opK 'b' 'afkeuren' @('lengte:-1', 'hookanders:1') 'Dit ging mis' 30), (& $opK 'b' 'afkeuren' @('lengte:-1') '' 30), (& $opK 'c' 'goed' @('zoom:-1')), (& $opK 'd' 'goed' @('zoom:1')))
+Check ($lw.Wensen.lengte -eq -2 -and $lw.Wensen.tekst -eq 1 -and -not $lw.Wensen.PSObject.Properties['zoom'] -and $lw.KortVan -eq 35 -and @($lw.MijdHooks)[0] -eq 'Dit ging mis') 'leren: elke clip telt een keer per onderwerp, tegengestelde opmerkingen heffen elkaar op'
+$lw = Leer-Wensen @(1..6 | % { & $opK ('n' + $_) 'goed' @('zoom:-1') })
+Check ($lw.Wensen.zoom -eq -3) 'leren: nooit sterker dan 3'
+$lw = Leer-Wensen @((& $opK 'a' 'goed' @('zoom:-1')), (& $opK 'a' 'terug' @()), (& $opK 'b' 'opnieuw' @('tekst:1')), (& $opK 'b' 'terug' @()))
+Check (-not $lw.Wensen.PSObject.Properties['zoom'] -and $lw.Wensen.tekst -eq 1) 'toch weer keuren: die opmerking telt niet meer; wat al in een nieuwe versie zit wel'
+Check (@((Leer-Wensen @([pscustomobject]@{ Keuze = 'goed'; Stijl = 'chaos' })).Wensen.PSObject.Properties).Count -eq 0) 'oude keuzes zonder opmerking: geen fout, niets geleerd'
+Check ((Briefje-Wensen @((& $opK 'a' 'hook' @('tekst:1', 'zoom:-1')), (& $opK 'b' 'goed' @('geluid:-1'))) 'a' @('zoom:1', 'hookanders:1')) -eq 'tekst:1,zoom:2,hookanders:2') 'briefje: wat je nu typte telt zwaarder dan wat je eerder bij deze clip typte'
+Check ((Wens-Regel ([pscustomobject]@{ wensen = [pscustomobject]@{ lengte = -2; tekst = 1 } })) -match 'kortere clips, grotere ondertitels' -and (Wens-Regel ([pscustomobject]@{ rustiger = $true })) -eq '' -and (Wens-Regel $null) -eq '') 'regel voor Viraal > Wat werkt'
+
 "== Sync met de server: clips sturen, keuzes uitvoeren, gepost = weg"
 $nodeCmd = Get-Command node -ErrorAction SilentlyContinue
 $nodeOk = $false
@@ -2949,6 +3169,32 @@ if (-not $nodeOk -or -not $ffT) {
         $lijst = (Invoke-RestMethod -Uri "$srv/telefoon/clips" -Headers @{ Authorization = "Bearer $sessieT" })
         Check ((Telefoon-IsGoed (Telefoon-Lees $tCfg) $namenT[1]) -and @($lijst.clips | ? { $_.naam -eq $namenT[1] })[0].status -eq 'goed') 'pc en telefoon tegelijk: de laatste keuze (op de telefoon) wint op allebei'
         Remove-Item -LiteralPath $brief2 -ErrorAction SilentlyContinue
+        # Een opmerking op de telefoon: de pc begrijpt hem, en de telefoon laat zien wat hij ervan maakte
+        $kiesO = { param($naam, $keuze, $opm) Invoke-RestMethod -Method Post -Uri "$srv/telefoon/keuze" -Headers @{ Authorization = "Bearer $sessieT" } -ContentType 'application/json' -Body (@{ naam = $naam; keuze = $keuze; opmerking = $opm } | ConvertTo-Json) | Out-Null }
+        $doeO = { [void](Telefoon-Sync -CfgMap $tCfg -SocialsMap $tSoc -HulpMap $tHulp -Server $srv -Ffmpeg $ffT); $script:tcO = Telefoon-Lees $tCfg; $script:clO = @((Invoke-RestMethod -Uri "$srv/telefoon/clips" -Headers @{ Authorization = "Bearer $sessieT" }).clips) }
+        & $kiesO $namenT[0] 'goed' 'Te lang en ondertitels groter'
+        & $doeO
+        $o1 = @($clO | ? { $_.naam -eq $namenT[0] })[0]
+        $lgO = Get-Content -LiteralPath (Join-Path $tCfg 'telefoon-geleerd.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+        Check ($o1.status -eq 'goed' -and $o1.opmerking -eq 'Te lang en ondertitels groter' -and $o1.uitleg -eq 'Begrepen: kortere clips, grotere ondertitels. Kliplab let daarop bij nieuwe clips.') "opmerking op de telefoon: de telefoon ziet wat Kliplab begreep ($($o1.uitleg))"
+        Check ($lgO.wensen.lengte -eq -1 -and $lgO.wensen.tekst -eq 1 -and @($tcO.Keuzes)[-1].Opmerking -eq 'Te lang en ondertitels groter') 'en Kliplab heeft ervan geleerd'
+        Check ((Telefoon-PcKeuze $tCfg $tSoc $tHulp $namenT[2] 'afkeuren' 'saai filmpje') -eq 'afgekeurd') 'opmerking op de pc: de keuze werkt gewoon'
+        & $doeO
+        $o2 = @($clO | ? { $_.naam -eq $namenT[2] })[0]
+        Check ($o2.opmerking -eq 'saai filmpje' -and $o2.uitleg -match 'nog niets mee' -and [string]$tcO.Clips.($namenT[2]).Uitleg -eq $o2.uitleg) 'niet begrepen: dat zegt hij eerlijk, ook op de telefoon; de tekst blijft bewaard'
+        [void](Telefoon-PcKeuze $tCfg $tSoc $tHulp $namenT[0] 'terug')
+        & $doeO
+        $lgO = Get-Content -LiteralPath (Join-Path $tCfg 'telefoon-geleerd.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+        Check (-not @($clO | ? { $_.naam -eq $namenT[0] })[0].opmerking -and -not $lgO.wensen.PSObject.Properties['lengte']) 'toch weer keuren: de opmerking is weg en telt niet meer'
+        [void](Telefoon-PcKeuze $tCfg $tSoc $tHulp $namenT[0] 'opnieuw' 'minder zoom')
+        $bO = Join-Path (Join-Path $tHulp 'opnieuw') ($namenT[0] + '.txt')
+        Check ([IO.File]::ReadAllText($bO) -match 'keuze=wens' -and [IO.File]::ReadAllText($bO) -match 'wens=[a-z0-9:,-]*zoom:-2') 'opnieuw maken met een opmerking: het briefje vraagt alleen die verandering'
+        [void](Telefoon-PcKeuze $tCfg $tSoc $tHulp $namenT[0] 'opnieuw' 'doe maar iets leuks')
+        Check ([IO.File]::ReadAllText($bO) -match 'keuze=opnieuw') 'opnieuw maken met iets wat hij niet begrijpt: gewoon een andere versie'
+        Remove-Item -LiteralPath $bO -Force
+        [void](Telefoon-PcKeuze $tCfg $tSoc $tHulp $namenT[0] 'goed'); [void](Telefoon-PcKeuze $tCfg $tSoc $tHulp $namenT[2] 'afkeuren')
+        & $doeO
+        Check (-not @($clO | ? { $_.naam -eq $namenT[0] })[0].opmerking) 'een nieuwe keuze zonder opmerking: de oude staat er niet meer bij'
         # Gepost: clip verdwijnt uit de clipsmap -> van de server
         foreach ($x in ' - staand.mp4', ' - tekst.txt', ' - info.json') { Remove-Item -LiteralPath (Join-Path $tSoc ($namenT[0] + $x)) }
         [void](Telefoon-Sync -CfgMap $tCfg -SocialsMap $tSoc -HulpMap $tHulp -Server $srv -Ffmpeg $ffT)
@@ -3256,6 +3502,85 @@ $rtUit = & $rtPs -NoProfile -ExecutionPolicy Bypass -File $src -Bewaak 2>&1 | Ou
 Check ($LASTEXITCODE -eq 0 -and $rtUit -notmatch 'ging iets mis') "ClipPoster.ps1 -Bewaak loopt zonder fout af $rtUit"
 $chBron = Get-Content -Raw -LiteralPath (Join-Path $repo 'Kliplab/app/clip-hulp.ps1')
 Check ($chBron -match 'try \{ Volg-Stilstand \}' -and $chBron -match '-File "\{0\}" -Bewaak') 'de clip-hulp kijkt elk uur of het posten stilstaat'
+
+"=================== Eerst testen op Instagram ==================="
+$env:CLIPPOSTER_TESTROOT = New-TestRoot 'clipposter-test-proef'
+. $src -GeenVenster
+$script:prInsta = @(); $script:prYt = @(); $script:prViews = @{}; $script:prVolgers = 14; $script:prPhone = @(); $script:prProef = @(); $script:prToken = 'nep'
+function Send-Phone([string]$t, [string]$m, [string]$p = 'default') { $script:prPhone += ($t + ': ' + $m) }
+function Test-InstaGekoppeld { $true }
+function Get-InstaToken { $script:prToken }
+function Get-AccessToken { 'nep' }
+function Test-FileReady([string]$p) { $true }
+function Find-Ffmpeg { $null }
+function Update-CijfersWekelijks { }
+function Get-InstaReelCijfers([string]$t, [string]$b, [string]$id) {
+    if (-not $script:prViews.ContainsKey($id)) { throw 'Unsupported get request. Object does not exist' }
+    if ($script:prViews[$id] -lt 0) { throw 'time-out' }
+    return @{ Views = $script:prViews[$id]; KijkSec = 5.0; Delen = 0 }
+}
+function Invoke-RestMethod { param($Uri, $Body, $TimeoutSec, $Method, $Headers, $ContentType) return [pscustomobject]@{ followers_count = $script:prVolgers } }
+$prIgJob = $InstaJob; $prYtJob = $UploadJob; $script:prIgFout = $false
+$InstaJob = { param($token, $igId, $path, $caption, $feed, $versie, $basis, $tel, $bezig, $proef) if ($script:prIgFout) { return 'FOUT|time-out' }; $script:prInsta += $path; $script:prProef += [bool]$proef; 'OK|{0}|https://x/{1}' -f (5000 + $script:prInsta.Count), $(if ($proef) { '|proef' } else { '' }) }
+$UploadJob = { param($token, $path) $script:prYt += $path; 'OK|yt{0}|public|UC0EU7Am-oiUnpg_yv9FHJkQ|Kanaal' -f $script:prYt.Count }
+function Oud([int]$uren) { return (Get-Date).AddHours(-$uren).ToString('yyyy-MM-dd HH:mm') }
+Save-Json $InstaFile ([pscustomobject]@{ IgId = '1'; IgNaam = 'test'; Auto = $true })
+Check (Test-EerstTesten) 'staat aan als automatisch posten ook naar Instagram gaat'
+Check ((Get-TestGrens @(80, 231, 140, 169, 246, 333, 161, 150, 160, 209, 142, 178)) -eq 209 -and (Get-TestGrens @(1, 2, 3, 4)) -eq 0 -and (Get-TestGrens @(0, 0, 0, 0, 0)) -eq 1) 'beste derde deel van je eigen Reels; te weinig gemeten: geen grens; 0 weergaven is nooit geslaagd'
+# Nog geen Reels gemeten: posten zoals altijd.
+Invoke-AutoPost
+Check ($script:prYt.Count -eq 1 -and $script:prInsta.Count -eq 1 -and $script:prYt[0] -eq $script:prInsta[0]) 'nog te weinig gemeten: YouTube en Instagram tegelijk'
+# Zes oudere Reels: die worden gemeten, daarna begint het testen.
+Reload-State; foreach ($i in 1..6) { $s = Get-State "oud$i"; $s.youtube = "o$i"; $s.instagram = "90$i"; $s.datum = Oud (100 + $i); Set-Prop $s 'instaDatum' (Oud (100 + $i)); $script:prViews["90$i"] = 100 * $i }; Save-Status
+$prVoor = [int]$script:Cfg.SindsExtra; $prQ = @(Get-Queue @(Get-AllClips)); $prA = $prQ[0]
+Invoke-AutoPost; Reload-State
+Check ($script:prInsta.Count -eq 2 -and $script:prYt.Count -eq 1 -and -not $script:prProef[-1]) 'testen: nieuwe clip alleen naar Instagram, niet naar YouTube; met 14 volgers een gewone Reel'
+$prK1 = @($script:Done.Keys | Where-Object { [string]$script:Done[$_].instagram -eq '5002' })[0]
+$prAll = @(Get-AllClips); $prC = @($prAll | Where-Object Key -eq $prK1)[0]
+Check ($prC.Test -eq 'loopt' -and @(Get-Queue $prAll).Key -notcontains $prK1 -and (Get-TestTekst $prC) -match 'test loopt') 'test loopt: wacht, en komt niet nog een keer aan de beurt'
+Check ([int](Get-State $prK1).testNodig -eq 0 -and (Get-Content -Raw -LiteralPath $LogFile) -match 'Dit is een test') 'melding zegt dat het een test is'
+Check ((Get-AutoPlatforms) -match 'eerst testen') 'knop zegt dat er eerst getest wordt'
+Check (@(Get-Queue @(Get-AllClips))[0].Game -ne $prC.Game) 'games blijven om en om, ook als alleen Instagram aan de beurt was'
+# Vanaf 200 volgers als proefreel.
+$script:prVolgers = 200; Invoke-AutoPost; Reload-State
+$prK2 = @($script:Done.Keys | Where-Object { [string]$script:Done[$_].instagram -eq '5003' })[0]
+Check ($script:prProef[-1] -and (Get-State $prK2).proef -eq $true) 'vanaf 200 volgers: als proefreel'
+# Na 3 dagen: de een doet het goed, de ander niet.
+(Get-State $prK1).instaDatum = Oud 73; (Get-State $prK2).instaDatum = Oud 73; Save-Status
+$script:prViews['5002'] = 120; $script:prViews['5003'] = 900; $script:prPhone = @()
+Invoke-AutoPost; Reload-State
+Check ((Get-State $prK2).test -eq 'goed' -and [string](Get-State $prK2).youtube -eq 'yt2' -and $script:prYt.Count -eq 2) 'goede test: gaat naar YouTube'
+Check ($script:prInsta.Count -eq 4) 'dezelfde beurt gaat ook de volgende test naar Instagram, en de geteste clip niet nog een keer'
+Check (@($script:prPhone -match 'test geslaagd.*900 weergaven.*Delen met iedereen').Count -eq 1) 'melding op de telefoon, met uitleg bij een proefreel'
+$prAll = @(Get-AllClips); $prC = @($prAll | Where-Object Key -eq $prK1)[0]
+Check ($prC.Test -eq 'af' -and $prC.Zwak -and $prC.ZwakReden -match '120 weergaven, nodig waren er 500' -and @(Get-Queue $prAll).Key -notcontains $prK1) "zwakke test: gaat niet vanzelf verder ($($prC.ZwakReden))"
+Check (@((Get-Checks $prAll) -match 'zwakke clips').Count -eq 0) 'telt niet als clip met een lage viraal-score'
+# Geen uitslag: na 7 dagen gewoon door; Reel weggehaald: niet verder.
+$prK3 = @($script:Done.Keys | Where-Object { [string]$script:Done[$_].instagram -eq '5004' })[0]
+$s = Get-State $prK3
+$s.instaDatum = Oud 100; $script:prViews['5004'] = -1; Update-TestUitslagen
+Check ((Get-TestStand (Get-State $prK3)) -eq 'loopt' -and $null -eq (Get-State $prK3).testViews) 'storing bij het meten: later nog een keer'
+Reload-State; (Get-State $prK3).instaDatum = Oud 170; Save-Status
+Check ((Get-TestStand (Get-State $prK3)) -eq 'onbekend' -and @(Get-Queue @(Get-AllClips))[0].Key -eq $prK3) 'na 7 dagen geen cijfers: gaat gewoon door'
+Reload-State; (Get-State $prK3).instaDatum = Oud 100; Save-Status; $script:prViews.Remove('5004'); Update-TestUitslagen
+Check ((Get-TestStand (Get-State $prK3)) -eq 'af' -and (Get-TestTekst ([pscustomobject]@{ Key = $prK3; Test = 'af' })) -match 'niet meer op Instagram') 'Reel zelf weggehaald: niet alsnog naar YouTube'
+# Instagram doet het niet: na 3 keer zonder test naar YouTube.
+$script:prIgFout = $true; $prN = $script:prYt.Count; $prQ = @(Get-Queue @(Get-AllClips))
+if ($prQ.Count) {
+    Reload-State; Set-Prop (Get-State $prQ[0].Key) 'instaPogingen' 2; Save-Status; $prX = $prQ[0].Key
+    Send-InstaAuto $prQ[0] (Get-Koppeling $InstaFile) $true
+    Check ((Get-TestStand (Get-State $prX)) -eq 'onbekend' -and @($script:prPhone -match 'zonder test naar YouTube').Count -eq 1) 'Instagram lukt 3 keer niet: clip gaat door zonder test'
+    $script:prToken = ''; Invoke-AutoPost; Reload-State
+    Check ([string](Get-State $prX).youtube -and $script:prYt.Count -eq $prN + 1) 'Instagram niet gekoppeld: YouTube gaat gewoon door'
+    $script:prToken = 'nep'
+} else { Check $false 'testmap heeft te weinig clips voor de laatste controle' }
+# Uitzetten.
+Set-EerstTesten $false
+Check (-not (Test-EerstTesten) -and @(Get-Queue @(Get-AllClips)).Key -contains $prK1) 'uitgezet: alles gaat weer gewoon in de wachtrij'
+Set-EerstTesten $true; $script:Cfg.Onderwerp = 'nieuws'
+Check (-not (Test-EerstTesten)) 'nieuws wacht geen 3 dagen op een test'
+$InstaJob = $prIgJob; $UploadJob = $prYtJob
+Remove-Item function:Invoke-RestMethod
 
 ""
 if ($script:fails) { "MISLUKT: $script:fails test(s)"; exit 1 } else { 'ALLE TESTS GESLAAGD'; exit 0 }

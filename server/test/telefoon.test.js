@@ -39,6 +39,67 @@ test('zonder inloggen: 401; zonder R2: duidelijke 503 bij uploaden', async () =>
   assert.equal(l.opslag, false);
 });
 
+test('opmerking bij het keuren: mee naar de pc, uitleg terug, weg bij een nieuwe versie', async () => {
+  const env = { DB: nepD1(), ACCOUNT_SLEUTEL: sleutel, CLIPS: nepR2() };
+  const s = await sessie(env);
+  await route(upload(NAAM, s), env);
+  const clip = async () => (await (await route(get('/telefoon/clips', s), env)).json()).clips[0];
+  const opdracht = async () => (await (await route(get('/telefoon/opdrachten', s), env)).json()).opdrachten[0];
+  const kies = async (b) => (await route(post('/telefoon/keuze', { naam: NAAM, ...b }, s), env)).status;
+  assert.equal((await clip()).opmerking, '');
+  assert.equal(await kies({ keuze: 'goed', opmerking: '  te lang,\n  ondertitels   groter ' }), 200);
+  let o = await opdracht();
+  assert.equal(o.opmerking, 'te lang, ondertitels groter');
+  // De pc meldt wat hij begreep.
+  await route(post('/telefoon/klaar', { naam: NAAM, nr: o.nr, status: 'goed', opmerking: o.opmerking, uitleg: 'Begrepen: korter.' }, s), env);
+  let c = await clip();
+  assert.equal(c.opmerking, 'te lang, ondertitels groter');
+  assert.equal(c.uitleg, 'Begrepen: korter.');
+  // Alleen een duim: de opmerking blijft.
+  assert.equal(await kies({ keuze: 'goed', duim: 'op' }), 200);
+  c = await clip();
+  assert.equal(c.opmerking, 'te lang, ondertitels groter');
+  assert.equal(c.uitleg, 'Begrepen: korter.');
+  // Een oude pc stuurt niets over de opmerking mee: die blijft staan. Een melding over een oudere keuze verandert niets.
+  o = await opdracht();
+  await route(post('/telefoon/klaar', { naam: NAAM, nr: o.nr - 1, status: 'goed', opmerking: 'oud', uitleg: 'oud' }, s), env);
+  await route(post('/telefoon/klaar', { naam: NAAM, nr: o.nr, status: 'goed' }, s), env);
+  assert.equal((await clip()).opmerking, 'te lang, ondertitels groter');
+  // Toch weer keuren: leeg.
+  assert.equal(await kies({ keuze: 'terug' }), 200);
+  assert.equal((await clip()).opmerking, '');
+  // Hoogstens 200 tekens, en alleen tekst.
+  assert.equal(await kies({ keuze: 'opnieuw', opmerking: 'a'.repeat(300) }), 200);
+  assert.equal((await clip()).opmerking.length, 200);
+  assert.equal(await kies({ keuze: 'goed', opmerking: { a: 1 } }), 400);
+  // Een nieuwe versie begint zonder opmerking.
+  await route(upload(NAAM, s), env);
+  c = await clip();
+  assert.equal(c.opmerking, '');
+  assert.equal(c.uitleg, '');
+  assert.equal(c.status, 'keuren');
+});
+
+test('een tabel van voor 1.27 krijgt de nieuwe kolommen erbij, met behoud van de clips', async () => {
+  // Verse module: zorgVoorSchema onthoudt dat het schema klaar is.
+  const { telefoon } = await import('../src/telefoon.js?oudetabel');
+  const env = { DB: nepD1(), ACCOUNT_SLEUTEL: sleutel, CLIPS: nepR2() };
+  const s = await sessie(env);
+  await env.DB.prepare('DROP TABLE IF EXISTS telefoon_clips').run();
+  await env.DB.prepare(`CREATE TABLE telefoon_clips (
+    user_id INTEGER NOT NULL, naam TEXT NOT NULL, titel TEXT NOT NULL DEFAULT '', info TEXT NOT NULL DEFAULT '{}',
+    versie INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'keuren', opdracht TEXT, nr INTEGER NOT NULL DEFAULT 0,
+    duim TEXT NOT NULL DEFAULT '', grootte INTEGER NOT NULL DEFAULT 0, gemaakt INTEGER NOT NULL, bijgewerkt INTEGER NOT NULL,
+    PRIMARY KEY (user_id, naam))`).run();
+  await env.DB.prepare("INSERT INTO telefoon_clips (user_id, naam, titel, versie, status, gemaakt, bijgewerkt) SELECT id, ?, 'Oude clip', 1, 'keuren', 1, 1 FROM users").bind(NAAM).run();
+  const l = await (await telefoon(get('/telefoon/clips', s), env, '/telefoon/clips')).json();
+  assert.equal(l.clips.length, 1);
+  assert.equal(l.clips[0].titel, 'Oude clip');
+  assert.equal(l.clips[0].opmerking, '');
+  const r = await telefoon(post('/telefoon/keuze', { naam: NAAM, keuze: 'goed', opmerking: 'korter' }, s), env, '/telefoon/keuze');
+  assert.equal(r.status, 200);
+});
+
 test('pc stuurt clip, telefoon ziet hem met afspeelbare link (ook in stukjes voor iPhone)', async () => {
   const env = { DB: nepD1(), ACCOUNT_SLEUTEL: sleutel, CLIPS: nepR2() };
   const s = await sessie(env);
@@ -119,7 +180,7 @@ test('keuzes gaan als opdracht naar de pc; nieuwe versie is weer te keuren', asy
   assert.equal(k.status, 200);
   assert.equal((await k.json()).status, 'bezig');
   let o = await (await route(get('/telefoon/opdrachten', s), env)).json();
-  assert.deepEqual(o.opdrachten, [{ naam: NAAM, opdracht: 'hook', nr: 1, duim: '' }]);
+  assert.deepEqual(o.opdrachten, [{ naam: NAAM, opdracht: 'hook', nr: 1, duim: '', opmerking: '' }]);
   // pc heeft het briefje gezet
   assert.equal((await route(post('/telefoon/klaar', { naam: NAAM, nr: 1 }, s), env)).status, 200);
   o = await (await route(get('/telefoon/opdrachten', s), env)).json();
@@ -137,7 +198,7 @@ test('keuzes gaan als opdracht naar de pc; nieuwe versie is weer te keuren', asy
   k = await route(post('/telefoon/keuze', { naam: NAAM, keuze: 'goed', duim: 'op' }, s), env);
   assert.equal((await k.json()).status, 'goed');
   o = await (await route(get('/telefoon/opdrachten', s), env)).json();
-  assert.deepEqual(o.opdrachten, [{ naam: NAAM, opdracht: 'goed', nr: 2, duim: 'op' }]);
+  assert.deepEqual(o.opdrachten, [{ naam: NAAM, opdracht: 'goed', nr: 2, duim: 'op', opmerking: '' }]);
   // Een nieuwere keuze voordat de pc klaar meldt: de oude "klaar" wist hem niet
   await route(post('/telefoon/keuze', { naam: NAAM, keuze: 'afkeuren' }, s), env);
   await route(post('/telefoon/klaar', { naam: NAAM, nr: 2 }, s), env);

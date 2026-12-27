@@ -2,11 +2,28 @@
 
 **Installeren:** download `Kliplab-Setup.exe` hieronder en dubbelklik. Geen beheerdersrechten nodig. Een eerdere versie van Kliplab wordt netjes bijgewerkt; je instellingen en koppelingen blijven staan.
 
-**Nieuw in 1.26.0: jij bepaalt wat privé blijft**
+**Nieuw in 1.28.0: eerst testen, dan pas posten**
+- *Nieuwe clips gaan eerst alleen naar Instagram.* Na 3 dagen telt Kliplab de weergaven en vergelijkt ze met je laatste 20 Reels. Hoort een clip bij het beste derde deel, dan gaat hij ook naar YouTube en komt hij in de lijst voor TikTok. De rest gaat niet vanzelf verder; met de hand posten kan altijd.
+- *Je ziet hoe het ervoor staat:* bij *Clips* staat per clip of de test loopt, geslaagd is of te weinig weergaven kreeg, met de aantallen erbij.
+- *De eerste 3 dagen* komt er minder of niets op YouTube, omdat de eerste tests dan nog lopen.
+- *Proefreels vanaf 200 volgers:* dan plaatst Kliplab de test als proefreel, die Instagram eerst alleen toont aan mensen die je nog niet volgen. Staat Instagram dat niet toe, dan wordt het een gewone Reel.
+- *Aan of uit:* knop *Automatisch posten* bij Clips, *Eerst testen op Instagram*. Staat aan als automatisch posten ook naar Instagram gaat en er minstens 5 Reels gemeten zijn. Geldt alleen voor clips uit streams en lange video's. Werkt zonder Claude.
+- *Geen cijfers?* Lukt het meten 7 dagen niet, of lukt plaatsen op Instagram 3 keer niet, dan gaat de clip gewoon naar YouTube.
+
+**Ook in 1.27.0: zeg bij het keuren wat er beter kan**
+- *Tekstvak bij het keuren:* onder een clip bij *Clips > Te keuren*, en in de app op je telefoon, typ je als je wilt kort wat er anders moet. Bijvoorbeeld "te lang, ondertitels groter". Het gaat mee met de knop waar je daarna op klikt. Leeg laten mag altijd.
+- *Kliplab leert ervan:* nieuwe clips worden meteen een beetje aangepast. Zeg je hetzelfde bij meer clips, dan wordt het sterker. Zeg je later het omgekeerde, dan heft het elkaar op.
+- *Wat Kliplab begrijpt:* langer of korter, sneller beginnen of meer aanloop, eerder of later stoppen, meer of minder zoom, effecten en geluidseffecten, geen slow motion, grotere of kleinere ondertitels en hooktekst, webcam groter of juist het hele spelbeeld, en een andere hook.
+- *Alleen dat aanpassen:* kies je *Opnieuw maken* met een opmerking erbij, dan blijven de stijl, de hook en de opmaak hetzelfde en verandert alleen wat je vroeg.
+- *Je ziet wat hij begreep.* Kan Kliplab er niets mee, dan zegt hij dat en blijft je tekst bewaard. Wat hij van je onthoudt staat bij *Viraal > Wat werkt bij jouw kijkers*.
+- Werkt zonder Claude. Je tekst blijft op je pc; keur je op je telefoon, dan staat hij bij de clip op de Kliplab-server tot die clip daar weg is.
+- *Ondertitels:* een heel lang woord past nu altijd in beeld.
+
+**Ook in 1.26.0: jij bepaalt wat privé blijft**
 - *Privélijst:* zet bij *Instellingen > Privélijst aanpassen* namen, woorden en onderwerpen neer die niet online mogen. Kliplab vergelijkt wat er in elke clip gezegd wordt, de titel, de tekst en de hooktekst ermee. Zit er iets in, dan gaat de clip niet vanzelf online en staat hij bij *Clips > Te keuren*, met de reden.
 - *Ook voor clips die al klaarstaan:* de clip-hulp beluistert ze een voor een, de nieuwste eerst. Tot een clip beluisterd is, wordt hij niet vanzelf gepost. Een woord dat je toevoegt geldt meteen voor alle clips in de wachtrij.
 - *Namen die anders gespeld worden* maar hetzelfde klinken worden ook gevonden.
-- *Blijft op je pc:* de lijst en de uitgeschreven tekst gaan nergens heen. Werkt zonder Claude.
+- *Blijft op je pc:* de lijst gaat nergens heen. Werkt zonder Claude. Heb je zelf een Claude-sleutel ingevuld, dan gaat de uitgeschreven tekst van een nieuwe clip wel naar Claude.
 - *Eerst zelf luisteren:* ook een clip met een mogelijk discriminerende uitspraak, bedreiging, misbruik of privégegevens gaat niet vanzelf online. Keur je op je telefoon, dan staat bij zo'n clip dat je eerst goed moet luisteren.
 - *Geen wachtrijscherm of landkaart als Top-clip:* een nieuwe clip met vooral het wachtrijscherm van een server wordt niet gemaakt, en een clip met bijna alleen de landkaart gaat niet vanzelf online.
 - *Titels:* geen halve zinnen meer als titel, en meer scheldwoorden worden afgeplakt in de ondertitels.
@@ -21,6 +38,11 @@
 - *Hookteksten (met een Claude-sleutel):* Claude bedenkt er per clip meer, kraakt ze af als een kritische kijker en kiest de beste. Bij *Instellingen > Onderhoud > Reacties van kijkers* zet je hoe je kijkers praten.
 - *Beeld op Overzicht:* nieuwe clips tonen meteen een scherp beeld. Tot nu toe mislukte dat bij elke nieuwe clip en stond er eerst "Geen voorbeeld".
 - *Opgeknapt:* het afspeelknopje valt niet meer over het label van een clip, het oude losse posten-venster opent nu gewoon Kliplab, de link naar de telefoonapp is die van de QR-code, en de opnamemap uit OBS staat er zonder dubbele backslashes.
+
+**Nieuw na 1.26.0: bij een storing geen dubbele posts en geen verdwenen clips**
+- *Internet weg tijdens het posten:* Kliplab vraagt YouTube eerst wat er al binnen is en stuurt alleen de rest. Zo komt een clip niet dubbel online. Ook na een lange storing of als de pc uitvalt kijkt hij de volgende keer eerst of de clip er al staat. Ook bij Instagram kijkt Kliplab eerst of de Reel er al staat, ook als je pc uitviel tijdens het plaatsen.
+- *TikTok zegt niet meer Mislukt als het toch gelukt is:* komt het antwoord van TikTok niet aan, dan vraagt Kliplab na wat er binnen is. Sluit je het venster of duurt het verwerken lang, dan kijkt Kliplab het na voordat dezelfde clip nog een keer gaat.
+- *Een storing kost je geen clips meer:* ligt het aan het internet, YouTube of je inlog, dan blijft de clip in de wachtrij. Eerst verdween hij na 3 mislukte pogingen voorgoed.
 
 **Ook in 1.25.0: veel minder knoppen**
 - *Vier tabbladen in plaats van zes:* Overzicht, Clips, Viraal en Instellingen. Clips en Posten zijn samen een tabblad *Clips*: al je clips, keuren en posten op een plek. Sneltoetsen: Ctrl+1 t/m Ctrl+4.

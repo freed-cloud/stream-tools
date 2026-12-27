@@ -35,10 +35,10 @@ de originele clip blijft op de pc. Alle routes vragen een sessie, behalve de app
 |---|---|
 | `GET /app` | De webapp (op het beginscherm te zetten); `/app/qr` geeft de QR-code voor het venster in Kliplab |
 | `PUT /telefoon/clip?naam=...` | Pc: voorvertoning (mp4) sturen. Dezelfde naam nog eens is een nieuwe versie |
-| `GET /telefoon/opdrachten`, `POST /telefoon/klaar` | Pc: keuzes van de telefoon ophalen en afmelden |
+| `GET /telefoon/opdrachten`, `POST /telefoon/klaar` | Pc: keuzes van de telefoon ophalen (met de opmerking die je typte) en afmelden (met wat de pc ervan begreep) |
 | `POST /telefoon/info` | Pc: alleen de titel, tekst of game van een clip bijwerken. Video en keuze blijven staan |
 | `POST /telefoon/weg` | Pc: clips en hun video van de server halen |
-| `GET /telefoon/clips`, `POST /telefoon/keuze` | Telefoon: de lijst met videolinks, en een keuze doorgeven |
+| `GET /telefoon/clips`, `POST /telefoon/keuze` | Telefoon: de lijst met videolinks, en een keuze doorgeven, met als je wilt een opmerking van hoogstens 200 tekens |
 | `GET /telefoon/video` | De video, via een ondertekende link die 6 uur geldig is |
 
 De lijst staat in D1, de video's in R2 (binding `CLIPS`) of, zonder R2, in Workers KV (binding `CLIPS_KV`, video's tot 25 MiB).

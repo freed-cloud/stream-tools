@@ -78,6 +78,19 @@ Nagekeken op de pc (21 december, alleen gelezen): 237 staande clips in `Clips vo
 - [ ] Clips van voor deze versie hebben dat veld niet. Ze krijgen het pas als ze opnieuw gemaakt worden.
 - [ ] Het is een woordenlijst: hij mist wat de spraakherkenning verkeerd verstaat en begrijpt geen context.
 
+- [x] Internet weg tijdens het uploaden naar YouTube: Kliplab begon bij de volgende posttijd opnieuw, ook als de video al helemaal binnen was. De clip kon dan dubbel online komen. Nu vraagt Kliplab eerst na wat er binnen is en stuurt alleen de rest.
+- [x] Instagram gaf geen antwoord bij het plaatsen terwijl de Reel er al stond: Kliplab zette hem later nog een keer online. Nu kijkt hij eerst.
+- [x] Elke mislukte upload telde als fout van de clip, ook bij een storing of een probleem met de inlog. Na 3 keer verdween de clip voorgoed uit de wachtrij. Nu telt een storing pas mee na 6 keer bij dezelfde clip.
+- [ ] Clips die door een oude storing op "upload 3 keer mislukt" staan komen niet vanzelf terug: waarom het misging is niet bewaard. Freddy: kijk bij Clips > Overgeslagen en post ze zelf.
+- [x] Blijft het internet na het uploaden langer dan ongeveer 7 minuten weg, of gaat de pc precies dan uit, dan wist Kliplab niet of de video er stond. Nu bewaart Kliplab het adres van de upload (versleuteld, 6 dagen) en vraagt YouTube de volgende keer eerst na. Zo'n clip gaat voor in de wachtrij.
+- [x] TikTok: viel het antwoord weg, dan zei Kliplab "Mislukt" terwijl TikTok de video gewoon plaatste. Nu vraagt Kliplab het na. Sloot je het venster tijdens het verwerken, of duurde dat langer dan 15 minuten, dan vergat Kliplab de clip en bood de TikTok-ronde hem opnieuw aan. Nu wordt dat eerst nagekeken.
+- [ ] Nakijken met echte accounts: het hervatten bij YouTube en de statusvraag bij TikTok zijn alleen getest met een nep-server.
+- [x] Instagram: ging de pc uit precies tijdens het plaatsen, dan wist Kliplab bij de herkansing niet of de Reel er al stond en plaatste hij hem nog een keer. Nu bewaart Kliplab het nummer van de container en kijkt hij eerst na, ook als je zelf op Posten klikt. Kan hij het niet nakijken, dan plaatst hij niets.
+- [x] Het nummer van een Reel werd alleen op bijschrift gezocht. Veel clips hebben dezelfde tekst, dus de cijfers konden bij de verkeerde clip komen. Nu telt het tijdstip mee.
+- [ ] Kliplab 1.26.0 is op 27 december om 12:31 uitgebracht zonder pull request 80. Freddy: voeg #80 samen voor #81 (1.27.0), anders zit de bescherming tegen dubbele posts ook niet in 1.27.0.
+- [ ] Freddy: met een Claude-sleutel gaat van elke nieuwe clip de uitgeschreven tekst naar Claude, ook als er iets van je privélijst in zit. Zo laten (het privacybeleid zegt het nu zo), of zulke clips overslaan bij Claude?
+- [ ] Nakijken met een echt Instagram-account: het nakijken van een vorige poging is alleen getest met een nep-server.
+
 ## 3. Afwerking
 
 - [x] README, SECURITY.md en het plaatje "Wat blijft op je pc, wat gaat online" noemden Clips keuren op je telefoon niet. De README zei zelfs dat alleen geposte clips online gaan. Nu staat erin wat er naar de server gaat en wanneer het weer weg is. De bron van het plaatje staat in `docs/img/bron`.

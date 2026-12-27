@@ -25,7 +25,7 @@ try {
 } catch { }
 
 # ---------- paden ----------
-$KliplabVersie = '1.26.0'
+$KliplabVersie = '1.28.0'
 $app     = $PSScriptRoot                                           # programmabestanden
 . (Join-Path $app 'onderdelen.ps1')                                # standaardmappen, ffmpeg en Python zoeken
 . (Join-Path $app 'kliplab-namen.ps1')                             # alles heet Kliplab (clips, gegevens, taak)
@@ -2112,7 +2112,7 @@ function Ververs-Wachtrij([switch]$Nu) {
         foreach ($c in @($(if ($script:posterGeladen) { $script:All } else { @() }) | Where-Object { $_.Mp4 -and -not $gezien.ContainsKey([string]$_.Mp4) } | Sort-Object @{ Expression = { [datetime]$_.Toegevoegd }; Descending = $true })) {
             if ($tegels.Count -ge 6) { break }
             if (-not (Test-Path -LiteralPath ([string]$c.Mp4))) { continue }
-            $l = $(if ($c.Gepost) { 'Gepost' } elseif ($c.Afgekeurd) { 'Afgekeurd' } elseif ($c.Nakijken) { 'Eerst nakijken' } elseif ($c.Zwak) { 'Te lage score' } elseif ($c.MuziekNodig) { 'Muziek nodig' } elseif ([string]$c.Probleem -match '^wacht op je goedkeuring|bij het keuren') { 'Te keuren' } elseif ([string]$c.Probleem -like 'zelfde moment als*') { 'Zelfde moment' } elseif ($c.Prive) { 'Wordt beluisterd' } elseif ($c.Probleem) { 'Mist iets' } else { 'Niet in wachtrij' })
+            $l = $(if ($c.Gepost) { 'Gepost' } elseif ($c.Afgekeurd) { 'Afgekeurd' } elseif ($c.Nakijken) { 'Eerst nakijken' } elseif ($c.Test -eq 'loopt') { 'Wordt getest' } elseif ($c.Test -eq 'af') { 'Test: te weinig views' } elseif ($c.Zwak) { 'Te lage score' } elseif ($c.MuziekNodig) { 'Muziek nodig' } elseif ([string]$c.Probleem -match '^wacht op je goedkeuring|bij het keuren') { 'Te keuren' } elseif ([string]$c.Probleem -like 'zelfde moment als*') { 'Zelfde moment' } elseif ($c.Prive) { 'Wordt beluisterd' } elseif ($c.Probleem) { 'Mist iets' } else { 'Niet in wachtrij' })
             $tegels.Add(@{ Clip = $c; Label = $l }); $gezien[[string]$c.Mp4] = $true
         }
     }
@@ -2533,6 +2533,10 @@ function Toon-Keuren($c) {
         $miTerug.Enabled = ($st -eq 'goed' -or $st -eq 'afgekeurd')
     }
         $script:KeurAan = $toon
+    # Het opmerkingveld hoort bij een clip: een andere clip gekozen, dan is het weer leeg.
+    $on = $(if ($toon) { Keur-Naam $c } else { '' })
+    if ($on -ne $script:OpmVan) { $script:OpmVan = $on; $tbOpm.Text = '' }
+    $lOpm.Visible = $toon; $tbOpm.Visible = $toon
     foreach ($k in @($knopGoed, $knopAf)) { $k.Visible = $toon }
     foreach ($mi in @($miHook, $miRustig, $miTerug)) { $mi.Available = $toon }
 }
@@ -2548,7 +2552,11 @@ function Invoke-Keuren([string]$keuze) {
             Meld 'Het origineel van deze clip staat niet meer in de map met AI-clips, F9-clips of opnames. Een nieuwe versie maken kan dan niet.'; return
         }
     }
-    $st = Telefoon-PcKeuze $script:TelefoonMap $SocialsDir $hulp $naam $keuze
+    $opm = $(if ($tbOpm.Visible) { $tbOpm.Text.Trim() } else { '' })
+    $st = Telefoon-PcKeuze $script:TelefoonMap $SocialsDir $hulp $naam $keuze $opm
+    $tbOpm.Text = ''
+    # Wat begreep Kliplab van je opmerking? Dat staat meteen onder de knoppen.
+    $uitleg = ''; if ($opm -and $keuze -ne 'terug') { try { $uitleg = [string](Telefoon-Lees $script:TelefoonMap).Clips.PSObject.Properties[$naam].Value.Uitleg } catch { } }
     if ($st -eq 'bezig' -and -not (Clip-Hulp-Draait)) { Start-ClipHulp }
     $tekst = @{
         goed = 'Goedgekeurd: deze clip mag nu gepost worden.'
@@ -2558,6 +2566,7 @@ function Invoke-Keuren([string]$keuze) {
         opnieuw = 'Opnieuw maken: de nieuwe versie (andere stijl en hook) staat binnen een paar minuten weer bij Te keuren.'
         terug = 'Deze clip staat weer bij Te keuren.'
     }[$keuze]
+    if ($uitleg) { $tekst += "`r`n" + $uitleg }
     Refresh-List
     Set-Status $tekst
     $script:Wacht.Laatst = [datetime]::MinValue   # Overzicht: de tegels bij de volgende keer opnieuw lezen
@@ -2808,8 +2817,17 @@ $script:KeurAan = $false
 foreach ($k in @($knopGoed, $knopAf)) { $k.Visible = $false }
 foreach ($mi in @($miHook, $miRustig, $miTerug)) { $mi.Available = $false }
 $rijClip = Knoppenrij @($knopGoed, $knopAf, $knopAanpassen, $knopAlleen)
+# Wat kan er beter? Gaat mee met de knop die je daarna kiest (Goedkeuren, Afkeuren of iets bij Aanpassen).
+$script:OpmVan = ''
+$script:lOpm = Regel $kClip (Label-Maak 'Wat kan beter? Bijv. korter, ondertitels groter' $fKlein $cZacht)
+$lOpm.Margin = '0,4,0,0'; $lOpm.Visible = $false
+$script:tbOpm = New-Object System.Windows.Forms.TextBox
+$tbOpm.ForeColor = $cTekst; $tbOpm.Font = $fBasis; Mooi-Invoer $tbOpm
+$tbOpm.Anchor = 'Left,Right'; $tbOpm.Margin = '12,10,24,8'; $tbOpm.MaxLength = $OpmerkingMax; $tbOpm.Visible = $false
+$tbOpm.AccessibleName = 'Wat kan beter aan deze clip?'
+[void](Regel $kClip $tbOpm)
 # Knoppen en status staan vast onder het scrollvak, zodat ze altijd in beeld en binnen het vak blijven.
-$rijClip.Margin = '0,10,12,0'
+$rijClip.Margin = '0,6,12,0'
 [void](Regel $kClip $rijClip)
 $script:lPStatus = Regel $kClip (Label-Maak '' $fBasis $cTekst)
 $lPStatus.Margin = '0,4,12,0'
@@ -2908,7 +2926,7 @@ function Refresh-List {
             elseif ([datetime]$c.Toegevoegd -gt [datetime]::MinValue) { [void]$it.SubItems.Add(([datetime]$c.Toegevoegd).ToString('d MMM HH:mm', $nl)) }
             else { [void]$it.SubItems.Add('') }
             $t = [string]$c.Title
-            if ($c.MuziekNodig) { $t = '(muziek nodig) ' + $t } elseif ($c.Probleem -and -not $c.Gepost -and -not ($cmbBeeld.SelectedIndex -eq 4 -and [string]$c.Probleem -match 'goedkeuring|gevraagd bij het keuren')) { $t = '(' + $c.Probleem + ') ' + $t } elseif ($c.Zwak -and -not $c.Gepost) { $t = '(zwak) ' + $t }
+            if ($c.MuziekNodig) { $t = '(muziek nodig) ' + $t } elseif ($c.Probleem -and -not $c.Gepost -and -not ($cmbBeeld.SelectedIndex -eq 4 -and [string]$c.Probleem -match 'goedkeuring|gevraagd bij het keuren')) { $t = '(' + $c.Probleem + ') ' + $t } elseif ($c.Test -eq 'loopt') { $t = '(wordt getest) ' + $t } elseif ($c.Test -eq 'goed') { $t = '(test geslaagd) ' + $t } elseif ($c.Test -eq 'af') { $t = '(test: te weinig views) ' + $t } elseif ($c.Zwak -and -not $c.Gepost) { $t = '(zwak) ' + $t }
             [void]$it.SubItems.Add($t)
             [void]$it.SubItems.Add($(if ($c.Score -ge 0) { [string]$c.Score } else { '-' }))
             foreach ($v in @($c.Gepost, $c.TikTok, $c.Instagram)) { [void]$it.SubItems.Add($(if ($v) { $VINK } else { '-' })) }
@@ -2927,7 +2945,7 @@ function Refresh-List {
         $tk = @($script:All | Where-Object { Is-TeKeuren $_ }).Count; if ($tk) { $lTellers.Text += ('   {0} te keuren' -f $tk) }
         $taak = Get-AutoTask
         if ($taak -and $script:Cfg.AutoGepauzeerd) { $knopAuto.Text = 'Automatisch: op pauze' }
-        elseif ($taak) { $knopAuto.Text = 'Automatisch: aan (' + $(if (Test-InstaAuto) { 'YouTube + Instagram' } else { 'YouTube' }) + ')' }
+        elseif ($taak) { $knopAuto.Text = 'Automatisch: aan (' + $(if (Test-EerstTesten) { 'eerst testen' } elseif (Test-InstaAuto) { 'YouTube + Instagram' } else { 'YouTube' }) + ')' }
         else { $knopAuto.Text = 'Automatisch posten: uit' }
         $miTt.Text = $(if (Test-TikTokGekoppeld) { 'TikTok' } else { 'TikTok klaarzetten (zelf uploaden)' })
         $miIg.Enabled = (Test-InstaGekoppeld)
@@ -2971,7 +2989,7 @@ $lvPost.Add_SelectedIndexChanged({
     if ($c.Prive -and -not $c.Gepost) { $vi += 'Privélijst: ' + $(if ($c.Nakijken) { $c.Nakijken } else { [string]$c.Probleem }) + "`r`n" }
     if ($script:KeurStand) { $vi += $script:KeurStand + "`r`n" }
     if ($c.Gepost -and $c.YouTubeId -ne 'al eerder gepost') { Set-Status ($vi + 'Al op YouTube: https://youtube.com/shorts/' + $c.YouTubeId) }
-    elseif (-not ($script:posterGeladen -and $script:Cfg.AutoGepauzeerd)) { Set-Status ($vi + 'Bestand: ' + $c.Mp4) }
+    elseif (-not ($script:posterGeladen -and $script:Cfg.AutoGepauzeerd)) { Set-Status ($vi + 'Bestand: ' + (Split-Path -Leaf ([string]$c.Mp4))) }
 })
 
 # --- uploaden naar YouTube (daarna eventueel TikTok en Instagram)
@@ -3001,7 +3019,7 @@ function Post-YouTube($c, [bool]$daarna) {
         if (-not (Enter-UploadLock)) { Set-Status 'Er loopt al een upload (misschien automatisch posten). Probeer het over een paar minuten opnieuw.'; return }
         $miYt.Enabled = $false; $miAlles.Enabled = $false; $knopAlleen.Text = 'Bezig met posten...'
         $script:ytClip = $c; $script:ytDaarna = $daarna
-        $script:ytJob = Start-Job -ScriptBlock $UploadJob -ArgumentList $token, $c.Mp4, $meta
+        $script:ytJob = Start-Job -ScriptBlock $UploadJob -ArgumentList (Get-UploadArgs $c $token $meta)
         $script:ytTimer.Start()
         $balkPost.Visible = $true; Bw-Wek
     } catch { Set-Status ('Uploaden mislukt: ' + $_.Exception.Message) }
@@ -3071,8 +3089,8 @@ function Toon-Platforms {
     try {
         $st = Get-State $c.Key
         $yt = $(if ([string]$st.youtube) { $VINK + ' staat erop' } else { 'nog niet' })
-        $ig = $(if ([string]$st.instagram) { $VINK + ' staat erop' } elseif (Test-InstaGekoppeld) { 'nog niet' } else { 'niet gekoppeld' })
-        $tt = $(if ($st.tiktok) { $VINK + ' staat erop' } elseif (Test-TikTokGekoppeld) { $(if ([bool](Get-Koppeling $TikTokFile).Goedgekeurd) { 'nog niet' } else { 'nog niet (app nog niet goedgekeurd: alleen "Alleen ik")' }) } else { 'nog niet (zelf uploaden)' })
+        $ig = $(if ([string]$st.instagram) { $VINK + ' staat erop' + $(if ($c.Test) { ', ' + (Get-TestTekst $c) } else { '' }) } elseif (Test-InstaGekoppeld) { 'nog niet' } else { 'niet gekoppeld' })
+        $tt = $(if ($st.tiktok) { $VINK + ' staat erop' } elseif ([string]$st.ttId) { 'verstuurd, nog niet bevestigd' } elseif (Test-TikTokGekoppeld) { $(if ([bool](Get-Koppeling $TikTokFile).Goedgekeurd) { 'nog niet' } else { 'nog niet (app nog niet goedgekeurd: alleen "Alleen ik")' }) } else { 'nog niet (zelf uploaden)' })
         $lPlatform.Text = ('YouTube:  {0}' -f $yt) + "`r`n" + ('Instagram:  {0}' -f $ig) + "`r`n" + ('TikTok:  {0}' -f $tt)
         $miTtKlaar.Available = -not $st.tiktok
     } catch { $lPlatform.Text = '' }
@@ -3087,6 +3105,9 @@ $script:miAutoIg = New-Object System.Windows.Forms.ToolStripMenuItem('Ook op Ins
 $miAutoIg.CheckOnClick = $true; $miAutoIg.ForeColor = $cTekst
 $miAutoIg.Add_Click({ Poster-Doe { Set-InstaAuto ([bool]$miAutoIg.Checked); Refresh-List } })
 [void]$menuAuto.Items.Add($miAutoIg)
+# Nieuwe clips eerst alleen op Instagram; de beste gaan na 3 dagen naar YouTube.
+$script:miAutoTest = $menuAuto.Items.Add('Eerst testen op Instagram')
+$miAutoTest.Add_Click({ Poster-Doe { Set-EerstTesten (-not [bool]$script:Cfg.EerstTesten); Refresh-List } })
 $script:miAutoTt = $menuAuto.Items.Add('TikTok: kan niet automatisch (regel van TikTok)')
 $miAutoTt.Enabled = $false
 [void]$menuAuto.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator))
@@ -3101,6 +3122,8 @@ function Toon-AutoMenu {
         $miAutoIg.Enabled = (Test-InstaGekoppeld)
         $miAutoIg.Checked = (Test-InstaAuto)
         $miAutoIg.Text = $(if (Test-InstaGekoppeld) { 'Ook op Instagram' } else { 'Ook op Instagram (eerst koppelen)' })
+        $miAutoTest.Enabled = (Test-InstaAuto)
+        $miAutoTest.Text = ('Eerst testen op Instagram: ' + $(if (Test-EerstTesten) { 'aan' } else { 'uit' }))
     } catch { }
     $menuAuto.Show($knopAuto, 0, $knopAuto.Height)
 }
@@ -3605,6 +3628,8 @@ function Ververs-Viraal {
     # Haalt de nieuwe bewerking (1.22 en later) meer views dan de oude? En de conclusie over Instagram.
     if ($script:posterGeladen) { try { $gi = Lees-GeleerdBestand; if ($gi -and $gi.bewerking) { $lt = 'Oude tegen nieuwe bewerking (' + [string]$gi.bewerking.datum + '): ' + (@($gi.bewerking.conclusie) -join ' ') + "`r`n`r`n" + $lt } } catch { } }
     if ($script:posterGeladen) { try { $gi = Lees-GeleerdBestand; if ($gi -and $gi.instagram) { $lt = 'Instagram (' + [string]$gi.instagram.datum + '): ' + (@($gi.instagram.conclusie) -join ' ') + "`r`n`r`n" + $lt } } catch { } }
+    # Wat je bij het keuren typte (telefoon-geleerd.json).
+    if ($script:posterGeladen) { try { $wr = Wens-Regel (Get-Content -LiteralPath (Join-Path $script:TelefoonMap 'telefoon-geleerd.json') -Raw -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json); if ($wr) { $lt += "`r`n`r`n" + $wr } } catch { } }
     $lViraalLeer.Text = $lt
     $tijd = ''
     if ($script:posterGeladen) {
