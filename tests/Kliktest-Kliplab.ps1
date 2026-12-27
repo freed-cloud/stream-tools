@@ -643,6 +643,7 @@ try {
     if ($lPStatus.Text -notmatch 'Keuring: wacht op je keuze') { $script:klikFouten.Add('Posten: de keurstand staat niet onder de knoppen: ' + $lPStatus.Text) }
     # Het opmerkingveld (1.27): leeg bij elke clip, blijft staan als de lijst ververst, en gaat mee met de knop.
     if (-not $tbOpm.Visible -or -not $lOpm.Visible -or $tbOpm.Text -ne '' -or $tbOpm.Width -lt 200 -or $tbOpm.Right -gt $kClip.ClientSize.Width) { $script:klikFouten.Add(('Posten: het vak "Wat kan beter?" staat niet goed bij de gekozen clip (zichtbaar {0}, breedte {1})' -f $tbOpm.Visible, $tbOpm.Width)) }
+    if ($pClip.Height -lt 64) { $script:klikFouten.Add('Posten: het opmerkingveld duwt de titel uit beeld (nog ' + $pClip.Height + ' hoog)') } else { $script:klikRegels.Add('KEUREN     titelvak naast het opmerkingveld: ' + $pClip.Height + ' hoog') }
     if ($lOpm.PreferredWidth -gt $lOpm.Width -and $lOpm.Height -lt 2 * $lOpm.Font.Height) { $script:klikFouten.Add('Posten: de tekst boven het opmerkingveld is afgekapt') }
     $tbOpm.Text = 'te lang'; Toon-Keuren $c0
     if ($tbOpm.Text -ne 'te lang') { $script:klikFouten.Add('Posten: je opmerking verdwijnt als de lijst ververst') }

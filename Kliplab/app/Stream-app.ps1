@@ -2819,15 +2819,15 @@ foreach ($mi in @($miHook, $miRustig, $miTerug)) { $mi.Available = $false }
 $rijClip = Knoppenrij @($knopGoed, $knopAf, $knopAanpassen, $knopAlleen)
 # Wat kan er beter? Gaat mee met de knop die je daarna kiest (Goedkeuren, Afkeuren of iets bij Aanpassen).
 $script:OpmVan = ''
-$script:lOpm = Regel $kClip (Label-Maak 'Wat kan beter? (mag leeg) Bijvoorbeeld: korter, ondertitels groter' $fKlein $cZacht)
-$lOpm.Margin = '0,10,12,0'; $lOpm.Visible = $false
+$script:lOpm = Regel $kClip (Label-Maak 'Wat kan beter? Bijv. korter, ondertitels groter' $fKlein $cZacht)
+$lOpm.Margin = '0,4,0,0'; $lOpm.Visible = $false
 $script:tbOpm = New-Object System.Windows.Forms.TextBox
 $tbOpm.ForeColor = $cTekst; $tbOpm.Font = $fBasis; Mooi-Invoer $tbOpm
-$tbOpm.Anchor = 'Left,Right'; $tbOpm.Margin = '12,12,24,12'; $tbOpm.MaxLength = $OpmerkingMax; $tbOpm.Visible = $false
+$tbOpm.Anchor = 'Left,Right'; $tbOpm.Margin = '12,10,24,8'; $tbOpm.MaxLength = $OpmerkingMax; $tbOpm.Visible = $false
 $tbOpm.AccessibleName = 'Wat kan beter aan deze clip?'
 [void](Regel $kClip $tbOpm)
 # Knoppen en status staan vast onder het scrollvak, zodat ze altijd in beeld en binnen het vak blijven.
-$rijClip.Margin = '0,10,12,0'
+$rijClip.Margin = '0,6,12,0'
 [void](Regel $kClip $rijClip)
 $script:lPStatus = Regel $kClip (Label-Maak '' $fBasis $cTekst)
 $lPStatus.Margin = '0,4,12,0'
@@ -2989,7 +2989,7 @@ $lvPost.Add_SelectedIndexChanged({
     if ($c.Prive -and -not $c.Gepost) { $vi += 'Privélijst: ' + $(if ($c.Nakijken) { $c.Nakijken } else { [string]$c.Probleem }) + "`r`n" }
     if ($script:KeurStand) { $vi += $script:KeurStand + "`r`n" }
     if ($c.Gepost -and $c.YouTubeId -ne 'al eerder gepost') { Set-Status ($vi + 'Al op YouTube: https://youtube.com/shorts/' + $c.YouTubeId) }
-    elseif (-not ($script:posterGeladen -and $script:Cfg.AutoGepauzeerd)) { Set-Status ($vi + 'Bestand: ' + $c.Mp4) }
+    elseif (-not ($script:posterGeladen -and $script:Cfg.AutoGepauzeerd)) { Set-Status ($vi + 'Bestand: ' + (Split-Path -Leaf ([string]$c.Mp4))) }
 })
 
 # --- uploaden naar YouTube (daarna eventueel TikTok en Instagram)
