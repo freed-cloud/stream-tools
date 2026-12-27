@@ -25,7 +25,7 @@ try {
 } catch { }
 
 # ---------- paden ----------
-$KliplabVersie = '1.27.0'
+$KliplabVersie = '1.28.0'
 $app     = $PSScriptRoot                                           # programmabestanden
 . (Join-Path $app 'onderdelen.ps1')                                # standaardmappen, ffmpeg en Python zoeken
 . (Join-Path $app 'kliplab-namen.ps1')                             # alles heet Kliplab (clips, gegevens, taak)
@@ -2112,7 +2112,7 @@ function Ververs-Wachtrij([switch]$Nu) {
         foreach ($c in @($(if ($script:posterGeladen) { $script:All } else { @() }) | Where-Object { $_.Mp4 -and -not $gezien.ContainsKey([string]$_.Mp4) } | Sort-Object @{ Expression = { [datetime]$_.Toegevoegd }; Descending = $true })) {
             if ($tegels.Count -ge 6) { break }
             if (-not (Test-Path -LiteralPath ([string]$c.Mp4))) { continue }
-            $l = $(if ($c.Gepost) { 'Gepost' } elseif ($c.Afgekeurd) { 'Afgekeurd' } elseif ($c.Nakijken) { 'Eerst nakijken' } elseif ($c.Zwak) { 'Te lage score' } elseif ($c.MuziekNodig) { 'Muziek nodig' } elseif ([string]$c.Probleem -match '^wacht op je goedkeuring|bij het keuren') { 'Te keuren' } elseif ([string]$c.Probleem -like 'zelfde moment als*') { 'Zelfde moment' } elseif ($c.Prive) { 'Wordt beluisterd' } elseif ($c.Probleem) { 'Mist iets' } else { 'Niet in wachtrij' })
+            $l = $(if ($c.Gepost) { 'Gepost' } elseif ($c.Afgekeurd) { 'Afgekeurd' } elseif ($c.Nakijken) { 'Eerst nakijken' } elseif ($c.Test -eq 'loopt') { 'Wordt getest' } elseif ($c.Test -eq 'af') { 'Test: te weinig views' } elseif ($c.Zwak) { 'Te lage score' } elseif ($c.MuziekNodig) { 'Muziek nodig' } elseif ([string]$c.Probleem -match '^wacht op je goedkeuring|bij het keuren') { 'Te keuren' } elseif ([string]$c.Probleem -like 'zelfde moment als*') { 'Zelfde moment' } elseif ($c.Prive) { 'Wordt beluisterd' } elseif ($c.Probleem) { 'Mist iets' } else { 'Niet in wachtrij' })
             $tegels.Add(@{ Clip = $c; Label = $l }); $gezien[[string]$c.Mp4] = $true
         }
     }
@@ -2926,7 +2926,7 @@ function Refresh-List {
             elseif ([datetime]$c.Toegevoegd -gt [datetime]::MinValue) { [void]$it.SubItems.Add(([datetime]$c.Toegevoegd).ToString('d MMM HH:mm', $nl)) }
             else { [void]$it.SubItems.Add('') }
             $t = [string]$c.Title
-            if ($c.MuziekNodig) { $t = '(muziek nodig) ' + $t } elseif ($c.Probleem -and -not $c.Gepost -and -not ($cmbBeeld.SelectedIndex -eq 4 -and [string]$c.Probleem -match 'goedkeuring|gevraagd bij het keuren')) { $t = '(' + $c.Probleem + ') ' + $t } elseif ($c.Zwak -and -not $c.Gepost) { $t = '(zwak) ' + $t }
+            if ($c.MuziekNodig) { $t = '(muziek nodig) ' + $t } elseif ($c.Probleem -and -not $c.Gepost -and -not ($cmbBeeld.SelectedIndex -eq 4 -and [string]$c.Probleem -match 'goedkeuring|gevraagd bij het keuren')) { $t = '(' + $c.Probleem + ') ' + $t } elseif ($c.Test -eq 'loopt') { $t = '(wordt getest) ' + $t } elseif ($c.Test -eq 'goed') { $t = '(test geslaagd) ' + $t } elseif ($c.Test -eq 'af') { $t = '(test: te weinig views) ' + $t } elseif ($c.Zwak -and -not $c.Gepost) { $t = '(zwak) ' + $t }
             [void]$it.SubItems.Add($t)
             [void]$it.SubItems.Add($(if ($c.Score -ge 0) { [string]$c.Score } else { '-' }))
             foreach ($v in @($c.Gepost, $c.TikTok, $c.Instagram)) { [void]$it.SubItems.Add($(if ($v) { $VINK } else { '-' })) }
@@ -2945,7 +2945,7 @@ function Refresh-List {
         $tk = @($script:All | Where-Object { Is-TeKeuren $_ }).Count; if ($tk) { $lTellers.Text += ('   {0} te keuren' -f $tk) }
         $taak = Get-AutoTask
         if ($taak -and $script:Cfg.AutoGepauzeerd) { $knopAuto.Text = 'Automatisch: op pauze' }
-        elseif ($taak) { $knopAuto.Text = 'Automatisch: aan (' + $(if (Test-InstaAuto) { 'YouTube + Instagram' } else { 'YouTube' }) + ')' }
+        elseif ($taak) { $knopAuto.Text = 'Automatisch: aan (' + $(if (Test-EerstTesten) { 'eerst testen' } elseif (Test-InstaAuto) { 'YouTube + Instagram' } else { 'YouTube' }) + ')' }
         else { $knopAuto.Text = 'Automatisch posten: uit' }
         $miTt.Text = $(if (Test-TikTokGekoppeld) { 'TikTok' } else { 'TikTok klaarzetten (zelf uploaden)' })
         $miIg.Enabled = (Test-InstaGekoppeld)
@@ -3089,7 +3089,7 @@ function Toon-Platforms {
     try {
         $st = Get-State $c.Key
         $yt = $(if ([string]$st.youtube) { $VINK + ' staat erop' } else { 'nog niet' })
-        $ig = $(if ([string]$st.instagram) { $VINK + ' staat erop' } elseif (Test-InstaGekoppeld) { 'nog niet' } else { 'niet gekoppeld' })
+        $ig = $(if ([string]$st.instagram) { $VINK + ' staat erop' + $(if ($c.Test) { ', ' + (Get-TestTekst $c) } else { '' }) } elseif (Test-InstaGekoppeld) { 'nog niet' } else { 'niet gekoppeld' })
         $tt = $(if ($st.tiktok) { $VINK + ' staat erop' } elseif ([string]$st.ttId) { 'verstuurd, nog niet bevestigd' } elseif (Test-TikTokGekoppeld) { $(if ([bool](Get-Koppeling $TikTokFile).Goedgekeurd) { 'nog niet' } else { 'nog niet (app nog niet goedgekeurd: alleen "Alleen ik")' }) } else { 'nog niet (zelf uploaden)' })
         $lPlatform.Text = ('YouTube:  {0}' -f $yt) + "`r`n" + ('Instagram:  {0}' -f $ig) + "`r`n" + ('TikTok:  {0}' -f $tt)
         $miTtKlaar.Available = -not $st.tiktok
@@ -3105,6 +3105,9 @@ $script:miAutoIg = New-Object System.Windows.Forms.ToolStripMenuItem('Ook op Ins
 $miAutoIg.CheckOnClick = $true; $miAutoIg.ForeColor = $cTekst
 $miAutoIg.Add_Click({ Poster-Doe { Set-InstaAuto ([bool]$miAutoIg.Checked); Refresh-List } })
 [void]$menuAuto.Items.Add($miAutoIg)
+# Nieuwe clips eerst alleen op Instagram; de beste gaan na 3 dagen naar YouTube.
+$script:miAutoTest = $menuAuto.Items.Add('Eerst testen op Instagram')
+$miAutoTest.Add_Click({ Poster-Doe { Set-EerstTesten (-not [bool]$script:Cfg.EerstTesten); Refresh-List } })
 $script:miAutoTt = $menuAuto.Items.Add('TikTok: kan niet automatisch (regel van TikTok)')
 $miAutoTt.Enabled = $false
 [void]$menuAuto.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator))
@@ -3119,6 +3122,8 @@ function Toon-AutoMenu {
         $miAutoIg.Enabled = (Test-InstaGekoppeld)
         $miAutoIg.Checked = (Test-InstaAuto)
         $miAutoIg.Text = $(if (Test-InstaGekoppeld) { 'Ook op Instagram' } else { 'Ook op Instagram (eerst koppelen)' })
+        $miAutoTest.Enabled = (Test-InstaAuto)
+        $miAutoTest.Text = ('Eerst testen op Instagram: ' + $(if (Test-EerstTesten) { 'aan' } else { 'uit' }))
     } catch { }
     $menuAuto.Show($knopAuto, 0, $knopAuto.Height)
 }

@@ -641,6 +641,18 @@ try {
     $c0 = & $kies 0
     if (-not ($knopGoed.Visible -and $knopAf.Visible -and $knopAanpassen.Visible) -or $knopGoed.Parent -ne $rijClip) { throw 'Goedkeuren, Afkeuren of Aanpassen staat niet bij de gekozen clip' }
     if ($lPStatus.Text -notmatch 'Keuring: wacht op je keuze') { $script:klikFouten.Add('Posten: de keurstand staat niet onder de knoppen: ' + $lPStatus.Text) }
+    # Eerst testen op Instagram (1.28): het menu en de labels in de lijst.
+    $echtIg = ${function:Test-InstaAuto}
+    try {
+        function script:Test-InstaAuto { return $true }
+        $oudTest = [bool]$script:Cfg.EerstTesten; $script:Cfg.EerstTesten = $true
+        Toon-AutoMenu; [System.Windows.Forms.Application]::DoEvents(); $mt1 = $miAutoTest.Text; $me1 = $miAutoTest.Enabled; $menuAuto.Close()
+        $miAutoTest.PerformClick(); [System.Windows.Forms.Application]::DoEvents()
+        Toon-AutoMenu; [System.Windows.Forms.Application]::DoEvents(); $mt2 = $miAutoTest.Text; $menuAuto.Close()
+        if ($mt1 -notmatch ': aan$' -or -not $me1 -or $mt2 -notmatch ': uit$') { $script:klikFouten.Add(('Automatisch posten > Eerst testen op Instagram schakelt niet ("{0}", daarna "{1}")' -f $mt1, $mt2)) }
+        else { $script:klikRegels.Add('KLIK ok    Automatisch posten > Eerst testen op Instagram: aan en uit') }
+    } finally { Set-Item function:script:Test-InstaAuto $echtIg; Set-EerstTesten $oudTest; Refresh-List; [System.Windows.Forms.Application]::DoEvents() }
+    $c0 = & $kies 0
     # Het opmerkingveld (1.27): leeg bij elke clip, blijft staan als de lijst ververst, en gaat mee met de knop.
     if (-not $tbOpm.Visible -or -not $lOpm.Visible -or $tbOpm.Text -ne '' -or $tbOpm.Width -lt 200 -or $tbOpm.Right -gt $kClip.ClientSize.Width) { $script:klikFouten.Add(('Posten: het vak "Wat kan beter?" staat niet goed bij de gekozen clip (zichtbaar {0}, breedte {1})' -f $tbOpm.Visible, $tbOpm.Width)) }
     if ($pClip.Height -lt 64) { $script:klikFouten.Add('Posten: het opmerkingveld duwt de titel uit beeld (nog ' + $pClip.Height + ' hoog)') } else { $script:klikRegels.Add('KEUREN     titelvak naast het opmerkingveld: ' + $pClip.Height + ' hoog') }

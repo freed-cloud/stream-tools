@@ -2265,6 +2265,12 @@ try {
     $o = Ig 'ig-toch'; Check ($o -eq 'OK|1801|https://www.instagram.com/reel/abc/' -and (Up-Stand 'ig-toch').online -eq 1) "Instagram: geen antwoord maar Reel staat er wel: telt als gelukt, met het goede nummer ($o)"
     $o = Ig 'ig-toch-zonder'; Check ($o -eq 'OK|geplaatst|') "Instagram: Reel staat er, nummer niet gevonden ($o)"
     $o = Ig 'ig-nee'; Check ($o -like 'FOUT|publiceren:*' -and (Up-Stand 'ig-nee').online -eq 0) "Instagram: echt niet geplaatst: mislukt ($o)"
+    function IgP([string]$scenario) { return [string](& $InstaJob 'token' '77' $upVid 'Lachen!' $true 'v25.0' ($upUrl + '/' + $scenario) 0 '' $true | Select-Object -Last 1) }
+    $o = IgP 'ig-proef'; $s = Up-Stand 'ig-proef'
+    Check ($o -eq 'OK|1799|https://www.instagram.com/reel/abc/|proef' -and ($s.proef | ConvertFrom-Json).graduation_strategy -eq 'SS_PERFORMANCE' -and -not $s.feed) "Instagram: als proefreel ($o)"
+    $o = IgP 'ig-geenproef'; $s = Up-Stand 'ig-geenproef'
+    Check ($o -eq 'OK|1799|https://www.instagram.com/reel/abc/' -and $s.containers -eq 2 -and $s.online -eq 1 -and $s.feed -eq 'true') "Instagram: proefreel mag niet, dan een gewone Reel ($o)"
+    Remove-Item function:IgP
     # De pc valt uit tijdens het plaatsen, of het internet blijft weg: de volgende keer eerst kijken of de Reel er al staat.
     $igBz = Join-Path (Join-Path $upMap 'uploads') 'x-insta.json'
     function IgL([string]$scenario, [string]$tekst = "Lachen!`n#arma é", [string]$account = '77') { return [string](& $InstaJob 'token' $account $upVid $tekst $true 'v25.0' ($upUrl + '/' + $scenario) 0 $igBz | Select-Object -Last 1) }
@@ -3496,6 +3502,85 @@ $rtUit = & $rtPs -NoProfile -ExecutionPolicy Bypass -File $src -Bewaak 2>&1 | Ou
 Check ($LASTEXITCODE -eq 0 -and $rtUit -notmatch 'ging iets mis') "ClipPoster.ps1 -Bewaak loopt zonder fout af $rtUit"
 $chBron = Get-Content -Raw -LiteralPath (Join-Path $repo 'Kliplab/app/clip-hulp.ps1')
 Check ($chBron -match 'try \{ Volg-Stilstand \}' -and $chBron -match '-File "\{0\}" -Bewaak') 'de clip-hulp kijkt elk uur of het posten stilstaat'
+
+"=================== Eerst testen op Instagram ==================="
+$env:CLIPPOSTER_TESTROOT = New-TestRoot 'clipposter-test-proef'
+. $src -GeenVenster
+$script:prInsta = @(); $script:prYt = @(); $script:prViews = @{}; $script:prVolgers = 14; $script:prPhone = @(); $script:prProef = @(); $script:prToken = 'nep'
+function Send-Phone([string]$t, [string]$m, [string]$p = 'default') { $script:prPhone += ($t + ': ' + $m) }
+function Test-InstaGekoppeld { $true }
+function Get-InstaToken { $script:prToken }
+function Get-AccessToken { 'nep' }
+function Test-FileReady([string]$p) { $true }
+function Find-Ffmpeg { $null }
+function Update-CijfersWekelijks { }
+function Get-InstaReelCijfers([string]$t, [string]$b, [string]$id) {
+    if (-not $script:prViews.ContainsKey($id)) { throw 'Unsupported get request. Object does not exist' }
+    if ($script:prViews[$id] -lt 0) { throw 'time-out' }
+    return @{ Views = $script:prViews[$id]; KijkSec = 5.0; Delen = 0 }
+}
+function Invoke-RestMethod { param($Uri, $Body, $TimeoutSec, $Method, $Headers, $ContentType) return [pscustomobject]@{ followers_count = $script:prVolgers } }
+$prIgJob = $InstaJob; $prYtJob = $UploadJob; $script:prIgFout = $false
+$InstaJob = { param($token, $igId, $path, $caption, $feed, $versie, $basis, $tel, $bezig, $proef) if ($script:prIgFout) { return 'FOUT|time-out' }; $script:prInsta += $path; $script:prProef += [bool]$proef; 'OK|{0}|https://x/{1}' -f (5000 + $script:prInsta.Count), $(if ($proef) { '|proef' } else { '' }) }
+$UploadJob = { param($token, $path) $script:prYt += $path; 'OK|yt{0}|public|UC0EU7Am-oiUnpg_yv9FHJkQ|Kanaal' -f $script:prYt.Count }
+function Oud([int]$uren) { return (Get-Date).AddHours(-$uren).ToString('yyyy-MM-dd HH:mm') }
+Save-Json $InstaFile ([pscustomobject]@{ IgId = '1'; IgNaam = 'test'; Auto = $true })
+Check (Test-EerstTesten) 'staat aan als automatisch posten ook naar Instagram gaat'
+Check ((Get-TestGrens @(80, 231, 140, 169, 246, 333, 161, 150, 160, 209, 142, 178)) -eq 209 -and (Get-TestGrens @(1, 2, 3, 4)) -eq 0 -and (Get-TestGrens @(0, 0, 0, 0, 0)) -eq 1) 'beste derde deel van je eigen Reels; te weinig gemeten: geen grens; 0 weergaven is nooit geslaagd'
+# Nog geen Reels gemeten: posten zoals altijd.
+Invoke-AutoPost
+Check ($script:prYt.Count -eq 1 -and $script:prInsta.Count -eq 1 -and $script:prYt[0] -eq $script:prInsta[0]) 'nog te weinig gemeten: YouTube en Instagram tegelijk'
+# Zes oudere Reels: die worden gemeten, daarna begint het testen.
+Reload-State; foreach ($i in 1..6) { $s = Get-State "oud$i"; $s.youtube = "o$i"; $s.instagram = "90$i"; $s.datum = Oud (100 + $i); Set-Prop $s 'instaDatum' (Oud (100 + $i)); $script:prViews["90$i"] = 100 * $i }; Save-Status
+$prVoor = [int]$script:Cfg.SindsExtra; $prQ = @(Get-Queue @(Get-AllClips)); $prA = $prQ[0]
+Invoke-AutoPost; Reload-State
+Check ($script:prInsta.Count -eq 2 -and $script:prYt.Count -eq 1 -and -not $script:prProef[-1]) 'testen: nieuwe clip alleen naar Instagram, niet naar YouTube; met 14 volgers een gewone Reel'
+$prK1 = @($script:Done.Keys | Where-Object { [string]$script:Done[$_].instagram -eq '5002' })[0]
+$prAll = @(Get-AllClips); $prC = @($prAll | Where-Object Key -eq $prK1)[0]
+Check ($prC.Test -eq 'loopt' -and @(Get-Queue $prAll).Key -notcontains $prK1 -and (Get-TestTekst $prC) -match 'test loopt') 'test loopt: wacht, en komt niet nog een keer aan de beurt'
+Check ([int](Get-State $prK1).testNodig -eq 0 -and (Get-Content -Raw -LiteralPath $LogFile) -match 'Dit is een test') 'melding zegt dat het een test is'
+Check ((Get-AutoPlatforms) -match 'eerst testen') 'knop zegt dat er eerst getest wordt'
+Check (@(Get-Queue @(Get-AllClips))[0].Game -ne $prC.Game) 'games blijven om en om, ook als alleen Instagram aan de beurt was'
+# Vanaf 200 volgers als proefreel.
+$script:prVolgers = 200; Invoke-AutoPost; Reload-State
+$prK2 = @($script:Done.Keys | Where-Object { [string]$script:Done[$_].instagram -eq '5003' })[0]
+Check ($script:prProef[-1] -and (Get-State $prK2).proef -eq $true) 'vanaf 200 volgers: als proefreel'
+# Na 3 dagen: de een doet het goed, de ander niet.
+(Get-State $prK1).instaDatum = Oud 73; (Get-State $prK2).instaDatum = Oud 73; Save-Status
+$script:prViews['5002'] = 120; $script:prViews['5003'] = 900; $script:prPhone = @()
+Invoke-AutoPost; Reload-State
+Check ((Get-State $prK2).test -eq 'goed' -and [string](Get-State $prK2).youtube -eq 'yt2' -and $script:prYt.Count -eq 2) 'goede test: gaat naar YouTube'
+Check ($script:prInsta.Count -eq 4) 'dezelfde beurt gaat ook de volgende test naar Instagram, en de geteste clip niet nog een keer'
+Check (@($script:prPhone -match 'test geslaagd.*900 weergaven.*Delen met iedereen').Count -eq 1) 'melding op de telefoon, met uitleg bij een proefreel'
+$prAll = @(Get-AllClips); $prC = @($prAll | Where-Object Key -eq $prK1)[0]
+Check ($prC.Test -eq 'af' -and $prC.Zwak -and $prC.ZwakReden -match '120 weergaven, nodig waren er 500' -and @(Get-Queue $prAll).Key -notcontains $prK1) "zwakke test: gaat niet vanzelf verder ($($prC.ZwakReden))"
+Check (@((Get-Checks $prAll) -match 'zwakke clips').Count -eq 0) 'telt niet als clip met een lage viraal-score'
+# Geen uitslag: na 7 dagen gewoon door; Reel weggehaald: niet verder.
+$prK3 = @($script:Done.Keys | Where-Object { [string]$script:Done[$_].instagram -eq '5004' })[0]
+$s = Get-State $prK3
+$s.instaDatum = Oud 100; $script:prViews['5004'] = -1; Update-TestUitslagen
+Check ((Get-TestStand (Get-State $prK3)) -eq 'loopt' -and $null -eq (Get-State $prK3).testViews) 'storing bij het meten: later nog een keer'
+Reload-State; (Get-State $prK3).instaDatum = Oud 170; Save-Status
+Check ((Get-TestStand (Get-State $prK3)) -eq 'onbekend' -and @(Get-Queue @(Get-AllClips))[0].Key -eq $prK3) 'na 7 dagen geen cijfers: gaat gewoon door'
+Reload-State; (Get-State $prK3).instaDatum = Oud 100; Save-Status; $script:prViews.Remove('5004'); Update-TestUitslagen
+Check ((Get-TestStand (Get-State $prK3)) -eq 'af' -and (Get-TestTekst ([pscustomobject]@{ Key = $prK3; Test = 'af' })) -match 'niet meer op Instagram') 'Reel zelf weggehaald: niet alsnog naar YouTube'
+# Instagram doet het niet: na 3 keer zonder test naar YouTube.
+$script:prIgFout = $true; $prN = $script:prYt.Count; $prQ = @(Get-Queue @(Get-AllClips))
+if ($prQ.Count) {
+    Reload-State; Set-Prop (Get-State $prQ[0].Key) 'instaPogingen' 2; Save-Status; $prX = $prQ[0].Key
+    Send-InstaAuto $prQ[0] (Get-Koppeling $InstaFile) $true
+    Check ((Get-TestStand (Get-State $prX)) -eq 'onbekend' -and @($script:prPhone -match 'zonder test naar YouTube').Count -eq 1) 'Instagram lukt 3 keer niet: clip gaat door zonder test'
+    $script:prToken = ''; Invoke-AutoPost; Reload-State
+    Check ([string](Get-State $prX).youtube -and $script:prYt.Count -eq $prN + 1) 'Instagram niet gekoppeld: YouTube gaat gewoon door'
+    $script:prToken = 'nep'
+} else { Check $false 'testmap heeft te weinig clips voor de laatste controle' }
+# Uitzetten.
+Set-EerstTesten $false
+Check (-not (Test-EerstTesten) -and @(Get-Queue @(Get-AllClips)).Key -contains $prK1) 'uitgezet: alles gaat weer gewoon in de wachtrij'
+Set-EerstTesten $true; $script:Cfg.Onderwerp = 'nieuws'
+Check (-not (Test-EerstTesten)) 'nieuws wacht geen 3 dagen op een test'
+$InstaJob = $prIgJob; $UploadJob = $prYtJob
+Remove-Item function:Invoke-RestMethod
 
 ""
 if ($script:fails) { "MISLUKT: $script:fails test(s)"; exit 1 } else { 'ALLE TESTS GESLAAGD'; exit 0 }

@@ -220,6 +220,9 @@ $DefaultCfg = [pscustomobject]@{
     # Viraal-score (Kliplab zet die bij het maken van een staande clip): clips onder deze score gaan niet
     # vanzelf online, maar staan bij Overgeslagen en kunnen met de hand. 0 = alles posten.
     MinScore      = 30
+    # Eerst testen: een nieuwe clip gaat eerst alleen naar Instagram, en pas naar YouTube als hij het daar goed doet
+    # (zie "eerst testen op Instagram"). Werkt alleen als automatisch posten ook naar Instagram gaat.
+    EerstTesten   = $true
     # Volgorde per game: false = de nieuwste stream eerst (sinds 1.24), true = de oudste clip eerst.
     OudsteEerst   = $false
     # Laten twee clips (bijna) hetzelfde moment zien, dan gaat alleen de sterkste vanzelf online. false = allebei.
@@ -545,7 +548,7 @@ function Save-Status {
 function Get-State([string]$key) {
     if (-not $script:Done.ContainsKey($key)) { $script:Done[$key] = [pscustomobject]@{ youtube = ''; kanaal = ''; tiktok = $false; datum = ''; verkeerd = ''; fouten = 0 } }
     $s = $script:Done[$key]
-    foreach ($n in 'youtube', 'kanaal', 'tiktok', 'datum', 'verkeerd', 'fouten', 'muziekFouten', 'instagram', 'twitch', 'twitchFouten', 'instaPogingen', 'storingen') {
+    foreach ($n in 'youtube', 'kanaal', 'tiktok', 'datum', 'verkeerd', 'fouten', 'muziekFouten', 'instagram', 'twitch', 'twitchFouten', 'instaPogingen', 'storingen', 'test') {
         if (-not ($s.PSObject.Properties.Name -contains $n)) { Set-Prop $s $n $(if ($n -eq 'tiktok') { $false } elseif ($n -like '*outen' -or $n -in 'instaPogingen', 'storingen') { 0 } else { '' }) }
     }
     return $s
@@ -833,6 +836,8 @@ function New-Clip {
         Tot = $null; Reclame = $false; ReclameRegel = $null; Merk = ''; Toegevoegd = [datetime]::MinValue
         # Wanneer het moment echt gebeurde (UTC, uit info.json), en of je de clip zelf hebt goed- of afgekeurd (zie Set-Overlap).
         Van = $null; Einde = $null; Goed = $false; Afgekeurd = $false
+        # Test op Instagram: '' (nog niet getest), 'loopt', 'goed', 'af' of 'onbekend' (geen uitslag: gaat gewoon door).
+        Test = ''; TestViews = 0
     }
 }
 
@@ -986,6 +991,7 @@ function Get-AllClips {
     $profiel = Get-KanaalProfiel
     $tel = Telefoon-Lees $script:TelefoonMap
     $prive = Prive-Lees $script:TelefoonMap
+    $testen = Test-EerstTesten
     foreach ($c in $list) {
         $s = Get-State $c.Key
         $c.YouTubeId = [string]$s.youtube
@@ -1021,6 +1027,11 @@ function Get-AllClips {
         }
         if ($prive.Aan) { Set-Prive $c $prive $tel }
         Set-KanaalRegels $c $profiel
+        if ($testen -and -not $c.Gepost) {
+            $c.Test = Get-TestStand $s
+            if ($c.Test) { $c.TestViews = [int]$s.testViews }
+            if ($c.Test -eq 'af') { $c.Zwak = $true; $c.ZwakReden = Get-TestTekst $c }
+        }
     }
     if ([bool]$script:Cfg.OverlapOverslaan) { Set-Overlap $list }
     return $list.ToArray()
@@ -1068,15 +1079,15 @@ function Get-OverlapDeel($a, $b) {
 # dan wat je zelf goedkeurde, dan de hoogste score. De andere staat bij Overgeslagen met de reden; er wordt niets
 # weggegooid. Een clip die je zelf goedkeurt gaat altijd door. Clips die zelf niet online gaan, houden niets tegen.
 function Set-Overlap($clips) {
-    $rij = @($clips | Where-Object { $_.Van -and $_.Einde -and ($_.Gepost -or (-not $_.Probleem -and -not $_.Zwak -and -not $_.MuziekNodig)) } |
-        Sort-Object @{ Expression = { [int][bool]$_.Gepost }; Descending = $true }, @{ Expression = { [int][bool]$_.Goed }; Descending = $true }, @{ Expression = { [int]$_.Score }; Descending = $true }, Key)
+    $rij = @($clips | Where-Object { $_.Van -and $_.Einde -and ($_.Gepost -or $_.Test -in 'loopt', 'goed' -or (-not $_.Probleem -and -not $_.Zwak -and -not $_.MuziekNodig)) } |
+        Sort-Object @{ Expression = { [int]($_.Gepost -or $_.Test -in 'loopt', 'goed') }; Descending = $true }, @{ Expression = { [int][bool]$_.Goed }; Descending = $true }, @{ Expression = { [int]$_.Score }; Descending = $true }, Key)
     $blijft = New-Object System.Collections.Generic.List[object]
     foreach ($c in $rij) {
-        if (-not $c.Gepost -and -not $c.Goed) {
+        if (-not $c.Gepost -and -not $c.Goed -and $c.Test -notin 'loopt', 'goed') {
             $w = $null
             foreach ($b in $blijft) { if ((Get-OverlapDeel $c $b) -ge 0.3) { $w = $b; break } }
             if ($w) {
-                $c.Probleem = ('zelfde moment als "{0}" ({1}), die {2}' -f $w.Title, $w.Key, $(if ($w.Gepost) { 'al online staat' } elseif ($w.Goed) { 'je hebt goedgekeurd' } else { 'even sterk of sterker is' }))
+                $c.Probleem = ('zelfde moment als "{0}" ({1}), die {2}' -f $w.Title, $w.Key, $(if ($w.Gepost -or $w.Test) { 'al online staat' } elseif ($w.Goed) { 'je hebt goedgekeurd' } else { 'even sterk of sterker is' }))
                 continue
             }
         }
@@ -1155,6 +1166,122 @@ function Invoke-Stilstand([datetime]$nu = (Get-Date)) {
     return $st
 }
 
+# ---------------------------------------------------------------- eerst testen op Instagram
+# Een nieuwe clip gaat eerst alleen naar Instagram. Na $TestUren uur telt Kliplab de weergaven en vergelijkt die met je
+# laatste $TestVergelijk Reels. Zit de clip bij het beste derde deel, dan gaat hij ook naar YouTube (en daarna naar de
+# lijst voor TikTok). De rest gaat niet vanzelf verder. Vergelijken met je eigen Reels werkt voor een klein en een groot
+# account. Zijn er nog geen $TestNodig Reels gemeten, dan post Kliplab zoals altijd: YouTube en Instagram tegelijk.
+$TestUren = 72
+$TestMaxDagen = 7        # daarna nog geen cijfers: de clip gaat gewoon door, zodat een storing niets voorgoed tegenhoudt
+$TestNodig = 5
+$TestVergelijk = 20
+$ProefVolgers = 200      # vanaf zoveel volgers laat Instagram proefreels toe (alleen te zien voor wie je nog niet volgt)
+# Alleen voor clips uit streams en lange video's. Niet bij nieuws en bij clips met een einddatum: die zijn na 3 dagen verouderd.
+function Test-EerstTesten {
+    if (-not $script:Cfg.EerstTesten -or -not (Test-InstaAuto)) { return $false }
+    $p = Get-KanaalProfiel
+    return [bool]($p.Clips -and -not $p.NieuwsteEerst -and -not $p.DatumBelangrijk)
+}
+function Set-EerstTesten([bool]$aan) {
+    Reload-Cfg; Set-Prop $script:Cfg 'EerstTesten' $aan; Save-Cfg
+    Write-Log ('Eerst testen op Instagram: ' + $(if ($aan) { 'aan' } else { 'uit' }))
+}
+# Hoeveel uur staat de Reel online? -1 = onbekend.
+function Get-ReelUren($s, [datetime]$nu = (Get-Date)) {
+    $t = [string]$s.instaDatum; if (-not $t) { $t = [string]$s.datum }
+    $d = [datetime]::MinValue
+    if (-not [datetime]::TryParseExact($t, 'yyyy-MM-dd HH:mm', [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::None, [ref]$d)) { return -1.0 }
+    return ($nu - $d).TotalHours
+}
+# Hoe staat het met de test van een clip die nog niet op YouTube staat? (Zie New-Clip voor de uitkomsten.)
+function Get-TestStand($s, [datetime]$nu = (Get-Date)) {
+    $ig = [string]$s.instagram
+    if (-not $ig) { return $(if ([int]$s.instaPogingen -ge $script:InstaMaxPogingen) { 'onbekend' } else { '' }) }
+    if ([string]$s.test -in 'goed', 'af') { return [string]$s.test }
+    if ($null -ne $s.testViews -and [int]$s.testViews -lt 0) { return 'af' }     # de Reel is van Instagram gehaald
+    if ($ig -notmatch '^\d+$') { return 'onbekend' }                             # het nummer van de Reel is niet bekend
+    $uren = Get-ReelUren $s $nu
+    if ($uren -lt 0 -or $uren -gt 24 * $TestMaxDagen) { return 'onbekend' }
+    return 'loopt'
+}
+function Get-TestTekst($c) {
+    $s = Get-State $c.Key
+    switch ([string]$c.Test) {
+        'loopt' { return ('test loopt, uitslag 3 dagen na het plaatsen ({0})' -f [string]$s.instaDatum) }
+        'goed'  { return ('test geslaagd met {0} weergaven' -f [int]$s.testViews) }
+        'af'    { return $(if ($null -ne $s.testViews -and [int]$s.testViews -lt 0) { 'de Reel staat niet meer op Instagram' } else { 'test op Instagram: {0} weergaven, nodig waren er {1}' -f [int]$s.testViews, [int]$s.testNodig }) }
+        'onbekend' { return 'test zonder uitslag, gaat gewoon door' }
+    }
+    return ''
+}
+# De gemeten weergaven van de laatste Reels, nieuwste eerst.
+function Get-TestMetingen {
+    return @($script:Done.Values | Where-Object { [string]$_.instagram -match '^\d+$' -and $null -ne $_.testViews -and [int]$_.testViews -ge 0 } |
+        Sort-Object { $d = [string]$_.instaDatum; if (-not $d) { $d = [string]$_.datum }; $d } -Descending |
+        Select-Object -First $TestVergelijk | ForEach-Object { [int]$_.testViews })
+}
+# Vanaf hoeveel weergaven hoort een clip bij het beste derde deel? 0 = nog te weinig gemeten.
+function Get-TestGrens($metingen) {
+    $m = @(@($metingen) | Sort-Object -Descending)
+    if ($m.Count -lt $TestNodig) { return 0 }
+    return [math]::Max(1, [int]$m[[int][math]::Ceiling($m.Count / 3.0) - 1])
+}
+# Haalt de weergaven op van Reels die lang genoeg online staan en beslist welke tests geslaagd zijn. Elke Reel wordt een
+# keer gemeten, ook de Reels van voor deze functie: daar vergelijkt Kliplab mee.
+function Update-TestUitslagen([datetime]$nu = (Get-Date)) {
+    $token = Get-InstaToken; if (-not $token) { return }
+    $basis = Get-InstaBasis (Get-Koppeling $InstaFile)
+    Reload-State
+    $open = @($script:Done.Keys | Where-Object { $s = $script:Done[$_]; [string]$s.instagram -match '^\d+$' -and $null -eq $s.testViews -and (Get-ReelUren $s $nu) -ge $TestUren } |
+        Sort-Object @{ Expression = { [int][bool][string]$script:Done[$_].youtube } }, @{ Expression = { Get-ReelUren $script:Done[$_] $nu } } | Select-Object -First $TestVergelijk)
+    $uit = @{}; $mis = 0
+    foreach ($k in $open) {
+        try { $uit[$k] = [int](Get-InstaReelCijfers $token $basis ([string]$script:Done[$k].instagram)).Views; $mis = 0 }
+        catch {
+            $f = [string]$_.ErrorDetails.Message + ' ' + $_.Exception.Message
+            if ($f -match 'does not exist') { $uit[$k] = -1; continue }
+            $mis++; $uitleg = Get-InstaUitleg $f
+            Write-Log ('Test op Instagram: cijfers ophalen ' + $uitleg)
+            if ($mis -ge 3 -or $uitleg -like 'nog geen toestemming*') { break }
+        }
+    }
+    if ($uit.Count) { Reload-State; foreach ($k in $uit.Keys) { Set-Prop (Get-State $k) 'testViews' $uit[$k] }; Save-Status }
+    $grens = Get-TestGrens (Get-TestMetingen)
+    if (-not $grens) { return }
+    $meld = @()
+    foreach ($k in @($script:Done.Keys)) {
+        $s = $script:Done[$k]
+        if ([string]$s.youtube -or [string]$s.test -or $null -eq $s.testViews -or [int]$s.testViews -lt 0) { continue }
+        $goed = ([int]$s.testViews -ge $grens)
+        Set-Prop $s 'test' $(if ($goed) { 'goed' } else { 'af' }); Set-Prop $s 'testNodig' $grens
+        $meld += @{ Key = $k; Goed = $goed; Views = [int]$s.testViews; Proef = [bool]$s.proef }
+    }
+    if (-not $meld.Count) { return }
+    Save-Status
+    foreach ($m in $meld) { Write-Log ('Test op Instagram: {0} haalde {1} weergaven (nodig: {2}), {3}.' -f $m.Key, $m.Views, $grens, $(if ($m.Goed) { 'gaat door naar YouTube' } else { 'gaat niet verder' })) }
+    $g = @($meld | Where-Object { $_.Goed })
+    if ($g.Count) {
+        $tekst = ('{0} van de {1} clips deden het goed op Instagram ({2} weergaven) en gaan nu ook naar YouTube.' -f $g.Count, $meld.Count, (@($g | ForEach-Object { $_.Views }) -join ', '))
+        if (@($g | Where-Object { $_.Proef }).Count) { $tekst += ' Staat een proefreel nog niet op je profiel? Tik in Instagram op Delen met iedereen.' }
+        Send-Phone ($Merk + ': test geslaagd') $tekst 'low'
+    }
+}
+# Mag dit account proefreels plaatsen? Lukt het opvragen niet, dan een gewone Reel.
+function Test-ProefReels([string]$token, $ki) {
+    try {
+        $r = Invoke-RestMethod -TimeoutSec 30 -Uri ((Get-InstaBasis $ki) + '/' + $MetaVersie + '/' + [string]$ki.IgId) -Body @{ fields = 'followers_count'; access_token = $token }
+        return ([int]$r.followers_count -ge $ProefVolgers)
+    } catch { Write-Log ('Instagram: aantal volgers opvragen lukte niet: ' + $_.Exception.Message); return $false }
+}
+# De volgende nieuwe clip als test op Instagram zetten.
+function Invoke-TestBeurt($q, $ki) {
+    if (-not @($q).Count) { return }
+    $c = Select-Volgende $q (Get-Date)
+    if (-not (Test-FileReady $c.Mp4)) { Write-Log ('Clip wordt nog gekopieerd of is in gebruik, deze beurt overgeslagen: ' + (Split-Path $c.Mp4 -Leaf)); return }
+    Write-Log ('Eerst testen op Instagram: uploaden [{0}] {1}' -f $c.Game, $c.Title)
+    Send-InstaAuto $c $ki $true
+}
+
 # De regels van de soort kanaal op een clip toepassen. Harde regels: de clip gaat niet vanzelf online en staat
 # bij Overgeslagen met de reden erbij (met de hand posten kan nog, na een vraag).
 function Set-KanaalRegels($c, $p) {
@@ -1212,7 +1339,13 @@ function Sort-PerGame($clips) {
 
 # De wachtrij voor YouTube: per game de nieuwste stream eerst (Sort-PerGame), om en om volgens de rotatie.
 # Nieuws: de nieuwste video eerst (nieuws veroudert snel). Evenementen en vacatures: de eerste datum eerst.
+# Clips die op Instagram getest zijn en door mogen gaan voor, de beste eerst. Clips waarvan de test loopt wachten.
 function Get-Queue($all) {
+    if (@($all | Where-Object { $_.Test }).Count) {
+        $door = @($all | Where-Object { $_.Test -in 'goed', 'onbekend' -and -not $_.Gepost -and -not $_.Probleem -and -not $_.MuziekNodig -and -not $_.Zwak } |
+            Sort-Object @{ Expression = { [int]$_.TestViews }; Descending = $true }, @{ Expression = { Get-SortKey $_ } })
+        return @($door) + @(Get-Queue @($all | Where-Object { -not $_.Test }))
+    }
     $ok = @($all | Where-Object { -not $_.Gepost -and -not $_.Probleem -and -not $_.MuziekNodig -and -not $_.Zwak })
     $p = Get-KanaalProfiel
     if ($p.NieuwsteEerst) {
@@ -1315,7 +1448,7 @@ function Get-Checks($all) {
     foreach ($l in @(Get-LosseBestanden $SocialsDir $GepostDir)) { $msgs.Add($l) }
     $m = @($all | Where-Object { $_.MuziekNodig -and -not $_.Gepost })
     if ($m.Count) { $msgs.Add(('{0} clips van een stream met slecht geluid worden overgeslagen tot er muziek onder zit (Clips > Hele wachtrij > Muziek onder clips zetten).' -f $m.Count)) }
-    $zw = @($all | Where-Object { $_.Zwak -and -not $_.Gepost -and -not $_.Probleem })
+    $zw = @($all | Where-Object { $_.Zwak -and -not $_.Test -and -not $_.Gepost -and -not $_.Probleem })
     if ($zw.Count) {
         $waarom = (@($zw | Where-Object { $_.ZwakReden } | Group-Object ZwakReden | Sort-Object Count -Descending | ForEach-Object { '{0} keer {1}' -f $_.Count, $_.Name }) -join ', ')
         if ($waarom) { $waarom = ' Waarom: ' + $waarom + '.' }
@@ -2071,10 +2204,12 @@ function Get-InstaBasis($k) { if ($k -and [string]$k.Soort -eq 'instagram') { re
 
 # Upload naar Instagram als Reel (achtergrondtaak): container maken, bestand uploaden, wachten tot Instagram
 # klaar is met verwerken, publiceren. Geeft OK|media-id|link of FOUT|melding.
+# $proef = als proefreel (eerst alleen voor wie je nog niet volgt; doet hij het goed, dan deelt Instagram hem zelf met je
+# volgers). Wil Instagram dat niet, dan een gewone Reel. Bij een proefreel staat er |proef achter het antwoord.
 # Vlak voor het publiceren komt het nummer van de container in $bezig. Valt de pc dan uit, dan kijkt Kliplab de volgende
 # keer eerst of de Reel er al staat. Complete-Insta haalt het bestand weg als de Reel er staat.
 $InstaJob = {
-    param($token, $igId, $path, $caption, [bool]$feed, $versie, $basis, [int]$tel = 5, [string]$bezig = '')   # $tel = seconden tussen twee controles
+    param($token, $igId, $path, $caption, [bool]$feed, $versie, $basis, [int]$tel = 5, [string]$bezig = '', [bool]$proef = $false)   # $tel = seconden tussen twee controles
     $ProgressPreference = 'SilentlyContinue'
     try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 } catch { }
     Add-Type -AssemblyName System.Net.Http
@@ -2129,10 +2264,18 @@ $InstaJob = {
             } catch { throw ('kon niet nakijken of deze clip al op Instagram staat: ' + (Fout $_)) }
             Remove-Item -LiteralPath $bezig -Force -ErrorAction SilentlyContinue   # staat er zeker niet op: gewoon opnieuw
         }
-        try {
+        $c = $null
+        if ($proef) {
+            # Meta: trial_params met graduation_strategy MANUAL of SS_PERFORMANCE; share_to_feed hoort daar niet bij.
+            try {
+                $c = Invoke-RestMethod -TimeoutSec 60 -Method Post -Uri ($g + '/' + $igId + '/media') -ContentType 'application/x-www-form-urlencoded; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes(
+                    ('media_type=REELS&upload_type=resumable&trial_params={0}&caption={1}&access_token={2}' -f [Uri]::EscapeDataString('{"graduation_strategy":"SS_PERFORMANCE"}'), [Uri]::EscapeDataString($caption), [Uri]::EscapeDataString($token))))
+            } catch { $c = $null; $proef = $false }
+        }
+        if (-not $c) { try {
             $c = Invoke-RestMethod -TimeoutSec 60 -Method Post -Uri ($g + '/' + $igId + '/media') -ContentType 'application/x-www-form-urlencoded; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes(
                 ('media_type=REELS&upload_type=resumable&share_to_feed={0}&caption={1}&access_token={2}' -f $(if ($feed) { 'true' } else { 'false' }), [Uri]::EscapeDataString($caption), [Uri]::EscapeDataString($token))))
-        } catch { throw ('container maken: ' + (Fout $_)) }
+        } catch { throw ('container maken: ' + (Fout $_)) } }
         $id = [string]$c.id
         $uri = if ($c.uri) { [string]$c.uri } else { 'https://rupload.facebook.com/ig-api-upload/' + $versie + '/' + $id }
         $size = (Get-Item -LiteralPath $path).Length
@@ -2177,25 +2320,29 @@ $InstaJob = {
             if ($staat -ne 'PUBLISHED') { throw ('publiceren: ' + $pf) }
             # Het nummer van de Reel opzoeken (nodig voor de cijfers).
             $nr = ''; try { $nr = Zoek-Reel $caption $sinds 5 } catch { }
-            return (Klaar $nr)
+            return ((Klaar $nr) + $(if ($proef) { '|proef' } else { '' }))
         }
-        Klaar ([string]$pub.id)
+        (Klaar ([string]$pub.id)) + $(if ($proef) { '|proef' } else { '' })
     } catch {
         "FOUT|$(([string]$_.Exception.Message) -replace '[\r\n|]+', ' ')"
     } finally { if ($fs) { $fs.Dispose() }; if ($hc) { $hc.Dispose() } }
 }
 function Get-InstaBezig([string]$key) { return ((Get-UploadBezig $key) -replace '\.json$', '-insta.json') }
-function Complete-Insta($c, [string]$out) {
+function Complete-Insta($c, [string]$out, [bool]$test = $false) {
     if ($out -notlike 'OK|*') {
         $msg = 'Instagram mislukt: ' + ($out -replace '^FOUT\|', '')
         Write-Log $msg; Send-Phone 'Kliplab: Instagram mislukt' $msg 'high'
         return $msg
     }
     $parts = $out.Split('|')
-    Reload-State; $s = Get-State $c.Key; $s.instagram = $parts[1]; Set-Prop $s 'instaDatum' (Get-Date -Format 'yyyy-MM-dd HH:mm'); Save-Status
+    Reload-State; $s = Get-State $c.Key; $s.instagram = $parts[1]; Set-Prop $s 'instaDatum' (Get-Date -Format 'yyyy-MM-dd HH:mm')
+    if ($parts.Count -gt 3 -and $parts[3] -eq 'proef') { Set-Prop $s 'proef' $true }
+    if ($test) { Add-ClipGegevens $s $c.Key }
+    Save-Status
     Remove-Item -LiteralPath (Get-InstaBezig $c.Key) -Force -ErrorAction SilentlyContinue
     $c.Instagram = $true
     $msg = 'Op Instagram gezet: ' + $(if ($parts[2]) { $parts[2] } elseif ($parts[1] -match '^\d+$') { 'Reel ' + $parts[1] } else { 'de link kon Kliplab niet ophalen, kijk op je profiel' })
+    if ($test) { $msg += $(if ($s.proef) { ' (als proefreel)' } else { '' }) + '. Dit is een test: over 3 dagen kijkt Kliplab of hij ook naar YouTube gaat.' }
     Write-Log $msg; Send-Phone 'Kliplab: op Instagram' ('[{0}] {1}' -f $c.Game, $msg) 'low'
     return $msg
 }
@@ -2204,19 +2351,22 @@ function Get-InstaCaption($c) { return (Add-TwitchLine ([string]$c.Text)) }
 # Een clip automatisch op Instagram zetten. De poging wordt eerst onthouden (instaPogingen): loopt de taak vast of
 # wordt hij afgebroken, dan weet de volgende beurt nog dat Instagram niet gelukt is.
 $script:InstaMaxPogingen = 3
-function Send-InstaAuto($c, $ki) {
+# $test = eerst testen (zie Update-TestUitslagen). De eerste poging gaat als proefreel, als het account dat mag.
+function Send-InstaAuto($c, $ki, [bool]$test = $false) {
+    $proef = ($test -and [int](Get-State $c.Key).instaPogingen -eq 0 -and (Test-ProefReels (Get-InstaToken) $ki))
     Reload-State; $s = Get-State $c.Key; Set-Prop $s 'instaPogingen' ([int]$s.instaPogingen + 1); Save-Status
-    $iout = [string](& $InstaJob (Get-InstaToken) ([string]$ki.IgId) $c.Mp4 (Get-InstaCaption $c) $true $MetaVersie (Get-InstaBasis $ki) 5 (Get-InstaBezig $c.Key) | Select-Object -Last 1)
+    $iout = [string](& $InstaJob (Get-InstaToken) ([string]$ki.IgId) $c.Mp4 (Get-InstaCaption $c) $true $MetaVersie (Get-InstaBasis $ki) 5 (Get-InstaBezig $c.Key) $proef | Select-Object -Last 1)
     # Instagram faalt soms eenmalig bij het verwerken (ProcessingFailedError): dan na een halve minuut nog een keer.
     if ($iout -like 'FOUT|*' -and $iout -match 'ProcessingFailed|retriable"?:\s*true') {
         Write-Log 'Instagram: verwerken mislukte, over 30 seconden nog een keer.'; Start-Sleep -Seconds 30
-        $iout = [string](& $InstaJob (Get-InstaToken) ([string]$ki.IgId) $c.Mp4 (Get-InstaCaption $c) $true $MetaVersie (Get-InstaBasis $ki) 5 (Get-InstaBezig $c.Key) | Select-Object -Last 1)
+        $iout = [string](& $InstaJob (Get-InstaToken) ([string]$ki.IgId) $c.Mp4 (Get-InstaCaption $c) $true $MetaVersie (Get-InstaBasis $ki) 5 (Get-InstaBezig $c.Key) $proef | Select-Object -Last 1)
     }
-    [void](Complete-Insta $c $iout)
+    [void](Complete-Insta $c $iout $test)
+    if ($test -and $iout -like 'OK|*') { Reload-Cfg; Set-GameBeurt ([string]$c.Game); Save-Cfg }
     if ($iout -notlike 'OK|*') {
         Reload-State; $p = [int](Get-State $c.Key).instaPogingen
         if ($p -ge $script:InstaMaxPogingen) {
-            $m = ('Instagram lukte {0} keer niet voor "{1}". Kliplab probeert het niet meer: {2}zet hem zelf op Instagram (Clips > Posten > Instagram).' -f $p, $c.Title, $(if (Test-Path -LiteralPath (Get-InstaBezig $c.Key)) { 'kijk eerst op je profiel of hij er al staat. Zo niet, ' } else { '' }))
+            $m = ('Instagram lukte {0} keer niet voor "{1}". Kliplab probeert het niet meer: {2}zet hem zelf op Instagram (Clips > Posten > Instagram).{3}' -f $p, $c.Title, $(if (Test-Path -LiteralPath (Get-InstaBezig $c.Key)) { 'kijk eerst op je profiel of hij er al staat. Zo niet, ' } else { '' }), $(if ($test) { ' Hij gaat zonder test naar YouTube.' } else { '' }))
             Write-Log $m; Send-Phone ($Merk + ': Instagram opgegeven') $m 'high'
         } else { Write-Log ('Instagram: bij de volgende posttijd nog een keer (poging {0} van {1}).' -f ($p + 1), $script:InstaMaxPogingen) }
     }
@@ -2414,6 +2564,16 @@ function New-UploadMeta([string]$title, [string]$text, [string]$privacy, $clip =
     return ($meta | ConvertTo-Json -Depth 5 -Compress)
 }
 
+# Viraal-gegevens bij de post bewaren: dan kunnen de cijfers later laten zien wat werkt.
+function Add-ClipGegevens($s, [string]$key) {
+    $ci = Get-ClipInfo $key
+    if ($ci) { foreach ($n in 'score', 'label', 'soort', 'teaser', 'ondertitels', 'duur', 'hook', 'hooksoort', 'zoom', 'edits', 'stijl', 'opmaak', 'moment', 'gesprek', 'gemaakt', 'kliplab', 'menuWeg') { if ($ci.PSObject.Properties.Name -contains $n) { Set-Prop $s $n $ci.$n } } }
+}
+# Onthouden welke game aan de beurt was, zodat het om en om blijft (zie Get-Queue).
+function Set-GameBeurt([string]$game) {
+    if (@(Get-Rotatie | Where-Object { $_ -ieq $game }).Count) { $script:Cfg.LaatsteGame = $game; $script:Cfg.SindsExtra = [int]$script:Cfg.SindsExtra + 1 }
+    else { $script:Cfg.SindsExtra = 0 }
+}
 $StoringGrens = 6
 # Verwerk het antwoord van een upload. Geeft een tekst terug voor de status.
 function Complete-Upload([string]$key, [string]$game, [string]$out, [string]$wantPrivacy = 'public') {
@@ -2460,17 +2620,15 @@ function Complete-Upload([string]$key, [string]$game, [string]$out, [string]$wan
         return $msg
     }
     $s.youtube = $parts[1]; $s.kanaal = $parts[3]; $s.datum = (Get-Date -Format 'yyyy-MM-dd HH:mm')
-    # Viraal-gegevens bij de post bewaren: dan kunnen de cijfers later laten zien wat werkt.
-    $ci = Get-ClipInfo $key
-    if ($ci) { foreach ($n in 'score', 'label', 'soort', 'teaser', 'ondertitels', 'duur', 'hook', 'hooksoort', 'zoom', 'edits', 'stijl', 'opmaak', 'moment', 'gesprek', 'gemaakt', 'kliplab', 'menuWeg') { if ($ci.PSObject.Properties.Name -contains $n) { Set-Prop $s $n $ci.$n } } }
+    Add-ClipGegevens $s $key
     Save-Status; Clear-UploadBezig $key
     # Eerste geslaagde upload: dit kanaal onthouden, zodat een upload naar een ander kanaal later opvalt.
     if (-not $script:Cfg.KanaalId -and $parts[3]) {
         $script:Cfg.KanaalId = $parts[3]
         if (-not $script:Cfg.KanaalNaam -and $parts[4]) { $script:Cfg.KanaalNaam = $parts[4] }
     }
-    if (@(Get-Rotatie | Where-Object { $_ -ieq $game }).Count) { $script:Cfg.LaatsteGame = $game; $script:Cfg.SindsExtra = [int]$script:Cfg.SindsExtra + 1 }
-    else { $script:Cfg.SindsExtra = 0 }
+    # Een geteste clip was al aan de beurt toen hij naar Instagram ging.
+    if (-not [string]$s.instagram) { Set-GameBeurt $game }
     Save-Cfg
     $msg = 'Op YouTube gezet ({0}) op kanaal "{1}": https://youtube.com/shorts/{2}' -f $parts[2], $parts[4], $parts[1]
     if ($wantPrivacy -ne 'private' -and $parts[2] -eq 'private') {
@@ -2733,6 +2891,35 @@ function Send-VoorraadLaag($all, $q) {
     Set-Prop $script:Cfg 'LaagGemeld' $vandaag; Save-Cfg
 }
 
+# Een clip uit $q op YouTube zetten, en (als dat aan staat) ook op Instagram. $half = een afgebroken upload: die gaat voor.
+# Geeft de sleutel van de clip, of '' als er niets geprobeerd is.
+function Send-YouTubeAuto($q, $half) {
+    $c = $(if ($half) { $half } elseif ($q[0].Test) { $q[0] } else { Select-Volgende $q (Get-Date) })
+    if ($half) { Write-Log 'Deze upload is eerder afgebroken: Kliplab kijkt eerst of hij toch gelukt is.' }
+    $gekozen = (-not $half -and $c.Key -ne $q[0].Key)
+    if ($gekozen) { Write-Log ('Beste posttijd: de clip met de hoogste viraal-score ({0}) gaat nu.' -f $c.Score) }
+    if (-not (Test-FileReady $c.Mp4)) { Write-Log ('Clip wordt nog gekopieerd of is in gebruik, deze beurt overgeslagen: ' + (Split-Path $c.Mp4 -Leaf)); return '' }
+    try { $token = Get-AccessToken } catch { Write-Log ('Inloggen mislukt: ' + $_.Exception.Message); Send-Phone ($Merk + ': inloggen mislukt') ('Automatisch posten lukt niet: ' + $_.Exception.Message) 'high'; return '' }
+    $priv = [string]$script:Cfg.Privacy
+    $meta = New-UploadMeta $c.Title $c.Text $priv $c
+    Write-Log ('Uploaden: [{0}] {1}' -f $c.Game, $c.Title)
+    $ua = Get-UploadArgs $c $token $meta
+    $out = [string](& $UploadJob @ua | Select-Object -Last 1)
+    [void](Complete-Upload $c.Key $c.Game $out $priv)
+    # Onthouden dat deze clip als beste is voorgetrokken: bij het vergelijken van posttijden telt hij niet mee
+    # (anders lijkt de beste posttijd vanzelf steeds beter, alleen omdat daar de beste clips gaan).
+    if ($gekozen -and $out -like 'OK|*') { Reload-State; Set-Prop (Get-State $c.Key) 'gekozen' $true; Save-Status }
+    # Ook naar Instagram (als dat aan staat en YouTube gelukt is). Niet bij een kanaal voor alleen familie en
+    # vrienden: een Instagram-account dat via Kliplab post is zakelijk of creator, en dus altijd openbaar.
+    $ki = Get-Koppeling $InstaFile
+    if ($out -like 'OK|*' -and $ki -and $ki.Auto -and (Get-KanaalProfiel).NietOpenbaar) { Write-Log 'Instagram overgeslagen: dit kanaal is alleen voor familie en vrienden, en Instagram via Kliplab is altijd openbaar.' }
+    elseif ($out -like 'OK|*' -and -not $script:Cfg.AutoGepauzeerd -and $ki -and $ki.Auto -and (Test-InstaGekoppeld) -and -not [string](Get-State $c.Key).instagram -and [int](Get-State $c.Key).instaPogingen -lt $script:InstaMaxPogingen) {
+        Write-Log ('Instagram: uploaden [{0}] {1}' -f $c.Game, $c.Title)
+        Send-InstaAuto $c $ki
+    }
+    return [string]$c.Key
+}
+
 function Invoke-AutoPost {
     Reload-Cfg
     # Twitch-clips eerst, ook als posten op pauze staat of de wachtrij leeg is: opgeslagen uitzendingen zijn
@@ -2751,12 +2938,15 @@ function Invoke-AutoPost {
             if ($n) { Write-Log ('{0} clips van muziek voorzien.' -f $n) }
         }
     } catch { Write-Log ('Muziek toevoegen mislukt: ' + $_.Exception.Message) }
+    if (-not $Proef -and (Test-EerstTesten)) { try { Update-TestUitslagen } catch { Write-Log ('Test op Instagram: ' + $_.Exception.Message) } }
     $all = Get-AllClips
     $q = @(Get-Queue $all)
     if ($script:Cfg.AutoGepauzeerd) { Write-Log ('Automatisch posten staat op pauze: ' + $script:Cfg.AutoReden); return }
     if (-not $q.Count) {
-        $zw = @($all | Where-Object { $_.Zwak -and -not $_.Gepost -and -not $_.Probleem }).Count
+        $zw = @($all | Where-Object { $_.Zwak -and -not $_.Test -and -not $_.Gepost -and -not $_.Probleem }).Count
         $extraZwak = ''; if ($zw) { $extraZwak = (' ({0} zwakke clips overgeslagen: die kun je met de hand posten.)' -f $zw) }
+        $lt = @($all | Where-Object { $_.Test -eq 'loopt' }).Count
+        if ($lt) { $extraZwak += (' {0} clip(s) worden nu getest op Instagram.' -f $lt) }
         $extraZwak += (Get-GeenGameTekst $all) + (Get-NakijkTekst $all)
         # Er staan wel clips, maar ze wachten op goedkeuring: zeg dat eerst, en niet "zet nieuwe clips klaar".
         $wachtTel = Get-KeurWacht $all
@@ -2771,6 +2961,14 @@ function Invoke-AutoPost {
         return
     }
     if (-not $Proef) { Send-VoorraadLaag $all $q }
+    # Eerst testen: deze beurt gaat er een nieuwe clip naar Instagram, en naar YouTube alleen een clip die de test doorstond.
+    $testen = ((Test-EerstTesten) -and (Get-TestGrens (Get-TestMetingen)) -gt 0 -and (Get-InstaToken))
+    if ($Proef -and $testen) {
+        $tn = @($q | Where-Object { -not $_.Test }); $tw = @($q | Where-Object { $_.Test })
+        if ($tn.Count) { $c = Select-Volgende $tn (Get-Date); Write-Log ('PROEF: zou nu testen op Instagram: [{0}] {1}' -f $c.Game, $c.Title) }
+        if ($tw.Count) { Write-Log ('PROEF: zou nu op YouTube zetten (test geslaagd): [{0}] {1}' -f $tw[0].Game, $tw[0].Title) }
+        return
+    }
     $c = Select-Volgende $q (Get-Date)
     if ($Proef) { Write-Log ('PROEF: zou nu posten: [{0}] {1}  ({2}{3})' -f $c.Game, $c.Title, (Split-Path $c.Mp4 -Leaf), $(if ($c.Score -ge 0) { ', viraal-score ' + $c.Score } else { '' })); return }
     if (-not (Enter-UploadLock)) { Write-Log 'Er loopt al een upload (venster of taak). Deze beurt wordt overgeslagen.'; return }
@@ -2779,31 +2977,14 @@ function Invoke-AutoPost {
         $all = Get-AllClips; $q = @(Get-Queue $all)
         if (-not $q.Count) { Write-Log 'Geen clips meer in de wachtrij.'; return }
         $half = Get-Afgebroken $q
-        $c = $(if ($half) { $half } else { Select-Volgende $q (Get-Date) })
-        if ($half) { Write-Log 'Deze upload is eerder afgebroken: Kliplab kijkt eerst of hij toch gelukt is.' }
-        $gekozen = (-not $half -and $c.Key -ne $q[0].Key)
-        if ($gekozen) { Write-Log ('Beste posttijd: de clip met de hoogste viraal-score ({0}) gaat nu.' -f $c.Score) }
-        if (-not (Test-FileReady $c.Mp4)) { Write-Log ('Clip wordt nog gekopieerd of is in gebruik, deze beurt overgeslagen: ' + (Split-Path $c.Mp4 -Leaf)); return }
-        try { $token = Get-AccessToken } catch { Write-Log ('Inloggen mislukt: ' + $_.Exception.Message); Send-Phone ($Merk + ': inloggen mislukt') ('Automatisch posten lukt niet: ' + $_.Exception.Message) 'high'; return }
-        $priv = [string]$script:Cfg.Privacy
-        $meta = New-UploadMeta $c.Title $c.Text $priv $c
-        Write-Log ('Uploaden: [{0}] {1}' -f $c.Game, $c.Title)
-        $ua = Get-UploadArgs $c $token $meta
-        $out = [string](& $UploadJob @ua | Select-Object -Last 1)
-        [void](Complete-Upload $c.Key $c.Game $out $priv)
-        # Onthouden dat deze clip als beste is voorgetrokken: bij het vergelijken van posttijden telt hij niet mee
-        # (anders lijkt de beste posttijd vanzelf steeds beter, alleen omdat daar de beste clips gaan).
-        if ($gekozen -and $out -like 'OK|*') { Reload-State; Set-Prop (Get-State $c.Key) 'gekozen' $true; Save-Status }
-        # Ook naar Instagram (als dat aan staat en YouTube gelukt is). Niet bij een kanaal voor alleen familie en
-        # vrienden: een Instagram-account dat via Kliplab post is zakelijk of creator, en dus altijd openbaar.
-        $ki = Get-Koppeling $InstaFile
-        if ($out -like 'OK|*' -and $ki -and $ki.Auto -and (Get-KanaalProfiel).NietOpenbaar) { Write-Log 'Instagram overgeslagen: dit kanaal is alleen voor familie en vrienden, en Instagram via Kliplab is altijd openbaar.' }
-        elseif ($out -like 'OK|*' -and -not $script:Cfg.AutoGepauzeerd -and $ki -and $ki.Auto -and (Test-InstaGekoppeld) -and -not [string](Get-State $c.Key).instagram) {
-            Write-Log ('Instagram: uploaden [{0}] {1}' -f $c.Game, $c.Title)
-            Send-InstaAuto $c $ki
+        $ki = Get-Koppeling $InstaFile; $gedaan = ''
+        if ($testen -and -not $half) {
+            Invoke-TestBeurt @($q | Where-Object { -not $_.Test }) $ki
+            $q = @($q | Where-Object { $_.Test })
         }
+        if ($q.Count) { $gedaan = [string](Send-YouTubeAuto $q $half | Select-Object -Last 1) }
         # Een eerder mislukte Instagram-post (van de afgelopen 3 dagen) nog een keer proberen.
-        Invoke-InstaHerkansing $ki $c.Key
+        Invoke-InstaHerkansing $ki $gedaan
     } finally { Exit-UploadLock }
     Update-CijfersWekelijks
     # Oudere geposte clips (van voor de kluis) stukje bij beetje in de kluis zetten.
@@ -2843,7 +3024,7 @@ function Update-CijfersWekelijks {
 }
 
 # Naar welke socials gaat automatisch posten? (Voor knoppen en meldingen.)
-function Get-AutoPlatforms { if (Test-InstaAuto) { return 'YouTube en Instagram' } else { return 'alleen YouTube' } }
+function Get-AutoPlatforms { if (Test-EerstTesten) { return 'eerst testen op Instagram, de beste ook op YouTube' } elseif (Test-InstaAuto) { return 'YouTube en Instagram' } else { return 'alleen YouTube' } }
 
 function Get-AutoTask {
     if (-not $env:CLIPPOSTER_TESTROOT -and -not $script:KanaalSlug) { [void](Zet-TaakOm) }   # oude naam 'Clip-poster automatisch' een keer omzetten

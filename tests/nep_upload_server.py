@@ -66,7 +66,12 @@ class H(BaseHTTPRequestHandler):
         if self.path.endswith('/media'):
             from urllib.parse import parse_qs
             s['containers'] = s.get('containers', 0) + 1
-            s['bijschrift'] = parse_qs(body.decode())['caption'][0]
+            v = parse_qs(body.decode())
+            s['bijschrift'] = v['caption'][0]
+            s['proef'] = v.get('trial_params', [''])[0]
+            s['feed'] = v.get('share_to_feed', [''])[0]
+            if n == 'ig-geenproef' and s['proef']:
+                return self.fout(400, 'Invalid parameter')
             return self.antwoord(200, {'id': '55', 'uri': 'http://%s/%s/rupload' % (self.headers['Host'], n)})
         if self.path.endswith('/rupload'):
             return self.antwoord(200, {'success': True})

@@ -2,7 +2,15 @@
 
 **Installeren:** download `Kliplab-Setup.exe` hieronder en dubbelklik. Geen beheerdersrechten nodig. Een eerdere versie van Kliplab wordt netjes bijgewerkt; je instellingen en koppelingen blijven staan.
 
-**Nieuw in 1.27.0: zeg bij het keuren wat er beter kan**
+**Nieuw in 1.28.0: eerst testen, dan pas posten**
+- *Nieuwe clips gaan eerst alleen naar Instagram.* Na 3 dagen telt Kliplab de weergaven en vergelijkt ze met je laatste 20 Reels. Hoort een clip bij het beste derde deel, dan gaat hij ook naar YouTube en komt hij in de lijst voor TikTok. De rest gaat niet vanzelf verder; met de hand posten kan altijd.
+- *Je ziet hoe het ervoor staat:* bij *Clips* staat per clip of de test loopt, geslaagd is of te weinig weergaven kreeg, met de aantallen erbij.
+- *De eerste 3 dagen* komt er minder of niets op YouTube, omdat de eerste tests dan nog lopen.
+- *Proefreels vanaf 200 volgers:* dan plaatst Kliplab de test als proefreel, die Instagram eerst alleen toont aan mensen die je nog niet volgen. Staat Instagram dat niet toe, dan wordt het een gewone Reel.
+- *Aan of uit:* knop *Automatisch posten* bij Clips, *Eerst testen op Instagram*. Staat aan als automatisch posten ook naar Instagram gaat en er minstens 5 Reels gemeten zijn. Geldt alleen voor clips uit streams en lange video's. Werkt zonder Claude.
+- *Geen cijfers?* Lukt het meten 7 dagen niet, of lukt plaatsen op Instagram 3 keer niet, dan gaat de clip gewoon naar YouTube.
+
+**Ook in 1.27.0: zeg bij het keuren wat er beter kan**
 - *Tekstvak bij het keuren:* onder een clip bij *Clips > Te keuren*, en in de app op je telefoon, typ je als je wilt kort wat er anders moet. Bijvoorbeeld "te lang, ondertitels groter". Het gaat mee met de knop waar je daarna op klikt. Leeg laten mag altijd.
 - *Kliplab leert ervan:* nieuwe clips worden meteen een beetje aangepast. Zeg je hetzelfde bij meer clips, dan wordt het sterker. Zeg je later het omgekeerde, dan heft het elkaar op.
 - *Wat Kliplab begrijpt:* langer of korter, sneller beginnen of meer aanloop, eerder of later stoppen, meer of minder zoom, effecten en geluidseffecten, geen slow motion, grotere of kleinere ondertitels en hooktekst, webcam groter of juist het hele spelbeeld, en een andere hook.
