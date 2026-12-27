@@ -87,7 +87,7 @@ Nagekeken op de pc (21 december, alleen gelezen): 237 staande clips in `Clips vo
 - [ ] Nakijken met echte accounts: het hervatten bij YouTube en de statusvraag bij TikTok zijn alleen getest met een nep-server.
 - [x] Instagram: ging de pc uit precies tijdens het plaatsen, dan wist Kliplab bij de herkansing niet of de Reel er al stond en plaatste hij hem nog een keer. Nu bewaart Kliplab het nummer van de container en kijkt hij eerst na, ook als je zelf op Posten klikt. Kan hij het niet nakijken, dan plaatst hij niets.
 - [x] Het nummer van een Reel werd alleen op bijschrift gezocht. Veel clips hebben dezelfde tekst, dus de cijfers konden bij de verkeerde clip komen. Nu telt het tijdstip mee.
-- [ ] Kliplab 1.26.0 is op 27 december om 12:31 uitgebracht zonder pull request 80. Freddy: voeg #80 samen voor #81 (1.27.0), anders zit de bescherming tegen dubbele posts ook niet in 1.27.0.
+- [x] Kliplab 1.26.0 is op 27 december om 12:31 uitgebracht zonder pull request 80 (bescherming tegen dubbele posts). #80, #81 en #82 zijn op 27 december om 18:46 samengevoegd.
 - [ ] Freddy: met een Claude-sleutel gaat van elke nieuwe clip de uitgeschreven tekst naar Claude, ook als er iets van je privélijst in zit. Zo laten (het privacybeleid zegt het nu zo), of zulke clips overslaan bij Claude?
 - [ ] Nakijken met een echt Instagram-account: het nakijken van een vorige poging is alleen getest met een nep-server.
 - [x] Eerst testen op Instagram (1.28.0): een lege cijferlijst van Instagram telde als 0 weergaven, en na het koppelen van een ander account werd elke geteste clip voorgoed afgekeurd ("de Reel staat niet meer op Instagram"). Nu wacht Kliplab, zegt wat er is, en gaat de clip na 7 dagen gewoon door.

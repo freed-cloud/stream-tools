@@ -439,3 +439,13 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
   - Veranderd: opgelost, met nieuwe tests die op de vorige versie mislukken.
 - Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel). Niet getest met het echte Instagram.
 - Volgende beurt: een ander project (Welkom Terug of Factcheckbot, allebei 26 december), daarna Kliplab, daarna een agent (Vacature-agent of Socials).
+
+## 2026-12-27 (run 19:09)
+
+- Project: Welkom Terug, zelfde branch en pull request (1 in die repo).
+  - Gevonden: menuwijzigingen gingen stil verloren als er in een ander tabblad een bestelling binnenkwam. De naam en wensen van een verlopen profiel bleven staan in een bestelling die nooit was afgehandeld. Een gerecht dat op raakte verdween zonder uitleg uit de bestelling, en een oude opmerking ging mee met de volgende.
+  - Veranderd: alle vier opgelost, met 7 nieuwe tests die op de vorige versie mislukken (38 in totaal, allemaal geslaagd). De tests draaien nu ook op GitHub.
+- Kliplab: niet aan de code gewerkt. #80, #81 en #82 zijn vanavond samengevoegd, #83 staat nog open.
+- Agents: opdrachten deels bekeken, niets aangepast.
+- Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel). Niet nodig voor deze run.
+- Volgende beurt: Kliplab, daarna een agent (Vacature-agent of Socials), daarna Factcheckbot (26 december).
