@@ -209,18 +209,18 @@ def _praatblokken(sp, van, tot):
     return uit
 
 
-def verhaal_na(interesse, sp, eind, anker, drempel):
+def verhaal_na(interesse, sp, eind, anker, drempel, nasleep=NASLEEP):
     """Het nieuwe eind: zolang het gesprek na het moment doorloopt. Elke nieuwe lach of uitroep telt als een nieuw
     moment, zodat de clip op een reactie eindigt en niet halverwege los gepraat."""
     n = len(sp)
     nieuw = pos = eind
     for b, e in _praatblokken(sp, min(eind, n), n):
         levendig = max(interesse[b:e]) >= drempel
-        if b - pos > (GAT_REACTIE if levendig else GAT_PRAAT) or b - anker > NASLEEP:
+        if b - pos > (GAT_REACTIE if levendig else GAT_PRAAT) or b - anker > nasleep:
             break
         if levendig:
             anker = max(k for k in range(b, e) if interesse[k] >= drempel)
-        if e - anker > NASLEEP:
+        if e - anker > nasleep:
             break
         pos = e
         nieuw = min(n, e + 4)
@@ -244,10 +244,12 @@ def verhaal_voor(interesse, sp, start, anker, drempel):
     return nieuw
 
 
-def kies_stuk(interesse, sp, moment=None, sterk=True, maxf=600, minf=100):
+def kies_stuk(interesse, sp, moment=None, sterk=True, maxf=600, minf=100, aanloop=0, nasleep=NASLEEP, voor=0, na=0):
     """Kiest welk stuk in de clip komt. Alles in stapjes van 0,1 s, vanaf het begin van het geanalyseerde stuk.
 
     Geeft: start, eind, teaser (begin, eind) of None, piek (stapje) of None, begin_moment, soort_keuze.
+    Wat de streamer bij het keuren typte: aanloop = hoogstens zoveel voor het moment (0 = gewoon), nasleep = hoogstens
+    zoveel praten erna, voor en na = zoveel extra aan het begin en het eind.
     """
     n = len(interesse)
     leeg = {"start": 0, "eind": n, "teaser": None, "piek": None, "begin_moment": None, "keuze": "heel"}
@@ -297,7 +299,8 @@ def kies_stuk(interesse, sp, moment=None, sterk=True, maxf=600, minf=100):
     eind = min(n, r + 15)
     eind = _eind_bij_pauze(sp, eind, eind - 5, min(n, eind + 20), n)
     eind = max(eind, min(n, p + 30))
-    eind = verhaal_na(interesse, sp, eind, r, drempel)
+    eind = verhaal_na(interesse, sp, eind, r, drempel, nasleep)
+    eind = min(n, eind + na)
 
     # 4. Start: het moment moet in de eerste seconden beginnen.
     teaser = None
@@ -311,6 +314,9 @@ def kies_stuk(interesse, sp, moment=None, sterk=True, maxf=600, minf=100):
         start = _start_bij_pauze(sp, start, max(0, o - 100), max(0, o - 50))
         start = verhaal_voor(interesse, sp, start, o, drempel)
         keuze = "teaser"
+    if aanloop:
+        start = max(start, o - aanloop)
+    start = max(0, start - voor)
 
     # 5. Lengte bewaken.
     def tlen():
@@ -777,6 +783,11 @@ def main():
     ap.add_argument("--prompt", default="")
     ap.add_argument("--max", dest="maximum", type=float, default=60.0)
     ap.add_argument("--min", dest="minimum", type=float, default=10.0)
+    # Wensen van de streamer (seconden), zie kies_stuk en opmerking.ps1.
+    ap.add_argument("--aanloop", type=float, default=0.0)
+    ap.add_argument("--nasleep", type=float, default=NASLEEP / 10)
+    ap.add_argument("--voor", type=float, default=0.0)
+    ap.add_argument("--na", type=float, default=0.0)
     ap.add_argument("--ffmpeg", default="ffmpeg")
     a = ap.parse_args()
 
@@ -801,7 +812,8 @@ def main():
             hint = ((m0 - S) * PER_SEC, (m1 - S) * PER_SEC)
         except ValueError:
             hint = None
-    plan = kies_stuk(an["interesse"], an["sp"], hint, a.sterk, int(a.maximum * PER_SEC), int(a.minimum * PER_SEC))
+    plan = kies_stuk(an["interesse"], an["sp"], hint, a.sterk, int(a.maximum * PER_SEC), int(a.minimum * PER_SEC),
+                     int(a.aanloop * PER_SEC), int(a.nasleep * PER_SEC), int(a.voor * PER_SEC), int(a.na * PER_SEC))
     woorden, extra = [], {}
     if a.ondertitels:
         try:

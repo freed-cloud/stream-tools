@@ -26,6 +26,7 @@
 | **Cijfers** | Zie per clip hoeveel kijkers bleven kijken, en welke games en posttijden het best werken. Met Instagram gekoppeld trekt Kliplab een conclusie: pak je views, en lopen gesprekken beter of slechter dan actie? |
 | **Privélijst** | Vul bij Instellingen namen, woorden en onderwerpen in die niet online mogen. Kliplab vergelijkt wat er in elke clip gezegd wordt, de titel en de hooktekst ermee, en zet zo'n clip bij *Te keuren* in plaats van hem te posten. |
 | **Keuren op je telefoon** | Optioneel: bekijk nieuwe clips in de Kliplab-app op je telefoon en kies Goed, Afkeuren, Hook wisselen, Effecten minder of Opnieuw maken. Je pc doet de rest, en Kliplab leert van je keuzes. |
+| **Zeg wat er beter kan** | Typ bij het keuren (op je pc of telefoon) kort wat anders moet, zoals "te lang, ondertitels groter". Kliplab laat zien wat hij begreep en past nieuwe clips erop aan. Werkt zonder Claude. |
 | **Meldingen** | Optioneel een seintje op je telefoon bij elke post en als er iets misgaat. |
 
 ## Wat je nodig hebt
@@ -53,7 +54,7 @@ Er zijn geen beheerdersrechten nodig. Een nieuwe versie installeer je over de ou
 ![Wat blijft op je pc en wat gaat online: opnames, spraakherkenning, clips maken, sleutels en de originele clips blijven op je pc; geposte clips, kijkcijfers, inloggen, voorvertoningen om te keuren, meldingen en updates gaan online; Claude is optioneel](docs/img/wat-blijft-waar.png)
 
 - Je opnames en clips blijven op je eigen pc. De clips die je post gaan naar YouTube, Instagram of TikTok. Met keuren aan gaat er ook een voorvertoning naar de Kliplab-server (zie hieronder).
-- Zet je *Clips keuren op je telefoon* aan, dan gaat van elke clip die klaarstaat een kleine voorvertoning (540 pixels breed) met titel en tekst naar de Kliplab-server. Staat de clip op YouTube, dan haalt Kliplab die weer weg. Zet je keuren uit, dan haalt Kliplab alle voorvertoningen binnen een paar minuten van de server.
+- Zet je *Clips keuren op je telefoon* aan, dan gaat van elke clip die klaarstaat een kleine voorvertoning (540 pixels breed) met titel en tekst naar de Kliplab-server, en ook wat je zelf bij het keuren typt. Staat de clip op YouTube, dan haalt Kliplab die weer weg. Zet je keuren uit, dan haalt Kliplab alle voorvertoningen binnen een paar minuten van de server.
 - Je privélijst en de uitgeschreven tekst van je clips blijven op je pc. Staat keuren op je telefoon aan, dan gaat bij zo'n clip alleen de melding mee dat je eerst moet luisteren, niet het woord of het onderwerp. Dat geldt ook voor een uitspraak die je eerst zelf moet horen.
 - Inlogsleutels worden versleuteld opgeslagen en zijn alleen leesbaar voor je eigen Windows-account.
 - Kliplab vraagt alleen de rechten die nodig zijn: uploaden en je eigen cijfers lezen. Het kan niets verwijderen.

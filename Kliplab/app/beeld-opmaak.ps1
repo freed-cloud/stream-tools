@@ -76,6 +76,12 @@ function Kies-Opmaak([string]$naam, [string]$momentSoort, [bool]$cam, [bool]$iem
     # Jouw smaak (telefoon) gaat voor, zolang hij bij het moment past.
     $tg = Lees-TelefoonGeleerd
     if ($tg -and $past -contains [string]$tg.beste_opmaak) { $beste = [string]$tg.beste_opmaak }
+    # Wat je bij het keuren typte ("webcam groter", "hele beeld laten zien") gaat voor alles, zolang het bij het moment past.
+    $ww = Wens-Niveau 'webcam'
+    if ($ww) {
+        foreach ($o in $(if ($ww -gt 0) { @('webcam', 'gesplitst') } else { @('heel', 'gesplitst') })) { if ($past -contains $o) { $beste = $o; break } }
+        if ($script:clipWensen -and $script:clipWensen.ContainsKey('webcam')) { return $beste }     # voor deze clip gevraagd
+    }
     if ($anders) {
         $rest = @($past | Where-Object { $_ -ne $anders })
         if ($rest -contains $beste) { return $beste }
