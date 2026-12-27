@@ -458,3 +458,17 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 - Agents: opdrachten deels bekeken, niets aangepast.
 - Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel). Niet getest met het echte Instagram.
 - Volgende beurt: een agent (Vacature-agent of Socials), daarna Kliplab, daarna Factcheckbot (26 december).
+
+## 2026-12-27 (run 23:09)
+
+- Agent: Socials: weekrapport en groeitips. **Voorstel, niet doorgevoerd.** Een geplande run mag een andere taak niet wijzigen zonder bericht van Freddy. Dat is eerder steeds geweigerd, dus niet opnieuw geprobeerd. De nieuwe tekst staat in het bericht van deze run en vervangt het voorstel van 26 december.
+  - Gevonden: de run van vanavond (19:24) duurde maar 4 minuten en staat als geslaagd. Wat hij heeft gedaan is vanuit hier niet te zien.
+  - Nog steeds zo: er is geen map aan die taak gekoppeld, dus het dashboard kan niet bijgewerkt worden. Dat kan alleen Freddy instellen.
+  - Voorstel: Chrome later in de run nog een keer proberen, ontbrekende cijfers in de eerste zin melden, en WebFetch niet gebruiken voor kanaalpagina's.
+  - Veiligheidsregels (niets posten, niets kopen, geen wachtwoorden) blijven ongewijzigd.
+- Project: Factcheckbot, zelfde branch en pull request (3 in die repo).
+  - Gevonden: Perplexity heeft een veld hernoemd (`preset` is nu `effort`). Een spatie achter een geheim liet alles stil mislukken. Een half antwoord kon verstuurd worden. Berichten in het Arabisch of Oekraïens werden als groet gezien. Een link uit het bericht kon als eigen bewijs onder "Bronnen" komen.
+  - Veranderd: alle vijf opgelost, met 15 nieuwe tests (172 in totaal, allemaal geslaagd). Ook lokaal gedraaid in de omgeving van Cloudflare, met nepsleutels.
+- Kliplab: niet aan de code gewerkt. #83 staat nog open en zit niet in 1.28.0.
+- Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel). Niet nodig voor deze run. De Factcheckbot is niet getest met een echte sleutel of een echt WhatsApp-bericht.
+- Volgende beurt: Kliplab, daarna ict-portfolio (26 december), daarna een agent (Vacature-agent is het langst geleden).
