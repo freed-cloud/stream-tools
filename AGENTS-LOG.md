@@ -391,3 +391,18 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 - Agents: opdrachten deels bekeken, niets aangepast.
 - Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel). Niet getest met de echte YouTube en TikTok.
 - Volgende beurt: een agent (IT-scout Venlo is het langst geleden), daarna Kliplab, daarna privacytool.
+
+## 2026-12-27 (run 11:09)
+
+- Agent: IT-scout Venlo. **Voorstel, niet doorgevoerd.** Een geplande run mag een andere taak niet wijzigen zonder bericht van Freddy. Dat is eerder steeds geweigerd, dus niet opnieuw geprobeerd. De nieuwe tekst staat in het bericht van deze run.
+  - Gecontroleerd: de lijst opent goed en heeft 59 bedrijven. De runs van 24 en 26 december voegden er elk 5 toe.
+  - Gevonden: alle 59 staan nog op Nieuw. De agent vult aan, maar helpt niet kiezen. Voorstel: in elke melding de 3 beste kansen uit de hele lijst.
+  - Gevonden: bij bijna alle bedrijven staat dat het Google Bedrijfsprofiel niet is gecontroleerd, terwijl het vaak wel als kans wordt genoemd. En een bedrijf waarvan niet zeker is of het nog bestaat kreeg weer score 4.
+  - Gevonden: de opdracht zegt nog "wissel elke dag", maar de taak draait een keer per week.
+  - Veiligheidsregels (geen contact, niets versturen, bestaande rijen niet wijzigen) blijven ongewijzigd.
+- Project: privacytool, zelfde branch en pull request (1 in die repo).
+  - Gevonden: opnieuw verzoeken maken zette verstuurde brieven terug, waardoor een bedrijf twee keer een verzoek kon krijgen. Een brief en mailadres van het vorige bedrijf bleven staan. Wissen ging met een klik.
+  - Veranderd: opgelost, met 9 nieuwe tests die op de vorige versie mislukken (31 in totaal, allemaal geslaagd).
+- Kliplab: niet aan de code gewerkt.
+- Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel). Niet nodig voor deze run.
+- Volgende beurt: Kliplab, daarna freed-cloud.github.io (25 december), daarna een agent (Wekelijks streamplan is het langst geleden).
