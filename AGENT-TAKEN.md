@@ -82,8 +82,10 @@ Nagekeken op de pc (21 december, alleen gelezen): 237 staande clips in `Clips vo
 - [x] Instagram gaf geen antwoord bij het plaatsen terwijl de Reel er al stond: Kliplab zette hem later nog een keer online. Nu kijkt hij eerst.
 - [x] Elke mislukte upload telde als fout van de clip, ook bij een storing of een probleem met de inlog. Na 3 keer verdween de clip voorgoed uit de wachtrij. Nu telt een storing pas mee na 6 keer bij dezelfde clip.
 - [ ] Clips die door een oude storing op "upload 3 keer mislukt" staan komen niet vanzelf terug: waarom het misging is niet bewaard. Freddy: kijk bij Clips > Overgeslagen en post ze zelf.
-- [ ] Blijft het internet na het uploaden langer dan ongeveer 7 minuten weg, of gaat de pc precies dan uit, dan weet Kliplab nog steeds niet of de video er staat. Op te lossen door het adres van de upload te bewaren en later na te vragen.
-- [ ] TikTok nakijken op hetzelfde: wat gebeurt er als het antwoord na het plaatsen wegvalt?
+- [x] Blijft het internet na het uploaden langer dan ongeveer 7 minuten weg, of gaat de pc precies dan uit, dan wist Kliplab niet of de video er stond. Nu bewaart Kliplab het adres van de upload (versleuteld, 6 dagen) en vraagt YouTube de volgende keer eerst na. Zo'n clip gaat voor in de wachtrij.
+- [x] TikTok: viel het antwoord weg, dan zei Kliplab "Mislukt" terwijl TikTok de video gewoon plaatste. Nu vraagt Kliplab het na. Sloot je het venster tijdens het verwerken, of duurde dat langer dan 15 minuten, dan vergat Kliplab de clip en bood de TikTok-ronde hem opnieuw aan. Nu wordt dat eerst nagekeken.
+- [ ] Nakijken met echte accounts: het hervatten bij YouTube en de statusvraag bij TikTok zijn alleen getest met een nep-server.
+- [ ] Instagram: gaat de pc uit precies tijdens het plaatsen, dan weet Kliplab bij de herkansing niet of de Reel er al staat. Op te lossen door het nummer van de container te bewaren, zoals nu bij YouTube en TikTok.
 
 ## 3. Afwerking
 

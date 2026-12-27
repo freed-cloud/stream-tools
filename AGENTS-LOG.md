@@ -382,3 +382,12 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 - Agents: opdrachten deels bekeken, niets aangepast.
 - Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel). Niet nodig voor deze run.
 - Volgende beurt: Kliplab, daarna een agent (IT-scout Venlo is het langst geleden), daarna privacytool.
+
+## 2026-12-27 (run 10:55)
+
+- Project: Kliplab, zelfde branch en pull request (#80).
+- Gevonden: twee manieren waarop een clip nog dubbel online kon komen. TikTok: viel het antwoord weg of sloot je het venster, dan stond de clip op mislukt of werd hij vergeten, terwijl TikTok hem gewoon plaatste. YouTube: na een lange storing of een pc die uitvalt wist Kliplab niet meer dat er al een upload liep.
+- Veranderd: Kliplab onthoudt een lopende YouTube-upload en een onbevestigde TikTok-post, en kijkt die eerst na. Nieuwe tests met de nep-server.
+- Agents: opdrachten deels bekeken, niets aangepast.
+- Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel). Niet getest met de echte YouTube en TikTok.
+- Volgende beurt: een agent (IT-scout Venlo is het langst geleden), daarna Kliplab, daarna privacytool.

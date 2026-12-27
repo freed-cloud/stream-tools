@@ -3001,7 +3001,7 @@ function Post-YouTube($c, [bool]$daarna) {
         if (-not (Enter-UploadLock)) { Set-Status 'Er loopt al een upload (misschien automatisch posten). Probeer het over een paar minuten opnieuw.'; return }
         $miYt.Enabled = $false; $miAlles.Enabled = $false; $knopAlleen.Text = 'Bezig met posten...'
         $script:ytClip = $c; $script:ytDaarna = $daarna
-        $script:ytJob = Start-Job -ScriptBlock $UploadJob -ArgumentList $token, $c.Mp4, $meta
+        $script:ytJob = Start-Job -ScriptBlock $UploadJob -ArgumentList (Get-UploadArgs $c $token $meta)
         $script:ytTimer.Start()
         $balkPost.Visible = $true; Bw-Wek
     } catch { Set-Status ('Uploaden mislukt: ' + $_.Exception.Message) }
@@ -3072,7 +3072,7 @@ function Toon-Platforms {
         $st = Get-State $c.Key
         $yt = $(if ([string]$st.youtube) { $VINK + ' staat erop' } else { 'nog niet' })
         $ig = $(if ([string]$st.instagram) { $VINK + ' staat erop' } elseif (Test-InstaGekoppeld) { 'nog niet' } else { 'niet gekoppeld' })
-        $tt = $(if ($st.tiktok) { $VINK + ' staat erop' } elseif (Test-TikTokGekoppeld) { $(if ([bool](Get-Koppeling $TikTokFile).Goedgekeurd) { 'nog niet' } else { 'nog niet (app nog niet goedgekeurd: alleen "Alleen ik")' }) } else { 'nog niet (zelf uploaden)' })
+        $tt = $(if ($st.tiktok) { $VINK + ' staat erop' } elseif ([string]$st.ttId) { 'verstuurd, nog niet bevestigd' } elseif (Test-TikTokGekoppeld) { $(if ([bool](Get-Koppeling $TikTokFile).Goedgekeurd) { 'nog niet' } else { 'nog niet (app nog niet goedgekeurd: alleen "Alleen ik")' }) } else { 'nog niet (zelf uploaden)' })
         $lPlatform.Text = ('YouTube:  {0}' -f $yt) + "`r`n" + ('Instagram:  {0}' -f $ig) + "`r`n" + ('TikTok:  {0}' -f $tt)
         $miTtKlaar.Available = -not $st.tiktok
     } catch { $lPlatform.Text = '' }

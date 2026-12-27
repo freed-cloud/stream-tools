@@ -1829,9 +1829,35 @@ function Get-TikTokUitleg([string]$code) {
     }
 }
 
+# Een video die naar TikTok is gestuurd maar nog niet bevestigd is, blijft bij de clip bewaard (ttId). Sluit je het venster,
+# valt het internet weg of duurt het verwerken lang, dan kijkt Kliplab dat na voordat dezelfde clip nog een keer gaat.
+function Set-TikTokBezig([string]$key, [string]$id) {
+    Reload-State; $s = Get-State $key
+    Set-Prop $s 'ttId' $id; Set-Prop $s 'ttTijd' $(if ($id) { Get-Date -Format 'yyyy-MM-dd HH:mm' } else { '' }); Save-Status
+}
+function Set-TikTokGepost($c) {
+    Reload-State; $s = Get-State $c.Key; $s.tiktok = $true; Set-Prop $s 'ttId' ''; Set-Prop $s 'ttTijd' ''; Save-Status
+    $c.TikTok = $true
+}
+# vrij = mag gestuurd worden, gepost = de vorige keer is toch gelukt, inbox = staat in de TikTok-inbox, bezig = niet zeker.
+function Get-TikTokVorige($c) {
+    Reload-State; $s = Get-State $c.Key; $id = [string]$s.ttId
+    if (-not $id -or $s.tiktok) { return 'vrij' }
+    try { $st = Get-TikTokStatus $id } catch { Write-Log ('TikTok: vorige keer nakijken lukte niet: ' + $_.Exception.Message); return 'bezig' }
+    switch ([string]$st.status) {
+        'PUBLISH_COMPLETE'   { Set-TikTokGepost $c; Write-Log ('TikTok: stond er al op: ' + $c.Title); return 'gepost' }
+        'SEND_TO_USER_INBOX' { return 'inbox' }
+        'FAILED'             { Set-TikTokBezig $c.Key ''; return 'vrij' }
+    }
+    return 'bezig'
+}
+
 # Upload naar TikTok (draait als achtergrondtaak, zodat het venster blijft reageren).
+# Geeft OK|publish_id, FOUT|melding (staat er zeker niet op) of ONZEKER|publish_id (alles verstuurd, maar geen antwoord).
+# TikTok plaatst de video zodra alles binnen is, ook als het antwoord nooit aankomt. Daarom vraagt Kliplab eerst na wat er
+# binnen is, en stuurt anders hetzelfde deel nog een keer voor dezelfde post (dat kan geen tweede post worden).
 $TikTokJob = {
-    param($token, $path, $postInfoJson, $modus)
+    param($token, $path, $postInfoJson, $modus, [string]$basis = 'https://open.tiktokapis.com', $wachten = @(5, 15, 30, 60, 120))
     $ProgressPreference = 'SilentlyContinue'
     try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 } catch { }
     Add-Type -AssemblyName System.Net.Http
@@ -1842,8 +1868,8 @@ $TikTokJob = {
         if ($size -le 64 * $mb) { $chunk = $size; $count = 1 } else { $chunk = 10 * $mb; $count = [int][math]::Floor($size / $chunk) }
         $bron = @{ source = 'FILE_UPLOAD'; video_size = $size; chunk_size = $chunk; total_chunk_count = $count }
         # inbox: video gaat naar de TikTok-inbox van de maker (geen post_info; de maker kiest alles in de TikTok-app).
-        if ($modus -eq 'inbox') { $initUrl = 'https://open.tiktokapis.com/v2/post/publish/inbox/video/init/'; $body = @{ source_info = $bron } | ConvertTo-Json -Depth 5 -Compress }
-        else { $initUrl = 'https://open.tiktokapis.com/v2/post/publish/video/init/'; $body = @{ post_info = ($postInfoJson | ConvertFrom-Json); source_info = $bron } | ConvertTo-Json -Depth 5 -Compress }
+        if ($modus -eq 'inbox') { $initUrl = $basis + '/v2/post/publish/inbox/video/init/'; $body = @{ source_info = $bron } | ConvertTo-Json -Depth 5 -Compress }
+        else { $initUrl = $basis + '/v2/post/publish/video/init/'; $body = @{ post_info = ($postInfoJson | ConvertFrom-Json); source_info = $bron } | ConvertTo-Json -Depth 5 -Compress }
         try {
             $init = Invoke-RestMethod -TimeoutSec 60 -Method Post -Uri $initUrl -Headers @{ Authorization = "Bearer $token" } `
                 -ContentType 'application/json; charset=UTF-8' -Body ([Text.Encoding]::UTF8.GetBytes($body))
@@ -1857,7 +1883,7 @@ $TikTokJob = {
             throw $d
         }
         if ($init.error -and [string]$init.error.code -ne 'ok') { throw ([string]$init.error.code + ' ' + [string]$init.error.message) }
-        $url = [string]$init.data.upload_url
+        $url = [string]$init.data.upload_url; $id = [string]$init.data.publish_id
         $type = switch ([IO.Path]::GetExtension($path).ToLower()) { '.mov' { 'video/quicktime' } '.webm' { 'video/webm' } default { 'video/mp4' } }
         $hc = New-Object System.Net.Http.HttpClient
         $hc.Timeout = [TimeSpan]::FromMinutes(30)
@@ -1868,13 +1894,33 @@ $TikTokJob = {
             $buf = New-Object byte[] $len
             $read = 0
             while ($read -lt $len) { $n = $fs.Read($buf, $read, [int]($len - $read)); if ($n -le 0) { break }; $read += $n }
-            $content = New-Object System.Net.Http.ByteArrayContent(, $buf)
-            $content.Headers.ContentType = New-Object System.Net.Http.Headers.MediaTypeHeaderValue($type)
-            $content.Headers.ContentRange = New-Object System.Net.Http.Headers.ContentRangeHeaderValue($first, ($first + $len - 1), $size)
-            $resp = $hc.PutAsync($url, $content).GetAwaiter().GetResult()
-            if (-not $resp.IsSuccessStatusCode) { throw ('upload deel {0} gaf {1}: {2}' -f ($i + 1), [int]$resp.StatusCode, $resp.Content.ReadAsStringAsync().GetAwaiter().GetResult()) }
+            $ronde = 0; $twijfel = $false
+            while ($true) {
+                $code = 0; $tekst = ''
+                try {
+                    $content = New-Object System.Net.Http.ByteArrayContent(, $buf)
+                    $content.Headers.ContentType = New-Object System.Net.Http.Headers.MediaTypeHeaderValue($type)
+                    $content.Headers.ContentRange = New-Object System.Net.Http.Headers.ContentRangeHeaderValue($first, ($first + $len - 1), $size)
+                    $resp = $hc.PutAsync($url, $content).GetAwaiter().GetResult()
+                    $code = [int]$resp.StatusCode; $tekst = [string]$resp.Content.ReadAsStringAsync().GetAwaiter().GetResult()
+                } catch { $e = $_.Exception; while ($e.InnerException) { $e = $e.InnerException }; $tekst = [string]$e.Message }
+                if ($code -ge 200 -and $code -lt 300) { break }
+                $fout = 'upload deel {0} gaf {1}: {2}' -f ($i + 1), $code, $tekst
+                # Een duidelijke weigering bij de eerste keer: dan is er niets geplaatst.
+                if (-not $twijfel -and $code -notin 0, 408, 429 -and $code -lt 500) { throw $fout }
+                $twijfel = $true
+                if ($ronde -ge @($wachten).Count) { if ($i -eq $count - 1) { return "ONZEKER|$id" }; throw $fout }
+                Start-Sleep -Seconds (@($wachten)[$ronde]); $ronde++
+                $st = $null
+                try {
+                    $st = (Invoke-RestMethod -TimeoutSec 30 -Method Post -Uri ($basis + '/v2/post/publish/status/fetch/') -Headers @{ Authorization = "Bearer $token" } `
+                        -ContentType 'application/json; charset=UTF-8' -Body (@{ publish_id = $id } | ConvertTo-Json -Compress)).data
+                } catch { }
+                if ($st -and [string]$st.status -eq 'FAILED') { throw ([string]$st.fail_reason) }
+                if ($st -and ([string]$st.status -in 'PUBLISH_COMPLETE', 'SEND_TO_USER_INBOX' -or [int64]$st.uploaded_bytes -ge ($first + $len))) { break }
+            }
         }
-        "OK|$([string]$init.data.publish_id)"
+        "OK|$id"
     } catch {
         "FOUT|$(([string]$_.Exception.Message) -replace '[\r\n|]+', ' ')"
     } finally { if ($fs) { $fs.Dispose() }; if ($hc) { $hc.Dispose() } }
@@ -2158,9 +2204,25 @@ function Invoke-InstaHerkansing($ki, [string]$behalve = '') {
 # de clip: geen internet, storing bij YouTube, te druk, of de inlog).
 # Valt de verbinding weg, dan vraagt Kliplab YouTube eerst hoeveel er al binnen is. Alles binnen: klaar, dus niet nog een
 # keer uploaden (anders staat de clip er dubbel op). Een deel binnen: alleen de rest sturen.
+# Het adres van een lopende upload staat in $bezig. Valt de pc uit of blijft het internet lang weg, dan kijkt Kliplab de
+# volgende keer daar eerst. Complete-Upload haalt het bestand weg als het resultaat is bewaard.
 # https://developers.google.com/youtube/v3/guides/using_resumable_upload_protocol
+$UploadBasis = 'https://www.googleapis.com'
+$UploadWacht = @(5, 15, 30, 60, 120, 180)
+function Get-UploadBezig([string]$key) {
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try { $h = -join ($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($key)) | Select-Object -First 12 | ForEach-Object { $_.ToString('x2') }) } finally { $sha.Dispose() }
+    return (Join-Path (Join-Path $script:AppDir 'uploads') ($h + '.json'))
+}
+function Clear-UploadBezig([string]$key) { if ($key) { Remove-Item -LiteralPath (Get-UploadBezig $key) -Force -ErrorAction SilentlyContinue } }
+function Get-UploadArgs($c, [string]$token, [string]$meta) { return , @($token, [string]$c.Mp4, $meta, $UploadBasis, $UploadWacht, (Get-UploadBezig $c.Key), [string]$script:Cfg.KanaalId) }
+# De eerste clip uit de wachtrij waarvan een upload is afgebroken: die gaat voor, want YouTube bewaart zo'n upload maar een week.
+function Get-Afgebroken($q) {
+    Get-ChildItem -LiteralPath (Join-Path $script:AppDir 'uploads') -Filter *.json -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -lt (Get-Date).AddDays(-7) } | Remove-Item -Force -ErrorAction SilentlyContinue
+    return ($q | Where-Object { $f = Get-UploadBezig $_.Key; (Test-Path -LiteralPath $f) -and (Get-Item -LiteralPath $f).LastWriteTime -gt (Get-Date).AddDays(-6) } | Select-Object -First 1)
+}
 $UploadJob = {
-    param($token, $path, $metaJson, [string]$basis = 'https://www.googleapis.com', $wachten = @(5, 15, 30, 60, 120, 180))
+    param($token, $path, $metaJson, [string]$basis = 'https://www.googleapis.com', $wachten = @(5, 15, 30, 60, 120, 180), [string]$bezig = '', [string]$kanaal = '')
     $ProgressPreference = 'SilentlyContinue'
     try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 } catch { }
     Add-Type -AssemblyName System.Net.Http
@@ -2192,9 +2254,43 @@ $UploadJob = {
         } catch { return @{ Code = 0; Tekst = (Diepste $_.Exception); Binnen = [long]0 } }
         finally { if ($resp) { $resp.Dispose() }; if ($req) { $req.Dispose() }; if ($fs) { $fs.Dispose() } }
     }
+    function Klaar($a) {
+        $video = $a.Tekst | ConvertFrom-Json
+        return "OK|$($video.id)|$($video.status.privacyStatus)|$($video.snippet.channelId)|$($video.snippet.channelTitle)"
+    }
     $hc = $null
     try {
-        $size = [long](Get-Item -LiteralPath $path).Length
+        $bestand = Get-Item -LiteralPath $path
+        $size = [long]$bestand.Length
+        $hh = New-Object System.Net.Http.HttpClientHandler; $hh.AllowAutoRedirect = $false   # 308 betekent hier: nog niet alles binnen
+        $hc = New-Object System.Net.Http.HttpClient($hh); $hc.Timeout = [TimeSpan]::FromMinutes(25)
+        $sha = [Security.Cryptography.SHA256]::Create()
+        $merk = '{0}-{1}-{2}' -f $size, $bestand.LastWriteTimeUtc.Ticks, [Convert]::ToBase64String($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($metaJson)))
+        $location = ''; $a = $null; $fout = $null; $begin = Get-Date
+        # Liep er al een upload van deze clip? Eerst vragen of die toch gelukt is.
+        $v = $null
+        if ($bezig -and (Test-Path -LiteralPath $bezig)) {
+            try {
+                $v = [IO.File]::ReadAllText($bezig) | ConvertFrom-Json
+                $location = (New-Object Net.NetworkCredential('', (ConvertTo-SecureString ([string]$v.adres)))).Password
+                $oud = ((Get-Date).ToUniversalTime().Ticks - [long]$v.tijd) -gt [TimeSpan]::FromDays(6).Ticks
+                if ($oud -or ($kanaal -and [string]$v.kanaal -and [string]$v.kanaal -ne $kanaal)) { $v = $null; $location = '' }
+            } catch { $v = $null; $location = '' }
+        }
+        if ($v -and $location) {
+            $nu = $size; $size = [long]$v.grootte
+            $a = Stuur (-1)
+            foreach ($sec in @($wachten)) {
+                if ($a.Code -notin 0, 408, 429 -and $a.Code -lt 500) { break }
+                Start-Sleep -Seconds $sec; $a = Stuur (-1)
+            }
+            if ($a.Code -in 200, 201) { return (Klaar $a) }
+            if (Is-Storing $a.Code) { return ('STORING|kon niet nakijken of de vorige upload van deze clip gelukt is: ' + (Schoon $(if ($a.Tekst) { $a.Tekst } else { 'YouTube gaf code ' + $a.Code }))) }
+            $size = $nu
+            # Niet af: verder waar hij was. Is de video of de titel intussen veranderd, of kent YouTube hem niet meer: opnieuw.
+            if ($a.Code -eq 308 -and [string]$v.merk -eq $merk) { $fout = $a } else { $location = ''; $a = $null }
+        }
+        if (-not $location) {
         # Reclame (betaalde productplaatsing) staat in een eigen deel van de video-gegevens.
         $delen = 'snippet,status'; if ($metaJson -match '"paidProductPlacementDetails"') { $delen += ',paidProductPlacementDetails' }
         try {
@@ -2208,10 +2304,17 @@ $UploadJob = {
             return ('{0}|{1}' -f $(if (Is-Storing $code) { 'STORING' } else { 'FOUT' }), (Schoon $detail))
         }
         $location = [string](@($init.Headers['Location'])[0])
-        $hh = New-Object System.Net.Http.HttpClientHandler; $hh.AllowAutoRedirect = $false   # 308 betekent hier: nog niet alles binnen
-        $hc = New-Object System.Net.Http.HttpClient($hh); $hc.Timeout = [TimeSpan]::FromMinutes(25)
-        $begin = Get-Date
+        if ($bezig) {
+            # Lukt bewaren niet, dan gewoon doorgaan met uploaden.
+            try {
+                $map = Split-Path $bezig -Parent
+                if (-not (Test-Path -LiteralPath $map)) { [void](New-Item -ItemType Directory -Path $map -Force) }
+                $o = @{ adres = (ConvertTo-SecureString $location -AsPlainText -Force | ConvertFrom-SecureString); grootte = $size; merk = $merk; kanaal = $kanaal; tijd = [string](Get-Date).ToUniversalTime().Ticks }
+                [IO.File]::WriteAllText($bezig, ($o | ConvertTo-Json -Compress))
+            } catch { }
+        }
         $a = Stuur 0; $fout = $a
+        }
         foreach ($sec in @($wachten)) {
             # Opnieuw proberen helpt alleen bij een weggevallen verbinding of drukte. En nooit langer dan het uploadslot duurt.
             if ($a.Code -notin 0, 308, 408, 429 -and $a.Code -lt 500) { break }
@@ -2222,8 +2325,7 @@ $UploadJob = {
             if ($a.Code -notin 200, 201, 308) { $fout = $a }
         }
         if ($a.Code -in 200, 201) {
-            $video = $a.Tekst | ConvertFrom-Json
-            return "OK|$($video.id)|$($video.status.privacyStatus)|$($video.snippet.channelId)|$($video.snippet.channelTitle)"
+            return (Klaar $a)
         }
         $detail = Schoon $(if ($fout.Tekst) { $fout.Tekst } else { 'YouTube gaf code ' + $fout.Code })
         if ($a.Code -eq 308 -or (Is-Storing $a.Code)) { return ('STORING|de verbinding viel weg tijdens het uploaden: ' + $detail) }
@@ -2267,6 +2369,7 @@ $StoringGrens = 6
 function Complete-Upload([string]$key, [string]$game, [string]$out, [string]$wantPrivacy = 'public') {
     if ($out -notlike 'OK|*') {
         $msg = 'Upload mislukt: ' + ($out -replace '^(FOUT|STORING)\|', '')
+        if ($out -like 'FOUT|*') { Clear-UploadBezig $key }
         if ($msg -match 'quotaExceeded|uploadLimitExceeded') { $msg += ' (YouTube-limiet voor vandaag bereikt; morgen gaat het vanzelf verder.)' }
         elseif ($out -like 'STORING|*') {
             # Geen internet, storing bij YouTube of een probleem met de inlog: niet de schuld van de clip. Anders verdween bij een
@@ -2295,7 +2398,7 @@ function Complete-Upload([string]$key, [string]$game, [string]$out, [string]$wan
     $anderKanaal = $(if (-not $script:Cfg.KanaalId -and $parts[3]) { Get-AnderKanaalMetYouTube $parts[3] } else { '' })
     if (($script:Cfg.KanaalId -and $parts[3] -and $parts[3] -ne $script:Cfg.KanaalId) -or $anderKanaal) {
         # Verkeerd kanaal: NIET als gepost tellen, zodat de clip in de wachtrij blijft voor het goede kanaal.
-        $s.verkeerd = $parts[1]; Save-Status
+        $s.verkeerd = $parts[1]; Save-Status; Clear-UploadBezig $key
         # Deze inlog hoort bij het verkeerde kanaal: weggooien, zodat de volgende upload er niet ook heen gaat.
         Remove-Item -LiteralPath $TokenFile -ErrorAction SilentlyContinue
         $script:Cfg.AutoGepauzeerd = $true
@@ -2310,7 +2413,7 @@ function Complete-Upload([string]$key, [string]$game, [string]$out, [string]$wan
     # Viraal-gegevens bij de post bewaren: dan kunnen de cijfers later laten zien wat werkt.
     $ci = Get-ClipInfo $key
     if ($ci) { foreach ($n in 'score', 'label', 'soort', 'teaser', 'ondertitels', 'duur', 'hook', 'hooksoort', 'zoom', 'edits', 'stijl', 'opmaak', 'moment', 'gesprek', 'gemaakt', 'kliplab', 'menuWeg') { if ($ci.PSObject.Properties.Name -contains $n) { Set-Prop $s $n $ci.$n } } }
-    Save-Status
+    Save-Status; Clear-UploadBezig $key
     # Eerste geslaagde upload: dit kanaal onthouden, zodat een upload naar een ander kanaal later opvalt.
     if (-not $script:Cfg.KanaalId -and $parts[3]) {
         $script:Cfg.KanaalId = $parts[3]
@@ -2625,15 +2728,18 @@ function Invoke-AutoPost {
         # Vlak voor de upload nog een keer kijken of de clip intussen al gepost is.
         $all = Get-AllClips; $q = @(Get-Queue $all)
         if (-not $q.Count) { Write-Log 'Geen clips meer in de wachtrij.'; return }
-        $c = Select-Volgende $q (Get-Date)
-        $gekozen = ($c.Key -ne $q[0].Key)
+        $half = Get-Afgebroken $q
+        $c = $(if ($half) { $half } else { Select-Volgende $q (Get-Date) })
+        if ($half) { Write-Log 'Deze upload is eerder afgebroken: Kliplab kijkt eerst of hij toch gelukt is.' }
+        $gekozen = (-not $half -and $c.Key -ne $q[0].Key)
         if ($gekozen) { Write-Log ('Beste posttijd: de clip met de hoogste viraal-score ({0}) gaat nu.' -f $c.Score) }
         if (-not (Test-FileReady $c.Mp4)) { Write-Log ('Clip wordt nog gekopieerd of is in gebruik, deze beurt overgeslagen: ' + (Split-Path $c.Mp4 -Leaf)); return }
         try { $token = Get-AccessToken } catch { Write-Log ('Inloggen mislukt: ' + $_.Exception.Message); Send-Phone ($Merk + ': inloggen mislukt') ('Automatisch posten lukt niet: ' + $_.Exception.Message) 'high'; return }
         $priv = [string]$script:Cfg.Privacy
         $meta = New-UploadMeta $c.Title $c.Text $priv $c
         Write-Log ('Uploaden: [{0}] {1}' -f $c.Game, $c.Title)
-        $out = [string](& $UploadJob $token $c.Mp4 $meta | Select-Object -Last 1)
+        $ua = Get-UploadArgs $c $token $meta
+        $out = [string](& $UploadJob @ua | Select-Object -Last 1)
         [void](Complete-Upload $c.Key $c.Game $out $priv)
         # Onthouden dat deze clip als beste is voorgetrokken: bij het vergelijken van posttijden telt hij niet mee
         # (anders lijkt de beste posttijd vanzelf steeds beter, alleen omdat daar de beste clips gaan).
@@ -4395,6 +4501,12 @@ function Send-TikTokInbox($c) {
         while ($job.State -eq 'Running' -or $job.State -eq 'NotStarted') { Start-Sleep -Milliseconds 200; [System.Windows.Forms.Application]::DoEvents() }
         $out = [string](Receive-Job $job | Select-Object -Last 1)
     } finally { Remove-Job $job -Force -ErrorAction SilentlyContinue }
+    if ($out -match '^(OK|ONZEKER)\|(.+)$') { Set-TikTokBezig $c.Key $Matches[2] }
+    if ($out -like 'ONZEKER|*') {
+        Write-Log 'TikTok: verstuurd, maar geen antwoord gekregen.'
+        [void][System.Windows.Forms.MessageBox]::Show('De video is verstuurd, maar het antwoord van TikTok kwam niet aan. Kijk in de TikTok-app of de melding er staat. Kliplab kijkt het na voordat je deze clip nog een keer stuurt.', 'TikTok')
+        return $false
+    }
     if ($out -like 'OK|*') {
         Write-Log 'TikTok: video staat in de inbox.'
         [System.Windows.Forms.MessageBox]::Show('De video staat in je TikTok-inbox. Open TikTok op je telefoon en tik op de melding om de post af te maken.', 'TikTok') | Out-Null
@@ -4406,6 +4518,20 @@ function Send-TikTokInbox($c) {
     return $false
 }
 function Show-TikTokPost($c) {
+    # Is deze clip al eens gestuurd zonder dat het antwoord aankwam? Eerst nakijken, anders staat hij er dubbel op.
+    switch (Get-TikTokVorige $c) {
+        'gepost' {
+            [void][System.Windows.Forms.MessageBox]::Show('Deze clip staat al op TikTok: de vorige keer is toch gelukt. Kliplab heeft dat nu genoteerd.', 'TikTok')
+            return $true
+        }
+        'inbox' {
+            if ([System.Windows.Forms.MessageBox]::Show('Deze clip staat al in je TikTok-inbox. Maak hem af in de TikTok-app. Toch nog een keer sturen?', 'TikTok', 'YesNo', 'Question', 'Button2') -ne 'Yes') { return $true }
+        }
+        'bezig' {
+            $sinds = [string](Get-State $c.Key).ttTijd
+            if ([System.Windows.Forms.MessageBox]::Show(('Deze clip is op {0} al naar TikTok gestuurd, maar TikTok heeft nog niet bevestigd dat hij erop staat. Kijk eerst op je TikTok-profiel. Toch nog een keer plaatsen?' -f $sinds), 'TikTok', 'YesNo', 'Warning', 'Button2') -ne 'Yes') { return $false }
+        }
+    }
     if ((Get-TikTokModus) -eq 'inbox') { return (Send-TikTokInbox $c) }
     try { $info = Get-TikTokCreator }
     catch {
@@ -4564,7 +4690,7 @@ function Show-TikTokPost($c) {
             if ($script:ttJob.State -in 'Running', 'NotStarted') { $lblVoort.Text = ('Uploaden naar TikTok... ({0} sec)' -f [int]((Get-Date) - $script:ttStart).TotalSeconds); return }
             $out = [string](Receive-Job $script:ttJob | Select-Object -Last 1)
             Remove-Job $script:ttJob -Force; $script:ttJob = $null
-            if ($out -notlike 'OK|*') {
+            if ($out -notmatch '^(OK|ONZEKER)\|') {
                 $ttTimer.Stop()
                 $f = $out -replace '^FOUT\|', ''; $u = Get-TikTokUitleg $f
                 $lblVoort.ForeColor = $Kleur.Amber; $lblVoort.Text = 'Mislukt: ' + $(if ($u) { $u } else { $f })
@@ -4573,17 +4699,18 @@ function Show-TikTokPost($c) {
                 & $update; return
             }
             $script:ttPublish = $out.Split('|')[1]
-            Write-Log ('TikTok: geüpload, publish_id ' + $script:ttPublish)
+            Set-TikTokBezig $c.Key $script:ttPublish
+            Write-Log ('TikTok: ' + $(if ($out -like 'ONZEKER|*') { 'verstuurd, maar geen antwoord' } else { 'geüpload' }) + ', publish_id ' + $script:ttPublish)
             $script:ttLaatst = [datetime]::MinValue
         }
         if (-not $script:ttPublish) { $ttTimer.Stop(); return }
         if (((Get-Date) - $script:ttLaatst).TotalSeconds -lt 4) { return }
         $script:ttLaatst = Get-Date
-        try { $st = Get-TikTokStatus $script:ttPublish } catch { $lblVoort.Text = 'Status ophalen lukte even niet, opnieuw...'; return }
+        try { $st = Get-TikTokStatus $script:ttPublish } catch { $lblVoort.Text = 'Status ophalen lukte even niet, opnieuw... (sluiten mag: Kliplab kijkt het later na)'; return }
         switch ([string]$st.status) {
             'PUBLISH_COMPLETE' {
                 $ttTimer.Stop(); $script:ttPublish = ''
-                Reload-State; $s = Get-State $c.Key; $s.tiktok = $true; Save-Status; $c.TikTok = $true
+                Set-TikTokGepost $c
                 $script:ttGepost = $true
                 $lblVoort.ForeColor = $Kleur.Green; $lblVoort.Text = 'Gepost op TikTok! Het kan een paar minuten duren voordat hij op je profiel staat.'
                 Write-Log ('Op TikTok gezet: ' + $c.Title)
@@ -4592,6 +4719,7 @@ function Show-TikTokPost($c) {
             }
             'FAILED' {
                 $ttTimer.Stop(); $script:ttPublish = ''
+                Set-TikTokBezig $c.Key ''
                 $u = Get-TikTokUitleg ([string]$st.fail_reason)
                 $lblVoort.ForeColor = $Kleur.Amber; $lblVoort.Text = 'TikTok heeft de post niet geplaatst: ' + $(if ($u) { $u } else { [string]$st.fail_reason })
                 Write-Log ('TikTok mislukt: ' + [string]$st.fail_reason)
@@ -4602,7 +4730,7 @@ function Show-TikTokPost($c) {
                 $lblVoort.Text = ('TikTok verwerkt je video... ({0} sec)' -f [int]((Get-Date) - $script:ttStart).TotalSeconds)
                 if (((Get-Date) - $script:ttStart).TotalMinutes -gt 15) {
                     $ttTimer.Stop(); $script:ttPublish = ''
-                    $lblVoort.Text = 'TikTok is nog bezig met verwerken. Kijk over een tijdje in je TikTok-profiel.'
+                    $lblVoort.Text = 'TikTok is nog bezig met verwerken. Kijk over een tijdje op je TikTok-profiel. Kliplab onthoudt dit en kijkt het na voordat deze clip nog een keer gaat.'
                 }
             }
         }
@@ -5587,7 +5715,7 @@ function Start-YouTube($c, [bool]$thenTikTok) {
     if (-not (Enter-UploadLock)) { Set-Status 'Er loopt al een upload (misschien de automatische taak). Probeer het over een paar minuten opnieuw.'; return }
     $btnYt.Enabled = $false; $btnNext.Enabled = $false
     $script:JobClip = $c; $script:JobThenTikTok = $thenTikTok
-    $script:Job = Start-Job -ScriptBlock $UploadJob -ArgumentList $token, $c.Mp4, $meta
+    $script:Job = Start-Job -ScriptBlock $UploadJob -ArgumentList (Get-UploadArgs $c $token $meta)
     $timer.Start()
 }
 

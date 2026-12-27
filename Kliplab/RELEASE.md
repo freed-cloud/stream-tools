@@ -13,7 +13,8 @@
 - Kliplab gooit niets weg: goedkeuren of zelf posten kan altijd.
 - *Kliplab zegt het zelf als er een dag niets gepost is*, met de reden: op Overzicht en een keer per dag op je telefoon (als meldingen aan staan).
 - *Afgekeurd blijft afgekeurd*, ook als je Clips keuren op je telefoon daarna uitzet. Van een afgekeurde clip maakt Kliplab ook geen openbare Twitch-clip meer.
-- *Internet weg tijdens het posten:* Kliplab vraagt YouTube eerst wat er al binnen is en stuurt alleen de rest. Zo komt een clip niet dubbel online. Ook bij Instagram kijkt Kliplab eerst of de Reel er al staat.
+- *Internet weg tijdens het posten:* Kliplab vraagt YouTube eerst wat er al binnen is en stuurt alleen de rest. Zo komt een clip niet dubbel online. Ook na een lange storing of als de pc uitvalt kijkt hij de volgende keer eerst of de clip er al staat. Ook bij Instagram kijkt Kliplab eerst of de Reel er al staat.
+- *TikTok zegt niet meer Mislukt als het toch gelukt is:* komt het antwoord van TikTok niet aan, dan vraagt Kliplab na wat er binnen is. Sluit je het venster of duurt het verwerken lang, dan kijkt Kliplab het na voordat dezelfde clip nog een keer gaat.
 - *Een storing kost je geen clips meer:* ligt het aan het internet, YouTube of je inlog, dan blijft de clip in de wachtrij. Eerst verdween hij na 3 mislukte pogingen voorgoed.
 - *Titel of tekst veranderd?* Dan zie je dat ook op je telefoon, en je keuzes blijven staan als je keuren uit en weer aan zet.
 - *Clips zo lang als het moment nodig heeft:* loopt het gesprek rond een lach of gil door, dan gaan de aanleiding en de reactie mee. Is het eromheen stil, dan blijft de clip kort. De langste clip kies je bij *Viraal > Clip-recept*: 35, 45 of 60 seconden (standaard 60). Geldt voor nieuwe streams.

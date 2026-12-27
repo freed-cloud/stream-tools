@@ -1,7 +1,8 @@
-"""Nep-server voor de uploadtests: doet YouTube (hervatbaar uploaden) en Instagram na, met storingen.
+"""Nep-server voor de uploadtests: doet YouTube (hervatbaar uploaden), Instagram en TikTok na, met storingen.
 
 Gebruik: python nep_upload_server.py <bestand waar de poort in komt>
 Het eerste deel van het pad is het scenario, bijvoorbeeld /weg/upload/youtube/v3/videos.
+GET /<scenario>/aan: het internet doet het weer (voor de later-scenario's).
 GET /<scenario>/stand geeft wat er gebeurd is: aantal nieuwe uploads, video's en Reels die online kwamen.
 """
 import json
@@ -14,7 +15,7 @@ S = {}
 
 
 def stand(n):
-    return S.setdefault(n, {'begonnen': 0, 'online': 0, 'puts': 0, 'vragen': 0, 'binnen': '', 'publiceer': 0, 'status': 0, 'bijschrift': ''})
+    return S.setdefault(n, {'begonnen': 0, 'online': 0, 'puts': 0, 'vragen': 0, 'binnen': '', 'publiceer': 0, 'status': 0, 'bijschrift': '', 'aan': 0, 'delen': []})
 
 
 class H(BaseHTTPRequestHandler):
@@ -75,13 +76,50 @@ class H(BaseHTTPRequestHandler):
             if n in ('ig-toch', 'ig-toch-zonder'):
                 return self.weg()
             return self.antwoord(200, {'id': '1799'})
+        if self.path.endswith('/video/init/'):
+            s['begonnen'] += 1
+            s['totaal'] = json.loads(body)['source_info']['video_size']
+            return self.antwoord(200, {'data': {'publish_id': 'p-' + n, 'upload_url': 'http://%s/%s/ttput' % (self.headers['Host'], n)}, 'error': {'code': 'ok'}})
+        if self.path.endswith('/status/fetch/'):
+            s['status'] += 1
+            if n == 'tt-dood':
+                return self.weg()
+            if n == 'tt-mislukt':
+                return self.antwoord(200, {'data': {'status': 'FAILED', 'fail_reason': 'spam_risk'}, 'error': {'code': 'ok'}})
+            klaar = s['online'] > 0
+            return self.antwoord(200, {'data': {'status': 'PUBLISH_COMPLETE' if klaar else 'PROCESSING_UPLOAD', 'uploaded_bytes': sum(s['delen'])}, 'error': {'code': 'ok'}})
         self.antwoord(404, {})
+
+    def tiktok_put(self, n, s, lengte, cr):
+        s['puts'] += 1
+        van = int(cr.split(' ')[1].split('-')[0])
+        if n == 'tt-nee':
+            self.lees()
+            return self.fout(400, 'BadRequest')
+        if n == 'tt-deel' and s['puts'] == 2:        # tweede deel komt niet aan
+            self.lees(lengte // 2)
+            return self.weg()
+        if n in ('tt-dood', 'tt-mislukt'):
+            self.lees()
+            return self.weg()
+        self.lees()
+        if van != sum(s['delen']):
+            return self.fout(416, 'RangeNotSatisfiable')
+        s['delen'].append(lengte)
+        if sum(s['delen']) >= s['totaal']:
+            s['online'] += 1
+            if n == 'tt-weg':                        # alles is binnen, maar het antwoord komt nooit aan
+                return self.weg()
+            return self.antwoord(201)
+        self.antwoord(206)
 
     def do_PUT(self):
         n = self.path.split('/')[1]
         s = stand(n)
         lengte = int(self.headers.get('Content-Length') or 0)
         cr = self.headers.get('Content-Range') or ''
+        if self.path.endswith('/ttput'):
+            return self.tiktok_put(n, s, lengte, cr)
 
         def klaar():
             self.antwoord(200, {'id': 'vid-' + n, 'status': {'privacyStatus': 'public'}, 'snippet': {'channelId': 'UC1', 'channelTitle': 'Kanaal'}})
@@ -89,8 +127,10 @@ class H(BaseHTTPRequestHandler):
         if cr.startswith('bytes */'):
             s['vragen'] += 1
             totaal = int(cr.split('/')[1])
-            if n == 'dood':
+            if n == 'dood' or (n.startswith('later') and not s['aan']):
                 return self.weg()
+            if n == 'later-kwijt':
+                return self.fout(404, 'notFound')
             if n == 'vergeten':
                 return self.fout(404, 'notFound')
             if len(s['binnen']) >= totaal:
@@ -98,7 +138,7 @@ class H(BaseHTTPRequestHandler):
             k = {'Range': 'bytes=0-%d' % (len(s['binnen']) - 1)} if s['binnen'] else {}
             return self.antwoord(308, None, k)
         s['puts'] += 1
-        if n == 'deel' and s['puts'] == 1:          # halverwege valt het internet weg
+        if n in ('deel', 'later-deel', 'later-titel') and s['puts'] == 1:          # halverwege valt het internet weg
             s['binnen'] = self.lees(lengte // 2).decode()
             return self.weg()
         if n == 'niets' and s['puts'] == 1:         # storing, er is niets bewaard
@@ -107,13 +147,13 @@ class H(BaseHTTPRequestHandler):
         if n == 'afgekeurd':
             self.lees()
             return self.fout(400, 'invalidVideo')
-        if n in ('dood', 'vergeten'):
+        if n in ('dood', 'vergeten') or (n == 'later-kwijt' and s['puts'] == 1):
             self.lees()
             return self.weg()
         van = int(cr.split(' ')[1].split('-')[0]) if cr else 0
         s['binnen'] = s['binnen'][:van] + self.lees().decode()
         s['online'] += 1
-        if n == 'weg' and s['puts'] == 1:           # alles is binnen, maar het antwoord komt nooit aan
+        if n in ('weg', 'later-alles', 'later-auto') and s['puts'] == 1:           # alles is binnen, maar het antwoord komt nooit aan
             return self.weg()
         klaar()
 
@@ -121,6 +161,9 @@ class H(BaseHTTPRequestHandler):
         pad = self.path.split('?')[0]
         n = pad.split('/')[1]
         s = stand(n)
+        if pad.endswith('/aan'):
+            s['aan'] = 1
+            return self.antwoord(200, s)
         if pad.endswith('/stand'):
             return self.antwoord(200, s)
         if pad.endswith('/55'):

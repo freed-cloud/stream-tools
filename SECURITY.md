@@ -1,7 +1,7 @@
 # Beveiliging
 
 - **Geen geheimen in de code.** Het OBS-wachtwoord, `client_secret.json` en de YouTube-inlogsleutel staan alleen op de eigen pc (in `%APPDATA%`), nooit in deze repository. `.gitignore` blokkeert ze, en de geschiedenis is vóór het openbaar maken op sleutels doorzocht.
-- **Versleuteld opslaan.** Het OBS-wachtwoord en de YouTube-inlogsleutel worden versleuteld met Windows DPAPI (gekoppeld aan het Windows-account).
+- **Versleuteld opslaan.** Het OBS-wachtwoord, de YouTube-inlogsleutel en het tijdelijke adres van een lopende YouTube-upload worden versleuteld met Windows DPAPI (gekoppeld aan het Windows-account).
 - **Zo weinig mogelijk rechten.** Kliplab vraagt `youtube.upload` (uploaden) en `youtube.readonly` (cijfers van de eigen video's lezen). Hij kan niets verwijderen of aanpassen. Na het inloggen controleert hij of het upload-recht echt gegeven is.
 - **OAuth met PKCE en state-controle** tegen het onderscheppen of vervalsen van de inlog.
 - **Verkeerd kanaal = stop.** Komt een upload op een ander kanaal terecht dan ingesteld, dan telt hij niet als gepost en stopt het automatisch posten.

@@ -2183,6 +2183,40 @@ try {
     [void](Wait-Job $upJob -Timeout 60); $o = [string](Receive-Job $upJob | Select-Object -Last 1); Remove-Job $upJob -Force
     Check ($o -like 'OK|vid-taak|*') "ook in een achtergrondtaak ($o)"
 
+    # Lange storing of pc uit: de volgende keer eerst kijken of de vorige upload toch gelukt is.
+    $upBz = Join-Path (Join-Path $upMap 'uploads') 'x.json'
+    function Later([string]$scenario, [string]$meta = '{"snippet":{}}', [string]$kanaal = 'UC1', [string]$vid = $upVid) { return [string](& $UploadJob 'token' $vid $meta ($upUrl + '/' + $scenario) @(0) $upBz $kanaal | Select-Object -Last 1) }
+    function Weer-Aan([string]$scenario) { $null = Invoke-RestMethod -Uri ($upUrl + '/' + $scenario + '/aan') }
+    function Nieuw-Bz { Remove-Item -LiteralPath $upBz -Force -ErrorAction SilentlyContinue }
+    $o = Later 'later-alles'; Check ($o -like 'STORING|*' -and (Test-Path -LiteralPath $upBz)) "internet lang weg: adres van de upload bewaard ($o)"
+    if ($env:OS -eq 'Windows_NT') { Check ([IO.File]::ReadAllText($upBz) -notmatch 'sessie') 'adres staat er niet leesbaar in' }
+    $o = Later 'later-alles'; Check ($o -like 'STORING|kon niet nakijken*' -and (Up-Stand 'later-alles').begonnen -eq 1) "nog steeds weg: niet opnieuw beginnen ($o)"
+    Weer-Aan 'later-alles'; $o = Later 'later-alles'; $s = Up-Stand 'later-alles'
+    Check ($o -eq 'OK|vid-later-alles|public|UC1|Kanaal' -and $s.online -eq 1 -and $s.begonnen -eq 1 -and $s.puts -eq 1) "later toch gelukt: niet dubbel online ($o)"
+    $o = Later 'later-alles' '{"snippet":{"title":"anders"}}'; Check ($o -like 'OK|vid-later-alles|*' -and (Up-Stand 'later-alles').begonnen -eq 1) 'ook als de titel intussen anders is'
+    $upVid2 = Join-Path $upMap 'clip2.mp4'; [IO.File]::WriteAllText($upVid2, 'andere inhoud')
+    $o = Later 'later-alles' '{"snippet":{}}' 'UC1' $upVid2; Check ($o -like 'OK|vid-later-alles|*' -and (Up-Stand 'later-alles').begonnen -eq 1) 'ook als de video intussen opnieuw gemaakt is'
+    $o = Later 'later-alles' '{"snippet":{}}' 'UCander'; Check ((Up-Stand 'later-alles').begonnen -eq 2) 'ander YouTube-kanaal gekoppeld: nieuwe upload'
+    Nieuw-Bz; $null = Later 'later-deel'; Weer-Aan 'later-deel'; $o = Later 'later-deel'; $s = Up-Stand 'later-deel'
+    Check ($o -like 'OK|vid-later-deel|*' -and $s.begonnen -eq 1 -and $s.puts -eq 2 -and $s.binnen -ceq $upTekst) "later verder waar hij was, video is heel ($o)"
+    Nieuw-Bz; $null = Later 'later-titel'; Weer-Aan 'later-titel'; $o = Later 'later-titel' '{"snippet":{"title":"anders"}}'; $s = Up-Stand 'later-titel'
+    Check ($o -like 'OK|*' -and $s.begonnen -eq 2 -and $s.online -eq 1 -and $s.binnen -ceq $upTekst) "half verstuurd met een oude titel: opnieuw met de nieuwe ($o)"
+    Nieuw-Bz; $null = Later 'later-kwijt'; Weer-Aan 'later-kwijt'; $o = Later 'later-kwijt'
+    Check ($o -like 'OK|*' -and (Up-Stand 'later-kwijt').begonnen -eq 2) "YouTube kent hem niet meer: gewoon opnieuw ($o)"
+    [IO.File]::WriteAllText($upBz, 'kapot'); $o = Later 'goed2'; Check ($o -like 'OK|vid-goed2|*') 'kapot bestand houdt posten niet tegen'
+
+    # TikTok
+    function Tt([string]$scenario, [string]$modus = 'direct', [string]$vid = $upVid) { return [string](& $TikTokJob 'token' $vid '{"title":"x"}' $modus ($upUrl + '/' + $scenario) @(0, 0) | Select-Object -Last 1) }
+    $o = Tt 'tt-goed'; $s = Up-Stand 'tt-goed'; Check ($o -eq 'OK|p-tt-goed' -and $s.puts -eq 1 -and $s.status -eq 0) "TikTok gewoon ($o)"
+    $o = Tt 'tt-inbox' 'inbox'; Check ($o -like 'OK|*') "TikTok naar de inbox ($o)"
+    $o = Tt 'tt-weg'; $s = Up-Stand 'tt-weg'; Check ($o -eq 'OK|p-tt-weg' -and $s.puts -eq 1 -and $s.online -eq 1) "TikTok: alles binnen maar geen antwoord is niet mislukt ($o)"
+    $o = Tt 'tt-dood'; Check ($o -eq 'ONZEKER|p-tt-dood') "TikTok: geen antwoord en niet na te vragen: onzeker, niet mislukt ($o)"
+    $o = Tt 'tt-nee'; Check ($o -like 'FOUT|*400*' -and (Up-Stand 'tt-nee').puts -eq 1) "TikTok weigert de video: mislukt ($o)"
+    $o = Tt 'tt-mislukt'; Check ($o -eq 'FOUT|spam_risk') "TikTok zegt zelf dat het mislukt is ($o)"
+    $upGroot = Join-Path $upMap 'groot.mp4'; $gs = [IO.File]::Create($upGroot); $gs.SetLength(65MB); $gs.Dispose()
+    $o = Tt 'tt-deel' 'direct' $upGroot; $s = Up-Stand 'tt-deel'
+    Check ($o -eq 'OK|p-tt-deel' -and $s.online -eq 1 -and $s.begonnen -eq 1 -and $s.puts -eq 7 -and @($s.delen).Count -eq 6) "TikTok: alleen het deel dat wegviel gaat opnieuw ($o)"
+
     function Ig([string]$scenario) { return [string](& $InstaJob 'token' '77' $upVid "Lachen!`n#arma é" $true 'v25.0' ($upUrl + '/' + $scenario) 0 | Select-Object -Last 1) }
     $o = Ig 'ig-goed'; Check ($o -eq 'OK|1799|https://www.instagram.com/reel/abc/') "Instagram gewoon ($o)"
     $o = Ig 'ig-hapering'; Check ($o -like 'OK|1799|*') "Instagram: een hapering bij het verwerken is geen mislukte post ($o)"
@@ -2190,7 +2224,7 @@ try {
     $o = Ig 'ig-toch-zonder'; Check ($o -eq 'OK|geplaatst|') "Instagram: Reel staat er, nummer niet gevonden ($o)"
     $o = Ig 'ig-nee'; Check ($o -like 'FOUT|publiceren:*' -and (Up-Stand 'ig-nee').online -eq 0) "Instagram: echt niet geplaatst: mislukt ($o)"
 } finally { try { $upSrv.Kill() } catch { } }
-Remove-Item function:Up, function:Up-Stand, function:Ig -ErrorAction SilentlyContinue
+Remove-Item function:Up, function:Up-Stand, function:Ig, function:Later, function:Weer-Aan, function:Nieuw-Bz, function:Tt -ErrorAction SilentlyContinue
 Remove-Item -Recurse -Force $upMap -ErrorAction SilentlyContinue
 
 # Een storing telt niet als fout van de clip; blijft het bij dezelfde clip misgaan, dan uiteindelijk wel.
@@ -2207,8 +2241,36 @@ $null = Complete-Upload 'st2' 'GTA 6' 'STORING|quotaExceeded'
 Check (-not $script:Done.ContainsKey('st2')) 'daglimiet van YouTube telt niet mee'
 $null = Complete-Upload 'st3' 'GTA 6' 'FOUT|invalidTitle'
 Check ([int]$script:Done['st3'].fouten -eq 1) 'fout van de clip telt wel mee'
+# Het bewaarde adres van een upload: blijft bij een storing, weg zodra het resultaat bekend is. Zo'n clip gaat voor.
+$bzMap = Join-Path $script:AppDir 'uploads'; New-Item -ItemType Directory -Force $bzMap | Out-Null
+function Bz([string]$key) { [IO.File]::WriteAllText((Get-UploadBezig $key), '{}') }
+Bz 'st1'; $null = Complete-Upload 'st1' 'GTA 6' 'STORING|geen verbinding'; Check (Test-Path -LiteralPath (Get-UploadBezig 'st1')) 'storing: adres blijft bewaard'
+$null = Complete-Upload 'st1' 'GTA 6' 'FOUT|invalidTitle'; Check (-not (Test-Path -LiteralPath (Get-UploadBezig 'st1'))) 'clip geweigerd: adres weg'
+$bzQ = @([pscustomobject]@{ Key = 'st4' }, [pscustomobject]@{ Key = 'st5: "raar"' })
+Check ($null -eq (Get-Afgebroken $bzQ)) 'geen afgebroken upload'
+Bz 'st5: "raar"'; Check ((Get-Afgebroken $bzQ).Key -eq 'st5: "raar"') 'afgebroken upload gaat voor'
+(Get-Item -LiteralPath (Get-UploadBezig 'st5: "raar"')).LastWriteTime = (Get-Date).AddDays(-8)
+Check ($null -eq (Get-Afgebroken $bzQ) -and -not (Test-Path -LiteralPath (Get-UploadBezig 'st5: "raar"'))) 'na een week telt hij niet meer en wordt hij opgeruimd'
+$ua = Get-UploadArgs ([pscustomobject]@{ Key = 'st4'; Mp4 = 'a.mp4' }) 'tok' '{}'
+Check ($ua.Count -eq 7 -and $ua[3] -eq 'https://www.googleapis.com' -and @($ua[4]).Count -eq 6 -and $ua[5] -eq (Get-UploadBezig 'st4')) 'uploadtaak krijgt het adresbestand mee'
+Remove-Item -Recurse -Force $bzMap -ErrorAction SilentlyContinue
+
+# TikTok: een clip die verstuurd is maar niet bevestigd, wordt eerst nagekeken.
+$ttC = [pscustomobject]@{ Key = 'tt1'; Title = 'Test'; TikTok = $false }; $ttAntw = 'PROCESSING_UPLOAD'
+$ttEcht = ${function:Get-TikTokStatus}
+function Get-TikTokStatus([string]$id) { if ($ttAntw -eq 'weg') { throw 'geen verbinding' }; return [pscustomobject]@{ status = $ttAntw; fail_reason = '' } }
+Check ((Get-TikTokVorige $ttC) -eq 'vrij') 'TikTok: nog nooit gestuurd'
+Set-TikTokBezig 'tt1' 'p1'
+Check ([string]$script:Done['tt1'].ttId -eq 'p1' -and [string]$script:Done['tt1'].ttTijd) 'TikTok: verstuurde clip onthouden'
+Check ((Get-TikTokVorige $ttC) -eq 'bezig') 'TikTok: nog bezig, eerst vragen'
+$ttAntw = 'weg'; Check ((Get-TikTokVorige $ttC) -eq 'bezig' -and [string]$script:Done['tt1'].ttId -eq 'p1') 'TikTok: niet na te kijken, eerst vragen'
+$ttAntw = 'SEND_TO_USER_INBOX'; Check ((Get-TikTokVorige $ttC) -eq 'inbox') 'TikTok: staat al in de inbox'
+$ttAntw = 'PUBLISH_COMPLETE'; Check ((Get-TikTokVorige $ttC) -eq 'gepost' -and $ttC.TikTok -and $script:Done['tt1'].tiktok -and -not [string]$script:Done['tt1'].ttId) 'TikTok: toch gelukt, wordt genoteerd'
+$ttC.Key = 'tt2'; Set-TikTokBezig 'tt2' 'p2'; $ttAntw = 'FAILED'
+Check ((Get-TikTokVorige $ttC) -eq 'vrij' -and -not [string]$script:Done['tt2'].ttId) 'TikTok: echt mislukt, mag opnieuw'
+Set-Item function:Get-TikTokStatus $ttEcht
 $script:Done = $stDone
-Remove-Item function:Save-Status, function:Reload-State, function:Send-Phone -ErrorAction SilentlyContinue
+Remove-Item function:Save-Status, function:Reload-State, function:Send-Phone, function:Bz -ErrorAction SilentlyContinue
 Remove-Item Env:CLIPPOSTER_TESTROOT
 
 
