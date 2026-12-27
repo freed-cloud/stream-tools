@@ -2223,8 +2223,25 @@ try {
     $o = Ig 'ig-toch'; Check ($o -eq 'OK|1801|https://www.instagram.com/reel/abc/' -and (Up-Stand 'ig-toch').online -eq 1) "Instagram: geen antwoord maar Reel staat er wel: telt als gelukt, met het goede nummer ($o)"
     $o = Ig 'ig-toch-zonder'; Check ($o -eq 'OK|geplaatst|') "Instagram: Reel staat er, nummer niet gevonden ($o)"
     $o = Ig 'ig-nee'; Check ($o -like 'FOUT|publiceren:*' -and (Up-Stand 'ig-nee').online -eq 0) "Instagram: echt niet geplaatst: mislukt ($o)"
+    # De pc valt uit tijdens het plaatsen, of het internet blijft weg: de volgende keer eerst kijken of de Reel er al staat.
+    $igBz = Join-Path (Join-Path $upMap 'uploads') 'x-insta.json'
+    function IgL([string]$scenario, [string]$tekst = "Lachen!`n#arma é", [string]$account = '77') { return [string](& $InstaJob 'token' $account $upVid $tekst $true 'v25.0' ($upUrl + '/' + $scenario) 0 $igBz | Select-Object -Last 1) }
+    function Ig-Weg { Remove-Item -LiteralPath $igBz -Force -ErrorAction SilentlyContinue }
+    $o = IgL 'igl-toch'; Check ($o -like 'FOUT|publiceren:*' -and (Test-Path -LiteralPath $igBz)) "Instagram: weg tijdens het plaatsen, container bewaard ($o)"
+    $o = IgL 'igl-toch'; Check ($o -like 'FOUT|kon niet nakijken*' -and (Up-Stand 'igl-toch').publiceer -eq 1 -and (Test-Path -LiteralPath $igBz)) "Instagram: nog steeds weg, niet nog een keer plaatsen ($o)"
+    Weer-Aan 'igl-toch'; $o = IgL 'igl-toch' 'intussen andere tekst'; $s = Up-Stand 'igl-toch'
+    Check ($o -eq 'OK|1801|https://www.instagram.com/reel/abc/' -and $s.online -eq 1 -and $s.publiceer -eq 1) "Instagram: Reel stond er al, niet dubbel, en niet het nummer van een andere clip met dezelfde tekst ($o)"
+    Ig-Weg; $null = IgL 'igl-onbekend'; Weer-Aan 'igl-onbekend'; $o = IgL 'igl-onbekend'
+    Check ($o -like 'OK|1801|*' -and (Up-Stand 'igl-onbekend').online -eq 1) "Instagram kent de container niet meer, Reel staat op het profiel ($o)"
+    Ig-Weg; $null = IgL 'igl-weg'; Weer-Aan 'igl-weg'; $null = IgL 'igl-weg'
+    Check ((Up-Stand 'igl-weg').publiceer -eq 2) 'Instagram kent de container niet meer en er staat niets op het profiel: opnieuw'
+    Ig-Weg; $null = IgL 'igl-niet'; Weer-Aan 'igl-niet'; $null = IgL 'igl-niet'; $s = Up-Stand 'igl-niet'
+    Check ($s.publiceer -eq 2 -and $s.online -eq 1) 'Instagram: vorige keer echt niet geplaatst, nu wel'
+    Ig-Weg; $null = IgL 'igl-ander'; Weer-Aan 'igl-ander'; $null = IgL 'igl-ander' 'x' '88'
+    Check ((Up-Stand 'igl-ander').publiceer -eq 2) 'Instagram: ander account gekoppeld, gewoon plaatsen'
+    [IO.File]::WriteAllText($igBz, 'kapot'); $o = IgL 'ig-goed2'; Check ($o -like 'OK|1799|*') "Instagram: kapot bestand houdt posten niet tegen ($o)"
 } finally { try { $upSrv.Kill() } catch { } }
-Remove-Item function:Up, function:Up-Stand, function:Ig, function:Later, function:Weer-Aan, function:Nieuw-Bz, function:Tt -ErrorAction SilentlyContinue
+Remove-Item function:Up, function:Up-Stand, function:Ig, function:IgL, function:Ig-Weg, function:Later, function:Weer-Aan, function:Nieuw-Bz, function:Tt -ErrorAction SilentlyContinue
 Remove-Item -Recurse -Force $upMap -ErrorAction SilentlyContinue
 
 # Een storing telt niet als fout van de clip; blijft het bij dezelfde clip misgaan, dan uiteindelijk wel.
@@ -2253,6 +2270,11 @@ Bz 'st5: "raar"'; Check ((Get-Afgebroken $bzQ).Key -eq 'st5: "raar"') 'afgebroke
 Check ($null -eq (Get-Afgebroken $bzQ) -and -not (Test-Path -LiteralPath (Get-UploadBezig 'st5: "raar"'))) 'na een week telt hij niet meer en wordt hij opgeruimd'
 $ua = Get-UploadArgs ([pscustomobject]@{ Key = 'st4'; Mp4 = 'a.mp4' }) 'tok' '{}'
 Check ($ua.Count -eq 7 -and $ua[3] -eq 'https://www.googleapis.com' -and @($ua[4]).Count -eq 6 -and $ua[5] -eq (Get-UploadBezig 'st4')) 'uploadtaak krijgt het adresbestand mee'
+$igC = [pscustomobject]@{ Key = 'st4'; Title = 'Test'; Game = 'GTA 6'; Instagram = $false }
+[IO.File]::WriteAllText((Get-InstaBezig 'st4'), '{}')
+Check ((Get-InstaBezig 'st4') -ne (Get-UploadBezig 'st4') -and $null -eq (Get-Afgebroken $bzQ)) 'Instagram heeft een eigen bestand en telt niet als YouTube-upload'
+$null = Complete-Insta $igC 'FOUT|publiceren: geen verbinding'; Check (Test-Path -LiteralPath (Get-InstaBezig 'st4')) 'Instagram mislukt: container blijft bewaard'
+$null = Complete-Insta $igC 'OK|1801|'; Check (-not (Test-Path -LiteralPath (Get-InstaBezig 'st4')) -and [string]$script:Done['st4'].instagram -eq '1801') 'Instagram gelukt: container weg'
 Remove-Item -Recurse -Force $bzMap -ErrorAction SilentlyContinue
 
 # TikTok: een clip die verstuurd is maar niet bevestigd, wordt eerst nagekeken.

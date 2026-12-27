@@ -85,7 +85,9 @@ Nagekeken op de pc (21 december, alleen gelezen): 237 staande clips in `Clips vo
 - [x] Blijft het internet na het uploaden langer dan ongeveer 7 minuten weg, of gaat de pc precies dan uit, dan wist Kliplab niet of de video er stond. Nu bewaart Kliplab het adres van de upload (versleuteld, 6 dagen) en vraagt YouTube de volgende keer eerst na. Zo'n clip gaat voor in de wachtrij.
 - [x] TikTok: viel het antwoord weg, dan zei Kliplab "Mislukt" terwijl TikTok de video gewoon plaatste. Nu vraagt Kliplab het na. Sloot je het venster tijdens het verwerken, of duurde dat langer dan 15 minuten, dan vergat Kliplab de clip en bood de TikTok-ronde hem opnieuw aan. Nu wordt dat eerst nagekeken.
 - [ ] Nakijken met echte accounts: het hervatten bij YouTube en de statusvraag bij TikTok zijn alleen getest met een nep-server.
-- [ ] Instagram: gaat de pc uit precies tijdens het plaatsen, dan weet Kliplab bij de herkansing niet of de Reel er al staat. Op te lossen door het nummer van de container te bewaren, zoals nu bij YouTube en TikTok.
+- [x] Instagram: ging de pc uit precies tijdens het plaatsen, dan wist Kliplab bij de herkansing niet of de Reel er al stond en plaatste hij hem nog een keer. Nu bewaart Kliplab het nummer van de container en kijkt hij eerst na, ook als je zelf op Posten klikt. Kan hij het niet nakijken, dan plaatst hij niets.
+- [x] Het nummer van een Reel werd alleen op bijschrift gezocht. Veel clips hebben dezelfde tekst, dus de cijfers konden bij de verkeerde clip komen. Nu telt het tijdstip mee.
+- [ ] Nakijken met een echt Instagram-account: het nakijken van een vorige poging is alleen getest met een nep-server.
 
 ## 3. Afwerking
 

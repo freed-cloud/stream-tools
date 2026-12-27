@@ -2071,8 +2071,10 @@ function Get-InstaBasis($k) { if ($k -and [string]$k.Soort -eq 'instagram') { re
 
 # Upload naar Instagram als Reel (achtergrondtaak): container maken, bestand uploaden, wachten tot Instagram
 # klaar is met verwerken, publiceren. Geeft OK|media-id|link of FOUT|melding.
+# Vlak voor het publiceren komt het nummer van de container in $bezig. Valt de pc dan uit, dan kijkt Kliplab de volgende
+# keer eerst of de Reel er al staat. Complete-Insta haalt het bestand weg als de Reel er staat.
 $InstaJob = {
-    param($token, $igId, $path, $caption, [bool]$feed, $versie, $basis, [int]$tel = 5)   # $tel = seconden tussen twee controles
+    param($token, $igId, $path, $caption, [bool]$feed, $versie, $basis, [int]$tel = 5, [string]$bezig = '')   # $tel = seconden tussen twee controles
     $ProgressPreference = 'SilentlyContinue'
     try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 } catch { }
     Add-Type -AssemblyName System.Net.Http
@@ -2081,9 +2083,52 @@ $InstaJob = {
         try { $j = $d | ConvertFrom-Json; if ($j.error.message) { $d = [string]$j.error.message } } catch { }
         return $d
     }
+    # Het nummer van de Reel met dit bijschrift, geplaatst rond $rond. Veel clips hebben dezelfde tekst, dus het tijdstip telt mee.
+    function Zoek-Reel([string]$bijschrift, [DateTime]$rond, [int]$aantal) {
+        $wil = ($bijschrift -replace '\s+', ' ').Trim(); $best = ''; $verschil = 5.0   # hooguit 5 minuten ernaast
+        foreach ($m in @((Invoke-RestMethod -TimeoutSec 30 -Uri ($g + '/' + $igId + '/media') -Body @{ fields = 'id,caption,timestamp'; limit = $aantal; access_token = $token }).data)) {
+            if ((([string]$m.caption) -replace '\s+', ' ').Trim() -ne $wil) { continue }
+            try { $t = $(if ($m.timestamp -is [DateTime]) { $m.timestamp.ToUniversalTime() } else { [DateTimeOffset]::Parse([string]$m.timestamp, [Globalization.CultureInfo]::InvariantCulture).UtcDateTime }) } catch { continue }
+            $v = [Math]::Abs(($t - $rond).TotalMinutes)
+            if ($v -lt $verschil) { $verschil = $v; $best = [string]$m.id }
+        }
+        return $best
+    }
+    function Klaar([string]$nummer) {
+        if (-not $nummer) { return 'OK|geplaatst|' }
+        $link = ''
+        try { $link = [string](Invoke-RestMethod -TimeoutSec 30 -Uri ($g + '/' + $nummer) -Body @{ fields = 'permalink'; access_token = $token }).permalink } catch { }
+        return "OK|$nummer|$link"
+    }
     $g = $(if ($basis) { $basis } else { 'https://graph.facebook.com' }) + '/' + $versie
     $hc = $null; $fs = $null
     try {
+        # Ging de vorige poging mis tijdens het publiceren? Eerst kijken of de Reel er toch staat.
+        $v = $null; $vTijd = [DateTime]::MinValue
+        if ($bezig -and (Test-Path -LiteralPath $bezig)) {
+            try { $v = [IO.File]::ReadAllText($bezig) | ConvertFrom-Json; $vTijd = New-Object DateTime ([long]$v.tijd), ([DateTimeKind]::Utc) } catch { $v = $null }
+            if ($v -and ([string]$v.account -ne [string]$igId -or -not [string]$v.container)) { $v = $null }   # intussen een ander account gekoppeld
+        }
+        if ($v) {
+            try {
+                $staat = ''
+                try { $staat = [string](Invoke-RestMethod -TimeoutSec 30 -Uri ($g + '/' + [string]$v.container) -Body @{ fields = 'status_code'; access_token = $token }).status_code }
+                catch {
+                    $code = 0; try { $code = [int]$_.Exception.Response.StatusCode } catch { }
+                    if ($code -notin 400, 404) { throw }   # 400 of 404: Instagram kent de container niet meer, dan telt alleen het profiel
+                }
+                if ($staat -eq 'PUBLISHED') {
+                    $nr = ''; try { $nr = Zoek-Reel ([string]$v.bijschrift) $vTijd 50 } catch { }
+                    return (Klaar $nr)
+                }
+                if ($staat -notin 'FINISHED', 'ERROR', 'EXPIRED') {
+                    $nr = Zoek-Reel ([string]$v.bijschrift) $vTijd 50
+                    if ($nr) { return (Klaar $nr) }
+                    if ($staat) { throw ('Instagram is er nog mee bezig (' + $staat + ')') }
+                }
+            } catch { throw ('kon niet nakijken of deze clip al op Instagram staat: ' + (Fout $_)) }
+            Remove-Item -LiteralPath $bezig -Force -ErrorAction SilentlyContinue   # staat er zeker niet op: gewoon opnieuw
+        }
         try {
             $c = Invoke-RestMethod -TimeoutSec 60 -Method Post -Uri ($g + '/' + $igId + '/media') -ContentType 'application/x-www-form-urlencoded; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes(
                 ('media_type=REELS&upload_type=resumable&share_to_feed={0}&caption={1}&access_token={2}' -f $(if ($feed) { 'true' } else { 'false' }), [Uri]::EscapeDataString($caption), [Uri]::EscapeDataString($token))))
@@ -2111,7 +2156,15 @@ $InstaJob = {
             if ($st.status_code -in 'ERROR', 'EXPIRED') { throw ('Instagram kon de video niet verwerken: ' + [string]$st.status) }
             if ((Get-Date) -gt $eind) { throw 'Instagram is na 15 minuten nog niet klaar met verwerken.' }
         }
-        $pub = $null
+        $pub = $null; $sinds = (Get-Date).ToUniversalTime()
+        if ($bezig) {
+            # Lukt bewaren niet, dan gewoon doorgaan met plaatsen.
+            try {
+                $map = Split-Path $bezig -Parent
+                if (-not (Test-Path -LiteralPath $map)) { [void](New-Item -ItemType Directory -Path $map -Force) }
+                [IO.File]::WriteAllText($bezig, (@{ container = $id; account = [string]$igId; bijschrift = [string]$caption; tijd = [string]$sinds.Ticks } | ConvertTo-Json -Compress))
+            } catch { }
+        }
         try { $pub = Invoke-RestMethod -TimeoutSec 60 -Method Post -Uri ($g + '/' + $igId + '/media_publish') -Body @{ creation_id = $id; access_token = $token } }
         catch {
             # Geen antwoord betekent niet dat het mislukt is: soms staat de Reel er al. Eerst nakijken, anders zet Kliplab hem
@@ -2122,20 +2175,16 @@ $InstaJob = {
                 try { $staat = [string](Invoke-RestMethod -TimeoutSec 30 -Uri ($g + '/' + $id) -Body @{ fields = 'status_code'; access_token = $token }).status_code } catch { }
             }
             if ($staat -ne 'PUBLISHED') { throw ('publiceren: ' + $pf) }
-            # Het nummer van de Reel opzoeken (nodig voor de cijfers): de nieuwste met hetzelfde bijschrift.
-            try {
-                $zelfde = { param($x) (([string]$x) -replace '\s+', ' ').Trim() }
-                $pub = @((Invoke-RestMethod -TimeoutSec 30 -Uri ($g + '/' + $igId + '/media') -Body @{ fields = 'id,caption'; limit = 5; access_token = $token }).data) | Where-Object { (& $zelfde $_.caption) -eq (& $zelfde $caption) } | Select-Object -First 1
-            } catch { }
-            if (-not $pub -or -not $pub.id) { return 'OK|geplaatst|' }
+            # Het nummer van de Reel opzoeken (nodig voor de cijfers).
+            $nr = ''; try { $nr = Zoek-Reel $caption $sinds 5 } catch { }
+            return (Klaar $nr)
         }
-        $link = ''
-        try { $link = [string](Invoke-RestMethod -TimeoutSec 30 -Uri ($g + '/' + $pub.id) -Body @{ fields = 'permalink'; access_token = $token }).permalink } catch { }
-        "OK|$([string]$pub.id)|$link"
+        Klaar ([string]$pub.id)
     } catch {
         "FOUT|$(([string]$_.Exception.Message) -replace '[\r\n|]+', ' ')"
     } finally { if ($fs) { $fs.Dispose() }; if ($hc) { $hc.Dispose() } }
 }
+function Get-InstaBezig([string]$key) { return ((Get-UploadBezig $key) -replace '\.json$', '-insta.json') }
 function Complete-Insta($c, [string]$out) {
     if ($out -notlike 'OK|*') {
         $msg = 'Instagram mislukt: ' + ($out -replace '^FOUT\|', '')
@@ -2144,6 +2193,7 @@ function Complete-Insta($c, [string]$out) {
     }
     $parts = $out.Split('|')
     Reload-State; $s = Get-State $c.Key; $s.instagram = $parts[1]; Set-Prop $s 'instaDatum' (Get-Date -Format 'yyyy-MM-dd HH:mm'); Save-Status
+    Remove-Item -LiteralPath (Get-InstaBezig $c.Key) -Force -ErrorAction SilentlyContinue
     $c.Instagram = $true
     $msg = 'Op Instagram gezet: ' + $(if ($parts[2]) { $parts[2] } elseif ($parts[1] -match '^\d+$') { 'Reel ' + $parts[1] } else { 'de link kon Kliplab niet ophalen, kijk op je profiel' })
     Write-Log $msg; Send-Phone 'Kliplab: op Instagram' ('[{0}] {1}' -f $c.Game, $msg) 'low'
@@ -2156,17 +2206,17 @@ function Get-InstaCaption($c) { return (Add-TwitchLine ([string]$c.Text)) }
 $script:InstaMaxPogingen = 3
 function Send-InstaAuto($c, $ki) {
     Reload-State; $s = Get-State $c.Key; Set-Prop $s 'instaPogingen' ([int]$s.instaPogingen + 1); Save-Status
-    $iout = [string](& $InstaJob (Get-InstaToken) ([string]$ki.IgId) $c.Mp4 (Get-InstaCaption $c) $true $MetaVersie (Get-InstaBasis $ki) | Select-Object -Last 1)
+    $iout = [string](& $InstaJob (Get-InstaToken) ([string]$ki.IgId) $c.Mp4 (Get-InstaCaption $c) $true $MetaVersie (Get-InstaBasis $ki) 5 (Get-InstaBezig $c.Key) | Select-Object -Last 1)
     # Instagram faalt soms eenmalig bij het verwerken (ProcessingFailedError): dan na een halve minuut nog een keer.
     if ($iout -like 'FOUT|*' -and $iout -match 'ProcessingFailed|retriable"?:\s*true') {
         Write-Log 'Instagram: verwerken mislukte, over 30 seconden nog een keer.'; Start-Sleep -Seconds 30
-        $iout = [string](& $InstaJob (Get-InstaToken) ([string]$ki.IgId) $c.Mp4 (Get-InstaCaption $c) $true $MetaVersie (Get-InstaBasis $ki) | Select-Object -Last 1)
+        $iout = [string](& $InstaJob (Get-InstaToken) ([string]$ki.IgId) $c.Mp4 (Get-InstaCaption $c) $true $MetaVersie (Get-InstaBasis $ki) 5 (Get-InstaBezig $c.Key) | Select-Object -Last 1)
     }
     [void](Complete-Insta $c $iout)
     if ($iout -notlike 'OK|*') {
         Reload-State; $p = [int](Get-State $c.Key).instaPogingen
         if ($p -ge $script:InstaMaxPogingen) {
-            $m = ('Instagram lukte {0} keer niet voor "{1}". Kliplab probeert het niet meer: zet hem zelf op Instagram (Clips > Posten > Instagram).' -f $p, $c.Title)
+            $m = ('Instagram lukte {0} keer niet voor "{1}". Kliplab probeert het niet meer: {2}zet hem zelf op Instagram (Clips > Posten > Instagram).' -f $p, $c.Title, $(if (Test-Path -LiteralPath (Get-InstaBezig $c.Key)) { 'kijk eerst op je profiel of hij er al staat. Zo niet, ' } else { '' }))
             Write-Log $m; Send-Phone ($Merk + ': Instagram opgegeven') $m 'high'
         } else { Write-Log ('Instagram: bij de volgende posttijd nog een keer (poging {0} van {1}).' -f ($p + 1), $script:InstaMaxPogingen) }
     }
@@ -4824,7 +4874,7 @@ function Show-InstaPost($c) {
         $lblVoort.ForeColor = $Kleur.Text
         $script:igStart = Get-Date
         Write-Log ('Instagram: uploaden ' + (Split-Path $c.Mp4 -Leaf))
-        $script:igJob = Start-Job -ScriptBlock $InstaJob -ArgumentList $tok, ([string]$k.IgId), $c.Mp4, $tb.Text.Trim(), ([bool]$chkFeed.Checked), $MetaVersie, (Get-InstaBasis $k)
+        $script:igJob = Start-Job -ScriptBlock $InstaJob -ArgumentList $tok, ([string]$k.IgId), $c.Mp4, $tb.Text.Trim(), ([bool]$chkFeed.Checked), $MetaVersie, (Get-InstaBasis $k), 5, (Get-InstaBezig $c.Key)
         $igTimer.Start()
     })
     $btnAnn.Add_Click({ $d.Close() })

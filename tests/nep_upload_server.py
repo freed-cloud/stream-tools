@@ -5,6 +5,7 @@ Het eerste deel van het pad is het scenario, bijvoorbeeld /weg/upload/youtube/v3
 GET /<scenario>/aan: het internet doet het weer (voor de later-scenario's).
 GET /<scenario>/stand geeft wat er gebeurd is: aantal nieuwe uploads, video's en Reels die online kwamen.
 """
+import datetime
 import json
 import os
 import socket
@@ -64,16 +65,18 @@ class H(BaseHTTPRequestHandler):
             return self.antwoord(200, None, {'Location': 'http://%s/%s/sessie' % (self.headers['Host'], n)})
         if self.path.endswith('/media'):
             from urllib.parse import parse_qs
+            s['containers'] = s.get('containers', 0) + 1
             s['bijschrift'] = parse_qs(body.decode())['caption'][0]
             return self.antwoord(200, {'id': '55', 'uri': 'http://%s/%s/rupload' % (self.headers['Host'], n)})
         if self.path.endswith('/rupload'):
             return self.antwoord(200, {'success': True})
         if self.path.endswith('/media_publish'):
             s['publiceer'] += 1
-            if n == 'ig-nee':
+            if n == 'ig-nee' or (n == 'igl-niet' and not s['aan']):
                 return self.weg()
             s['online'] += 1
-            if n in ('ig-toch', 'ig-toch-zonder'):
+            s['geplaatst'] = datetime.datetime.now(datetime.timezone.utc)
+            if n in ('ig-toch', 'ig-toch-zonder') or n.startswith('igl-'):
                 return self.weg()
             return self.antwoord(200, {'id': '1799'})
         if self.path.endswith('/video/init/'):
@@ -163,18 +166,28 @@ class H(BaseHTTPRequestHandler):
         s = stand(n)
         if pad.endswith('/aan'):
             s['aan'] = 1
-            return self.antwoord(200, s)
+            return self.antwoord(200, {'aan': 1})
         if pad.endswith('/stand'):
-            return self.antwoord(200, s)
+            return self.antwoord(200, {k: v for k, v in s.items() if k != 'geplaatst'})
+        if n.startswith('igl-') and s['publiceer'] and not s['aan']:   # de pc valt uit: na het plaatsen is er niets meer
+            return self.weg()
         if pad.endswith('/55'):
             s['status'] += 1
+            if n in ('igl-onbekend', 'igl-weg') and s['aan'] and s['containers'] == 1:
+                return self.fout(400, 'Unsupported get request')
             if n == 'ig-hapering' and s['status'] == 1:
                 return self.weg()
-            return self.antwoord(200, {'status_code': 'PUBLISHED' if s['online'] else 'FINISHED', 'status': ''})
+            return self.antwoord(200, {'status_code': 'PUBLISHED' if s['online'] and s['publiceer'] >= s['containers'] else 'FINISHED', 'status': ''})
         if pad.endswith('/media'):
-            d = [{'id': '1', 'caption': 'iets anders'}]
-            if n != 'ig-toch-zonder':
-                d.append({'id': '1801', 'caption': s['bijschrift']})
+            tijd = s.get('geplaatst') or datetime.datetime.now(datetime.timezone.utc)
+
+            def reel(nr, tekst, minuten):
+                return {'id': nr, 'caption': tekst, 'timestamp': (tijd + datetime.timedelta(minutes=minuten)).strftime('%Y-%m-%dT%H:%M:%S+0000')}
+            d = [reel('1', 'iets anders', 0), reel('1700', s['bijschrift'], 600), reel('1701', s['bijschrift'], 3)]   # andere clips, zelfde tekst
+            if n not in ('ig-toch-zonder', 'igl-weg'):
+                d.append(reel('1801', s['bijschrift'], 0))
+            if n in ('ig-toch-zonder', 'igl-weg'):
+                d = d[:2]
             return self.antwoord(200, {'data': d})
         if pad.endswith('/1799') or pad.endswith('/1801'):
             return self.antwoord(200, {'permalink': 'https://www.instagram.com/reel/abc/'})

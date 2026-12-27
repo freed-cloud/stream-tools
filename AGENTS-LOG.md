@@ -406,3 +406,13 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 - Kliplab: niet aan de code gewerkt.
 - Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel). Niet nodig voor deze run.
 - Volgende beurt: Kliplab, daarna freed-cloud.github.io (25 december), daarna een agent (Wekelijks streamplan is het langst geleden).
+
+## 2026-12-27 (run 13:09)
+
+- Project: Kliplab, zelfde branch en pull request (#80).
+- Gevonden: de laatste bekende manier waarop een clip dubbel online kon komen. Viel de pc of het internet uit tijdens het plaatsen op Instagram, dan plaatste Kliplab de Reel bij de herkansing nog een keer. Ook kon het nummer van een andere Reel met dezelfde tekst bij de clip komen te staan.
+- Veranderd: Kliplab onthoudt de lopende Instagram-post en kijkt die eerst na. Bij het zoeken van de Reel telt het tijdstip mee. Nieuwe tests met de nep-server.
+- `SECURITY.md`: de zin over keuren uitzetten is hier teruggezet, want #81 verbetert dezelfde zin. Zo botsen #80 en #81 niet.
+- Agents: opdrachten deels bekeken, niets aangepast.
+- Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel). Niet getest met het echte Instagram.
+- Volgende beurt: freed-cloud.github.io (25 december), daarna Kliplab, daarna een agent (Wekelijks streamplan is het langst geleden).
