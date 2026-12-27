@@ -449,3 +449,12 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 - Agents: opdrachten deels bekeken, niets aangepast.
 - Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel). Niet nodig voor deze run.
 - Volgende beurt: Kliplab, daarna een agent (Vacature-agent of Socials), daarna Factcheckbot (26 december).
+
+## 2026-12-27 (run 21:09)
+
+- Project: Kliplab, zelfde branch en pull request (#83). Kliplab 1.28.0 is om 20:25 uitgebracht, zonder #83.
+- Gevonden: stonden er twee clips van hetzelfde moment klaar en haalde de ene de test op Instagram niet, dan ging de andere alsnog online. Hetzelfde moment stond dan twee keer op Instagram.
+- Veranderd: een clip die op Instagram staat houdt het moment bezet, met de reden bij Overgeslagen. Kliplab begrijpt bij het keuren ook "slowmo weg", "eerste 5 seconden eraf", "laatste stuk mag weg" en "snellere start". Nieuwe tests, releasetekst aangevuld.
+- Agents: opdrachten deels bekeken, niets aangepast.
+- Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel). Niet getest met het echte Instagram.
+- Volgende beurt: een agent (Vacature-agent of Socials), daarna Kliplab, daarna Factcheckbot (26 december).

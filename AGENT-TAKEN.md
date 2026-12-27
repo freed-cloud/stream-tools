@@ -91,6 +91,9 @@ Nagekeken op de pc (21 december, alleen gelezen): 237 staande clips in `Clips vo
 - [ ] Freddy: met een Claude-sleutel gaat van elke nieuwe clip de uitgeschreven tekst naar Claude, ook als er iets van je privélijst in zit. Zo laten (het privacybeleid zegt het nu zo), of zulke clips overslaan bij Claude?
 - [ ] Nakijken met een echt Instagram-account: het nakijken van een vorige poging is alleen getest met een nep-server.
 - [x] Eerst testen op Instagram (1.28.0): een lege cijferlijst van Instagram telde als 0 weergaven, en na het koppelen van een ander account werd elke geteste clip voorgoed afgekeurd ("de Reel staat niet meer op Instagram"). Nu wacht Kliplab, zegt wat er is, en gaat de clip na 7 dagen gewoon door.
+- [x] Twee clips van hetzelfde moment: haalde de ene de test op Instagram niet, dan telde hij niet meer mee en ging de andere alsnog online, naast de eerste. Nu houdt een clip die op Instagram staat het moment bezet.
+- [ ] Freddy: Kliplab 1.28.0 is op 27 december om 20:25 uitgebracht zonder pull request 83. De eerste uitslagen komen op zijn vroegst op 30 december. Voeg #83 voor die tijd samen en breng een nieuwe versie uit.
+- [ ] Freddy: keur je een clip goed die de test op Instagram al niet haalde, dan gaat hij toch niet vanzelf naar YouTube (met de hand kan wel). Zo laten, of telt jouw goedkeuring dan zwaarder?
 - [ ] Nakijken na de eerste week testen: oude Reels tellen mee met al hun weergaven, nieuwe met die van 3 dagen. De lat kan in het begin dus te hoog liggen, en dan gaat er weinig naar YouTube. Schuift vanzelf bij na 20 nieuwe Reels.
 
 ## 3. Afwerking

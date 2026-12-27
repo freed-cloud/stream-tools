@@ -3021,6 +3021,7 @@ $opZinnen = [ordered]@{
     'webcam groter'='webcam:1';'webcam te klein'='webcam:1';'webcam kleiner'='webcam:-1';'game groter'='webcam:-1';'hele beeld laten zien'='webcam:-1';'game geluid te hard'='';'verkeerde game'='';'webcam groter en game kleiner'='webcam:1'
     'begint te laat'='begin:1';'begin duurt te lang'='begin:-1';'sneller beginnen'='begin:-1';'begin is saai'='begin:-1';'stopt te vroeg'='einde:1';'einde afgekapt'='einde:1';'eind te lang'='einde:-1';'abrupt einde'='einde:1'
     'te lang, ondertitels groter en minder zoom'='lengte:-1 tekst:1 zoom:-1';'zoom en geluidseffecten minder'='geluid:-1 zoom:-1';'minder zoom en slow motion'='zoom:-1 slowmo:-1';'minder zoom, leuke hook'='zoom:-1';'geen slowmotion'='slowmo:-1'
+    'slowmo weg'='slowmo:-1';'snellere start'='begin:-1';'eerste 5 seconden weg'='begin:-1';'eerste stuk mag eraf'='begin:-1';'laatste stuk mag weg'='einde:-1';'laatste seconden zijn saai'='einde:-1';'eerste seconden te veel zoom'='zoom:-1';'webcam is weg'='';'geluid valt weg'='';'het begin valt weg'=''
     'saai'='';'top!'='';'muziek eronder'='';'laat Anne niet zien'='';''='';'Goed zo, maar iets korter graag'='lengte:-1';'niet te lang maken'='lengte:-1';'te lang. nee toch te kort'='lengte:1'
     'het duurt te lang voor er iets gebeurt'='begin:-1';'ze praat te zacht'='';'je hoort ons niet door het spel'='';'geluid te hard'='';'ondertitels en hook groter'='hook:1 tekst:1';'grotere ondertitels'='tekst:1';'kortere clip'='lengte:-1';'langere clips graag'='lengte:1';'de clip mag wat langer doorlopen op het einde'='einde:1'
 }
@@ -3563,6 +3564,18 @@ Check (@($script:prPhone -match 'test geslaagd.*900 weergaven.*Delen met iederee
 $prAll = @(Get-AllClips); $prC = @($prAll | Where-Object Key -eq $prK1)[0]
 Check ($prC.Test -eq 'af' -and $prC.Zwak -and $prC.ZwakReden -match '120 weergaven, nodig waren er 500' -and @(Get-Queue $prAll).Key -notcontains $prK1) "zwakke test: gaat niet vanzelf verder ($($prC.ZwakReden))"
 Check (@((Get-Checks $prAll) -match 'zwakke clips').Count -eq 0) 'telt niet als clip met een lage viraal-score'
+# Twee clips van hetzelfde moment, waarvan er een al op Instagram staat: de andere gaat niet ook nog online.
+$prPaar = { param($test, $insta, $gepost2 = $false)
+    $t0 = [datetime]'2026-12-26T20:00:00'
+    $a = New-Clip; $a.Key = 'paar A'; $a.Title = 'A'; $a.Score = 50; $a.Van = $t0; $a.Einde = $t0.AddSeconds(30); $a.Test = $test; $a.Instagram = $insta; if ($test -eq 'af') { $a.Zwak = $true }
+    $b = New-Clip; $b.Key = 'paar B'; $b.Title = 'B'; $b.Score = 90; $b.Van = $t0.AddSeconds(5); $b.Einde = $t0.AddSeconds(35); $b.Gepost = $gepost2
+    Set-Overlap @($a, $b); return @($a, $b) }
+$prP = & $prPaar 'loopt' $true; Check ($prP[1].Probleem -match 'al op Instagram staat' -and -not $prP[0].Probleem) 'zelfde moment, test loopt: de andere clip wacht'
+$prP = & $prPaar 'af' $true; Check ($prP[1].Probleem -match 'al op Instagram staat' -and -not $prP[0].Probleem) 'zelfde moment, test niet gehaald: de andere clip gaat niet alsnog online'
+$prP = & $prPaar 'onbekend' $true; Check ($prP[1].Probleem -match 'al op Instagram staat' -and -not $prP[0].Probleem) 'zelfde moment, geen uitslag maar wel op Instagram: die clip gaat door, de andere niet'
+$prP = & $prPaar 'onbekend' $false; Check ($prP[0].Probleem -match 'even sterk of sterker' -and -not $prP[1].Probleem) 'zelfde moment, Instagram lukte niet: de sterkste gaat door'
+$prP = & $prPaar 'onbekend' $true $true; Check ($prP[0].Probleem -match 'al online staat') 'zelfde moment staat al op YouTube: niet nog een keer'
+$prP = & $prPaar '' $true $true; Check ($prP[0].Probleem -match 'al online staat') 'testen uit, alleen op Instagram en het moment staat al op YouTube: niet nog een keer'
 # Geen uitslag: na 7 dagen gewoon door; Reel weggehaald: niet verder.
 $prK3 = @($script:Done.Keys | Where-Object { [string]$script:Done[$_].instagram -eq '5004' })[0]
 $s = Get-State $prK3

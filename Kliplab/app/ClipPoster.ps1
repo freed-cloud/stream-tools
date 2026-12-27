@@ -1078,16 +1078,18 @@ function Get-OverlapDeel($a, $b) {
 # Overlapt minstens 30 procent van de kortste clip, dan gaat alleen de sterkste vanzelf online: eerst wat al gepost is,
 # dan wat je zelf goedkeurde, dan de hoogste score. De andere staat bij Overgeslagen met de reden; er wordt niets
 # weggegooid. Een clip die je zelf goedkeurt gaat altijd door. Clips die zelf niet online gaan, houden niets tegen.
+# Een clip die op Instagram staat (of stond) houdt het moment wel bezet, ook als hij de test niet haalde: anders kwam de
+# andere clip van dat moment er alsnog naast te staan.
 function Set-Overlap($clips) {
-    $rij = @($clips | Where-Object { $_.Van -and $_.Einde -and ($_.Gepost -or $_.Test -in 'loopt', 'goed' -or (-not $_.Probleem -and -not $_.Zwak -and -not $_.MuziekNodig)) } |
-        Sort-Object @{ Expression = { [int]($_.Gepost -or $_.Test -in 'loopt', 'goed') }; Descending = $true }, @{ Expression = { [int][bool]$_.Goed }; Descending = $true }, @{ Expression = { [int]$_.Score }; Descending = $true }, Key)
+    $rij = @($clips | Where-Object { $_.Van -and $_.Einde -and ($_.Gepost -or $_.Instagram -or (-not $_.Probleem -and -not $_.Zwak -and -not $_.MuziekNodig)) } |
+        Sort-Object @{ Expression = { if ($_.Gepost) { 2 } elseif ($_.Instagram) { 1 } else { 0 } }; Descending = $true }, @{ Expression = { [int][bool]$_.Goed }; Descending = $true }, @{ Expression = { [int]$_.Score }; Descending = $true }, Key)
     $blijft = New-Object System.Collections.Generic.List[object]
     foreach ($c in $rij) {
-        if (-not $c.Gepost -and -not $c.Goed -and $c.Test -notin 'loopt', 'goed') {
+        if (-not $c.Gepost -and -not $c.Goed -and $c.Test -notin 'loopt', 'goed', 'af') {
             $w = $null
             foreach ($b in $blijft) { if ((Get-OverlapDeel $c $b) -ge 0.3) { $w = $b; break } }
             if ($w) {
-                $c.Probleem = ('zelfde moment als "{0}" ({1}), die {2}' -f $w.Title, $w.Key, $(if ($w.Gepost -or $w.Test) { 'al online staat' } elseif ($w.Goed) { 'je hebt goedgekeurd' } else { 'even sterk of sterker is' }))
+                $c.Probleem = ('zelfde moment als "{0}" ({1}), die {2}' -f $w.Title, $w.Key, $(if ($w.Gepost) { 'al online staat' } elseif ($w.Instagram) { $(if ([int](Get-State $w.Key).testViews -lt 0) { 'je van Instagram hebt gehaald' } else { 'al op Instagram staat' }) } elseif ($w.Goed) { 'je hebt goedgekeurd' } else { 'even sterk of sterker is' }))
                 continue
             }
         }
