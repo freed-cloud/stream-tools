@@ -3514,12 +3514,20 @@ function Get-AccessToken { 'nep' }
 function Test-FileReady([string]$p) { $true }
 function Find-Ffmpeg { $null }
 function Update-CijfersWekelijks { }
+$script:prProfiel = @(); $script:prLeeg = @(); $prEchtCijfers = ${function:Get-InstaReelCijfers}
 function Get-InstaReelCijfers([string]$t, [string]$b, [string]$id) {
+    if ($script:prLeeg -contains $id) { return @{ Views = 0; KijkSec = 0.0; Delen = 0; Leeg = $true } }
     if (-not $script:prViews.ContainsKey($id)) { throw 'Unsupported get request. Object does not exist' }
     if ($script:prViews[$id] -lt 0) { throw 'time-out' }
     return @{ Views = $script:prViews[$id]; KijkSec = 5.0; Delen = 0 }
 }
-function Invoke-RestMethod { param($Uri, $Body, $TimeoutSec, $Method, $Headers, $ContentType) return [pscustomobject]@{ followers_count = $script:prVolgers } }
+function Invoke-RestMethod { param($Uri, $Body, $TimeoutSec, $Method, $Headers, $ContentType)
+    if ([string]$Uri -match '/insights$') { return [pscustomobject]@{ data = $script:prInzicht } }
+    if ([string]$Uri -match '/media$') { return [pscustomobject]@{ data = @($script:prProfiel | ForEach-Object { [pscustomobject]@{ id = $_ } }) } }
+    return [pscustomobject]@{ followers_count = $script:prVolgers }
+}
+$script:prInzicht = @(); Check ((& $prEchtCijfers 'nep' 'https://x' '1').Leeg) 'lege lijst van Instagram is geen 0 weergaven'
+$script:prInzicht = @([pscustomobject]@{ name = 'views'; values = @([pscustomobject]@{ value = 0 }) }); Check (-not (& $prEchtCijfers 'nep' 'https://x' '1').Leeg) 'echt 0 weergaven telt wel als cijfer'
 $prIgJob = $InstaJob; $prYtJob = $UploadJob; $script:prIgFout = $false
 $InstaJob = { param($token, $igId, $path, $caption, $feed, $versie, $basis, $tel, $bezig, $proef) if ($script:prIgFout) { return 'FOUT|time-out' }; $script:prInsta += $path; $script:prProef += [bool]$proef; 'OK|{0}|https://x/{1}' -f (5000 + $script:prInsta.Count), $(if ($proef) { '|proef' } else { '' }) }
 $UploadJob = { param($token, $path) $script:prYt += $path; 'OK|yt{0}|public|UC0EU7Am-oiUnpg_yv9FHJkQ|Kanaal' -f $script:prYt.Count }
@@ -3562,7 +3570,15 @@ $s.instaDatum = Oud 100; $script:prViews['5004'] = -1; Update-TestUitslagen
 Check ((Get-TestStand (Get-State $prK3)) -eq 'loopt' -and $null -eq (Get-State $prK3).testViews) 'storing bij het meten: later nog een keer'
 Reload-State; (Get-State $prK3).instaDatum = Oud 170; Save-Status
 Check ((Get-TestStand (Get-State $prK3)) -eq 'onbekend' -and @(Get-Queue @(Get-AllClips))[0].Key -eq $prK3) 'na 7 dagen geen cijfers: gaat gewoon door'
-Reload-State; (Get-State $prK3).instaDatum = Oud 100; Save-Status; $script:prViews.Remove('5004'); Update-TestUitslagen
+Reload-State; (Get-State $prK3).instaDatum = Oud 100; Save-Status; $script:prLeeg = @('5004'); Update-TestUitslagen
+Check ((Get-TestStand (Get-State $prK3)) -eq 'loopt' -and $null -eq (Get-State $prK3).testViews) 'Instagram heeft nog geen cijfers: niet afkeuren met 0 weergaven'
+Reload-State; (Get-State $prK3).instaDatum = Oud 170; Save-Status; Update-TestUitslagen
+Check ((Get-State $prK3).testLeeg -and (Get-TestStand (Get-State $prK3)) -eq 'onbekend') 'na 7 dagen nog geen cijfers: gaat door, en Kliplab vraagt het niet steeds opnieuw'
+Reload-State; Set-Prop (Get-State $prK3) 'testLeeg' $false; (Get-State $prK3).instaDatum = Oud 100; Save-Status; $script:prLeeg = @(); $script:prViews.Remove('5004'); $script:prProfiel = @('777', '778'); Update-TestUitslagen
+Check ((Get-TestStand (Get-State $prK3)) -eq 'loopt' -and (Get-Content -Raw -LiteralPath $LogFile) -match 'ander Instagram-account gekoppeld') 'ander account gekoppeld: clip niet voorgoed afkeuren, wel zeggen wat er is'
+$script:prProfiel = @('901', '902', '5004'); Update-TestUitslagen
+Check ((Get-TestStand (Get-State $prK3)) -eq 'loopt') 'Reel staat nog op het profiel: niet afkeuren'
+$script:prProfiel = @('901', '902'); Update-TestUitslagen
 Check ((Get-TestStand (Get-State $prK3)) -eq 'af' -and (Get-TestTekst ([pscustomobject]@{ Key = $prK3; Test = 'af' })) -match 'niet meer op Instagram') 'Reel zelf weggehaald: niet alsnog naar YouTube'
 # Instagram doet het niet: na 3 keer zonder test naar YouTube.
 $script:prIgFout = $true; $prN = $script:prYt.Count; $prQ = @(Get-Queue @(Get-AllClips))

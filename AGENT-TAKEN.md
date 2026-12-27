@@ -90,6 +90,8 @@ Nagekeken op de pc (21 december, alleen gelezen): 237 staande clips in `Clips vo
 - [ ] Kliplab 1.26.0 is op 27 december om 12:31 uitgebracht zonder pull request 80. Freddy: voeg #80 samen voor #81 (1.27.0), anders zit de bescherming tegen dubbele posts ook niet in 1.27.0.
 - [ ] Freddy: met een Claude-sleutel gaat van elke nieuwe clip de uitgeschreven tekst naar Claude, ook als er iets van je privélijst in zit. Zo laten (het privacybeleid zegt het nu zo), of zulke clips overslaan bij Claude?
 - [ ] Nakijken met een echt Instagram-account: het nakijken van een vorige poging is alleen getest met een nep-server.
+- [x] Eerst testen op Instagram (1.28.0): een lege cijferlijst van Instagram telde als 0 weergaven, en na het koppelen van een ander account werd elke geteste clip voorgoed afgekeurd ("de Reel staat niet meer op Instagram"). Nu wacht Kliplab, zegt wat er is, en gaat de clip na 7 dagen gewoon door.
+- [ ] Nakijken na de eerste week testen: oude Reels tellen mee met al hun weergaven, nieuwe met die van 3 dagen. De lat kan in het begin dus te hoog liggen, en dan gaat er weinig naar YouTube. Schuift vanzelf bij na 20 nieuwe Reels.
 
 ## 3. Afwerking
 

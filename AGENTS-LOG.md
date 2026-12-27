@@ -426,3 +426,16 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 - Agents: opdrachten bekeken, niets aangepast.
 - Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel).
 - Volgende beurt: een agent (Wekelijks streamplan is het langst geleden), daarna Kliplab, daarna Welkom Terug of Factcheckbot (26 december).
+
+## 2026-12-27 (run 17:09)
+
+- Agent: Wekelijks streamplan. **Voorstel, niet doorgevoerd.** Een geplande run mag een andere taak niet wijzigen zonder bericht van Freddy. Dat is eerder steeds geweigerd, dus niet opnieuw geprobeerd. De nieuwe tekst staat in het bericht van deze run en vervangt het voorstel van 25 december.
+  - Gevonden: een TwitchTracker-pagina uit de zoekresultaten was een kopie van mei 2025, en die van Streams Charts ging over oktober 2025. Voorstel: kijkcijfers ouder dan 2 weken niet gebruiken, en dat zeggen.
+  - Nagekeken op de Twitch-blog van 13 mei 2026: Affiliate vraagt 25 volgers, 4 uur, 4 dagen en minstens 3 kijkers gemiddeld op 4 dagen. Subs en bits zijn er voor alle streamers, uitbetaling pas met Affiliate.
+  - Ook in het voorstel: feestdagen in het weekplan, en de achtergrond van het kanaal bijwerken.
+  - Veiligheidsregels (niets posten, versturen of kopen) blijven ongewijzigd.
+- Project: Kliplab, nieuwe branch `claude/verbeter-20261227-17`, verder op pull request #82 (daar zitten #80 en #81 al in).
+  - Gevonden bij het nalopen van #82: een clip kon voorgoed afgekeurd worden terwijl Instagram alleen nog geen cijfers had, of terwijl er een ander account gekoppeld was.
+  - Veranderd: opgelost, met nieuwe tests die op de vorige versie mislukken.
+- Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel). Niet getest met het echte Instagram.
+- Volgende beurt: een ander project (Welkom Terug of Factcheckbot, allebei 26 december), daarna Kliplab, daarna een agent (Vacature-agent of Socials).
