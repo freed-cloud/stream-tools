@@ -513,3 +513,13 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 - Agents: opdrachten bekeken, niets aangepast. De eerdere voorstellen wachten nog op Freddy.
 - Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel). Niet getest met het echte TikTok of Instagram.
 - Volgende beurt: privacytool of freed-cloud.github.io (27 december), daarna Kliplab, daarna een agent (IT-scout Venlo is het langst geleden).
+
+## 2026-12-28 (run 21:09)
+
+- Project: privacytool (Vergeet Mij), zelfde branch en pull request (1 in die repo).
+  - Gevonden: een telefoonnummer als 0612345678 werd bij Bing, DuckDuckGo en de personenzoekers niet gezocht (alleen de +31-vorm), en een buitenlands nummer werd "undefined". Een meisjesnaam met tussenvoegsel werd zonder voornaam gezocht. De termijn stond te vroeg op verlopen als hij in het weekend eindigt of verlengd is. Een verzoek kon dubbel in het overzicht komen.
+  - Veranderd: alle vier opgelost, met 7 nieuwe tests die op de vorige versie mislukken (38 in totaal, allemaal geslaagd). De tests draaien nu ook op GitHub.
+- Kliplab: niet aan de code gewerkt. Nagekeken of de open pull requests samengaan: #84 botst met #89 en met #90, en #89 botst met #90. #89 en #90 heten allebei 1.31.0.
+- Agents: opdrachten bekeken, niets aangepast. De eerdere voorstellen wachten nog op Freddy.
+- Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel). Niet nodig voor deze run.
+- Volgende beurt: Kliplab, daarna een agent (IT-scout Venlo is het langst geleden), daarna freed-cloud.github.io (27 december).
