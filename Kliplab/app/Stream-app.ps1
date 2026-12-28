@@ -25,7 +25,7 @@ try {
 } catch { }
 
 # ---------- paden ----------
-$KliplabVersie = '1.28.0'
+$KliplabVersie = '1.29.0'
 $app     = $PSScriptRoot                                           # programmabestanden
 . (Join-Path $app 'onderdelen.ps1')                                # standaardmappen, ffmpeg en Python zoeken
 . (Join-Path $app 'kliplab-namen.ps1')                             # alles heet Kliplab (clips, gegevens, taak)
@@ -3428,6 +3428,7 @@ $script:menuKoppel = Nieuw-Menu
 [void](Menu-Item $menuKoppel 'Twitch-clips' { Poster-Doe { Show-Twitch }; Ververs-Koppelingen })
 [void](Menu-Item $menuKoppel 'Meldingen op je telefoon' { Poster-Doe { Show-Telefoon }; Ververs-Koppelingen })
 [void](Menu-Item $menuKoppel 'Clips keuren op je telefoon' { Poster-Doe { Show-TelefoonKeuren }; Ververs-Koppelingen })
+[void](Menu-Item $menuKoppel 'Verhaal op Instagram' { Poster-Doe { Show-Verhaal }; Ververs-Koppelingen })
 [void](Menu-Item $menuKoppel 'Posttijden en regels' { Poster-Doe { Invoke-InstellingenKnop }; Ververs-KanaalKleur })
 [void](Regel $kInstKoppel (Knoppenrij @((Menu-Knop 'Koppelingen' $menuKoppel))))
 function Ververs-Koppelingen {
@@ -3443,7 +3444,7 @@ function Ververs-Koppelingen {
         $kop = ''
         if (@(Get-Kanalen).Count -gt 1) { $kop = ('Kanaal: {0}  (ander kanaal kiezen kan bij Clips)' -f (Get-KanaalTekst)) + "`r`n" }
         $lKoppel.Text = $kop + ('YouTube: {0}' -f $yt) + "`r`n" + ('Instagram: {0}' -f $ig) + "`r`n" + ('TikTok: {0}' -f $tt) + "`r`n" + ('Twitch-clips: {0}' -f $tw) + "`r`n" +
-            ('Meldingen op je telefoon: {0}' -f $tel) + "`r`n" + ('Clips keuren op je telefoon: {0}' -f (Get-TelefoonTekst)) + "`r`n" + ('Posttijden: {0}' -f $tijden)
+            ('Meldingen op je telefoon: {0}' -f $tel) + "`r`n" + ('Clips keuren op je telefoon: {0}' -f (Get-TelefoonTekst)) + "`r`n" + ('Verhaal op Instagram: {0}' -f (Get-VerhaalTekst)) + "`r`n" + ('Posttijden: {0}' -f $tijden)
     } catch { $lKoppel.Text = '' }
 }
 # Privélijst: wat niet vanzelf online mag. De woorden zelf staan hier niet (dit scherm kan in je stream te zien zijn).
