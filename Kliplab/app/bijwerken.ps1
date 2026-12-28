@@ -57,6 +57,55 @@ function Get-UpdateRegel($update, [string]$huidig) {
     return ('Je gebruikt Kliplab {0}, maar {1} staat klaar. Werkt iets niet zoals je verwacht, werk dan eerst bij: Instellingen > Onderhoud > Nieuwe versie zoeken.' -f $huidig, $update.Versie)
 }
 
+# ---------- vanzelf bijwerken (door de clip-hulp, die altijd op de achtergrond draait) ----------
+# Mag Kliplab zichzelf nu bijwerken? Geeft '' (ja) of de reden waarom niet. Nooit tijdens een stream of opname, nooit
+# terwijl er gepost of een clip gemaakt wordt, en niet als het Kliplab-venster open staat (dat vraagt het zelf).
+# $t: Aan, Venster, Obs, Opname, Live, Posten, Maken (allemaal ja/nee).
+function Mag-VanzelfBijwerken($t) {
+    if (-not $t.Aan) { return 'vanzelf bijwerken staat uit' }
+    if ($t.Live) { return 'je bent live' }
+    if ($t.Opname) { return 'er loopt een opname' }
+    if ($t.Obs) { return 'OBS staat open' }
+    if ($t.Posten) { return 'Kliplab is aan het posten' }
+    if ($t.Maken) { return 'Kliplab maakt een clip' }
+    if ($t.Venster) { return 'het Kliplab-venster staat open' }
+    return ''
+}
+# Wat er over vanzelf bijwerken bewaard is (update-vanzelf.txt): "versie;yyyy-MM-dd HH:mm;pogingen" en daarna ";klaar"
+# als de melding dat het gelukt is verstuurd is.
+function Lees-VanzelfStand([string]$tekst) {
+    $d = @(([string]$tekst).Trim() -split ';')
+    $w = [datetime]::MinValue; $n = 0
+    if ($d.Count -ge 2) { [void][datetime]::TryParseExact($d[1], 'yyyy-MM-dd HH:mm', [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::None, [ref]$w) }
+    if ($d.Count -ge 3) { [void][int]::TryParse($d[2], [ref]$n) }
+    return [pscustomobject]@{ Versie = $(if ($d.Count -ge 1 -and $d[0] -match '^\d+\.\d+\.\d+$') { $d[0] } else { '' }); Wanneer = $w; Pogingen = $n; Klaar = [bool]($d.Count -ge 4 -and $d[3] -eq 'klaar') }
+}
+function Maak-VanzelfStand([string]$versie, [int]$pogingen, [datetime]$nu = (Get-Date), [bool]$klaar = $false) {
+    return ($versie + ';' + $nu.ToString('yyyy-MM-dd HH:mm', [Globalization.CultureInfo]::InvariantCulture) + ';' + $pogingen + $(if ($klaar) { ';klaar' } else { '' }))
+}
+# Nog een poging doen voor deze versie? Hoogstens 3 keer per versie, met minstens 6 uur ertussen. Daarna krijg je de
+# gewone melding dat er een nieuwe versie klaarstaat.
+$VanzelfMaxPogingen = 3
+function Moet-VanzelfProberen($update, [string]$vorige, [datetime]$nu = (Get-Date)) {
+    if (-not $update -or -not [string]$update.Versie) { return $false }
+    $st = Lees-VanzelfStand $vorige
+    if ($st.Versie -ne [string]$update.Versie) { return $true }
+    if ($st.Pogingen -ge $VanzelfMaxPogingen) { return $false }
+    return (($nu - $st.Wanneer).TotalHours -ge 6)
+}
+# Is dit de eerste start na vanzelf bijwerken? Dan mag de melding "bijgewerkt naar ..." een keer uit.
+function Is-NetBijgewerkt([string]$vorige, [string]$huidig) {
+    $st = Lees-VanzelfStand $vorige
+    return [bool]($huidig -and $st.Versie -eq $huidig -and -not $st.Klaar)
+}
+# De installatie zonder vensters. Je snelkoppelingen en keuzes van de vorige keer blijven; Kliplab opent daarna niet
+# vanzelf een venster. De installatie stopt de clip-hulp en start de nieuwe.
+$StilleInstallatie = @('/SP-', '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART')
+function Start-StilleInstallatie([string]$setup) {
+    $log = Join-Path $env:TEMP 'kliplab-vanzelf-bijwerken.txt'
+    Start-Process -FilePath $setup -ArgumentList ($StilleInstallatie + ('/LOG="' + $log + '"'))
+}
+
 # De SHA256-code voor $bestand uit de tekst van SHA256.txt (regels "<hash>  <naam>"). Geeft $null als hij er niet in staat.
 # Inhoud van een download als tekst: bytes (Windows PowerShell 5.1 bij octet-stream) of al tekst.
 function Lees-Tekst($inhoud) {

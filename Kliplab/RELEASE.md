@@ -2,7 +2,7 @@
 
 **Installeren:** download `Kliplab-Setup.exe` hieronder en dubbelklik. Geen beheerdersrechten nodig. Een eerdere versie van Kliplab wordt netjes bijgewerkt; je instellingen en koppelingen blijven staan.
 
-**Nieuw in 1.31.0: je beste Reels voor TikTok uitkiezen op je telefoon**
+**Nieuw in 1.32.0: je beste Reels voor TikTok uitkiezen op je telefoon**
 - *Tabblad TikTok in de app:* in de app waarin je clips keurt staan nu ook je 10 best bekeken Reels die nog niet op TikTok staan. Per clip zie je hoe vaak hij bekeken is en hoeveel beter dat is dan je middelste Reel. Kies *Naar TikTok* of *Overslaan*.
 - *Elke clip krijgt een eigen TikTok-versie* met een nieuwe hooktekst in beeld en een nieuwe titel. Het moment en de stijl blijven, want die deden het goed. Je ziet precies de versie die naar TikTok gaat. De eerste keer duurt het even voor ze er staan, want je pc maakt ze een voor een. Lukt het niet (bijvoorbeeld omdat het origineel weg is), dan staat de gewone clip er.
 - *Vast postmoment:* elke dag een melding op je telefoon op het uur waarop je Reels het meest bekeken worden, als er iets klaarstaat. Kliplab leert dat uur uit je eigen Reels; tot er genoeg zijn is het je beste posttijd. Je pc hoeft op dat moment niet aan te staan. *Meldingen op je telefoon* moeten aan staan.
@@ -10,6 +10,14 @@
 - *Instagram bepaalt de volgorde,* ook op *Overzicht* op je pc. YouTube telt alleen voor clips zonder cijfers van Instagram. Een clip die de test op Instagram haalt, staat er meteen bij.
 - *Bedacht?* *Toch weer kiezen* haalt een overgeslagen clip terug. Is je TikTok-inbox vol (5 video's), dan wacht je keuze tot er plek is.
 - Werkt als *Clips keuren op je telefoon* aanstaat en TikTok gekoppeld is. Werkt zonder Claude.
+
+**Ook in 1.31.0: geen lege stoel meer, lichtere clips en Kliplab werkt zichzelf bij**
+- *Geen lege stoel:* zit er in een clip niemand achter de webcam, dan krijgt de clip geen apart webcamvak meer. Je ziet alleen het spel, met de tekst erboven. Kliplab kijkt daarvoor naar het hele stuk; ben je maar even weg, dan blijft de webcam gewoon staan.
+- *Filmisch maakt je gezicht niet meer donker:* de stijl Filmisch (Arma Reforger en andere rustige games) legde zijn kleur en donkere hoeken over het hele beeld, ook over de webcam. Dat gebeurt nu alleen nog op het spel, en zachter.
+- *Donker spel wordt lichter:* is het spelbeeld in een Filmisch-clip donker (nacht, binnen), dan maakt Kliplab het lichter zodat je op een telefoon ziet wat er gebeurt. In het logboek staat dan dat het gedaan is.
+- *Kliplab werkt zichzelf bij:* staat er een nieuwe versie klaar, dan installeert Kliplab die zelf, zonder vensters. Nooit terwijl je live bent, er een opname loopt of OBS open staat, nooit terwijl er gepost of een clip gemaakt wordt, en niet als het Kliplab-venster open staat (dan vraagt het venster het, zoals altijd). Daarna krijg je een melding op je telefoon dat het gelukt is.
+- *Uitzetten kan:* *Instellingen > Deze pc > Kliplab vanzelf bijwerken*. Lukt het 3 keer niet, dan krijg je de gewone melding dat er een nieuwe versie klaarstaat.
+- *Deze ene keer nog zelf:* vanzelf bijwerken werkt vanaf 1.31. Deze versie installeer je dus nog met de hand. Werkt zonder Claude.
 
 **Ook in 1.30.0: je best bekeken clips met één klik naar TikTok**
 - *Beste clip voor TikTok:* op *Overzicht* staat de clip die het op Instagram of YouTube het best doet en nog niet op TikTok staat, met de weergaven erbij. Klik op *Naar TikTok* en Kliplab stuurt de video naar je TikTok-inbox. Daarna staat de volgende clip klaar. Past een clip niet, dan klik je op *Overslaan*.

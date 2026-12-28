@@ -249,7 +249,7 @@ function Sync-TikTokTelefoon {
     $aan = [bool](Telefoon-Lees $cfgMap).Aan
     if (-not $aan -and -not (Test-Path -LiteralPath $pad)) { return '' }
     $sessie = Telefoon-Sessie $cfgMap
-    if (-not $sessie -or -not (Test-Centraal 'telefoon_tiktok')) { return '' }   # niet ingelogd, of een server van voor 1.31
+    if (-not $sessie -or -not (Test-Centraal 'telefoon_tiktok')) { return '' }   # niet ingelogd, of een server van voor 1.32
     # Een ronde tegelijk: anders gaat een clip twee keer naar TikTok.
     $slot = $null
     try { $slot = [IO.File]::Open(($pad + '.slot'), [IO.FileMode]::OpenOrCreate, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None) } catch { return '' }
