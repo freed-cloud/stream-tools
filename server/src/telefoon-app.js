@@ -10,7 +10,7 @@
 import { encode as qrEncode } from './vendor/uqr.js';
 import { icoon192, icoon512, apple180 } from './telefoon-iconen.js';
 
-export const APP_VERSIE = '3';
+export const APP_VERSIE = '4';
 
 export function telefoonApp(request, pad, env = {}) {
   const url = new URL(request.url);
@@ -120,6 +120,10 @@ button:disabled{opacity:.5}
 .tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:0 0 14px}
 .tabs button{min-height:44px;padding:6px 4px;border-radius:12px;font-size:13px;line-height:1.15}
 .tabs button b{display:block;font-size:17px}
+.clip.tt video,.clip.tt .speel{max-height:42vh}
+.tabs.vijf{grid-template-columns:repeat(5,1fr);gap:4px}
+.tabs.vijf button{font-size:11.5px;padding:6px 1px;letter-spacing:-.1px}
+.binnen .lnk{display:flex;align-items:center;justify-content:center;border:1px solid var(--rand);border-radius:14px;background:var(--kaart2);color:var(--tekst);font-weight:700;min-height:48px;padding:12px 8px;text-decoration:none;text-align:center}
 .tabs button.aan{background:var(--tekst);color:var(--achter);border-color:var(--tekst)}
 .clip{padding:0;overflow:hidden}
 .clip video{display:block;width:100%;max-height:58vh;aspect-ratio:9/16;object-fit:contain;background:#000}
@@ -208,6 +212,9 @@ let bezigMet = new Set();
 const concept = new Map();   // wat je typte en nog niet verstuurde, per clip (blijft staan als de lijst ververst)
 
 const TABS = [['keuren', 'Keuren'], ['bezig', 'In de maak'], ['goed', 'Goed'], ['afgekeurd', 'Afgekeurd']];
+// Je best bekeken Reels, om naar TikTok te sturen. Het tabblad is er alleen als de pc clips heeft klaargezet.
+const TIKTOK = ['tiktok', 'TikTok'];
+function isTikTok(c) { return !!(c.info && c.info.doel === 'tiktok'); }
 const STIJL = { reactie: 'Reactie', chaos: 'Chaos', filmisch: 'Filmisch', klassiek: 'Klassiek' };
 const OPDRACHT = { hook: 'Andere hook', rustig: 'Minder effecten', opnieuw: 'Opnieuw maken', goed: 'Goedgekeurd', afkeuren: 'Afgekeurd', terug: 'Terug naar keuren' };
 
@@ -284,11 +291,19 @@ let straks = false;
 function typt() { const a = document.activeElement; return !!(a && a.closest && a.closest('.opm')); }
 // Even wachten na het typen, zodat de knop waar je op tikt niet onder je vinger wordt vervangen.
 document.addEventListener('focusout', () => { setTimeout(() => { if (straks && !typt() && !bezigMet.size) { straks = false; teken(); } }, 600); });
-function aantal(t) { return alle.filter((c) => c.status === t).length; }
+function aantal(t) { return t === 'tiktok' ? alle.filter((c) => isTikTok(c) && c.status === 'keuren').length : alle.filter((c) => c.status === t && !isTikTok(c)).length; }
+// Eerst wat je nog moet kiezen (beste bovenaan), dan wat onderweg is, en als laatste wat je oversloeg.
+function tikTokClips() {
+  const rang = { keuren: 0, goed: 1, gepost: 2, afgekeurd: 3 };
+  return alle.filter(isTikTok).sort((a, b) => (rang[a.status] - rang[b.status]) || (a.info.plek - b.info.plek));
+}
 function teken() {
   straks = false;
   const tabs = $('tabs'); tabs.textContent = '';
-  for (const [k, naam] of TABS) {
+  const metTikTok = alle.some(isTikTok);
+  if (tab === 'tiktok' && !metTikTok) tab = 'keuren';
+  tabs.classList.toggle('vijf', metTikTok);
+  for (const [k, naam] of metTikTok ? [TABS[0], TIKTOK, ...TABS.slice(1)] : TABS) {
     const b = document.createElement('button'); b.type = 'button';
     const tal = document.createElement('b'); tal.textContent = aantal(k); b.append(tal, naam);
     b.className = k === tab ? 'aan' : '';
@@ -297,7 +312,7 @@ function teken() {
   }
   // Video's die al in beeld staan laten staan (anders stopt een clip die je net afspeelt).
   const lijst = $('lijst');
-  const zicht = alle.filter((c) => c.status === tab);
+  const zicht = tab === 'tiktok' ? tikTokClips() : alle.filter((c) => c.status === tab && !isTikTok(c));
   const oud = new Map([...lijst.querySelectorAll('[data-naam]')].map((el) => [el.dataset.naam + '|' + el.dataset.versie + '|' + el.dataset.status, el]));
   lijst.textContent = '';
   if (!zicht.length) {
@@ -388,6 +403,7 @@ function kaart(c) {
   }
   const b = document.createElement('div'); b.className = 'binnen';
   const i = c.info || {};
+  if (isTikTok(c)) { d.classList.add('tt'); tikTokBinnen(b, c, i); d.appendChild(b); return d; }
   const h = document.createElement('h2'); h.textContent = c.titel || c.naam; b.appendChild(h);
   const chips = document.createElement('div'); chips.className = 'chips';
   if (i.stijl) chips.appendChild(chip('Stijl ' + (STIJL[i.stijl] || i.stijl), 'paars'));
@@ -435,11 +451,42 @@ function kaart(c) {
   d.appendChild(b);
   return d;
 }
+// Een clip op het tabblad TikTok: hoe vaak bekeken, en kiezen. Kopieren en TikTok openen als hij in je inbox staat.
+function tikTokBinnen(b, c, i) {
+  const h = document.createElement('h2'); h.textContent = c.titel || c.naam; b.appendChild(h);
+  const chips = document.createElement('div'); chips.className = 'chips';
+  if (i.ig) chips.appendChild(chip(i.ig + 'x bekeken op Instagram', 'groen'));
+  if (i.keer >= 1.5) chips.appendChild(chip(String(i.keer).replace('.', ',') + ' keer je middelste Reel', 'paars'));
+  if (i.yt) chips.appendChild(chip(i.yt + 'x op YouTube'));
+  b.appendChild(chips);
+  const s = document.createElement('div'); s.className = 'status';
+  if (c.status === 'gepost') { s.className = 'status goed'; s.textContent = c.uitleg || 'Staat in je TikTok-inbox.'; b.appendChild(s); b.appendChild(tikTokAfmaken(i)); }
+  else if (c.status === 'goed') { s.textContent = c.uitleg || 'Gekozen. Je pc stuurt hem naar je TikTok-inbox (staat je pc uit, dan zodra hij aan gaat).'; b.append(s, knop('Toch niet', 'breed', () => kies(c, 'terug'))); }
+  else if (c.status === 'afgekeurd') { s.textContent = c.uitleg || 'Overgeslagen voor TikTok.'; b.append(s, knop('Toch weer kiezen', 'breed', () => kies(c, 'terug'))); }
+  else {
+    if (c.uitleg) { s.className = 'status af'; s.textContent = c.uitleg; b.appendChild(s); }
+    const rij = document.createElement('div'); rij.className = 'rij';
+    rij.append(knop('Naar TikTok', 'hoofd', () => kies(c, 'goed')), knop('Overslaan', '', () => kies(c, 'afkeuren')));
+    b.appendChild(rij);
+  }
+  if (i.tekst) {
+    const det = document.createElement('details'); const sm = document.createElement('summary'); sm.textContent = 'Tekst bij de post';
+    const pre = document.createElement('pre'); pre.textContent = i.tekst; det.append(sm, pre); b.appendChild(det);
+  }
+}
+function tikTokAfmaken(i) {
+  const rij = document.createElement('div'); rij.className = 'rij';
+  const k = knop('Tekst kopi\u00EBren', 'hoofd', async () => {
+    try { await navigator.clipboard.writeText(i.tekst || ''); k.textContent = 'Gekopieerd'; } catch { k.textContent = 'Lukte niet: kopieer hieronder'; }
+  });
+  const a = document.createElement('a'); a.className = 'lnk'; a.href = 'https://www.tiktok.com/'; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.textContent = 'TikTok openen';
+  rij.append(k, a); return rij;
+}
 async function kies(c, keuze) {
   bezigMet.add(c.naam);
   for (const el of document.querySelectorAll('[data-naam] button')) if (el.closest('[data-naam]').dataset.naam === c.naam) el.disabled = true;
   const body = { naam: c.naam, keuze };
-  if (c.status === 'keuren') body.opmerking = (concept.get(c.naam) || '').replace(/\\s+/g, ' ').trim();
+  if (c.status === 'keuren' && !isTikTok(c)) body.opmerking = (concept.get(c.naam) || '').replace(/\\s+/g, ' ').trim();
   const r = await api('POST', '/telefoon/keuze', body);
   bezigMet.delete(c.naam);
   if (!r.ok) { melding($('clipsFout'), r.data.error_description || 'Dat lukte niet. Probeer het nog eens.'); await laad(); return; }

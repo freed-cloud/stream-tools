@@ -24,6 +24,7 @@
 . (Join-Path $PSScriptRoot 'prive-controle.ps1')     # je privélijst: wat niet vanzelf online mag
 . (Join-Path $PSScriptRoot 'opmerking.ps1')          # begrijpen wat je bij het keuren typt ("te lang, ondertitels groter")
 
+$script:TelefoonTikTok = @()         # gekozen TikTok-clips die nog verstuurd moeten worden
 $script:TelefoonMaxUpload = 3        # voorvertoningen per beurt (de clip-hulp draait elke minuut)
 $script:TelefoonMaxTeksten = 10      # gewijzigde titels en teksten per beurt
 $script:TelefoonMaxKeuzes = 200      # zoveel keuzes onthouden om van te leren
@@ -454,9 +455,12 @@ function Telefoon-KlaarTekst([string]$naam, [int]$nr, [string]$status, $c) {
 function Telefoon-HaalKeuzes([string]$CfgMap, $t, $merk, [string]$SocialsMap, [string]$HulpMap, [string]$Server, [string]$sessie, $log) {
     $r = Telefoon-Api $Server 'GET' '/telefoon/opdrachten' $null $sessie
     if (-not $r.Ok) { return @{ Ok = $false; Status = $r.Status; Fout = (Telefoon-Fouttekst $r); Merk = $merk } }
+    $script:TelefoonTikTok = @()
     foreach ($o in @($r.Data.opdrachten)) {
         if (-not $o -or -not [string]$o.naam) { continue }
         $naam = [string]$o.naam
+        # Een clip die je voor TikTok koos: dat doet ClipPoster.ps1 -TikTokTelefoon (zie Volg-TikTok in clip-hulp.ps1).
+        if ($naam -like 'TikTok *') { $script:TelefoonTikTok += ($naam + '|' + [int]$o.nr); continue }
         $u = Telefoon-VoerUit $t $naam ([string]$o.opdracht) ([string]$o.duim) $SocialsMap $HulpMap ([string]$o.opmerking)
         $c = Telefoon-Clip $t $naam
         $c.Nr = [int]$o.nr

@@ -2,7 +2,14 @@
 
 **Installeren:** download `Kliplab-Setup.exe` hieronder en dubbelklik. Geen beheerdersrechten nodig. Een eerdere versie van Kliplab wordt netjes bijgewerkt; je instellingen en koppelingen blijven staan.
 
-**Nieuw in 1.30.0: je best bekeken clips met één klik naar TikTok**
+**Nieuw in 1.31.0: je beste Reels voor TikTok uitkiezen op je telefoon**
+- *Tabblad TikTok in de app:* in de app waarin je clips keurt staan nu ook je 10 best bekeken Reels die nog niet op TikTok staan. Per clip zie je hoe vaak hij bekeken is en hoeveel beter dat is dan je middelste Reel. Kies *Naar TikTok* of *Overslaan*.
+- *Daarna:* je pc stuurt de clip binnen een paar minuten naar je TikTok-inbox (staat je pc uit, dan zodra hij aan gaat). In de app kopieer je de tekst en open je TikTok om hem te plaatsen.
+- *Instagram bepaalt de volgorde,* ook op *Overzicht* op je pc. YouTube telt alleen voor clips zonder cijfers van Instagram. Een clip die de test op Instagram haalt, staat er meteen bij.
+- *Bedacht?* *Toch weer kiezen* haalt een overgeslagen clip terug. Is je TikTok-inbox vol (5 video's), dan wacht je keuze tot er plek is.
+- Werkt als *Clips keuren op je telefoon* aanstaat en TikTok gekoppeld is. Werkt zonder Claude.
+
+**Ook in 1.30.0: je best bekeken clips met één klik naar TikTok**
 - *Beste clip voor TikTok:* op *Overzicht* staat de clip die het op Instagram of YouTube het best doet en nog niet op TikTok staat, met de weergaven erbij. Klik op *Naar TikTok* en Kliplab stuurt de video naar je TikTok-inbox. Daarna staat de volgende clip klaar. Past een clip niet, dan klik je op *Overslaan*.
 - *Afmaken in de TikTok-app:* je krijgt een melding van TikTok. Tik erop, plak de tekst en post. Die laatste stap in de TikTok-app moet van TikTok. Staan *Meldingen op je telefoon* aan, dan stuurt Kliplab de tekst mee; op Android zit er een knop *Tekst kopiëren* bij.
 - *Vanzelf afgevinkt:* heb je de clip in TikTok gepost, dan ziet Kliplab dat en vinkt hij hem af.

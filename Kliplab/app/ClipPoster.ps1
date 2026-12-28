@@ -24,14 +24,15 @@
 # Voor een extra kanaal:                              ClipPoster.ps1 -Auto -Kanaal <naam>
 # Alleen kijken of het posten stilstaat (clip-hulp):  ClipPoster.ps1 -Bewaak
 # Weergaven bijwerken en de TikTok-inbox nakijken:   ClipPoster.ps1 -Cijfers
+# TikTok-clips kiezen in de telefoonapp:              ClipPoster.ps1 -TikTokTelefoon
 # Een filmpje als verhaal op Instagram zetten:        ClipPoster.ps1 -Verhaal <bestand.mp4>
 
-param([switch]$Auto, [switch]$Bewaak, [switch]$Cijfers, [switch]$Proef, [switch]$GeenVenster, [switch]$AlsModule, [string]$Kanaal = '', [string]$Verhaal = '')
+param([switch]$Auto, [switch]$Bewaak, [switch]$Cijfers, [switch]$TikTokTelefoon, [switch]$Proef, [switch]$GeenVenster, [switch]$AlsModule, [string]$Kanaal = '', [string]$Verhaal = '')
 
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 } catch { }
-$script:HasGui = -not ($Auto -or $Bewaak -or $Cijfers -or $GeenVenster -or $Verhaal)
+$script:HasGui = -not ($Auto -or $Bewaak -or $Cijfers -or $TikTokTelefoon -or $GeenVenster -or $Verhaal)
 # Los geopend (Kliplab.exe /poster of een oude snelkoppeling): het gewone Kliplab-venster openen, daar zit posten in.
 # Het oude losse venster is er alleen nog als Kliplab.exe ontbreekt en voor de tests.
 if ($script:HasGui -and -not $AlsModule -and -not $env:CLIPPOSTER_SCREENSHOT -and -not $env:CLIPPOSTER_TESTROOT) {
@@ -4160,9 +4161,10 @@ function Get-NextTikTokSlot {
 
 if ($Auto) { Invoke-AutoPost; return }
 if ($Bewaak) { [void](Invoke-Stilstand); return }
-if ($Cijfers) {
+if ($Cijfers -or $TikTokTelefoon) {
     try { [void](Update-TikTokInbox) } catch { Write-Log ('TikTok-inbox nakijken: ' + $_.Exception.Message) }
     try { Update-CijfersDagelijks } catch { Write-Log ('Weergaven bijwerken lukte niet: ' + $_.Exception.Message) }
+    if ($TikTokTelefoon) { try { $tt = Sync-TikTokTelefoon; if ($tt) { Write-Log $tt } } catch { Write-Log ('TikTok kiezen op je telefoon: ' + $_.Exception.Message) } }
     return
 }
 if ($Verhaal) { [void](Invoke-VerhaalPost $Verhaal); return }
