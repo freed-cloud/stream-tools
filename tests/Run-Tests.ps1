@@ -947,7 +947,7 @@ function Invoke-RestMethod { param($Uri, $Body, $Headers)
     return [pscustomobject]@{ data = @([pscustomobject]@{ name = 'views'; values = @([pscustomobject]@{ value = 200 }) }, [pscustomobject]@{ name = 'ig_reels_avg_watch_time'; values = @([pscustomobject]@{ value = 10000 }) }) }
 }
 Add-InstaCijfers $igRows
-Check ($script:igUrls.Count -eq 1 -and $script:igUrls[0] -match '/1801/insights\?views,ig_reels_avg_watch_time,shares$') 'alleen clips die op Instagram staan: weergaven en kijktijd van de Reel'
+Check ($script:igUrls.Count -eq 1 -and $script:igUrls[0] -match '/1801/insights\?views,ig_reels_avg_watch_time,shares,reels_skip_rate$') 'alleen clips die op Instagram staan: weergaven en kijktijd van de Reel'
 Check ($igRows[0].KijkViews -eq 300 -and (Get-KijkSeconden @($igRows[0])) -eq 8) 'gekeken seconden: YouTube (100 keer 4 s) en Instagram (200 keer 10 s) samen 8 s'
 Check ($igRows[0].IgViews -eq 200 -and $igRows[0].IgKijk -eq 10 -and $igRows[0].AnViews -eq 300 -and $igRows[0].Engaged -eq 140) "Instagram telt mee: 200 weergaven, half bekeken = 100 bleven kijken (samen $($igRows[0].Engaged) van $($igRows[0].AnViews))"
 Check ($igRows[1].AnViews -eq 100 -and $igRows[2].IgViews -eq 0) 'clips zonder Instagram blijven zoals ze waren'
@@ -1027,6 +1027,109 @@ $gb = Update-Geleerd (@(Bw-Rijen (100, 110, 120, 130, 140, 150, 160, 900) 'oud')
 Check ($gb.bewerking.oordeel -eq 'beter' -and (Lees-GeleerdBestand).bewerking.oordeel -eq 'beter') 'vergelijking staat in geleerd.json (voor het tabblad Viraal)'
 Check ((Format-Stats (@(Bw-Rijen (100, 110, 120, 130, 140, 150, 160, 900) 'oud') + @(Bw-Rijen (200, 210, 220, 230, 240, 250, 260, 270) 'nieuw'))) -match 'Oude tegen nieuwe bewerking') 'vergelijking staat bij Cijfers'
 
+"== Slimmer leren: het begin van de clip (leren.ps1)"
+function Lr-Rij([string]$key, $extra) {
+    $r = [ordered]@{ Key = $key; Titel = $key; Id = ''; Oud = 10.0; Duur = 20.0; Views = 0; YtGezien = 0; YtBleef = 0; YtKijk = 0.0; YtNa3 = -1.0; YtEind = -1.0; YtAfhaak = -1.0; IgViews = 0; IgKijk = 0.0; IgWeg = -1.0
+        AnViews = 0; Engaged = 0; Game = ''; Opening = ''; Hooksoort = ''; Soort = ''; Signalen = $null }
+    foreach ($k in $extra.Keys) { $r[$k] = $extra[$k] }
+    return [pscustomobject]$r
+}
+# Zelfde reeks steeds (geen toeval in de test): de spreiding van echte clips nagebootst.
+$ruis = 6, -9, 3, 12, -4, -14, 8, 1, -7, 10, -2, 5, -11, 9, 0, -5, 13, -8, 4, -3
+function Lr-Rijen([int]$per, [double]$plus, [string]$wie = 'gezicht') {
+    $i = 0
+    foreach ($o in @($OpeningNamen.Keys)) { for ($n = 0; $n -lt $per; $n++) { $i++
+        Lr-Rij "$o $n" @{ Opening = $o; IgViews = 150; IgKijk = 7.0; IgWeg = 50.0 + $ruis[$i % 20] - $(if ($o -eq $wie) { $plus } else { 0 }); Hooksoort = @('vraag', 'schok', 'uitspraak', 'herkenning')[$i % 4]; Soort = 'lachen of gillen' } } }
+}
+$sl = Leer-Alles @()
+Check ($sl.opening.zeker -eq 'niets' -and @($sl.opening.kansen.Values | ? { [math]::Abs($_ - 1 / 3) -gt 0.01 }).Count -eq 0) 'nog geen cijfers: de drie openingen komen even vaak voor'
+$sl = Leer-Alles (@(Lr-Rijen 2 15))
+Check ($sl.opening.zeker -eq 'niets' -and $sl.opening.kansen['gezicht'] -gt 0.4 -and $sl.opening.kansen['gezicht'] -lt 0.8) "2 clips per opening: schuift al iets op, maar noemt nog geen winnaar ($($sl.opening.kansen['gezicht']))"
+$sl = Leer-Alles (@(Lr-Rijen 12 15))
+Check ($sl.opening.beste -eq 'gezicht' -and $sl.opening.zeker -eq 'duidelijk' -and $sl.opening.kansen['gezicht'] -lt 0.85 -and $sl.opening.kansen['direct'] -ge 0.09) "12 per opening, 15% minder wegswipers: duidelijk, en de andere twee blijven meedoen ($($sl.opening.kansen['gezicht']))"
+Check ((Leer-Alles (@(Lr-Rijen 12 0))).opening.zeker -ne 'duidelijk') 'geen echt verschil: geen duidelijke winnaar'
+$uitsch = @(Lr-Rijen 4 0); $uitsch[0].IgWeg = 1.0
+Check ((Leer-Alles $uitsch).opening.zeker -ne 'duidelijk') 'een uitschieter alleen maakt geen winnaar'
+$jong = @(Lr-Rijen 12 15); $jong | % { $_.Oud = 1.0 }
+Check ((Leer-Alles $jong).opening.metingen -eq 0) 'clips van gisteren tellen nog niet mee (cijfers lopen 2 dagen achter)'
+# YouTube en Instagram hebben elk hun eigen gewone waarde: wie alleen op YouTube staat wint daar niet door.
+$mix = @(1..10 | % { Lr-Rij "y$_" @{ Opening = 'direct'; YtGezien = 100; YtBleef = 80 + $_ } }) + @(1..10 | % { Lr-Rij "i$_" @{ Opening = 'hoogtepunt'; IgViews = 100; IgWeg = 60.0 + $_ } })
+Check ((Leer-Alles $mix).opening.zeker -eq 'niets') 'YouTube (85%) tegen Instagram (35%): geen oordeel, want elk platform telt tegen zijn eigen middelste'
+$slj = (Leer-Alles (@(Lr-Rijen 12 15)) | ConvertTo-Json -Depth 8 | ConvertFrom-Json)
+$tel = @{}; 1..600 | % { $k = Leer-Kies $slj.opening.kansen @($OpeningNamen.Keys) $_; $tel[$k] = 1 + [int]$tel[$k] }
+Check ($tel['gezicht'] -gt 380 -and $tel['direct'] -gt 40 -and $tel['hoogtepunt'] -gt 40) "zo vaak wordt elke opening gekozen op 600 clips: gezicht $($tel['gezicht']), direct $($tel['direct']), hoogtepunt $($tel['hoogtepunt'])"
+Check ((Leer-Kies $slj.opening.kansen @($OpeningNamen.Keys) 77) -eq (Leer-Kies $slj.opening.kansen @($OpeningNamen.Keys) 77)) 'zelfde clip: zelfde opening'
+$tt = @(Leer-Tekst $slj) -join ' '
+Check ($tt -match 'Opening: "je gezicht groot in beeld" houdt duidelijk de meeste mensen vast' -and $tt -match 'Soort hooktekst') "in gewone taal: $($tt.Substring(0, 90))..."
+"== Slimmer leren: momenten en signalen"
+$mr = @(1..10 | % { Lr-Rij "l$_" @{ Soort = 'lachen of gillen'; IgViews = 300 + 10 * $ruis[$_]; Signalen = [pscustomobject]@{ lach = 0.8 + $_ / 100; piek = 0.9; spraak = 0.3 } } }) + @(1..10 | % { Lr-Rij "p$_" @{ Soort = 'praten met anderen'; IgViews = 100 + 2 * $ruis[$_]; Signalen = [pscustomobject]@{ lach = 0.1 + $_ / 100; piek = 0.9; spraak = 0.3 } } })
+$sm = Leer-Alles $mr; $smj = $sm | ConvertTo-Json -Depth 8 | ConvertFrom-Json
+Check ($sm.moment.beste -eq 'lachen of gillen' -and $sm.moment.keer['lachen of gillen'] -gt 1.2 -and $sm.moment.keer['praten met anderen'] -lt 0.8 -and $sm.moment.keer['dood met reactie'] -eq 1) "lachen haalt 3 keer zoveel weergaven: factor $($sm.moment.keer['lachen of gillen']) tegen $($sm.moment.keer['praten met anderen']); zonder cijfers blijft het 1"
+Check ((Leer-Voorkeur $smj) -match '^lachen of gillen=1\.\d\d,dood met reactie=1\.00,praten met anderen=0\.\d\d,druk gesprek met elkaar=1\.00$') "voor de momenten-zoeker: $(Leer-Voorkeur $smj)"
+Check ((Leer-Voorkeur ((Leer-Alles @()) | ConvertTo-Json -Depth 8 | ConvertFrom-Json)) -eq '' -and (Leer-Voorkeur $null) -eq '') 'nog niets geleerd: de zoeker werkt zoals altijd'
+$pl = Leer-ScorePunten $smj 'lachen of gillen' ([pscustomobject]@{ lach = 0.9; piek = 0.9; spraak = 0.3 }); $pm = Leer-ScorePunten $smj 'praten met anderen' ([pscustomobject]@{ lach = 0.1; piek = 0.9; spraak = 0.3 })
+Check ($pl -gt 3 -and $pl -le 12 -and $pm -lt -3 -and $pm -ge -12 -and (Leer-ScorePunten $null 'x' $null) -eq 0) "viraal-score: +$pl voor een lach, $pm voor een gesprek (hoogstens 12)"
+"== Waar gaat het mis? (per clip)"
+$dr = @(1..8 | % { Lr-Rij "gewoon $_" @{ IgViews = 200 + $_; IgKijk = 10.0; IgWeg = 40.0 + $_ } })
+$dr += Lr-Rij 'slecht begin' @{ IgViews = 90; IgKijk = 9.0; IgWeg = 70.0; Oud = 4.0 }
+$dr += Lr-Rij 'slecht verhaal' @{ IgViews = 90; IgKijk = 5.0; IgWeg = 42.0; Oud = 5.0 }
+$dr += Lr-Rij 'weinig bereik' @{ IgViews = 60; IgKijk = 11.0; IgWeg = 41.0; Oud = 6.0 }
+$dr += Lr-Rij 'uitschieter' @{ IgViews = 900; IgKijk = 12.0; IgWeg = 30.0; Oud = 7.0 }
+$di = @{}; foreach ($x in (Leer-Diagnose $dr)) { $di[$x.Titel] = $x }
+Check ($di['slecht begin'].Wat -eq 'begin' -and $di['slecht verhaal'].Wat -eq 'verhaal' -and $di['weinig bereik'].Wat -eq 'bereik' -and $di['uitschieter'].Wat -eq 'goed' -and $di['gewoon 1'].Wat -eq 'gewoon') 'begin, verhaal, bereik, goed en gewoon worden uit elkaar gehouden'
+Check ((Leer-DiagnoseTekst $di['slecht begin']) -eq 'het begin pakte niet: na het begin keek nog 30%, bij je andere clips 56%') "uitleg: $(Leer-DiagnoseTekst $di['slecht begin'])"
+Check ((Leer-Diagnose ($dr | Select-Object -First 4)).Count -eq 0) 'met 4 gemeten clips nog geen oordeel per clip'
+$kg = Leer-Kijkgedrag $dr
+Check ($kg.weg3 -eq 44 -and ($kg.regels -join ' ') -match 'swipet 44% binnen 3 seconden weg en kijkt men gemiddeld 10 seconden \(12 Reels gemeten\)' -and @($kg.clips)[0].titel -eq 'slecht begin') "kijkgedrag: $($kg.regels[0])"
+Check (@((Leer-Kijkgedrag @()).regels).Count -eq 0) 'zonder cijfers geen verhaal'
+$ds = Format-Stats $dr
+Check ($ds -match 'Hoe lang kijken ze\?' -and $ds -match 'slecht verhaal \(Instagram\): het begin was goed, maar daarna haakte men af') 'en dat staat bij Cijfers'
+"== Wegswipers van Instagram"
+$script:Done = @{ 'w1' = [pscustomobject]@{ instagram = '1911'; duur = 20.0; datum = '2026-12-01 10:00' }; 'w2' = [pscustomobject]@{ instagram = '1912'; duur = 20.0; datum = '2026-12-02 10:00' } }
+$script:wegGetal = @{ '1911' = 34.7; '1912' = 61.2 }; $script:oudAccount = $false; $script:igVraag = @()
+function Invoke-RestMethod { param($Uri, $Body, $Headers)
+    $script:igVraag += [string]$Body.metric
+    if ($script:oudAccount -and $Body.metric -match 'skip') { throw '(#100) metric[3] must be one of the following values: views, reach' }
+    $id = [regex]::Match($Uri, '/(\d+)/insights').Groups[1].Value
+    $d = @([pscustomobject]@{ name = 'views'; values = @([pscustomobject]@{ value = 200 }) })
+    if ($Body.metric -match 'skip') { $d += [pscustomobject]@{ name = 'reels_skip_rate'; values = @([pscustomobject]@{ value = $script:wegGetal[$id] }) } }
+    return [pscustomobject]@{ data = $d }
+}
+$wr = @('w1', 'w2') | % { Lr-Rij $_ @{} }; Add-InstaCijfers $wr
+Check ($wr[0].IgWeg -eq 34.7 -and $wr[1].IgWeg -eq 61.2 -and $script:igVraag.Count -eq 2) 'hoeveel procent meteen wegswipet komt per Reel binnen, in dezelfde aanvraag'
+$script:wegGetal = @{ '1911' = 0.347; '1912' = 0.612 }; $wr = @('w1', 'w2') | % { Lr-Rij $_ @{} }; Add-InstaCijfers $wr
+Check ([math]::Round($wr[0].IgWeg, 1) -eq 34.7) 'geeft Instagram een deel (0,347) in plaats van een percentage, dan rekent Kliplab dat om'
+$script:oudAccount = $true; $script:igVraag = @(); $wr = @('w1', 'w2') | % { Lr-Rij $_ @{} }; Add-InstaCijfers $wr
+Check ($wr[0].IgViews -eq 200 -and $wr[1].IgViews -eq 200 -and $wr[0].IgWeg -eq -1 -and $script:igVraag.Count -eq 3 -and -not $script:InstaFout) 'kent het account dat cijfer niet: een keer proberen, daarna gewoon de weergaven'
+"== Kijklijn van YouTube en wie er kijkt"
+$kl = Leer-Kijklijn @(1..100 | % { , @(($_ / 100), $(if ($_ -lt 10) { 1.0 - $_ * 0.04 } elseif ($_ -lt 50) { 0.6 } else { 0.4 })) }) 30
+Check ($kl.Na3 -eq 62.5 -and $kl.Eind -eq 41.7 -and $kl.AfhaakSec -eq 14) "kijklijn: na 3 s nog $($kl.Na3)%, meeste kijkers weg rond seconde $($kl.AfhaakSec)"
+Check ($null -eq (Leer-Kijklijn @() 30)) 'geen kijklijn (te weinig weergaven): niets verzinnen'
+function Get-AccessToken { 'nep' }
+$script:ytVraag = @()
+function Invoke-RestMethod { param($Uri, $Body, $Headers)
+    $script:ytVraag += [string]$Uri
+    if ($Uri -match 'elapsedVideoTimeRatio') { if ($Uri -match 'video%3D%3Dleeg') { return [pscustomobject]@{ rows = $null } }; return [pscustomobject]@{ rows = @(1..100 | % { , @(($_ / 100), (1.0 - $_ / 200)) }) } }
+    if ($Uri -match 'ageGroup') { return [pscustomobject]@{ rows = @(, @('age25-34', 'male', 55.0) + , @('age25-34', 'female', 10.0) + , @('age65-', 'male', 35.0)) } }
+    if ($Uri -match 'country') { return [pscustomobject]@{ rows = @(, @('NL', 30) + , @('US', 70)) } }
+    if ($Uri -match 'subscribedStatus') { throw 'unsupported' }
+    if ($Uri -match '/insights') { throw 'mag pas vanaf 100 volgers' }
+    return [pscustomobject]@{ followers_count = 14 }
+}
+$kr = @((Lr-Rij 'v1' @{ Id = 'vid1'; YtGezien = 100; YtBleef = 60 }), (Lr-Rij 'v2' @{ Id = 'leeg'; YtGezien = 100; YtBleef = 60 }), (Lr-Rij 'v3' @{ Id = 'weinig'; YtGezien = 5 }))
+Update-KijkLijnen $kr
+Check ($kr[0].YtNa3 -gt 80 -and $kr[1].YtNa3 -eq -1 -and $script:ytVraag.Count -eq 2) "kijklijn opgehaald per clip, niet voor clips met te weinig weergaven ($($kr[0].YtNa3)%)"
+$kr2 = @(Lr-Rij 'v1' @{ Id = 'vid1' }); Add-KijkLijnen $kr2
+Check ($kr2[0].YtNa3 -eq $kr[0].YtNa3) 'en bewaard: de dagelijkse ronde vraagt hem niet opnieuw'
+function Get-Koppeling($p) { [pscustomobject]@{ IgId = '99'; Soort = 'instagram' } }
+$pb = Get-Publiek; $pt = $pb.regels -join ' '
+Check ($pt -match 'YouTube: vooral 25-34 jaar \(65%\); 90% man; 70% uit de Verenigde Staten, 30% uit Nederland\.' -and $pt -match 'Engelse hooktekst') "wie kijkt er: $($pb.regels[0])"
+Check ($pt -match 'Instagram: laat pas vanaf 100 volgers zien wie er kijkt \(je hebt er nu 14\)') 'Instagram met 14 volgers: uitleg waarom er niets staat'
+$gp = Update-Geleerd $dr $pb; [void](Update-Geleerd $dr)
+$gpb = Lees-GeleerdBestand
+Check (@($gpb.publiek.regels).Count -eq $pb.regels.Count -and $gpb.slim.versie -eq 1 -and $gpb.kijkgedrag.weg3 -eq 44) 'in geleerd.json; wie er kijkt blijft staan als het niet opnieuw is opgehaald'
+Remove-Item function:Get-AccessToken, function:Get-Koppeling
+Remove-Item -LiteralPath (Get-KijkLijnFile) -ErrorAction SilentlyContinue
 Remove-Item function:Invoke-RestMethod, function:Get-InstaToken
 $script:InstaFout = ''; $script:Done = $oudDone
 Remove-Item -LiteralPath $GeleerdFile -ErrorAction SilentlyContinue
@@ -1195,6 +1298,28 @@ $env:KLIPLAB_TESTROOT = $kroot
     Check (($as -notcontains 'chaos') -and @($as | Sort-Object -Unique).Count -eq 2 -and $as[0] -ne $as[1]) "opnieuw maken: altijd een andere stijl dan de vorige, elke ronde om en om ($($as -join ', '))"
     $rs = Rustige-Stijl $ClipStijlen['chaos']
     Check ($rs.Zoom -eq 0 -and $rs.Slowmo -eq 0 -and $rs.Bas -eq 0 -and $rs.Woesj -eq 0 -and $rs.Schok -eq 0 -and -not $rs.CamZoom -and $rs.Gloed -eq $ClipStijlen['chaos'].Gloed -and $ClipStijlen['chaos'].Zoom -eq 1.3 -and $ClipStijlen['chaos'].Slowmo -eq 1.0) 'effecten minder: geen zoom, schokjes, slow motion of geluidseffecten; ondertitels blijven; de stijl zelf blijft heel'
+    # Zonder Claude een hooktekst van de gevraagde soort: alleen zo valt te leren welke soort werkt.
+    $fout = @()
+    foreach ($so in 'dood met reactie', 'lachen of gillen', 'praten met anderen', 'druk gesprek met elkaar', 'algemeen') { foreach ($hs in $HookSoorten.Keys) { foreach ($gm in 'GTA 6', '') {
+        $e = Eigen-Hook @() @() $gm $so 'Kliplab x' '' 0 $hs
+        if ($e.HookSoort -ne $hs -or -not $e.Tekst -or $e.Tekst -match '\{|  ' -or @($e.Tekst -split ' ').Count -gt 8) { $fout += "$so/$hs/$gm" } } } }
+    Check (-not $fout.Count) "hooktekst zonder Claude: bij elk moment een tekst van elke soort $($fout -join ', ')"
+    $e1 = Eigen-Hook @() @() '' 'dood met reactie' 'Kliplab x' '' 0 'vraag'; $e2 = Eigen-Hook @() @() '' 'dood met reactie' 'Kliplab x' $e1.Tekst 0 'vraag'
+    Check ($e2.Tekst -ne $e1.Tekst -and $e2.HookSoort -eq 'vraag') "andere tekst, zelfde soort: $($e1.Tekst) / $($e2.Tekst)"
+    Check ((Eigen-Hook @() @() '' 'rustig' 'Kliplab x' '' 0 'schok').HookSoort -eq 'uitspraak') 'rustig moment: nooit een schok, dan de volgende soort (en die wordt bewaard)'
+    # De opening: zonder cijfers gelijk verdeeld, met cijfers vaker wat werkt.
+    $script:geleerd = $false; $script:telGeleerd = $false
+    $tel = @{}; 1..300 | % { $o = Kies-Opening ('Kliplab 2026-12-28 20-00-00 moment {0:D2}' -f $_); $tel[$o] = 1 + [int]$tel[$o] }
+    Check ($tel.Count -eq 3 -and @($tel.Values | ? { $_ -lt 70 }).Count -eq 0) "drie openingen, ongeveer even vaak ($(($tel.Keys | Sort-Object | % { $_ + ' ' + $tel[$_] }) -join ', '))"
+    $script:geleerd = [pscustomobject]@{ slim = [pscustomobject]@{ opening = [pscustomobject]@{ kansen = [pscustomobject]@{ hoogtepunt = 0.1; direct = 0.1; gezicht = 0.8 } }; hook = [pscustomobject]@{ metingen = 12; kansen = [pscustomobject]@{ vraag = 0.1; schok = 0.7; uitspraak = 0.1; herkenning = 0.1 } } } }
+    $tel = @{}; 1..300 | % { $o = Kies-Opening ('Kliplab 2026-12-28 20-00-00 moment {0:D2}' -f $_); $tel[$o] = 1 + [int]$tel[$o]; $o = Kies-HookSoort ('Kliplab 2026-12-28 20-00-00 moment {0:D2}' -f $_); $tel[$o] = 1 + [int]$tel[$o] }
+    Check ($tel['gezicht'] -gt 200 -and $tel['direct'] -gt 5 -and $tel['schok'] -gt 170 -and $tel['vraag'] -gt 5) "met cijfers vaker wat werkt, de rest blijft meedoen (gezicht $($tel['gezicht']), schok $($tel['schok']) van 300)"
+    Check (@(1..50 | % { Kies-Opening "k$_" 'gezicht' } | ? { $_ -eq 'gezicht' }).Count -eq 0) 'Opnieuw maken: een andere opening dan de vorige'
+    $script:geleerd = $null; $script:telGeleerd = $null
+    $og = Opening-Gezicht @() 'U' 14.0
+    Check ($og.Count -eq 1 -and $og[0].Van -eq 0 -and $og[0].Tot -eq $OpeningGezicht -and $og[0].Hard) 'opening gezicht: de webcam staat meteen groot in beeld'
+    $og = Opening-Gezicht @([pscustomobject]@{ Van = 1.0; Tot = 4.0; Soort = 'reactie'; U = 'x'; Hard = $false; HardUit = $false }) 'U' 14.0
+    Check ($og.Count -eq 1 -and $og[0].Van -eq 0 -and $og[0].Tot -eq 4) 'staat er al een webcam-moment aan het begin, dan begint dat eerder (geen twee wissels vlak na elkaar)'
     $h1 = Andere-Hook @() @() 'GTA 6' 'dood met reactie' 'Kliplab 2026-12-19 20-00-00 moment 01' '' 1
     $h2 = Andere-Hook @() @() 'GTA 6' 'dood met reactie' 'Kliplab 2026-12-19 20-00-00 moment 01' $h1 2
     $h3 = Andere-Hook @() @() 'GTA 6' 'dood met reactie' 'Kliplab 2026-12-19 20-00-00 moment 01' $h2 3
@@ -1438,7 +1563,13 @@ if (-not $ffmpegCmd -or -not $ffprobeCmd -or -not $pyNumpy) {
     '[{"w":"Kijk","s":11.0,"e":11.3},{"w":"uit,","s":11.35,"e":11.6},{"w":"daar","s":11.7,"e":11.9},{"w":"komt","s":11.95,"e":12.2},{"w":"hij!","s":12.25,"e":12.6},{"w":"Wat","s":21.5,"e":21.7},{"w":"doe","s":21.75,"e":21.9},{"w":"je?","s":21.95,"e":22.3},{"w":"shit","s":22.5,"e":22.8}]' | Set-Content -LiteralPath $woorden -Encoding ASCII
     $env:KLIPLAB_TEST_WOORDEN = $woorden
     $shell = (Get-Process -Id $PID).Path
-    # Eerst een proef: er mag niets gemaakt worden.
+    # Eerst een proef: er mag niets gemaakt worden. (De opening ligt hier vast via geleerd.json, anders wisselt Kliplab af.)
+    function Zet-Opening([string]$map, [string]$welke) { [IO.File]::WriteAllText((Join-Path $map 'geleerd.json'), ('{"slim":{"versie":1,"opening":{"kansen":{"hoogtepunt":0,"direct":0,"gezicht":0,"' + $welke + '":1}},"hook":{"metingen":0}}}').Replace('"' + $welke + '":0,', '').Replace(',"' + $welke + '":0', '')) }
+    Zet-Opening $kCfg 'direct'
+    $proefD = (Invoke-Native $shell @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $staand, '-Ffmpeg', $ff, '-Ffprobe', $fp, '-Python', $pyNumpy, '-Max', '1', '-Proef')).Out
+    $dm = [regex]::Match($proefD, 'staand\.mp4 \((\d+[.,]?\d*) tot ')
+    Check ($dm.Success -and [double]::Parse($dm.Groups[1].Value.Replace(',', '.'), [Globalization.CultureInfo]::InvariantCulture) -ge 15.5 -and $proefD -match ', opening direct,') "opening direct: begint op $($dm.Groups[1].Value) s, vlak voor de lach op 18 s, zonder stukje vooraf"
+    Zet-Opening $kCfg 'hoogtepunt'
     $proef = (Invoke-Native $shell @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $staand, '-Ffmpeg', $ff, '-Ffprobe', $fp, '-Python', $pyNumpy, '-Max', '1', '-Proef')).Out
     Check (($proef -match 'Zou maken') -and -not (Test-Path -LiteralPath (Join-Path $kSoc 'Kliplab 2026-12-01 20-00-00 moment 01 - staand.mp4'))) 'proef: laat zien wat er zou gebeuren, maakt niets'
     $uit = (Invoke-Native $shell @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $staand, '-Ffmpeg', $ff, '-Ffprobe', $fp, '-Python', $pyNumpy, '-Max', '1')).Out
@@ -1448,7 +1579,7 @@ if (-not $ffmpegCmd -or -not $ffprobeCmd -or -not $pyNumpy) {
     Check (Test-Path -LiteralPath $video) 'staande clip gemaakt'
     $duur = 0.0; [void][double]::TryParse(((Invoke-Native $fp @('-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', $video)).Out).Trim(), [Globalization.NumberStyles]::Float, [Globalization.CultureInfo]::InvariantCulture, [ref]$duur)
     Check ($duur -ge 10 -and $duur -le 36) "lengte tussen 10 en 36 seconden ($duur s, was 30)"
-    Check ($info -and $info.teaser -eq $true -and $info.ondertitels -eq $true -and $info.soort -eq 'lachen of gillen') 'info.json: hoogtepunt eerst, ondertitels, soort van de momenten-zoeker'
+    Check ($info -and $info.teaser -eq $true -and $info.ondertitels -eq $true -and $info.soort -eq 'lachen of gillen' -and $info.opening -eq 'hoogtepunt' -and [double]$info.signalen.lach -gt 0) 'info.json: hoogtepunt eerst, ondertitels, soort van de momenten-zoeker'
     Check ($info -and [int]$info.score -ge 0 -and $info.hook -eq 'Mama leert papa autorijden') "info.json: viraal-score $($info.score) en hooktekst (titel, want geen Claude-sleutel)"
     Check ([math]::Abs([double]$info.duur - $duur) -lt 0.6) 'lengte in info.json klopt met de video'
     $appVersie = ''; foreach ($r in [IO.File]::ReadLines((Join-Path $repo 'Kliplab/app/Stream-app.ps1'))) { if ($r -match "^\`$KliplabVersie\s*=\s*'([\d.]+)'") { $appVersie = $Matches[1]; break } }
@@ -1717,7 +1848,7 @@ if (-not $ffmpegCmd -or -not $ffprobeCmd -or -not $pyNumpy) {
         if ($stijl) { $o['ClipStijl'] = $stijl }
         (([pscustomobject]$o) | ConvertTo-Json) | Set-Content -LiteralPath (Join-Path $pCfg 'instellingen.json') -Encoding UTF8
     }
-    Zet-PInst ''
+    Zet-PInst ''; Zet-Opening $pCfg 'hoogtepunt'
     # Praten van 2 tot 16 s, dan 3,5 s niets (beeld staat stil), praten vanaf 19,5 s en een lach van 22 tot 25 s.
     # Het verhaal begint niet op elk systeem op dezelfde tijd (gezien: 13,0 s op Linux en 14,2 s op Windows), daarom
     # rekent deze test met verschillen tussen tijden en niet met vaste tijden.
@@ -1754,7 +1885,7 @@ if (-not $ffmpegCmd -or -not $ffprobeCmd -or -not $pyNumpy) {
     # Zonder Claude en zonder titel in AI-clips: een zin uit de clip als titel (was: "Weer een moment uit de stream!").
     $pRegel = (@($pTekst -split "`r?`n"))[0]
     Check ($pRegel -match '^"Wat HELP!" ' -and $pRegel -notmatch 'Weer een moment') "eigen titel uit wat er gezegd wordt: $pRegel"
-    Check ($pInfo -and [string]$pInfo.hook -and [string]$pInfo.hook -notmatch '"|(?i)help' -and [string]$pInfo.hooksoort -eq 'titel') "hooktekst zonder Claude: geen citaat uit de ondertitels, maar een zin bij het moment ($($pInfo.hook))"
+    Check ($pInfo -and [string]$pInfo.hook -and [string]$pInfo.hook -notmatch '"|(?i)help' -and [string]$pInfo.hooksoort -in 'vraag', 'schok', 'uitspraak', 'herkenning') "hooktekst zonder Claude: geen citaat uit de ondertitels, maar een zin bij het moment ($($pInfo.hook))"
     # Zelfde regel als de Clip-poster: de game staat als hashtag in de tekst (anders blijft de clip bij Overgeslagen).
     Check ($pInfo -and [string]$pInfo.game -eq 'GTA 6' -and $pTekst -match '(?i)#gta6\b') "game van de stream staat in info.json en als hashtag in de tekst ($((@($pTekst.Trim() -split "`r?`n"))[-1]))"
     # Het geluid in blokjes van een halve seconde: de langste reeks blokjes achter elkaar die stil zijn (onder de
@@ -1796,6 +1927,7 @@ if (-not $ffmpegCmd -or -not $ffprobeCmd -or -not $pyNumpy) {
     foreach ($d in @($uAi, $uSoc, $uCfg, (Join-Path (Join-Path $uVideos 'Hele streams') 'Hulp'), (Join-Path (Join-Path $uVideos 'Hele streams') 'Knippen'))) { New-Item -ItemType Directory -Force $d | Out-Null }
     [IO.File]::WriteAllText((Join-Path $uSoc 'verwerkt.txt'), '')
     (([pscustomobject]@{ Kanaal = 'testkanaal'; Games = @('GTA 6'); ClipStijl = 'reactie'; Opmaak = 'gesplitst'; StiltesKnippen = $false; OpnameMap = $uVideos; AiMap = $uAi; SocialsMap = $uSoc; DataMap = (Join-Path $uVideos 'Hele streams') }) | ConvertTo-Json) | Set-Content -LiteralPath (Join-Path $uCfg 'instellingen.json') -Encoding UTF8
+    Zet-Opening $uCfg 'hoogtepunt'
     $uClip = Join-Path $uAi ($pNaam + '.mp4')
     Copy-Item -LiteralPath $pClip -Destination $uClip
     (Get-Item -LiteralPath $uClip).LastWriteTime = (Get-Date).AddMinutes(-10)

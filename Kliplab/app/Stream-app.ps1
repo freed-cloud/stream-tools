@@ -25,7 +25,7 @@ try {
 } catch { }
 
 # ---------- paden ----------
-$KliplabVersie = '1.31.0'
+$KliplabVersie = '1.34.0'
 $app     = $PSScriptRoot                                           # programmabestanden
 . (Join-Path $app 'onderdelen.ps1')                                # standaardmappen, ffmpeg en Python zoeken
 . (Join-Path $app 'kliplab-namen.ps1')                             # alles heet Kliplab (clips, gegevens, taak)
@@ -80,7 +80,10 @@ function Geleerd-Tekst {
     try { $p = Join-Path $cfgMap 'geleerd.json'; if (Test-Path -LiteralPath $p) { $g = Get-Content -LiteralPath $p -Raw -Encoding UTF8 | ConvertFrom-Json } } catch { }
     if (-not $g -or -not $g.hooksoort) { return 'Kliplab leert van je views op Instagram en YouTube welke soort hooktekst en zoom kijkers het best vasthouden. Dat begint zodra er cijfers zijn (een keer per week).' }
     $t = 'Geleerd uit ' + [int]$g.clips + ' clips (' + [string]$g.datum + '): '
-    if ([string]$g.hooksoort.beste) { $t += 'hooktekst "' + [string]$g.hooksoort.beste + '" werkt het best' } else { $t += 'nog te weinig clips per soort hooktekst (' + [int]$g.hooksoort.nodig + ' nodig)' }
+    # Met cijfers over de eerste 3 seconden kiest Kliplab daarop (leren.ps1); dat staat er dan los bij.
+    $slim = $g.PSObject.Properties['slim'] -and $g.slim -and [int]$g.slim.hook.metingen -gt 0
+    if ($slim) { $t += $(if ([string]$g.slim.hook.beste) { 'hooktekst "' + [string]$g.slim.hook.beste + '" houdt in de eerste seconden de meeste mensen vast' } else { 'nog geen soort hooktekst die duidelijk beter werkt' }) }
+    elseif ([string]$g.hooksoort.beste) { $t += 'hooktekst "' + [string]$g.hooksoort.beste + '" werkt het best' } else { $t += 'nog te weinig clips per soort hooktekst (' + [int]$g.hooksoort.nodig + ' nodig)' }
     if ([string]$g.zoom.beste) { $t += ', ' + [string]$g.zoom.beste + ' werkt beter' }
     if ($g.stijl -and [string]$g.stijl.beste) { $t += ', clipstijl "' + [string]$g.stijl.beste + '" werkt het best' }
     if ($g.opmaak -and [string]$g.opmaak.beste) { $t += ', opmaak "' + @{ gesplitst = 'webcam boven, spel onder'; heel = 'heel streambeeld'; webcam = 'webcam groot' }[[string]$g.opmaak.beste] + '" werkt het best' }
@@ -3707,6 +3710,20 @@ function Ververs-Viraal {
     # Haalt de nieuwe bewerking (1.22 en later) meer views dan de oude? En de conclusie over Instagram.
     if ($script:posterGeladen) { try { $gi = Lees-GeleerdBestand; if ($gi -and $gi.bewerking) { $lt = 'Oude tegen nieuwe bewerking (' + [string]$gi.bewerking.datum + '): ' + (@($gi.bewerking.conclusie) -join ' ') + "`r`n`r`n" + $lt } } catch { } }
     if ($script:posterGeladen) { try { $gi = Lees-GeleerdBestand; if ($gi -and $gi.instagram) { $lt = 'Instagram (' + [string]$gi.instagram.datum + '): ' + (@($gi.instagram.conclusie) -join ' ') + "`r`n`r`n" + $lt } } catch { } }
+    # Hoe lang kijken ze, waar gaat het mis, wie kijkt er en welke opening werkt (leren.ps1).
+    if ($script:posterGeladen) {
+        try {
+            $gi = Lees-GeleerdBestand; $deel = @()
+            if ($gi -and $gi.kijkgedrag -and @($gi.kijkgedrag.regels).Count) {
+                $deel += 'Hoe lang kijken ze? ' + (@($gi.kijkgedrag.regels) -join ' ')
+                $lc = @(@($gi.kijkgedrag.clips) | Where-Object { $_ } | Select-Object -First 4 | ForEach-Object { '- ' + [string]$_.titel + ' (' + [string]$_.platform + '): ' + [string]$_.tekst })
+                if ($lc.Count) { $deel += 'Je laatste clips:' + "`r`n" + ($lc -join "`r`n") }
+            }
+            if ($gi -and $gi.publiek -and @($gi.publiek.regels).Count) { $deel += 'Wie kijkt er? ' + (@($gi.publiek.regels) -join ' ') }
+            if ($gi -and $gi.slim) { $deel += (@(Leer-Tekst $gi.slim) -join "`r`n") }
+            if ($deel.Count) { $lt = ($deel -join "`r`n`r`n") + "`r`n`r`n" + $lt }
+        } catch { }
+    }
     # Wat je bij het keuren typte (telefoon-geleerd.json).
     if ($script:posterGeladen) { try { $wr = Wens-Regel (Get-Content -LiteralPath (Join-Path $script:TelefoonMap 'telefoon-geleerd.json') -Raw -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json); if ($wr) { $lt += "`r`n`r`n" + $wr } } catch { } }
     $lViraalLeer.Text = $lt

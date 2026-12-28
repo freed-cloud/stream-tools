@@ -244,12 +244,15 @@ def verhaal_voor(interesse, sp, start, anker, drempel):
     return nieuw
 
 
-def kies_stuk(interesse, sp, moment=None, sterk=True, maxf=600, minf=100, aanloop=0, nasleep=NASLEEP, voor=0, na=0):
+def kies_stuk(interesse, sp, moment=None, sterk=True, maxf=600, minf=100, aanloop=0, nasleep=NASLEEP, voor=0, na=0,
+              opening=""):
     """Kiest welk stuk in de clip komt. Alles in stapjes van 0,1 s, vanaf het begin van het geanalyseerde stuk.
 
     Geeft: start, eind, teaser (begin, eind) of None, piek (stapje) of None, begin_moment, soort_keuze.
     Wat de streamer bij het keuren typte: aanloop = hoogstens zoveel voor het moment (0 = gewoon), nasleep = hoogstens
     zoveel praten erna, voor en na = zoveel extra aan het begin en het eind.
+    opening: "hoogtepunt" = eerst een stukje van het hoogtepunt, "direct" = beginnen vlak voor het moment, zonder
+    stukje vooraf. "" = zoals het het best uitkomt.
     """
     n = len(interesse)
     leeg = {"start": 0, "eind": n, "teaser": None, "piek": None, "begin_moment": None, "keuze": "heel"}
@@ -304,7 +307,14 @@ def kies_stuk(interesse, sp, moment=None, sterk=True, maxf=600, minf=100, aanloo
 
     # 4. Start: het moment moet in de eerste seconden beginnen.
     teaser = None
-    if o <= 60:
+    if opening == "direct":
+        start = max(0, o - 12)
+        start = _start_bij_pauze(sp, start, max(0, o - 20), max(0, o - 4))
+        keuze = "direct"
+    elif o <= 60 and opening == "hoogtepunt":
+        start = _start_bij_pauze(sp, max(0, o - 50), max(0, o - 60), max(0, o - 35))   # genoeg verhaal na het stukje vooraf
+        keuze = "direct"
+    elif o <= 60:
         start = max(0, o - 30)
         start = _start_bij_pauze(sp, start, max(0, o - 50), max(0, o - 10))
         keuze = "direct"
@@ -314,6 +324,8 @@ def kies_stuk(interesse, sp, moment=None, sterk=True, maxf=600, minf=100, aanloo
         start = _start_bij_pauze(sp, start, max(0, o - 100), max(0, o - 50))
         start = verhaal_voor(interesse, sp, start, o, drempel)
         keuze = "teaser"
+    if opening == "hoogtepunt":
+        teaser, keuze = (max(0, p - 8), min(n, p + 12)), "teaser"
     if aanloop:
         start = max(start, o - aanloop)
     start = max(0, start - voor)
@@ -335,7 +347,7 @@ def kies_stuk(interesse, sp, moment=None, sterk=True, maxf=600, minf=100, aanloo
         if tekort > 0:
             start = max(0, start - tekort)
     # Een teaser heeft geen zin als het verhaal toch al vlak voor het hoogtepunt begint.
-    if teaser and p - start <= 50:
+    if teaser and p - start <= (30 if opening == "hoogtepunt" else 50):
         teaser = None
         keuze = "direct"
     return {"start": start, "eind": eind, "teaser": teaser, "piek": p, "begin_moment": o, "keuze": keuze,
@@ -385,9 +397,18 @@ def _lengte(plan):
     return (t[1] - t[0] if t else 0) + plan["eind"] - plan["start"]
 
 
-def op_zinnen(plan, woorden, maxf, n):
+def welke_opening(plan):
+    """Hoe begint de clip echt? Dit komt in info.json, zodat Kliplab later van de goede opening leert."""
+    if plan["teaser"]:
+        return "hoogtepunt"
+    if plan["piek"] is not None and plan["begin_moment"] is not None and plan["begin_moment"] - plan["start"] <= 35:
+        return "direct"
+    return ""
+
+
+def op_zinnen(plan, woorden, maxf, n, terug=40):
     """Schuift begin en eind naar de grens van een zin, en neemt na een vraag het antwoord mee. Alleen kleine
-    stukjes (begin tot 4 s, eind tot 5 s, een antwoord tot 8 s), en nooit langer dan maxf."""
+    stukjes (begin tot 4 s of terug, eind tot 5 s, een antwoord tot 8 s), en nooit langer dan maxf."""
     zin = [(z, int(z[0]["s"] * PER_SEC), int(z[-1]["e"] * PER_SEC + 0.999)) for z in zinnen(woorden)]
     uit = dict(plan)
     # Eerst het eind: de clou en de reactie gaan voor de aanloop.
@@ -407,7 +428,7 @@ def op_zinnen(plan, woorden, maxf, n):
     for i, (z, a, b) in enumerate(zin):
         if a < uit["start"] - 1 and b > uit["start"] + 2:
             nieuw = dict(uit, start=max(0, a - 2))
-            if uit["start"] - a <= 40 and _lengte(nieuw) <= maxf:
+            if uit["start"] - a <= terug and _lengte(nieuw) <= maxf:
                 uit = nieuw
             break
     return uit
@@ -788,6 +809,7 @@ def main():
     ap.add_argument("--nasleep", type=float, default=NASLEEP / 10)
     ap.add_argument("--voor", type=float, default=0.0)
     ap.add_argument("--na", type=float, default=0.0)
+    ap.add_argument("--opening", default="", choices=["", "hoogtepunt", "direct"])
     ap.add_argument("--ffmpeg", default="ffmpeg")
     a = ap.parse_args()
 
@@ -813,7 +835,7 @@ def main():
         except ValueError:
             hint = None
     plan = kies_stuk(an["interesse"], an["sp"], hint, a.sterk, int(a.maximum * PER_SEC), int(a.minimum * PER_SEC),
-                     int(a.aanloop * PER_SEC), int(a.nasleep * PER_SEC), int(a.voor * PER_SEC), int(a.na * PER_SEC))
+                     int(a.aanloop * PER_SEC), int(a.nasleep * PER_SEC), int(a.voor * PER_SEC), int(a.na * PER_SEC), a.opening)
     woorden, extra = [], {}
     if a.ondertitels:
         try:
@@ -824,7 +846,8 @@ def main():
             extra["ondertitel_fout"] = ("%s: %s" % (type(e).__name__, e))[:300]
     if woorden and a.sterk:
         n, maxf = len(an["interesse"]), int(a.maximum * PER_SEC)
-        plan = op_zinnen(verleng_gesprek(plan, woorden, an["laag"], an["hoog"], maxf, n), woorden, maxf, n)
+        plan = op_zinnen(verleng_gesprek(plan, woorden, an["laag"], an["hoog"], maxf, n), woorden, maxf, n,
+                         15 if a.opening == "direct" else 40)
     dood = dode_stukken(an["rust"], an["interesse"], plan["start"], plan["eind"], plan["piek"])
     dood = alleen_stil_beeld(dood, lambda b0, b1: beeld_beweging(a.ffmpeg, a.video, S + b0 / PER_SEC, (b1 - b0) / PER_SEC))
     uit = {
@@ -834,6 +857,7 @@ def main():
         "teaser": [round(S + t / PER_SEC, 2) for t in plan["teaser"]] if plan["teaser"] else None,
         "piek": round(S + plan["piek"] / PER_SEC, 2) if plan["piek"] is not None else None,
         "keuze": plan["keuze"],
+        "opening": welke_opening(plan),
         # Hoe veel het hoogtepunt boven de rest van de clip uitsteekt (lachen/hard ten opzichte van gewoon).
         # maak-staand gebruikt dit om alleen bij een echte clou slow motion of een freeze te doen.
         "piekkracht": plan.get("kracht") if plan["piek"] is not None else None,

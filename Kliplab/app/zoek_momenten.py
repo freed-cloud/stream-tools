@@ -188,12 +188,34 @@ def verruim(gekozen, voor, na, einde):
     return gekozen
 
 
+def lees_voorkeur(tekst):
+    """'soort=1.20,soort=0.80' naar {soort: getal}, tussen 0,5 en 2. Onleesbare stukken tellen niet mee."""
+    uit = {}
+    for deel in (tekst or "").split(","):
+        naam, is_, getal = deel.partition("=")
+        try:
+            uit[naam.strip()] = max(0.5, min(2.0, float(getal)))
+        except ValueError:
+            pass
+    return uit
+
+
+def met_voorkeur(quotum, volgorde, voorkeur):
+    """Hoeveel van elke soort eerst, en in welke volgorde aanvullen. Van elke soort blijft er minstens een over,
+    zodat Kliplab blijft meten of dat nog klopt. Zonder voorkeur verandert er niets."""
+    if not any(abs(voorkeur.get(s, 1.0) - 1.0) >= 0.05 for s in volgorde):
+        return quotum, volgorde
+    nieuw = {s: max(1, int(quotum[s] * voorkeur.get(s, 1.0) + 0.5)) for s in volgorde}
+    return nieuw, sorted(volgorde, key=lambda s: -voorkeur.get(s, 1.0))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("geluid")
     ap.add_argument("--zwart", default=None)
     ap.add_argument("--hud", default=None)
     ap.add_argument("--top", type=int, default=10)
+    ap.add_argument("--voorkeur", default="")   # "lachen of gillen=1.30,...": wat bij deze streamer meer of minder oplevert
     ap.add_argument("--aanloop", type=float, default=10.0)     # seconden voor het moment
     ap.add_argument("--min", dest="minimum", type=float, default=12.0)
     ap.add_argument("--max", dest="maximum", type=float, default=60.0)
@@ -362,6 +384,7 @@ def main():
 
     quotum = {"lachen of gillen": 3, "dood met reactie": 3, "praten met anderen": 2, "druk gesprek met elkaar": 2}
     volgorde = ["lachen of gillen", "dood met reactie", "praten met anderen", "druk gesprek met elkaar"]
+    quotum, volgorde = met_voorkeur(quotum, volgorde, lees_voorkeur(a.voorkeur))
     wijzer = {s: 0 for s in volgorde}
 
     def neem(soort):

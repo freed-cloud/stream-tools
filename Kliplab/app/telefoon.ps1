@@ -206,7 +206,7 @@ function Telefoon-Info([string]$map, [string]$naam) {
     try {
         if (Test-Path -LiteralPath $ip) {
             $j = Get-Content -LiteralPath $ip -Raw -Encoding UTF8 | ConvertFrom-Json
-            foreach ($k in 'stijl', 'hooksoort', 'hook', 'score', 'label', 'duur', 'pro', 'edits', 'game', 'rustig', 'ronde', 'opmaak') { if ($j.PSObject.Properties.Name -contains $k) { $i[$k] = $j.$k } }
+            foreach ($k in 'stijl', 'hooksoort', 'hook', 'score', 'label', 'duur', 'pro', 'edits', 'game', 'rustig', 'ronde', 'opmaak', 'opening') { if ($j.PSObject.Properties.Name -contains $k) { $i[$k] = $j.$k } }
         }
     } catch { }
     $tp = Join-Path $map ($naam + ' - tekst.txt')
@@ -289,14 +289,14 @@ function Telefoon-Voorvertoning([string]$ffmpeg, [string]$bron, [string]$doel) {
 
 # ---------------------------------------------------------------- leren van je keuzes
 # rustiger: je kiest vaak Effecten minder (minstens 3 keer en 30% van je laatste 30 keuzes).
-# beste_stijl / beste_hook / beste_opmaak: per stijl, hooksoort en opmaak van het beeld punten (Goed en duim omhoog +1, Afkeuren, duim omlaag, Opnieuw +
+# beste_stijl / beste_hook / beste_opmaak / beste_opening: per stijl, hooksoort, opmaak en opening van de clip punten (Goed en duim omhoog +1, Afkeuren, duim omlaag, Opnieuw +
 # Hook wisselen -1). Pas na 6 keuzes, en alleen als er een duidelijke winnaar is (2 punten voor op de volgende).
 # wensen: wat je bij het keuren typte. Die tellen meteen, want dat is geen gok (Leer-Wensen in opmerking.ps1).
 function Telefoon-Leer([string]$cfgMap, $t) {
     $laatste = @(@($t.Keuzes) | Select-Object -Last 30)
     $echte = @($laatste | Where-Object { $_.Keuze -ne 'terug' })
     $rustig = @($echte | Where-Object { $_.Keuze -eq 'rustig' }).Count
-    $stijl = @{}; $hook = @{}; $opmaak = @{}
+    $stijl = @{}; $hook = @{}; $opmaak = @{}; $opening = @{}
     foreach ($k in $echte) {
         $p = 0
         switch ([string]$k.Keuze) { 'goed' { $p = 1 } 'afkeuren' { $p = -1 } 'opnieuw' { $p = -1 } 'hook' { $p = 0 } }
@@ -305,6 +305,7 @@ function Telefoon-Leer([string]$cfgMap, $t) {
         if ([string]$k.Duim -eq 'op') { $p++ } elseif ([string]$k.Duim -eq 'neer') { $p-- }
         if ([string]$k.Stijl -and $k.Stijl -ne 'klassiek') { $stijl[[string]$k.Stijl] = [int]$stijl[[string]$k.Stijl] + $p }
         if ([string]$k.Opmaak) { $opmaak[[string]$k.Opmaak] = [int]$opmaak[[string]$k.Opmaak] + $p }
+        if ([string]$k.Opening) { $opening[[string]$k.Opening] = [int]$opening[[string]$k.Opening] + $p }
         $hp = $p; if ([string]$k.Keuze -eq 'hook') { $hp = -1 }
         if ([string]$k.Hooksoort -and $k.Hooksoort -ne 'titel') { $hook[[string]$k.Hooksoort] = [int]$hook[[string]$k.Hooksoort] + $hp }
     }
@@ -318,7 +319,7 @@ function Telefoon-Leer([string]$cfgMap, $t) {
     $wl = Leer-Wensen $t.Keuzes
     $g = [ordered]@{
         rustiger = [bool]($rustig -ge 3 -and $echte.Count -gt 0 -and ($rustig / $echte.Count) -ge 0.3)
-        beste_stijl = (Winnaar $stijl $echte.Count); beste_hook = (Winnaar $hook $echte.Count); beste_opmaak = (Winnaar $opmaak $echte.Count)
+        beste_stijl = (Winnaar $stijl $echte.Count); beste_hook = (Winnaar $hook $echte.Count); beste_opmaak = (Winnaar $opmaak $echte.Count); beste_opening = (Winnaar $opening $echte.Count)
         aantal = $echte.Count; bijgewerkt = (Get-Date).ToString('yyyy-MM-dd HH:mm')
         wensen = $wl.Wensen; kort_van = $wl.KortVan; mijd_hooks = @($wl.MijdHooks)
     }
@@ -362,7 +363,7 @@ function Telefoon-VoerUit($t, [string]$naam, [string]$k, [string]$duim, [string]
     $id = [guid]::NewGuid().ToString('N')
     $t.Keuzes = @(@($t.Keuzes) + @([pscustomobject]@{ Id = $id; Tijd = (Get-Date).ToString('yyyy-MM-dd HH:mm'); Naam = $naam; Keuze = $k; Duim = $duim
                 Stijl = [string]$info['stijl']; Hooksoort = [string]$info['hooksoort']; Opmaak = [string]$info['opmaak']; Rustig = [bool]$info['rustig']
-                Hook = [string]$info['hook']; Duur = $info['duur']; Opmerking = $opmerking; Wensen = @($wensen) }) | Select-Object -Last $script:TelefoonMaxKeuzes)
+                Opening = [string]$info['opening']; Hook = [string]$info['hook']; Duur = $info['duur']; Opmerking = $opmerking; Wensen = @($wensen) }) | Select-Object -Last $script:TelefoonMaxKeuzes)
     return @{ Status = $status; Log = $logRegel; Id = $id }
 }
 

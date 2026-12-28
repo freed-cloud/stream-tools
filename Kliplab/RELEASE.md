@@ -2,7 +2,17 @@
 
 **Installeren:** download `Kliplab-Setup.exe` hieronder en dubbelklik. Geen beheerdersrechten nodig. Een eerdere versie van Kliplab wordt netjes bijgewerkt; je instellingen en koppelingen blijven staan.
 
-**Nieuw in 1.31.0: geen lege stoel meer, lichtere clips en Kliplab werkt zichzelf bij**
+**Nieuw in 1.34.0: Kliplab leert wat kijkers vasthoudt**
+- *Hoe lang kijken ze?* Kliplab haalt nu per Reel op hoeveel procent binnen 3 seconden wegswipet. Van YouTube komt de kijklijn: hoeveel mensen er na 3 seconden en aan het eind nog kijken, en waar ze afhaken. YouTube en Instagram geven dit alleen als een clip genoeg weergaven heeft, en de cijfers lopen tot 2 dagen achter. TikTok geeft apps geen kijktijd.
+- *Waar gaat het mis?* Bij je laatste clips staat in gewone taal of het aan het begin lag, aan het verhaal erna, of dat de clip aan weinig mensen is getoond. Kliplab vergelijkt met je eigen andere clips.
+- *Wie kijkt er?* Leeftijd, geslacht en land van je kijkers. Instagram geeft dit pas vanaf 100 volgers; tot dan staat er waarom het ontbreekt. Het zijn alleen totalen, nooit wie iemand is.
+- *Drie openingen:* Kliplab wisselt af tussen eerst een stukje hoogtepunt, direct in de actie, en je gezicht groot in beeld. De opening die de meeste mensen vasthoudt komt vanzelf vaker terug. De andere twee blijven af en toe meedoen. Begint een clip direct in de actie, dan is hij soms korter omdat de aanloop eraf is.
+- *Sneller leren met weinig weergaven:* Kliplab wacht niet meer tot er genoeg clips zijn, maar schuift stap voor stap op naar wat beter werkt. Eén uitschieter kan niet bepalen wat er gemaakt wordt.
+- *Leren van hookteksten werkt nu ook zonder Claude.* Clips zonder Claude kregen geen soort hooktekst mee, dus daar leerde Kliplab niets van. Er zijn nieuwe hookteksten per soort moment.
+- *Betere momenten:* halen bij jou bijvoorbeeld lachbuien meer weergaven dan gesprekken, dan zoekt Kliplab daar meer van en krijgen ze een hogere viraal-score.
+- *Waar vind je het?* Bij *Viraal > Wat werkt bij jouw kijkers*, bij *Cijfers nu ophalen* en in het weekrapport op je telefoon. Er zijn geen nieuwe knoppen. Werkt zonder Claude, en elk kanaal leert van zijn eigen clips.
+
+**Ook in 1.31.0: geen lege stoel meer, lichtere clips en Kliplab werkt zichzelf bij**
 - *Geen lege stoel:* zit er in een clip niemand achter de webcam, dan krijgt de clip geen apart webcamvak meer. Je ziet alleen het spel, met de tekst erboven. Kliplab kijkt daarvoor naar het hele stuk; ben je maar even weg, dan blijft de webcam gewoon staan.
 - *Filmisch maakt je gezicht niet meer donker:* de stijl Filmisch (Arma Reforger en andere rustige games) legde zijn kleur en donkere hoeken over het hele beeld, ook over de webcam. Dat gebeurt nu alleen nog op het spel, en zachter.
 - *Donker spel wordt lichter:* is het spelbeeld in een Filmisch-clip donker (nacht, binnen), dan maakt Kliplab het lichter zodat je op een telefoon ziet wat er gebeurt. In het logboek staat dan dat het gedaan is.
