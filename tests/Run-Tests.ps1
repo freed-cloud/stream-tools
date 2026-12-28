@@ -2655,6 +2655,69 @@ Remove-Item -LiteralPath (Join-Path $AppDir 'twitch.lock')
 Remove-Item Function:Invoke-TwitchApi, Function:Invoke-KliplabServer
 Remove-Item Env:CLIPPOSTER_TESTROOT
 
+"== Beste clips met een klik naar TikTok (tiktok-beste.ps1)"
+$env:CLIPPOSTER_TESTROOT = New-TestRoot 'clipposter-test-tiktok'
+. $src -GeenVenster
+$script:Cfg.NtfyTopic = 'nep'; Set-Prop $script:Cfg 'TelefoonIngesteld' $true; Save-Cfg
+$tbAll = @(Get-AllClips | Where-Object { $_.Mp4 -and $_.Key -notlike 'onbekend:*' } | Select-Object -First 5)
+Check ($tbAll.Count -eq 5) 'vijf testclips gevonden'
+Reload-State; $i = 0
+foreach ($c in $tbAll) { $i++; $s = Get-State $c.Key; $s.youtube = 'yt' + $i; $s.tiktok = $false; $s.datum = '2026-12-20 12:07' }
+Save-Status
+$tbK = @($tbAll | ForEach-Object { [string]$_.Key })
+function Tb { return @(Get-TikTokBeste @(Get-AllClips | Where-Object { $tbK -contains [string]$_.Key }) | ForEach-Object { [string]$_.Clip.Key }) }
+Check (@(Tb).Count -eq 5) 'zonder cijfers staan ze er ook (op viraal-score)'
+# YouTube haalt hier altijd meer dan Instagram: een uitschieter op Instagram moet toch winnen.
+$tbRij = { param($k, $yt, $ig) [pscustomobject]@{ Key = $k; Views = $yt; IgViews = $ig } }
+Save-Cijfers @((& $tbRij $tbK[0] 900 10), (& $tbRij $tbK[1] 1000 100), (& $tbRij $tbK[2] 3000 10), (& $tbRij $tbK[3] 1000 0), (& $tbRij $tbK[4] 5 0))
+$o = @(Tb)
+Check ($o[0] -eq $tbK[1] -and $o[1] -eq $tbK[2] -and $o[4] -eq $tbK[4]) ('best bekeken eerst, per platform vergeleken: ' + ($o -join ' > '))
+Save-Cijfers @((& $tbRij $tbK[1] 0 0))
+Check ([int](Get-Cijfers).clips.($tbK[1]).ig -eq 100 -and [int](Get-Cijfers).clips.($tbK[1]).yt -eq 1000) 'een mislukte meting (0) wist de vorige weergaven niet'
+Check ((Get-TikTokBesteTekst ([pscustomobject]@{ Ig = 100; Yt = 1000 })) -eq '100 keer bekeken op Instagram, 1000 keer bekeken op YouTube.') 'de weergaven staan erbij'
+Set-TikTokNee $tbAll[1]; Check ((Tb) -notcontains $tbK[1] -and (Tb)[0] -eq $tbK[2]) 'Overslaan: volgende clip komt bovenaan'
+# Cijfers hooguit een keer per dag ophalen.
+$script:tbHaal = 0; function Get-YouTubeStats { $script:tbHaal++ }
+Update-CijfersDagelijks; Check ($script:tbHaal -eq 0) 'verse cijfers: niet opnieuw ophalen'
+Update-CijfersDagelijks (Get-Date).AddHours(21); Check ($script:tbHaal -eq 1) 'na een dag wel'
+# Koppeling: een oude eigen app zonder goedkeuring telt niet als klaar.
+Save-Koppeling $TikTokFile ([pscustomobject]@{ ClientKey = 'eigen'; Goedgekeurd = $false; Refresh = (Protect-Text 'r') })
+Check ((Test-TikTokGekoppeld) -and -not (Test-TikTokKlaar)) 'oude eigen TikTok-app zonder goedkeuring: opnieuw koppelen'
+Save-Koppeling $TikTokFile ([pscustomobject]@{ ClientKey = 'aw'; Centraal = $true; Scope = 'video.upload'; Refresh = (Protect-Text 'r') })
+Check (Test-TikTokKlaar) 'goedgekeurde Kliplab-app: klaar'
+# Versturen: geen vragen, clip gaat naar de inbox, tekst naar de telefoon, en hij verdwijnt uit de lijst maar niet uit de map.
+function Get-TikTokToken { return 'nep' }
+$script:tbUit = 'OK|pub1'; function Invoke-TikTokUpload([string]$token, [string]$mp4, $w) { $script:tbMp4 = $mp4; return $script:tbUit }
+$script:PhoneLog = @()
+$c = @(Get-AllClips | Where-Object { $_.Key -eq $tbK[2] })[0]; $r = Send-TikTokInboxStil $c
+Check ($r.Ok -and $script:tbMp4 -eq $c.Mp4 -and [string]$script:Done[$tbK[2]].ttId -eq 'pub1' -and -not $script:Done[$tbK[2]].tiktok) "met een klik in de TikTok-inbox ($($r.Tekst))"
+Check ((Tb) -notcontains $tbK[2] -and (Test-Path -LiteralPath $c.Mp4)) 'verstuurd: uit de lijst, video blijft staan'
+$m = ([string]$script:PhoneLog[-1] -replace '^TikTok: ', '') | ConvertFrom-Json
+Check ($m.topic -eq 'nep' -and $m.message -eq (Get-TikTokTekst $c) -and @($m.actions)[0].action -eq 'copy' -and @($m.actions)[0].value -eq $m.message) 'melding op de telefoon met de tekst en een knop om te kopieren'
+$c5 = @(Get-AllClips | Where-Object { $_.Key -eq $tbK[4] })[0]
+$script:tbUit = 'FOUT|spam_risk_too_many_pending_share x'; $r = Send-TikTokInboxStil $c5
+Check (-not $r.Ok -and $r.Tekst -match '5 video' -and -not [string]$script:Done[$tbK[4]].ttId -and (Tb) -contains $tbK[4]) 'mislukt: reden in gewone taal, clip blijft in de lijst'
+# Al 5 in de inbox: niet eens proberen.
+$tbNu = Get-Date -Format 'yyyy-MM-dd HH:mm'
+foreach ($k in 1..4) { $s = Get-State ('vol' + $k); Set-Prop $s 'ttId' ('v' + $k); Set-Prop $s 'ttTijd' $tbNu }; Save-Status
+$script:tbMp4 = ''; $r = Send-TikTokInboxStil $c5
+Check (-not $r.Ok -and -not $script:tbMp4 -and $r.Tekst -match 'inbox') 'TikTok-inbox vol (5): eerst afmaken, geen upload'
+Check ((Get-TikTokInboxTel (Get-Date).AddHours(25)) -eq 0) 'na 24 uur telt de limiet niet meer mee'
+foreach ($k in 1..4) { $script:Done.Remove('vol' + $k) }; Save-Status
+# Afgemaakt in de TikTok-app: vanzelf afgevinkt en naar Gepost.
+function Get-TikTokStatus([string]$id) { return [pscustomobject]@{ status = $script:tbSt; fail_reason = '' } }
+$script:tbSt = 'SEND_TO_USER_INBOX'
+Check ((Update-TikTokInbox) -eq 0 -and (Test-Path -LiteralPath $c.Mp4)) 'nog niet afgemaakt: blijft staan'
+$script:tbSt = 'PUBLISH_COMPLETE'
+Check ((Update-TikTokInbox) -eq 1 -and $script:Done[$tbK[2]].tiktok -and -not (Test-Path -LiteralPath $c.Mp4)) 'afgemaakt in TikTok: vanzelf afgevinkt en naar Gepost'
+# De echte reden van een fout, ook als Windows PowerShell ErrorDetails leeg laat.
+$tbErr = [pscustomobject]@{ ErrorDetails = $null; Exception = (New-Object psobject -Property @{ Message = '(400) Ongeldige opdracht'; Response = (New-Object psobject) }) }
+$tbErr.Exception.Response | Add-Member ScriptMethod GetResponseStream { return (New-Object IO.MemoryStream(, [Text.Encoding]::UTF8.GetBytes('{"error":{"message":"(#10) Application does not have permission"}}'))) }
+Check ((Get-InstaUitleg (Get-WebFout $tbErr)) -like 'nog geen toestemming*') 'Instagram-cijfers: zegt dat er toestemming ontbreekt in plaats van alleen (400)'
+Check ($InstaScopes -match 'instagram_manage_insights') 'Instagram koppelen vraagt ook om de kijkcijfers'
+foreach ($fn in 'Get-YouTubeStats', 'Get-TikTokToken', 'Invoke-TikTokUpload', 'Get-TikTokStatus', 'Tb') { Remove-Item ('Function:' + $fn) }
+Remove-Item Env:CLIPPOSTER_TESTROOT
+
 "== Netwerkvragen hebben een time-out (anders bevriest het venster als een server niet antwoordt)"
 $cpAst = [System.Management.Automation.Language.Parser]::ParseFile($src, [ref]$null, [ref]$null)
 foreach ($fn in 'Invoke-TikTokApi', 'Get-TikTokToken', 'Get-YouTubeKanaal', 'Invoke-KliplabServer', 'Invoke-TwitchApi', 'Connect-Twitch') {
@@ -3606,6 +3669,9 @@ $rtPs = (Get-Process -Id $PID).Path
 Remove-Item -LiteralPath (Join-Path $AppDir 'stilstand-gemeld.txt') -Force -ErrorAction SilentlyContinue
 $rtUit = & $rtPs -NoProfile -ExecutionPolicy Bypass -File $src -Bewaak 2>&1 | Out-String
 Check ($LASTEXITCODE -eq 0 -and $rtUit -notmatch 'ging iets mis') "ClipPoster.ps1 -Bewaak loopt zonder fout af $rtUit"
+# Het venster haalt de weergaven op met -Cijfers: ook zonder venster en zonder fout.
+$rtUit = & $rtPs -NoProfile -ExecutionPolicy Bypass -File $src -Cijfers 2>&1 | Out-String
+Check ($LASTEXITCODE -eq 0 -and $rtUit -notmatch 'ging iets mis') "ClipPoster.ps1 -Cijfers loopt zonder fout af $rtUit"
 $chBron = Get-Content -Raw -LiteralPath (Join-Path $repo 'Kliplab/app/clip-hulp.ps1')
 Check ($chBron -match 'try \{ Volg-Stilstand \}' -and $chBron -match '-File "\{0\}" -Bewaak') 'de clip-hulp kijkt elk uur of het posten stilstaat'
 

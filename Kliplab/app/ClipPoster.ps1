@@ -23,14 +23,15 @@
 # Alleen kijken wat er gepost zou worden:              ClipPoster.ps1 -Auto -Proef
 # Voor een extra kanaal:                              ClipPoster.ps1 -Auto -Kanaal <naam>
 # Alleen kijken of het posten stilstaat (clip-hulp):  ClipPoster.ps1 -Bewaak
+# Weergaven bijwerken en de TikTok-inbox nakijken:   ClipPoster.ps1 -Cijfers
 # Een filmpje als verhaal op Instagram zetten:        ClipPoster.ps1 -Verhaal <bestand.mp4>
 
-param([switch]$Auto, [switch]$Bewaak, [switch]$Proef, [switch]$GeenVenster, [switch]$AlsModule, [string]$Kanaal = '', [string]$Verhaal = '')
+param([switch]$Auto, [switch]$Bewaak, [switch]$Cijfers, [switch]$Proef, [switch]$GeenVenster, [switch]$AlsModule, [string]$Kanaal = '', [string]$Verhaal = '')
 
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 } catch { }
-$script:HasGui = -not ($Auto -or $Bewaak -or $GeenVenster -or $Verhaal)
+$script:HasGui = -not ($Auto -or $Bewaak -or $Cijfers -or $GeenVenster -or $Verhaal)
 # Los geopend (Kliplab.exe /poster of een oude snelkoppeling): het gewone Kliplab-venster openen, daar zit posten in.
 # Het oude losse venster is er alleen nog als Kliplab.exe ontbreekt en voor de tests.
 if ($script:HasGui -and -not $AlsModule -and -not $env:CLIPPOSTER_SCREENSHOT -and -not $env:CLIPPOSTER_TESTROOT) {
@@ -133,6 +134,7 @@ if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'kluis.ps1')) { . (Join-Path
 # Clips keuren op je telefoon: welke clips zijn goedgekeurd of afgekeurd (telefoon.json in de Kliplab-gegevensmap).
 . (Join-Path $PSScriptRoot 'telefoon.ps1')   # laadt ook prive-controle.ps1 (je privélijst)
 . (Join-Path $PSScriptRoot 'verhaal.ps1')    # verhaal op Instagram als je gaat streamen
+. (Join-Path $PSScriptRoot 'tiktok-beste.ps1')   # de best bekeken clips met een klik naar TikTok
 $script:TelefoonMap = $(if ($env:CLIPPOSTER_TESTROOT) { Join-Path (Join-Path $env:CLIPPOSTER_TESTROOT 'AppData') 'Kliplab' } else { Join-Path $env:APPDATA 'Kliplab' })
 
 function Write-Log([string]$t) {
@@ -830,7 +832,7 @@ function Get-AiTitleIndex {
 function New-Clip {
     return [pscustomobject]@{
         Key = ''; Game = ''; Title = ''; Text = ''; Mp4 = ''; Txt = ''; Bron = ''; Nr = 0
-        Probleem = ''; MuziekNodig = $false; Gepost = $false; TikTok = $false; YouTubeId = ''; Instagram = $false
+        Probleem = ''; MuziekNodig = $false; Gepost = $false; TikTok = $false; TikTokInbox = $false; YouTubeId = ''; Instagram = $false
         Score = -1; Label = ''; Soort = ''; Hook = ''; Zwak = $false; ZwakReden = ''; Conclusie = ''
         # Eerst zelf nakijken (Nakijken = de reden), en of dat door je privélijst komt: 'gevonden' of 'onbekend' (zie prive-controle.ps1).
         Nakijken = ''; Prive = ''
@@ -1000,6 +1002,7 @@ function Get-AllClips {
         $c.Gepost = [bool]([string]$s.youtube)
         if ([int]$s.fouten -ge 3 -and -not $c.Probleem -and -not $c.Gepost) { $c.Probleem = 'upload 3 keer mislukt' }
         $c.TikTok = [bool]$s.tiktok
+        $c.TikTokInbox = [bool](-not $s.tiktok -and [string]$s.ttId)   # al gestuurd, nog af te maken in de TikTok-app
         $c.Instagram = [bool]([string]$s.instagram)
         if ($c.Title.Length -gt 100) { $c.Title = $c.Title.Substring(0, 100).Trim() }
         # Viraal-score: zwakke clips gaan niet vanzelf online (wel met de hand).
@@ -1258,7 +1261,7 @@ function Update-TestUitslagen([datetime]$nu = (Get-Date)) {
             if ((Get-ReelUren $script:Done[$k] $nu) -gt 24 * $TestMaxDagen) { $leeg += $k }
         }
         catch {
-            $f = [string]$_.ErrorDetails.Message + ' ' + $_.Exception.Message
+            $f = Get-WebFout $_
             $weg = ($f -match 'does not exist')
             if ($weg -and (Test-ReelWeg $token $basis $id)) { $uit[$k] = -1; $mis = 0; continue }
             $mis++
@@ -1730,7 +1733,8 @@ $TikTokRedirect = 'http://127.0.0.1:53682/tiktok/'
 $InstaRedirect  = 'https://freddydenhaan.com/clip-poster/terug/instagram.html'
 $MetaVersie   = 'v23.0'
 $TikTokScopes = 'user.info.basic,video.publish'
-$InstaScopes  = 'instagram_basic,instagram_content_publish,pages_show_list,pages_read_engagement,business_management'
+# instagram_manage_insights: weergaven van je Reels (eerst testen, en de beste clips voor TikTok).
+$InstaScopes  = 'instagram_basic,instagram_content_publish,instagram_manage_insights,pages_show_list,pages_read_engagement,business_management'
 $TikTokPrivacyNaam = [ordered]@{
     'PUBLIC_TO_EVERYONE'    = 'Iedereen'
     'MUTUAL_FOLLOW_FRIENDS' = 'Vrienden (volgers die jij ook volgt)'
@@ -1742,6 +1746,15 @@ $TikTokPrivacyNaam = [ordered]@{
 function Repair-Utf8([string]$t) {
     if ($t -and ($t.IndexOf([char]0x00C3) -ge 0 -or $t.IndexOf([char]0x00F0) -ge 0)) { return [Text.Encoding]::UTF8.GetString([Text.Encoding]::GetEncoding(28591).GetBytes($t)) }
     return $t
+}
+# Het hele antwoord bij een fout, plus de melding zelf. Windows PowerShell 5.1 laat ErrorDetails vaak leeg: dan zelf
+# uitlezen, anders zie je alleen "(400) Ongeldige opdracht" en niet dat er bijvoorbeeld toestemming ontbreekt.
+function Get-WebFout($err) {
+    $m = ''; try { $m = [string]$err.ErrorDetails.Message } catch { }
+    if (-not $m) {
+        try { $rs = $err.Exception.Response.GetResponseStream(); if ($rs.CanSeek) { $rs.Position = 0 }; $m = (New-Object IO.StreamReader($rs)).ReadToEnd() } catch { }
+    }
+    return ($m + ' ' + $err.Exception.Message).Trim()
 }
 # Foutmelding uit een API-antwoord halen (TikTok: error.code/message, Meta: error.message).
 function Get-ApiFout($err) {
@@ -1887,7 +1900,8 @@ function Connect-TikTok([string]$clientKey, [string]$clientSecret) {
     if ($centraal) {
         $cfg = Get-CentraleConfig
         $clientKey = [string]$cfg.tiktok_client_key
-        $scopes = 'user.info.basic,video.upload' + $(if ($cfg.tiktok_direct_post) { ',video.publish' } else { '' })
+        # Ook video.publish: nodig om je accountnaam op te vragen, en dan hoef je na de Direct Post-audit niet opnieuw te koppelen.
+        $scopes = 'user.info.basic,video.upload,video.publish'
     }
     elseif (-not $clientKey -or -not $clientSecret) { throw 'Vul de Client key en Client secret van je TikTok-app in.' }
     $verifier = New-TikTokVerifier
@@ -3049,6 +3063,8 @@ function Invoke-AutoPost {
             if ($n) { Write-Log ('{0} clips van muziek voorzien.' -f $n) }
         }
     } catch { Write-Log ('Muziek toevoegen mislukt: ' + $_.Exception.Message) }
+    # Clips die je intussen in de TikTok-app hebt afgemaakt vanzelf afvinken.
+    if (-not $Proef) { try { [void](Update-TikTokInbox) } catch { Write-Log ('TikTok-inbox nakijken: ' + $_.Exception.Message) } }
     if (-not $Proef -and (Test-EerstTesten)) { try { Update-TestUitslagen } catch { Write-Log ('Test op Instagram: ' + $_.Exception.Message) } }
     $all = Get-AllClips
     $q = @(Get-Queue $all)
@@ -3098,6 +3114,7 @@ function Invoke-AutoPost {
         Invoke-InstaHerkansing $ki $gedaan
     } finally { Exit-UploadLock }
     Update-CijfersWekelijks
+    try { Update-CijfersDagelijks } catch { Write-Log ('Weergaven bijwerken lukte niet: ' + $_.Exception.Message) }
     # Oudere geposte clips (van voor de kluis) stukje bij beetje in de kluis zetten.
     if (Get-Command Kluis-MapOpbergen -ErrorAction SilentlyContinue) { try { $nk = Kluis-MapOpbergen $GepostDir 10; if ($nk) { Write-Log ('Kluis: {0} geposte clips versleuteld.' -f $nk) } } catch { Write-Log ('Kluis: ' + $_.Exception.Message) } }
 }
@@ -3496,6 +3513,7 @@ function Get-YouTubeStats {
     # Als array doorgeven: @(@(List)) geeft in PowerShell 7 "Argument types do not match", en dan telde Instagram nooit mee.
     $rij = $rows.ToArray()
     try { Add-InstaCijfers $rij } catch { Write-Log ('Instagram-cijfers: ' + $_.Exception.Message) }
+    try { Save-Cijfers $rij } catch { Write-Log ('Weergaven bewaren lukte niet: ' + $_.Exception.Message) }
     return $rij
 }
 
@@ -3536,7 +3554,7 @@ function Add-InstaCijfers($rows) {
         $s = $script:Done[$r.Key]
         try { $c = Get-InstaReelCijfers $token $basis ([string]$s.instagram); $mis = 0 }
         catch {
-            $uitleg = Get-InstaUitleg ([string]$_.ErrorDetails.Message + ' ' + $_.Exception.Message); $mis++
+            $uitleg = Get-InstaUitleg (Get-WebFout $_); $mis++
             Write-Log ('Instagram-cijfers: ' + $uitleg)
             if ($mis -ge 3 -or $uitleg -like 'nog geen toestemming*') { $script:InstaFout = $uitleg; break }
             continue
@@ -4154,6 +4172,11 @@ function Get-NextTikTokSlot {
 
 if ($Auto) { Invoke-AutoPost; return }
 if ($Bewaak) { [void](Invoke-Stilstand); return }
+if ($Cijfers) {
+    try { [void](Update-TikTokInbox) } catch { Write-Log ('TikTok-inbox nakijken: ' + $_.Exception.Message) }
+    try { Update-CijfersDagelijks } catch { Write-Log ('Weergaven bijwerken lukte niet: ' + $_.Exception.Message) }
+    return
+}
 if ($Verhaal) { [void](Invoke-VerhaalPost $Verhaal); return }
 if ($GeenVenster) { return }   # alleen de functies laden (voor testen)
 
@@ -4834,32 +4857,9 @@ function New-Vink($parent, [string]$text, [int]$x, [int]$y) {
 # vers opgehaalde accountgegevens, zichtbaarheid zonder standaardkeuze, interacties standaard uit,
 # bekendmaking van reclame, toestemmingstekst met links, voorbeeld, pas uploaden na de klik op Posten.
 function Send-TikTokInbox($c) {
-    $msg = "Kliplab stuurt de video naar je TikTok-inbox.`n`nDaarna: open TikTok op je telefoon, tik op de melding, plak de tekst (die staat op je klembord), kies wie het mag zien en post.`n`nDoorgaan?"
-    if ([System.Windows.Forms.MessageBox]::Show($msg, 'TikTok', 'OKCancel') -ne 'OK') { return $false }
-    try { $token = Get-TikTokToken } catch { [System.Windows.Forms.MessageBox]::Show($_.Exception.Message, 'TikTok') | Out-Null; return $false }
-    $tt = Get-TikTokTekst $c
-    if ($tt) { Set-Clipboard -Value $tt }
-    Write-Log ('TikTok: naar inbox ' + (Split-Path $c.Mp4 -Leaf))
-    $job = Start-Job -ScriptBlock $TikTokJob -ArgumentList $token, $c.Mp4, '{}', 'inbox'
-    try {
-        while ($job.State -eq 'Running' -or $job.State -eq 'NotStarted') { Start-Sleep -Milliseconds 200; [System.Windows.Forms.Application]::DoEvents() }
-        $out = [string](Receive-Job $job | Select-Object -Last 1)
-    } finally { Remove-Job $job -Force -ErrorAction SilentlyContinue }
-    if ($out -match '^(OK|ONZEKER)\|(.+)$') { Set-TikTokBezig $c.Key $Matches[2] }
-    if ($out -like 'ONZEKER|*') {
-        Write-Log 'TikTok: verstuurd, maar geen antwoord gekregen.'
-        [void][System.Windows.Forms.MessageBox]::Show('De video is verstuurd, maar het antwoord van TikTok kwam niet aan. Kijk in de TikTok-app of de melding er staat. Kliplab kijkt het na voordat je deze clip nog een keer stuurt.', 'TikTok')
-        return $false
-    }
-    if ($out -like 'OK|*') {
-        Write-Log 'TikTok: video staat in de inbox.'
-        [System.Windows.Forms.MessageBox]::Show('De video staat in je TikTok-inbox. Open TikTok op je telefoon en tik op de melding om de post af te maken.', 'TikTok') | Out-Null
-        return $true
-    }
-    $f = $out -replace '^FOUT\|', ''; $u = Get-TikTokUitleg $f
-    Write-Log ('TikTok: inbox mislukt: ' + $f)
-    [System.Windows.Forms.MessageBox]::Show(('Naar TikTok sturen lukte niet.' + "`n`n" + $(if ($u) { $u } else { $f })), 'TikTok') | Out-Null
-    return $false
+    $r = Send-TikTokInboxStil $c { [System.Windows.Forms.Application]::DoEvents() }
+    if ($r.Ok) { Set-Status $r.Tekst } else { [void][System.Windows.Forms.MessageBox]::Show($r.Tekst, 'TikTok') }
+    return [bool]$r.Ok
 }
 function Show-TikTokPost($c) {
     # Is deze clip al eens gestuurd zonder dat het antwoord aankwam? Eerst nakijken, anders staat hij er dubbel op.
@@ -5283,8 +5283,11 @@ function Show-Socials {
         $sec = $tbSec.Text
         if (-not $sec) { $sec = Get-Geheim (Get-Koppeling $TikTokFile) 'Secret' }
         if (-not $sec) { $sec = Get-Geheim (Get-HoofdKoppeling 'tiktok.json') 'Secret' }
-        if (-not $chkEigen.Checked) { $sec = '' }
-        $key = $(if ($chkEigen.Checked) { $tbKey.Text } else { '' })
+        # De goedgekeurde Kliplab-app gaat voor een oude eigen app die TikTok niet heeft goedgekeurd (die kan alleen prive
+        # posten). Zelf net een sleutel ingevuld? Dan die.
+        $eigen = $chkEigen.Checked -and ($tbSec.Text -or $chkOk.Checked -or -not (Test-Centraal 'tiktok_client_key'))
+        if (-not $eigen) { $sec = '' }
+        $key = $(if ($eigen) { $tbKey.Text } else { '' })
         try { $lblSt.Text = 'Log in bij TikTok in je browser en geef toestemming...'; [void](Connect-TikTok $key $sec); $lblSt.Text = 'TikTok is gekoppeld.' }
         catch { $lblSt.ForeColor = $Kleur.Amber; $lblSt.Text = $_.Exception.Message }
         & $ververs
@@ -5350,7 +5353,8 @@ function Invoke-PostTikTok {
     if (-not (Vraag-Prive $c)) { return }
     if (Test-TikTokGekoppeld) {
         if (Show-TikTokPost $c) {
-            if ($c.Gepost) { try { Move-ToGepost $c; Set-Status ('Op TikTok gezet. Klaar en verplaatst naar ' + $GepostDir) } catch { Set-Status 'Op TikTok gezet.' } } else { Set-Status 'Op TikTok gezet. Nog niet op YouTube, dus hij blijft in de wachtrij.' }
+            if (-not $c.TikTok) { Set-Status 'Staat in je TikTok-inbox. Maak hem af in de TikTok-app; Kliplab vinkt hem daarna zelf af.' }
+            elseif ($c.Gepost) { try { Move-ToGepost $c; Set-Status ('Op TikTok gezet. Klaar en verplaatst naar ' + $GepostDir) } catch { Set-Status 'Op TikTok gezet.' } } else { Set-Status 'Op TikTok gezet. Nog niet op YouTube, dus hij blijft in de wachtrij.' }
         }
         Refresh-List; return
     }
@@ -5368,13 +5372,13 @@ function Invoke-TikTokKlaar {
 # TikTok-ronde: alle clips die al op YouTube staan maar nog niet op TikTok, een voor een.
 function Invoke-TikTokRonde {
     Refresh-List
-    $todo = @($script:All | Where-Object { $_.Gepost -and -not $_.TikTok -and $_.YouTubeId -ne 'al eerder gepost' } | Sort-Object { Get-SortKey $_ })
+    $todo = @(Get-TikTokBeste $script:All | ForEach-Object { $_.Clip })
     if (-not $todo.Count) { Set-Status 'Er hoeft niets naar TikTok.'; return }
     $i = 0
     foreach ($c in $todo) {
         $i++
         if (Test-TikTokGekoppeld) {
-            if (Show-TikTokPost $c) { try { Move-ToGepost $c } catch { Set-Status ('Verplaatsen mislukt (bestand in gebruik?): ' + $_.Exception.Message) } }
+            if (Show-TikTokPost $c) { if ($c.TikTok) { try { Move-ToGepost $c } catch { Set-Status ('Verplaatsen mislukt (bestand in gebruik?): ' + $_.Exception.Message) } } }
             elseif ($i -lt $todo.Count -and [System.Windows.Forms.MessageBox]::Show('Doorgaan met de volgende clip?', 'TikTok-ronde', 'YesNo') -ne 'Yes') { break }
             continue
         }
@@ -6020,7 +6024,7 @@ function Refresh-List {
     $sel = $lst.SelectedIndex
     switch ($script:View) {
         0 { $script:Shown = $script:Queue }
-        1 { $script:Shown = @($script:All | Where-Object { $_.Gepost -and -not $_.TikTok -and $_.YouTubeId -ne 'al eerder gepost' } | Sort-Object { Get-SortKey $_ }) }
+        1 { $script:Shown = @(Get-TikTokBeste $script:All | ForEach-Object { $_.Clip }) }
         2 { $script:Shown = @($script:All | Where-Object { -not $_.Gepost -and ($_.MuziekNodig -or $_.Probleem -or $_.Zwak) } | Sort-Object { Get-SortKey $_ }) }
         default { $script:Shown = @($script:All | Sort-Object { Get-SortKey $_ }) }
     }
@@ -6038,7 +6042,7 @@ function Refresh-List {
         }
         $lblEmpty.Visible = $true; $lblEmpty.BringToFront()
     }
-    $tiktok = @($script:All | Where-Object { $_.Gepost -and -not $_.TikTok -and $_.YouTubeId -ne 'al eerder gepost' }).Count
+    $tiktok = @(Get-TikTokBeste $script:All).Count
     $skip = @($script:All | Where-Object { -not $_.Gepost -and ($_.MuziekNodig -or $_.Probleem -or $_.Zwak) }).Count
     $kanaal = if ($script:Cfg.KanaalNaam) { [string]$script:Cfg.KanaalNaam + '   ' } else { '' }
     $lblSub.Text = ('{0}{1} in de wachtrij   {2} nog naar TikTok   {3} overgeslagen' -f $kanaal, $script:Queue.Count, $tiktok, $skip)

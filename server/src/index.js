@@ -95,7 +95,8 @@ export function publicConfig(env) {
     // Meta-app-ID en de configuratie-ID van "API setup with Unified login" (Facebook Login for Business).
     instagram_app_id: env.INSTAGRAM_APP_ID || '',
     instagram_config_id: env.INSTAGRAM_CONFIG_ID || '',
-    tiktok_client_key: env.TIKTOK_CLIENT_KEY || '',
+    // TikTok: net als Twitch alleen als ook het geheim er staat; anders kan koppelen niet.
+    tiktok_client_key: env.TIKTOK_CLIENT_KEY && env.TIKTOK_CLIENT_SECRET ? env.TIKTOK_CLIENT_KEY : '',
     // true zodra TikTok de Direct Post-audit heeft goedgekeurd; tot dan gaat TikTok via de inbox.
     tiktok_direct_post: env.TIKTOK_DIRECT_POST === 'true',
     // Twitch: alleen als ook het geheim op de server staat (anders kan koppelen niet).
