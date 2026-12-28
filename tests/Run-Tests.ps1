@@ -1909,6 +1909,7 @@ if ($ffmpegCmd -and $ffprobeCmd) {
 
     # De clip-hulp zelf (de functies uit het script, zonder de eindeloze lus): opnames.
     & {
+        $ErrorActionPreference = 'Continue'      # zoals de clip-hulp zelf draait (5.1 stopt anders op foutuitvoer van ffmpeg)
         $chPad = Join-Path $repo 'Kliplab/app/clip-hulp.ps1'; $t = $null; $e = $null
         $ast = [System.Management.Automation.Language.Parser]::ParseFile($chPad, [ref]$t, [ref]$e)
         Check ($e.Count -eq 0) "clip-hulp syntax ($($e.Count) fouten)"

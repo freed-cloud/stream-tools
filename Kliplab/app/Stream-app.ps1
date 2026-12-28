@@ -2309,6 +2309,8 @@ function Ververs-Start {
     $status = Status-Tekst
     $lblStatus.Text = $status
     $lblStatus.ForeColor = $(if (@($script:StoringRegels).Count) { Kleur '#F5B942' } else { $cTekst })
+    # De status staat onderaan (pas na scrollen in beeld): daarom ook bovenaan zeggen dat er iets is.
+    if (@($script:StoringRegels).Count) { $lblHulp.Text += '. Let op, zie onderaan'; $lblHulp.ForeColor = (Kleur '#F5B942') }
     if ($draait) { $zijTekst.Text = ($status -split "`r`n")[0] }
 
     $ls = Laatste-Stream
