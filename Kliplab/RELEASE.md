@@ -2,7 +2,15 @@
 
 **Installeren:** download `Kliplab-Setup.exe` hieronder en dubbelklik. Geen beheerdersrechten nodig. Een eerdere versie van Kliplab wordt netjes bijgewerkt; je instellingen en koppelingen blijven staan.
 
-**Nieuw in 1.30.0: je best bekeken clips met één klik naar TikTok**
+**Nieuw in 1.31.0: geen lege stoel meer, lichtere clips en Kliplab werkt zichzelf bij**
+- *Geen lege stoel:* zit er in een clip niemand achter de webcam, dan krijgt de clip geen apart webcamvak meer. Je ziet alleen het spel, met de tekst erboven. Kliplab kijkt daarvoor naar het hele stuk; ben je maar even weg, dan blijft de webcam gewoon staan.
+- *Filmisch maakt je gezicht niet meer donker:* de stijl Filmisch (Arma Reforger en andere rustige games) legde zijn kleur en donkere hoeken over het hele beeld, ook over de webcam. Dat gebeurt nu alleen nog op het spel, en zachter.
+- *Donker spel wordt lichter:* is het spelbeeld in een Filmisch-clip donker (nacht, binnen), dan maakt Kliplab het lichter zodat je op een telefoon ziet wat er gebeurt. In het logboek staat dan dat het gedaan is.
+- *Kliplab werkt zichzelf bij:* staat er een nieuwe versie klaar, dan installeert Kliplab die zelf, zonder vensters. Nooit terwijl je live bent, er een opname loopt of OBS open staat, nooit terwijl er gepost of een clip gemaakt wordt, en niet als het Kliplab-venster open staat (dan vraagt het venster het, zoals altijd). Daarna krijg je een melding op je telefoon dat het gelukt is.
+- *Uitzetten kan:* *Instellingen > Deze pc > Kliplab vanzelf bijwerken*. Lukt het 3 keer niet, dan krijg je de gewone melding dat er een nieuwe versie klaarstaat.
+- *Deze ene keer nog zelf:* vanzelf bijwerken werkt vanaf 1.31. Deze versie installeer je dus nog met de hand. Werkt zonder Claude.
+
+**Ook in 1.30.0: je best bekeken clips met één klik naar TikTok**
 - *Beste clip voor TikTok:* op *Overzicht* staat de clip die het op Instagram of YouTube het best doet en nog niet op TikTok staat, met de weergaven erbij. Klik op *Naar TikTok* en Kliplab stuurt de video naar je TikTok-inbox. Daarna staat de volgende clip klaar. Past een clip niet, dan klik je op *Overslaan*.
 - *Afmaken in de TikTok-app:* je krijgt een melding van TikTok. Tik erop, plak de tekst en post. Die laatste stap in de TikTok-app moet van TikTok. Staan *Meldingen op je telefoon* aan, dan stuurt Kliplab de tekst mee; op Android zit er een knop *Tekst kopiëren* bij.
 - *Vanzelf afgevinkt:* heb je de clip in TikTok gepost, dan ziet Kliplab dat en vinkt hij hem af.

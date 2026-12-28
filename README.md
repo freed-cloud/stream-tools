@@ -49,7 +49,7 @@
 
 Daarna hoef je niets meer te doen: streamen, en Kliplab doet de rest. Je clips staan in *Video's\Kliplab*.
 
-Er zijn geen beheerdersrechten nodig. Een nieuwe versie installeer je over de oude heen; je instellingen en koppelingen blijven staan. Kliplab kijkt bij de start en daarna elke 6 uur of er een nieuwe versie is. Die staat dan bovenin; klik erop om bij te werken. Zelf zoeken kan bij Instellingen > Onderhoud > Nieuwe versie zoeken.
+Er zijn geen beheerdersrechten nodig. Een nieuwe versie installeer je over de oude heen; je instellingen en koppelingen blijven staan. Kliplab kijkt bij de start en daarna elke 6 uur of er een nieuwe versie is. Staat het venster niet open, dan werkt Kliplab zichzelf bij: nooit terwijl je live bent, er een opname loopt, OBS open staat of er gepost of een clip gemaakt wordt. Uitzetten kan bij Instellingen > Deze pc. Staat het venster open, dan staat de nieuwe versie bovenin; klik erop om bij te werken. Zelf zoeken kan bij Instellingen > Onderhoud > Nieuwe versie zoeken.
 
 ## Privacy en veiligheid
 
