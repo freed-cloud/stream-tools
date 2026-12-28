@@ -2,7 +2,13 @@
 
 **Installeren:** download `Kliplab-Setup.exe` hieronder en dubbelklik. Geen beheerdersrechten nodig. Een eerdere versie van Kliplab wordt netjes bijgewerkt; je instellingen en koppelingen blijven staan.
 
-**Nieuw in 1.31.0: geen lege stoel meer, lichtere clips en Kliplab werkt zichzelf bij**
+**Nieuw in 1.35.0: je webcam wordt gevonden bij elke streamoverlay**
+- *Je gezicht weer in beeld:* Kliplab zocht de webcam aan het oranje kader. Met een andere overlay vond hij hem niet, en dan kreeg de clip alleen het spel, zonder jou. Nu zoekt Kliplab een gezicht dat steeds op dezelfde plek zit en de rand eromheen. De kleur, de vorm en de plek van het kader maken niet meer uit, ook niet als de webcam strak in een hoek staat.
+- *Geen vergissingen met het spel:* een personage dat rondloopt of een plaatje in een menu telt niet als webcam. Een echt mens beweegt altijd een beetje, een plaatje niet.
+- *Ook als je even wegkijkt:* de plek wordt per stream onthouden. Zit je in een clip niet recht voor de camera, dan gebruikt Kliplab de plek uit een andere clip van dezelfde stream.
+- *Clips die al gemaakt zijn* veranderen niet vanzelf. Klik bij zo'n clip op *Opnieuw maken* om hem met je gezicht erbij te krijgen. Werkt zonder Claude.
+
+**Ook in 1.31.0: geen lege stoel meer, lichtere clips en Kliplab werkt zichzelf bij**
 - *Geen lege stoel:* zit er in een clip niemand achter de webcam, dan krijgt de clip geen apart webcamvak meer. Je ziet alleen het spel, met de tekst erboven. Kliplab kijkt daarvoor naar het hele stuk; ben je maar even weg, dan blijft de webcam gewoon staan.
 - *Filmisch maakt je gezicht niet meer donker:* de stijl Filmisch (Arma Reforger en andere rustige games) legde zijn kleur en donkere hoeken over het hele beeld, ook over de webcam. Dat gebeurt nu alleen nog op het spel, en zachter.
 - *Donker spel wordt lichter:* is het spelbeeld in een Filmisch-clip donker (nacht, binnen), dan maakt Kliplab het lichter zodat je op een telefoon ziet wat er gebeurt. In het logboek staat dan dat het gedaan is.
