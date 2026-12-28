@@ -11,7 +11,7 @@
 #  4. Sterke start (viraal.py): de clip begint bij de actie. Komt het hoogtepunt pas laat, dan eerst
 #     2 seconden van het hoogtepunt (teaser) en daarna het verhaal. Loopt het gesprek rond
 #     het moment door, dan wordt de clip langer (instelbaar, hoogstens 60 seconden); anders blijft hij kort.
-#  5. Zoekt zelf de webcam (het oranje kader) en kijkt wat er in beeld gebeurt (beeld.py, zonder Claude): komen jullie
+#  5. Zoekt zelf de webcam (elk kader, zie webcam.py) en kijkt wat er in beeld gebeurt (beeld.py, zonder Claude): komen jullie
 #     bij elkaar, is er een grote reactie, is het spel druk? Daar hoort een opmaak bij (webcam boven en spel eronder,
 #     het hele streambeeld, of de webcam groot), en op zo'n moment neemt de webcam even het beeld over.
 #     Zie beeld-opmaak.ps1.
@@ -287,6 +287,30 @@ function Zoek-Webcam([string]$pad, [double[]]$tijden) {
         }
     }
     return $null
+}
+
+# Geen oranje kader: dan zoekt webcam.py een gezicht dat steeds op dezelfde plek zit, en de rand eromheen. Zo werkt het
+# bij elke streamoverlay. De plek wordt per stream onthouden (Hulp\webcam-stand.json): kijkt er in een clip niemand naar
+# de camera, dan helpt de plek uit een andere clip van dezelfde stream.
+function Zoek-WebcamGezicht([string]$pad, [double]$duur, [string]$naam) {
+    $script = Join-Path $PSScriptRoot 'webcam.py'
+    if (-not $script:py -or -not (Test-Path -LiteralPath $script)) { return $null }
+    $arg = @('-E', '-P', $script, $pad, '--duur', (T $duur), '--ffmpeg', $Ffmpeg)
+    $stand = Join-Path $hulp 'webcam-stand.json'
+    $stream = GameHerkenning-Stream $naam
+    $oud = $null
+    try { $oud = Get-Content -LiteralPath $stand -Raw -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json } catch { }
+    if ($stream -and $oud -and [string]$oud.stream -eq $stream -and @($oud.cam).Count -eq 4) { $arg += @('--hint', (@($oud.cam | ForEach-Object { [int]$_ }) -join ',')) }
+    $env:PYTHONIOENCODING = 'utf-8'
+    $r = Start-Tool $script:py $arg '' 600
+    $j = $null
+    try { $m = [regex]::Match([string]$r.Uit, '\{[\s\S]*\}'); if ($m.Success) { $j = $m.Value | ConvertFrom-Json } } catch { $j = $null }
+    if ($j -and $j.fout) { Zeg ('  Webcam zoeken op gezicht lukte niet (' + [string]$j.fout + ').') }
+    if (-not $j -or @($j.cam | Where-Object { $null -ne $_ }).Count -ne 4) { return $null }
+    if ($stream -and [string]$j.bron -eq 'gezicht') {
+        try { [IO.File]::WriteAllText($stand, (([pscustomobject]@{ stream = $stream; cam = @($j.cam) }) | ConvertTo-Json -Compress), (New-Object System.Text.UTF8Encoding($false))) } catch { }
+    }
+    return [pscustomobject]@{ X = [int]$j.cam[0]; Y = [int]$j.cam[1]; W = [int]$j.cam[2]; H = [int]$j.cam[3] }
 }
 
 # ---------- clip bekijken: geluid, zwart beeld, stilstaand beeld, beschadigd ----------
@@ -1972,6 +1996,7 @@ foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $M
     # Webcam zoeken en de staande video maken
     $midden = $plan.Start + ($plan.Eind - $plan.Start) / 2
     $cam = Zoek-Webcam $clip.Pad @($midden, ($plan.Start + ($plan.Eind - $plan.Start) * 0.25), ($plan.Start + ($plan.Eind - $plan.Start) * 0.75))
+    if (-not $cam) { $cam = Zoek-WebcamGezicht $clip.Pad ([double]$plan.Eind) $n }
     if ($cam) { $camTekst = 'webcam op x=' + $cam.X + ', y=' + $cam.Y + ' (' + $cam.W + 'x' + $cam.H + ')' } else { $camTekst = 'geen webcam gevonden, alleen spelbeeld' }
 
     # Kijken wat er in beeld gebeurt (het verhaal en de teaser), en daar de opmaak bij kiezen.
