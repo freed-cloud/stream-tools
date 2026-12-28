@@ -498,6 +498,8 @@ function Zoom-Bij([string]$naam) {
 #  Zooms glijden in en uit (geen sprong, geen schok); alleen een echte knip mag een harde wissel zijn.
 #  filmisch : tactisch/milsim (Arma). Rustig: zwarte balken, meer contrast, kleine ondertitels zonder kleur,
 #             een zachte dreun op het hoogtepunt, geen zoom.
+#             De kleur en de donkere hoeken staan alleen op het spel (SpelKleur, SpelRand): je gezicht op de webcam
+#             blijft zoals het is. Is het spel donker (nacht, bos), dan wordt het lichter (Ophelderen).
 $clipStijlCfg = (Uit-Cfg 'ClipStijl' 'automatisch').Trim().ToLower()
 $ClipStijlen = [ordered]@{
     reactie  = [pscustomobject]@{ Naam = 'reactie'; Kern = '4040FF'; Grootte = 88; Rand = 9; Schaduw = 2; RandKleur = '&H00000000'; Licht = '00FFFF'; Woorden = 2; Tekens = 14; Pop = $true; Gloed = ''
@@ -505,7 +507,7 @@ $ClipStijlen = [ordered]@{
     chaos    = [pscustomobject]@{ Naam = 'chaos'; Kern = '8C3CFF'; Grootte = 80; Rand = 5; Schaduw = 0; RandKleur = '&H00000000'; Licht = '60F5C8'; Woorden = 3; Tekens = 16; Pop = $true; Gloed = 'F0E138'
         Hook = 'blok'; Zoom = 1.3; CamZoom = $true; Schok = 0; Slowmo = 1.0; Bas = 0.8; Woesj = 0.6; Balken = $false; Kleur = 'eq=contrast=1.06:saturation=1.15'; Loop = $true; Eerder = $true }
     filmisch = [pscustomobject]@{ Naam = 'filmisch'; Kern = 'A0DCFF'; Grootte = 58; Rand = 2; Schaduw = 3; RandKleur = '&H00000000'; Licht = ''; Woorden = 5; Tekens = 26; Pop = $false; Gloed = ''
-        Hook = 'dun'; Zoom = 0.0; CamZoom = $false; Schok = 0; Slowmo = 0.0; Bas = 0.5; Woesj = 0.35; Balken = $true; Kleur = 'eq=contrast=1.1:saturation=0.82:brightness=-0.02,vignette=angle=PI/5'; Loop = $false; Eerder = $false }
+        Hook = 'dun'; Zoom = 0.0; CamZoom = $false; Schok = 0; Slowmo = 0.0; Bas = 0.5; Woesj = 0.35; Balken = $true; Kleur = ''; SpelKleur = 'eq=contrast=1.08:saturation=0.85'; SpelRand = 'vignette=angle=PI/7'; Ophelderen = $true; Loop = $false; Eerder = $false }
     klassiek = [pscustomobject]@{ Naam = 'klassiek'; Kern = ''; Grootte = 76; Rand = 7; Schaduw = 3; RandKleur = '&H00000000'; Licht = '60F5C8'; Woorden = 3; Tekens = 16; Pop = $false; Gloed = ''
         Hook = 'blok'; Zoom = 1.25; CamZoom = $false; Schok = 0; Slowmo = 0.0; Bas = 0.0; Woesj = 0.0; Balken = $false; Kleur = ''; Loop = $false; Eerder = $false }
 }
@@ -859,12 +861,21 @@ Antwoord ALLEEN met JSON, zonder uitleg eromheen:
 # ---------- indeling van het staande beeld (1080x1920) ----------
 # Webcam boven, spel eronder. HookY = waar de hooktekst komt (op de naad tussen webcam en spel),
 # OnderY = waar de ondertitels komen (in het spelbeeld, boven de knoppen van TikTok en YouTube).
-# $opmaak: gesplitst (standaard), heel (het hele streambeeld) of webcam (webcam groot; $u = Webcam-Uitsnede).
+# $opmaak: gesplitst (standaard), heel (het hele streambeeld), webcam (webcam groot; $u = Webcam-Uitsnede) of
+# spel (alleen het spel, als er niemand achter de webcam zit; $u = de plek van de webcam in de stream).
 function Bepaal-Layout($cam, [string]$opmaak = 'gesplitst', $u = $null) {
     if ($opmaak -eq 'heel') {
         $gameH = 608; $gameY = 656
         return [pscustomobject]@{ Opmaak = 'heel'; U = $null; Cam = [bool]$cam; Gx = 0; Gw = 1920; CamY = 0; CamH = 0; GameY = $gameY; GameH = $gameH
             HookY = [int]($gameY - 150); OnderY = [int]($gameY + $gameH + 110) }
+    }
+    if ($opmaak -eq 'spel' -and $u) {
+        # Niemand achter de webcam ($u = waar de webcam in de stream staat): dezelfde uitsnede van het spel als anders
+        # (de webcam valt er dus buiten), maar in het midden, zonder webcamvak erboven.
+        $basis = Bepaal-Layout $u
+        $gameY = [int]((1920 - $basis.GameH) / 2)
+        return [pscustomobject]@{ Opmaak = 'spel'; U = $null; Cam = $false; Gx = $basis.Gx; Gw = $basis.Gw; CamY = 0; CamH = 0; GameY = $gameY; GameH = $basis.GameH
+            HookY = [int]($gameY - 150); OnderY = [int][Math]::Min(1400, $gameY + $basis.GameH * 0.68) }
     }
     if ($opmaak -eq 'webcam' -and $cam -and $u) {
         $basis = Bepaal-Layout $cam
@@ -892,6 +903,7 @@ function Bepaal-Layout($cam, [string]$opmaak = 'gesplitst', $u = $null) {
 function Plan-Layout($plan, $cam, [bool]$hookBlijft = $false) {
     $op = 'gesplitst'; $u = $null; $mo = @()
     if ($plan.PSObject.Properties.Name -contains 'Opmaak' -and $plan.Opmaak) { $op = [string]$plan.Opmaak; $u = $plan.WebcamU }
+    if ($op -eq 'spel') { $u = $(if ($plan.PSObject.Properties.Name -contains 'LegeCam') { $plan.LegeCam } else { $null }) }
     if ($plan.PSObject.Properties.Name -contains 'Webcam') { $mo = @(@($plan.Webcam) | Where-Object { $_ }) }
     $lay = Bepaal-Layout $cam $op $u
     $lay | Add-Member -NotePropertyName BalkY -NotePropertyValue ([int][Math]::Min(1908, [int]$lay.GameY + [int]$lay.GameH)) -Force
@@ -1121,6 +1133,37 @@ function Spel-Filter([int]$gx, [int]$gw, $zoom, [double]$factor = 1.25, [int]$sc
     if (-not $st.Count) { return "[c]$($gewoon)[game]" }
     return "[c]$($gewoon),$(Zoom-Filter (Zoom-Expr $st))[game]"
 }
+# Hoe licht is het spelbeeld van deze clip? Gemiddelde helderheid (0 tot 255) van drie beeldjes, alleen het stuk met
+# het spel. -1 = niet te meten.
+function Meet-SpelLicht([string]$pad, $plan, [int]$gx, [int]$gw) {
+    $som = 0.0; $n = 0
+    foreach ($deel in 0.2, 0.5, 0.8) {
+        $t = [double]$plan.Start + ([double]$plan.Eind - [double]$plan.Start) * $deel
+        $r = Start-Tool $Ffmpeg @('-hide_banner', '-nostats', '-nostdin', '-v', 'error', '-ss', (T $t), '-i', $pad, '-frames:v', '1',
+            '-vf', "scale=1920:1080,crop=$($gw):1080:$($gx):0,scale=160:-2,signalstats,metadata=print:key=lavfi.signalstats.YAVG:file=-", '-f', 'null', '-')
+        $m = [regex]::Match([string]$r.Uit, 'YAVG=([\d.]+)')
+        if ($m.Success) { $som += (Getal $m.Groups[1].Value); $n++ }
+    }
+    if (-not $n) { return -1.0 }
+    return [Math]::Round($som / $n, 1)
+}
+# Hoeveel lichter moet een donker spelbeeld? 1 = niets doen. Onder de 80 trekt Kliplab het naar ongeveer 88, hoogstens
+# 1,3 (meer geeft ruis en grijs zwart). Bijna zwart (laadscherm, onder de 12) blijft zoals het is.
+function Licht-Gamma([double]$licht) {
+    if ($licht -lt 12 -or $licht -ge 80) { return 1.0 }
+    $g = [Math]::Log($licht / 255.0) / [Math]::Log(88.0 / 255.0)
+    return [Math]::Round([Math]::Max(1.0, [Math]::Min(1.3, $g)), 2)
+}
+# De kleur van de stijl voor het spelbeeld ('' = geen). $heel: het hele streambeeld, met de webcam erin: dan geen
+# donkere hoeken en niet lichter maken (dat zou ook over je gezicht gaan).
+function Spel-Kleur($stijl, [bool]$heel, [double]$gamma = 1.0) {
+    $d = @()
+    $k = ''; if ($stijl.PSObject.Properties['SpelKleur']) { $k = [string]$stijl.SpelKleur }
+    if ($k -and -not $heel -and $gamma -gt 1.0) { $k += ':gamma=' + (T $gamma) } elseif (-not $heel -and $gamma -gt 1.0) { $k = 'eq=gamma=' + (T $gamma) }
+    if ($k) { $d += $k }
+    if (-not $heel -and $stijl.PSObject.Properties['SpelRand'] -and [string]$stijl.SpelRand) { $d += [string]$stijl.SpelRand }
+    return ($d -join ',')
+}
 # Bas-dreun (zelf gemaakt, geen geluid van anderen): een lage toon die snel zakt en wegsterft, op tijd $t.
 function Bas-Bron([double]$t, [double]$sterkte, [string]$naam) {
     $e = "$(T $sterkte)*sin(2*PI*(64-36*t)*t)*exp(-4.5*t)"
@@ -1287,6 +1330,10 @@ function Maak-Video([string]$pad, $plan, $cam, [string]$doel, [string]$assNaam =
     $punch = $null; if ($plan.PSObject.Properties.Name -contains 'Punch') { $punch = $plan.Punch }
     $spel = Spel-Filter $lay.Gx $lay.Gw $spelZoom $stijl.Zoom 0 $zacht $punch
     if (-not $cam) { $spel = Spel-Filter $lay.Gx $lay.Gw $plan.Zoom $stijl.Zoom 0 $zacht $punch }
+    # De kleur van de stijl alleen op het spel: zo wordt je gezicht op de webcam er niet donkerder van.
+    $gamma = 1.0; if ($plan.PSObject.Properties.Name -contains 'Gamma' -and $plan.Gamma) { $gamma = [double]$plan.Gamma }
+    $spelKleur = Spel-Kleur $stijl ($lay.Opmaak -eq 'heel') $gamma
+    if ($spelKleur) { $spel = ($spel -replace '\[game\]$', '') + ',' + $spelKleur + '[game]' }
     # Zwarte balken (filmisch) horen bij het spelbeeld en schuiven dus mee. Bij het hele streambeeld niet: daar is al
     # ruimte boven en onder, en ze zouden de webcam afdekken.
     if ($stijl.Balken -and $lay.Opmaak -ne 'heel') {
@@ -1305,7 +1352,10 @@ function Maak-Video([string]$pad, $plan, $cam, [string]$doel, [string]$assNaam =
             $cz = Zoom-Expr @($plan.Zoom | ForEach-Object { , @([double]$_[0], [double]$_[1], $zd, 0.18, 0.45) })
             $cf = Zoom-Filter $cz 0.5 0.4
         }
-        $fc = "$($vin)$($vast)scale=1920:1080,setsar=1,split=3[a][b][c];$bg;$(Opmaak-Filter $lay $cam $spel $cf $mo)"
+        $of = Opmaak-Filter $lay $cam $spel $cf $mo
+        # (Heel streambeeld met een webcam-moment: het losse spel dat dan omhoog schuift krijgt dezelfde kleur.)
+        if ($spelKleur) { $of = $of.Replace(',setsar=1[los]', ',setsar=1,' + $spelKleur + '[los]') }
+        $fc = "$($vin)$($vast)scale=1920:1080,setsar=1,split=3[a][b][c];$bg;$of"
     } else {
         $fc = "$($vin)$($vast)scale=1920:1080,setsar=1,split=2[a][c];$bg;$spel;[bg][game]overlay=0:$($lay.GameY)[t2]"
     }
@@ -1893,6 +1943,14 @@ foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $M
     $oudeOpmaak = $(if ($oudInfo) { [string]$oudInfo.opmaak } else { '' })
     if ($telKeuze -and $telKeuze -ne 'opnieuw' -and -not $script:clipWensen.ContainsKey('webcam') -and $Opmaken -contains $oudeOpmaak -and ($oudeOpmaak -ne 'webcam' -or ($cam -and $beeld))) { $opmaak = $oudeOpmaak }   # hook of rustig: zelfde opmaak
     else { $opmaak = Kies-Opmaak $n $momentSoort ([bool]$cam) ($beeld -and [double]$beeld.clip.gezicht -ge 0.3) $(if ($telKeuze -eq 'opnieuw') { $(if ($oudeOpmaak) { $oudeOpmaak } else { 'gesplitst' }) } else { '' }) }
+    # Niemand achter de webcam: geen webcamvak met een lege stoel, het spel krijgt de ruimte. Vanaf hier telt de clip als
+    # een clip zonder webcam (de zoom gaat dus naar het spel).
+    $plan | Add-Member -NotePropertyName LegeCam -NotePropertyValue $null -Force
+    if (Is-LegeWebcam $beeld $cam) {
+        $opmaak = 'spel'; $plan.LegeCam = $cam; $cam = $null
+        $camTekst += ', maar er zit niemand achter: alleen het spel in beeld'
+        Zeg '  Er zit niemand achter de webcam: deze clip krijgt alleen het spel in beeld.'
+    }
     $plan | Add-Member -NotePropertyName Opmaak -NotePropertyValue $opmaak -Force
     $plan | Add-Member -NotePropertyName WebcamU -NotePropertyValue $null -Force
     $plan | Add-Member -NotePropertyName Webcam -NotePropertyValue @() -Force
@@ -1912,6 +1970,15 @@ foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $M
     $stijl = $ClipStijlen[$stijlNaam]
     $stijl = Wens-Stijl $stijl
     if ($rustig) { $stijl = Rustige-Stijl $stijl }
+    # Donker spelbeeld (nacht, bos) lichter maken, bij de stijlen die dat vragen. Niet bij het hele streambeeld.
+    $plan | Add-Member -NotePropertyName Gamma -NotePropertyValue 1.0 -Force
+    $spelLicht = -1.0
+    if ($stijl.PSObject.Properties['Ophelderen'] -and $stijl.Ophelderen -and $opmaak -ne 'heel') {
+        $ll = Plan-Layout $plan $cam
+        $spelLicht = Meet-SpelLicht $clip.Pad $plan $ll.Gx $ll.Gw
+        $plan.Gamma = Licht-Gamma $spelLicht
+        if ($plan.Gamma -gt 1.0) { Zeg ('  Het spelbeeld is donker (' + (T $spelLicht) + ' van 255): Kliplab maakt het lichter.') }
+    }
     if ($andereHookNodig) {
         $momSoort = ClipTitel-Soort $(if ($mi) { [string]$mi.Soort } else { '' }) $(if ($vi) { [string]$vi.keuze } else { '' })
         $ah = Andere-Hook $woorden (@(Kies-Kern $oordeel $woorden)) $game $momSoort $n $oudeHook $telRonde
@@ -2086,6 +2153,7 @@ foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $M
     if (@($plan.Woesj | Where-Object { $null -ne $_ }).Count) { $edits += 'woesj' }
     if ($loopEinde) { $edits += 'loop-einde' }
     if ($stijl -and $stijl.Balken) { $edits += 'balken' }
+    if ([double]$plan.Gamma -gt 1.0) { $edits += 'lichter' }
     if ($eerder -and $assNaam) { $edits += 'eerder' }
     if ($geknipt -gt 0) { $edits += 'stiltes geknipt' }
     if ($mp -and $mp.Weg -gt 0) { $edits += 'menu eraf' }

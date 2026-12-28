@@ -405,27 +405,108 @@ function Volg-Verhaal {
 }
 
 # Een nieuwe Kliplab? Het venster vraagt het bij de start, maar vaak draait alleen de clip-hulp (met Windows mee).
-# Dan komt er een melding op je telefoon (als die is ingesteld) en een regel in het logboek. Hij installeert zelf niets.
+# Die werkt Kliplab dan zelf bij, op een moment dat je er geen last van hebt (zie Mag-VanzelfBijwerken in bijwerken.ps1).
+# Staat dat uit, of lukt het 3 keer niet, dan komt er een melding op je telefoon en een regel in het logboek.
 $script:updateLaatst = [datetime]::MinValue; $script:updateMislukt = $false
+$script:updateWacht = $null; $script:updateWachtTijd = [datetime]::MinValue; $script:updateWaarom = ''
+$vanzelfStand = Join-Path (Join-Path $env:APPDATA 'Kliplab') 'update-vanzelf.txt'
+function Stuur-UpdateMelding([string]$titel, [string]$tekst) {
+    $topic = ''
+    try { $topic = [string]((Get-Content -LiteralPath (Join-Path (Kliplab-Gegevensmap 'Posten' 'ClipPoster') 'config.json') -Raw -Encoding UTF8 | ConvertFrom-Json).NtfyTopic) } catch { }
+    if (-not $topic) { return }
+    Invoke-RestMethod -TimeoutSec 15 -Method Post -Uri ('https://ntfy.sh/' + $topic) -Body ([Text.Encoding]::UTF8.GetBytes($tekst)) `
+        -Headers @{ Title = $titel; Tags = 'arrow_up' } -ContentType 'text/plain; charset=utf-8' | Out-Null
+}
+# Staat vanzelf bijwerken aan? (Instellingen > Deze pc. Elke keer opnieuw gelezen: het vinkje werkt dan meteen.)
+function Vanzelf-Aan {
+    try { $j = Get-Content -LiteralPath (Join-Path $env:APPDATA 'Kliplab\instellingen.json') -Raw -Encoding UTF8 | ConvertFrom-Json; if ($j.PSObject.Properties.Name -contains 'VanzelfBijwerken' -and $j.VanzelfBijwerken -eq $false) { return $false } } catch { }
+    return $true
+}
+# Wat er nu op de pc gebeurt, voor Mag-VanzelfBijwerken.
+function Kliplab-Toestand {
+    $venster = $false; $m = $null
+    try { if ([System.Threading.Mutex]::TryOpenExisting('Local\Kliplab-venster', [ref]$m)) { $m.Dispose(); $venster = $true } } catch { }
+    $obs = [bool]@(Get-Process -Name 'obs64', 'obs32', 'obs' -ErrorAction SilentlyContinue).Count
+    $opname = [bool]@(Get-ChildItem -LiteralPath $videos -File -ErrorAction SilentlyContinue |
+        Where-Object { $_.Extension -match '^\.(mp4|mkv|mov|flv|ts)$' -and $_.LastWriteTime -gt (Get-Date).AddMinutes(-3) }).Count
+    $live = $false
+    if ($twitchKanaal) { try { $l = Verhaal-IsLive $kliplabServer $twitchKanaal; $live = [bool]($l -and $l.Live) } catch { } }
+    $posten = $false; $maken = $false
+    try {
+        $ps = @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe' OR Name='pwsh.exe' OR Name='ffmpeg.exe'" -ErrorAction Stop | Where-Object { $_.ProcessId -ne $PID })
+        $posten = [bool]@($ps | Where-Object { $_.CommandLine -like '*ClipPoster.ps1*' }).Count
+        $maken = [bool]@($ps | Where-Object { $_.CommandLine -like '*maak-staand.ps1*' -or $_.Name -eq 'ffmpeg.exe' }).Count
+    } catch { $posten = $true }      # niet te zien wat er draait: dan liever niet
+    return [pscustomobject]@{ Aan = (Vanzelf-Aan); Venster = $venster; Obs = $obs; Opname = $opname; Live = $live; Posten = $posten; Maken = $maken }
+}
+# Bijwerken zonder dat je iets hoeft te doen. $true = de installatie is gestart (dan stopt deze clip-hulp vanzelf).
+function Werk-VanzelfBij($u, [string]$huidig) {
+    $waarom = Mag-VanzelfBijwerken (Kliplab-Toestand)
+    if ($waarom) {
+        if ($waarom -ne $script:updateWaarom) { Zeg ('Kliplab ' + $u.Versie + ' staat klaar. Bijwerken wacht even: ' + $waarom + '.') }
+        $script:updateWaarom = $waarom
+        return $false
+    }
+    $script:updateWaarom = ''
+    $st = Lees-VanzelfStand $(try { [IO.File]::ReadAllText($vanzelfStand) } catch { '' })
+    $poging = 1 + $(if ($st.Versie -eq [string]$u.Versie) { $st.Pogingen } else { 0 })
+    try { [IO.File]::WriteAllText($vanzelfStand, (Maak-VanzelfStand ([string]$u.Versie) $poging)) } catch { }
+    $script:updateWacht = $null
+    Zeg ('Kliplab ' + $u.Versie + ' staat klaar (je hebt nu ' + $huidig + '). Kliplab werkt zichzelf nu bij.')
+    $setup = $null
+    try { $setup = Download-KliplabUpdate $u } catch { Zeg ('Vanzelf bijwerken lukte niet: ' + $_.Exception.Message); return $false }
+    # Het downloaden duurt even: ben je intussen begonnen met streamen, dan niet nu.
+    $waarom = Mag-VanzelfBijwerken (Kliplab-Toestand)
+    if ($waarom) { Zeg ('Bijwerken uitgesteld: ' + $waarom + '.'); try { [IO.File]::WriteAllText($vanzelfStand, (Maak-VanzelfStand ([string]$u.Versie) ($poging - 1) (Get-Date).AddHours(-6))) } catch { }; return $false }
+    try { Start-StilleInstallatie $setup } catch { Zeg ('Vanzelf bijwerken lukte niet: ' + $_.Exception.Message); return $false }
+    # De installatie stopt deze clip-hulp en start de nieuwe. Gebeurt dat niet binnen 10 minuten, dan gewoon doorwerken.
+    for ($i = 0; $i -lt 120; $i++) { Start-Sleep -Seconds 5 }
+    Zeg 'Vanzelf bijwerken lukte niet: de installatie was na 10 minuten niet klaar. Kliplab probeert het later nog een keer.'
+    return $false
+}
+# Bij de start: is Kliplab net vanzelf bijgewerkt, dan dat een keer zeggen (logboek en telefoon).
+function Meld-Bijgewerkt {
+    $nu = Lees-KliplabVersie $PSScriptRoot
+    $vorige = ''; try { if (Test-Path -LiteralPath $vanzelfStand) { $vorige = [IO.File]::ReadAllText($vanzelfStand) } } catch { }
+    if (-not (Is-NetBijgewerkt $vorige $nu)) { return }
+    try { [IO.File]::WriteAllText($vanzelfStand, (Maak-VanzelfStand $nu (Lees-VanzelfStand $vorige).Pogingen (Get-Date) $true)) } catch { }
+    $tekst = 'Kliplab is vanzelf bijgewerkt naar ' + $nu + '. Je hoeft niets te doen.'
+    Zeg $tekst
+    Stuur-UpdateMelding 'Kliplab: bijgewerkt' $tekst
+}
 function Volg-Update {
-    if ($env:KLIPLAB_GEEN_UPDATECHECK -or -not (Is-UpdateTijd $script:updateLaatst $script:updateMislukt)) { return }
-    $script:updateLaatst = Get-Date; $script:updateMislukt = $true
+    if ($env:KLIPLAB_GEEN_UPDATECHECK) { return }
     $nu = Lees-KliplabVersie $PSScriptRoot
     if (-not $nu) { return }
+    # Stond er al een nieuwe versie klaar die moest wachten (stream, opname, posten)? Dan elke 10 minuten opnieuw kijken
+    # of het nu kan, zonder GitHub opnieuw te vragen.
+    if ($script:updateWacht -and ((Get-Date) - $script:updateWachtTijd).TotalMinutes -ge 10) {
+        $script:updateWachtTijd = Get-Date
+        if (Vanzelf-Aan) { [void](Werk-VanzelfBij $script:updateWacht $nu) } else { $script:updateWacht = $null }
+    }
+    if (-not (Is-UpdateTijd $script:updateLaatst $script:updateMislukt)) { return }
+    $script:updateLaatst = Get-Date; $script:updateMislukt = $true
     $u = $null
     try { $u = Zoek-KliplabUpdate $nu } catch { return }          # geen internet: over een uur weer
     $script:updateMislukt = $false
+    $script:updateWacht = $null
+    if ($u -and (Vanzelf-Aan)) {
+        $vorigeV = ''; try { if (Test-Path -LiteralPath $vanzelfStand) { $vorigeV = [IO.File]::ReadAllText($vanzelfStand) } } catch { }
+        if (Moet-VanzelfProberen $u $vorigeV) {
+            $script:updateWacht = $u; $script:updateWachtTijd = Get-Date
+            [void](Werk-VanzelfBij $u $nu)
+            return
+        }
+        # Net geprobeerd (minder dan 6 uur geleden) en nog geen 3 keer: nog geen melding, de volgende poging komt vanzelf.
+        if ((Lees-VanzelfStand $vorigeV).Pogingen -lt $VanzelfMaxPogingen) { return }
+    }
     $bestand = Join-Path (Join-Path $env:APPDATA 'Kliplab') 'update-gemeld.txt'
     $vorige = ''; try { if (Test-Path -LiteralPath $bestand) { $vorige = [IO.File]::ReadAllText($bestand) } } catch { }
     if (-not (Moet-UpdateMelden $u $vorige)) { return }
     $tekst = 'Kliplab ' + $u.Versie + ' staat klaar (je hebt nu ' + $nu + '). Open Kliplab op je pc om bij te werken.'
     Zeg $tekst
     try { [IO.File]::WriteAllText($bestand, ([string]$u.Versie + ';' + (Get-Date).ToString('yyyy-MM-dd', $inv))) } catch { }
-    $topic = ''
-    try { $topic = [string]((Get-Content -LiteralPath (Join-Path (Kliplab-Gegevensmap 'Posten' 'ClipPoster') 'config.json') -Raw -Encoding UTF8 | ConvertFrom-Json).NtfyTopic) } catch { }
-    if (-not $topic) { return }
-    Invoke-RestMethod -TimeoutSec 15 -Method Post -Uri ('https://ntfy.sh/' + $topic) -Body ([Text.Encoding]::UTF8.GetBytes($tekst)) `
-        -Headers @{ Title = 'Kliplab: nieuwe versie'; Tags = 'arrow_up' } -ContentType 'text/plain; charset=utf-8' | Out-Null
+    Stuur-UpdateMelding 'Kliplab: nieuwe versie' $tekst
 }
 
 # Staat het posten stil? ClipPoster.ps1 -Bewaak kijkt dat na en stuurt hooguit een keer per dag een melding. De clip-hulp
@@ -518,6 +599,7 @@ Write-Host 'Clip-hulp draait. Laat dit venster open staan (je mag het klein make
 Write-Host 'Stoppen: sluit dit venster.'
 Write-Host ''
 Zeg ('Gestart. ffmpeg: ' + $ffmpeg + ' - map met opnames: ' + $videos)
+try { Meld-Bijgewerkt } catch { Zeg ('Fout bij de melding over bijwerken: ' + $_.Exception.Message) }
 while ($true) {
     try { Haal-Geluid; Zoek-Momenten; Knip-Momenten; Sorteer-Clips; Toon-Status } catch { Zeg ('Fout: ' + $_.Exception.Message) }
     try {
