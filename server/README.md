@@ -9,7 +9,7 @@ Wel opgeslagen: Kliplab-accounts en, als je *Clips keuren op je telefoon* aanzet
 
 | Route | Wat |
 |---|---|
-| `GET /config` | Openbare ID's (Google client-ID, Instagram app-ID, TikTok client key) en of TikTok Direct Post al mag |
+| `GET /config` | Openbare ID's (Google client-ID, Instagram app-ID, TikTok client key; die laatste pas als `TIKTOK_CLIENT_SECRET` er ook staat) en of TikTok Direct Post al mag |
 | `POST /google/token`, `/google/refresh` | Google-code of refresh-token omruilen (redirect alleen 127.0.0.1) |
 | `POST /tiktok/token`, `/tiktok/refresh` | Idem voor TikTok (redirect `http://127.0.0.1:53682/tiktok/`) |
 | `GET /terug/instagram` | https-terugpagina voor Instagram, stuurt door naar 127.0.0.1:poort uit `state` |

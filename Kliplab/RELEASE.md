@@ -2,7 +2,16 @@
 
 **Installeren:** download `Kliplab-Setup.exe` hieronder en dubbelklik. Geen beheerdersrechten nodig. Een eerdere versie van Kliplab wordt netjes bijgewerkt; je instellingen en koppelingen blijven staan.
 
-**Nieuw in 1.29.0: een verhaal op Instagram als je gaat streamen**
+**Nieuw in 1.30.0: je best bekeken clips met één klik naar TikTok**
+- *Beste clip voor TikTok:* op *Overzicht* staat de clip die het op Instagram of YouTube het best doet en nog niet op TikTok staat, met de weergaven erbij. Klik op *Naar TikTok* en Kliplab stuurt de video naar je TikTok-inbox. Daarna staat de volgende clip klaar. Past een clip niet, dan klik je op *Overslaan*.
+- *Afmaken in de TikTok-app:* je krijgt een melding van TikTok. Tik erop, plak de tekst en post. Die laatste stap in de TikTok-app moet van TikTok. Staan *Meldingen op je telefoon* aan, dan stuurt Kliplab de tekst mee; op Android zit er een knop *Tekst kopiëren* bij.
+- *Vanzelf afgevinkt:* heb je de clip in TikTok gepost, dan ziet Kliplab dat en vinkt hij hem af.
+- *Hoogstens 5 tegelijk:* TikTok staat 5 video's per 24 uur toe die nog niet afgemaakt zijn. Zit je daaraan, dan zegt Kliplab dat.
+- *Koppel TikTok één keer opnieuw.* TikTok heeft de Kliplab-app goedgekeurd, dus je hebt geen eigen TikTok-app meer nodig en je clips zijn niet meer alleen voor jezelf zichtbaar.
+- *Koppel Instagram ook één keer opnieuw.* Kliplab vroeg nooit toestemming voor de weergaven van je Reels, dus die ontbraken. Daardoor kon *Eerst testen op Instagram* ook niets meten.
+- *Verse weergaven:* Kliplab haalt ze nu elke dag op in plaats van elke week. Werkt zonder Claude.
+
+**Ook in 1.29.0: een verhaal op Instagram als je gaat streamen**
 - *Een uur voor je starttijd* maakt Kliplab een verhaal ("Vanavond live" met de tijd) en zet het zelf op Instagram. Instagram laat een app geen linksticker of aftelsticker plaatsen, dus dit verhaal heeft geen link: er staat "Link in bio" op.
 - *Ga je live,* dan krijg je een tweede verhaal ("Nu live") als plaatje op je telefoon. Dat deel je zelf op Instagram en dan plak je de linksticker naar je kanaal erop. Het adres staat in de melding.
 - *De foto:* zet eigen foto's in de map *Kliplab verhaal > Eigen foto's* bij je Afbeeldingen. Kliplab wisselt ze af met een stilstaand beeld uit de sterkste clip van je laatste stream. Heb je geen van beide, dan krijgt het verhaal een effen achtergrond.
