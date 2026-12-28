@@ -489,3 +489,13 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 - Agents: niets aangepast. De eerdere voorstellen wachten nog op Freddy.
 - Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel) en de live websites openen (toestemming nodig).
 - Volgende beurt: Kliplab, daarna een agent (Vacature-agent is het langst geleden), daarna privacytool of freed-cloud.github.io (27 december).
+
+## 2026-12-28 (run 15:22)
+
+- Project: Kliplab, zelfde branch en pull request (#84). Er staan al 3 pull requests open, dus geen nieuwe.
+- #84 botste met main sinds #87 (verhaal op Instagram) erin zit. Opgelost: main zit nu in de branch.
+- Gevonden bij het nalopen van #87 (1.29.0, nog niet uitgebracht): het verhaal kon twee keer online komen als de clip-hulp tijdens het plaatsen opnieuw startte. Gaf Instagram geen antwoord, dan kreeg je de vraag het zelf te delen terwijl het er al stond. Een foto die niet te lezen is werd elke keer opnieuw gekozen. Mislukte er iets, dan stond dat alleen in het logboek.
+- Veranderd: alle vier opgelost. De reden staat nu op Overzicht en een keer op de telefoon. Nieuwe tests, waarvan er 11 mislukken op de vorige versie.
+- Agents: niets aangepast. De eerdere voorstellen wachten nog op Freddy.
+- Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel). Niet getest met het echte Instagram.
+- Volgende beurt: een agent (Vacature-agent is het langst geleden), daarna Kliplab, daarna privacytool of freed-cloud.github.io (27 december).

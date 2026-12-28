@@ -3716,5 +3716,218 @@ Check (-not (Test-EerstTesten)) 'nieuws wacht geen 3 dagen op een test'
 $InstaJob = $prIgJob; $UploadJob = $prYtJob
 Remove-Item function:Invoke-RestMethod
 
+"=================== Verhaal op Instagram (verhaal.ps1) ==================="
+. (Join-Path (Join-Path (Join-Path $repo 'Kliplab') 'app') 'verhaal.ps1')
+$vhMap = Join-Path ([IO.Path]::GetTempPath()) ('kliplab-verhaal-test-' + [Guid]::NewGuid().ToString('N'))
+$vhCfg = Join-Path $vhMap 'cfg'; $vhSoc = Join-Path $vhMap 'Socials'; $vhAi = Join-Path $vhMap 'AI-clips'; $vhFoto = Join-Path $vhMap 'Fotos'; $vhKlaar = Join-Path $vhMap 'Gemaakt'
+New-Item -ItemType Directory -Force $vhCfg, $vhSoc, $vhAi, $vhFoto, $vhKlaar | Out-Null
+$vhApp = Join-Path (Join-Path $repo 'Kliplab') 'app'
+function Vh-Cfg([bool]$aan, [string]$tijd = '21:00', $dagen = @(0, 1, 2, 3, 4, 5, 6)) {
+    Verhaal-Bewaar $vhCfg ([pscustomobject]@{ Aan = $aan; Starttijd = $tijd; Dagen = @($dagen); Vooraf = $true; Live = $true; MinutenVooraf = 60; FotoMap = $vhFoto; KlaarMap = $vhKlaar })
+    return (Verhaal-Lees $vhCfg)
+}
+"== Instellingen en tijden"
+$vc = Verhaal-Lees $vhCfg
+Check (-not $vc.Aan -and $vc.Starttijd -eq '21:00' -and @($vc.Dagen).Count -eq 7) 'zonder instellingen: staat uit, start 21:00, alle dagen'
+Check ((Verhaal-Ronde -CfgMap $vhCfg -SocialsMap $vhSoc -ClipMappen @($vhAi) -Kanaal 'playingparentsnl' -Ffmpeg 'bestaat-niet' -Plaats { throw 'mag niet' } -Stuur { throw 'mag niet' } -IsLive { throw 'mag niet' }) -eq '') 'uit: er gebeurt niets'
+Check ((Verhaal-TijdTekst '9:05') -eq '09:05' -and (Verhaal-TijdTekst '21.30') -eq '21:30' -and (Verhaal-TijdTekst '25:00') -eq '' -and (Verhaal-TijdTekst 'negen') -eq '') 'starttijd lezen (9:05, 21.30; 25:00 en tekst niet)'
+$vc = Vh-Cfg $true
+$vs = Verhaal-LeesStand $vhCfg
+$vd = [datetime]'2026-12-28 00:00'   # een maandag
+Check ($null -eq (Verhaal-MoetVooraf $vc $vs $vd.AddHours(19).AddMinutes(59))) 'vooraf: 19:59 is te vroeg'
+Check ((Verhaal-MoetVooraf $vc $vs $vd.AddHours(20)) -eq $vd.AddHours(21)) 'vooraf: om 20:00 is het tijd (een uur voor 21:00)'
+Check ((Verhaal-MoetVooraf $vc $vs $vd.AddHours(20).AddMinutes(54)) -eq $vd.AddHours(21)) 'vooraf: 20:54 kan nog'
+Check ($null -eq (Verhaal-MoetVooraf $vc $vs $vd.AddHours(20).AddMinutes(56))) 'vooraf: 20:56 is te laat (geen verhaal vlak voor of na de start)'
+$vs.vooraf = '2026-12-28 21:00'
+Check ($null -eq (Verhaal-MoetVooraf $vc $vs $vd.AddHours(20).AddMinutes(10))) 'vooraf: maar een keer per stream'
+$vs.vooraf = ''
+Check ($null -eq (Verhaal-MoetVooraf (Vh-Cfg $true '21:00' @(2, 3)) $vs $vd.AddHours(20).AddMinutes(10))) 'vooraf: niet op een dag waarop je niet streamt (maandag, alleen di en wo)'
+Check ((Verhaal-MoetVooraf (Vh-Cfg $true '00:30') $vs $vd.AddHours(23).AddMinutes(45)) -eq $vd.AddDays(1).AddMinutes(30)) 'vooraf: start net na middernacht hoort bij de avond ervoor'
+$vc = Vh-Cfg $true
+Check ((Verhaal-LiveVenster $vc $vd.AddHours(20).AddMinutes(40)) -and (Verhaal-LiveVenster $vc $vd.AddDays(1).AddHours(1)) -and -not (Verhaal-LiveVenster $vc $vd.AddHours(14))) 'live kijken: rond de starttijd wel, om 14:00 niet'
+Check (Verhaal-LiveVenster $vc $vd.AddHours(14) $true) 'live kijken: ook als OBS aan het opnemen is'
+Check ((Verhaal-MoetLive $vs '2026-12-28T20:05:00Z' $vd.AddHours(21))) 'live: nieuwe uitzending krijgt een verhaal'
+$vs.liveStart = '2026-12-28T20:05:00Z'; $vs.liveTijd = '2026-12-28 21:06'
+Check (-not (Verhaal-MoetLive $vs '2026-12-28T20:05:00Z' $vd.AddHours(22)) -and -not (Verhaal-MoetLive $vs '2026-12-28T21:40:00Z' $vd.AddHours(23))) 'live: zelfde uitzending of opnieuw gestart binnen 6 uur krijgt er geen tweede'
+Check (Verhaal-MoetLive $vs '2026-12-29T20:02:00Z' $vd.AddDays(1).AddHours(21)) 'live: de volgende avond weer wel'
+$vt = Verhaal-Teksten 'vooraf' '14:30' '@PlayingParentsNL'
+Check ($vt.Kop -eq 'VANDAAG LIVE' -and $vt.Groot -eq '14:30' -and $vt.Adres -eq 'twitch.tv/playingparentsnl' -and (Verhaal-Teksten 'vooraf' '21:00' 'x').Kop -eq 'VANAVOND LIVE' -and (Verhaal-Teksten 'live' '21:00' 'x').Kop -eq 'NU LIVE') 'teksten: vandaag of vanavond, tijd, adres van het kanaal'
+
+"== Foto kiezen"
+$vs = Verhaal-LeesStand $vhCfg
+$vnu = [datetime]'2026-12-28 20:10'
+Check ((Verhaal-KiesBron $vc $vs $vhSoc @($vhAi) $vnu).Soort -eq 'geen') 'geen foto en geen clips: effen achtergrond'
+function Vh-Clip([string]$naam, [int]$score, [string]$label, [bool]$origineel = $true, $nakijken = @(), [double]$menu = 0) {
+    [IO.File]::WriteAllText((Join-Path $vhSoc ($naam + ' - info.json')), ([pscustomobject]@{ score = $score; label = $label; nakijken = @($nakijken); menu = $menu; kaart = 0 } | ConvertTo-Json))
+    if ($origineel) { [IO.File]::WriteAllText((Join-Path $vhAi ($naam + '.mp4')), 'x') }
+}
+Vh-Clip 'Kliplab 2026-12-27 21-09-00 moment 01' 62 'Goed'
+Vh-Clip 'Kliplab 2026-12-27 21-09-00 moment 02' 88 'Top'
+Vh-Clip 'Kliplab 2026-12-27 21-09-00 moment 03' 95 'Top' $true @('mogelijk privegegevens')
+Vh-Clip 'Kliplab 2026-12-27 21-09-00 moment 04' 91 'Top' $false
+Vh-Clip 'Kliplab 2026-12-27 21-09-00 moment 05' 20 'Zwak'
+Vh-Clip 'Kliplab 2026-12-27 21-09-00 moment 06' 93 'Top' $true @() 0.8
+Vh-Clip 'Kliplab 2026-12-25 21-38-00 moment 01' 99 'Top'
+Vh-Clip 'Kliplab 2026-12-01 21-00-00 moment 01' 99 'Top'
+$vb = Verhaal-BesteClip $vhSoc @($vhAi) $vs $vnu
+Check ($vb.Naam -eq 'Kliplab 2026-12-27 21-09-00 moment 02') "beste clip: laatste stream, hoogste score, niet nakijken, niet vooral menu, origineel aanwezig ($($vb.Naam))"
+$vs.clips = @('Kliplab 2026-12-27 21-09-00 moment 02')
+Check ((Verhaal-BesteClip $vhSoc @($vhAi) $vs $vnu).Naam -eq 'Kliplab 2026-12-27 21-09-00 moment 01') 'beste clip: een gebruikte clip komt pas weer als de andere geweest zijn'
+$vs.clips = @()
+# Afgekeurd bij het keuren, of iets van de privélijst in de tekst: geen beeld uit die clip.
+$vhT = Telefoon-Lees $vhCfg; (Telefoon-Clip $vhT 'Kliplab 2026-12-27 21-09-00 moment 02').Status = 'afgekeurd'; Telefoon-Bewaar $vhCfg $vhT
+Check ((Verhaal-BesteClip $vhSoc @($vhAi) $vs $vnu $vhCfg).Naam -eq 'Kliplab 2026-12-27 21-09-00 moment 01') 'afgekeurde clip: geen beeld daaruit in een verhaal'
+[void](Prive-Bewaar $vhCfg 'geheimwoord')
+[IO.File]::WriteAllText((Join-Path $vhSoc 'Kliplab 2026-12-27 21-09-00 moment 01 - tekst.txt'), 'Hier staat het geheimwoord in')
+Check ($null -eq (Verhaal-BesteClip $vhSoc @($vhAi) $vs $vnu $vhCfg)) 'privélijst: clip met een woord van de lijst (of nog niet beluisterd) wordt niet gebruikt'
+Remove-Item -LiteralPath (Prive-Pad $vhCfg), (Telefoon-Pad $vhCfg), ((Telefoon-Pad $vhCfg) + '.vorige') -Force -ErrorAction SilentlyContinue
+foreach ($n in 'b.jpg', 'a.png', 'notitie.txt') { [IO.File]::WriteAllText((Join-Path $vhFoto $n), 'x') }
+$vk = Verhaal-KiesBron $vc $vs $vhSoc @($vhAi) $vnu
+Check ($vk.Soort -eq 'eigen' -and $vk.Naam -eq 'a.png') 'eigen foto eerst (op naam), tekstbestanden tellen niet'
+Verhaal-Onthoud $vs $vk
+$vk = Verhaal-KiesBron $vc $vs $vhSoc @($vhAi) $vnu
+Check ($vk.Soort -eq 'clip') 'daarna een beeld uit een clip (om en om)'
+Verhaal-Onthoud $vs $vk
+$vk = Verhaal-KiesBron $vc $vs $vhSoc @($vhAi) $vnu
+Check ($vk.Soort -eq 'eigen' -and $vk.Naam -eq 'b.jpg') 'dan de volgende eigen foto'
+Verhaal-Onthoud $vs $vk; $vs.laatsteBron = 'clip'
+Check ((Verhaal-KiesBron $vc $vs $vhSoc @($vhAi) $vnu).Naam -eq 'a.png') 'alle eigen foto''s geweest: weer van voren af aan'
+Remove-Item -LiteralPath (Join-Path $vhFoto 'a.png'), (Join-Path $vhFoto 'b.jpg'), (Join-Path $vhFoto 'notitie.txt') -Force
+
+"== Plaatje maken en een ronde"
+$vhFf = Get-Command ffmpeg -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+$vhKan = $false
+if ($vhFf) { $vhFilters = [string](Verhaal-Start $vhFf.Source @('-hide_banner', '-filters') $vhMap 60).Uit; $vhKan = ($vhFilters -match '\bdrawtext\b' -and $vhFilters -match '\bgblur\b') }
+if (-not $vhKan) { "  (overgeslagen: geen ffmpeg met drawtext op deze machine)" }
+else {
+    $vhFfmpeg = $vhFf.Source
+    $vhProbe = Get-Command ffprobe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    $vhProbePad = $(if ($vhProbe) { $vhProbe.Source } else { '' })
+    # Echte bronnen: een liggende clip en een staande eigen foto (met een apostrof en een spatie in de naam).
+    $vhClip = Join-Path $vhAi 'Kliplab 2026-12-27 21-09-00 moment 02.mp4'
+    [void](Verhaal-Start $vhFfmpeg @('-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=s=1280x720:d=10', '-pix_fmt', 'yuv420p', $vhClip) $vhMap 120)
+    $vhEigen = Join-Path $vhFoto "papa's foto.jpg"
+    [void](Verhaal-Start $vhFfmpeg @('-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=s=900x1600', '-frames:v', '1', $vhEigen) $vhMap 120)
+    function Vh-Maat([string]$pad) {
+        if (-not $vhProbePad) { return '' }
+        return ([string](Verhaal-Start $vhProbePad @('-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height', '-of', 'csv=p=0', $pad) $vhMap 60).Uit).Trim()
+    }
+    Remove-Item -LiteralPath (Verhaal-StandPad $vhCfg) -Force -ErrorAction SilentlyContinue
+    $script:vhGeplaatst = @(); $script:vhGestuurd = @(); $script:vhLiveVragen = 0
+    $vhPlaats = { param($mp4) $script:vhGeplaatst += $mp4; 'OK|17900000000000001' }
+    $vhStuur = { param($jpg, $titel, $tekst) $script:vhGestuurd += ,@($jpg, $titel, $tekst); $true }
+    $vhLive = { $script:vhLiveVragen++; $null }
+    $vnu = [datetime]'2026-12-28 20:10'
+    $r = Verhaal-Ronde -CfgMap $vhCfg -SocialsMap $vhSoc -ClipMappen @($vhAi) -Kanaal 'playingparentsnl' -Ffmpeg $vhFfmpeg -Ffprobe $vhProbePad -Plaats $vhPlaats -Stuur $vhStuur -IsLive $vhLive -Nu $vnu -AppMap $vhApp
+    Check ($r -match 'staat op Instagram' -and $script:vhGeplaatst.Count -eq 1 -and (Test-Path -LiteralPath $script:vhGeplaatst[0]) -and $script:vhGestuurd.Count -eq 0) "vooraf: verhaal gemaakt en op Instagram gezet ($r)"
+    $vhJpg = $script:vhGeplaatst[0] -replace '\.mp4$', '.jpg'
+    Check ((Test-Path -LiteralPath $vhJpg) -and (Get-Item -LiteralPath $vhJpg).Length -gt 20000 -and (Vh-Maat $vhJpg) -in '', '1080,1920' -and (Vh-Maat $script:vhGeplaatst[0]) -in '', '1080,1920') "vooraf: plaatje en filmpje van 1080 bij 1920 ($(Vh-Maat $vhJpg))"
+    $vs = Verhaal-LeesStand $vhCfg
+    Check ($vs.vooraf -eq '2026-12-28 21:00' -and $vs.laatsteBron -eq 'eigen' -and @($vs.fotos) -contains "papa's foto.jpg") 'vooraf: onthouden voor welke stream, en welke foto gebruikt is'
+    $r = Verhaal-Ronde -CfgMap $vhCfg -SocialsMap $vhSoc -ClipMappen @($vhAi) -Kanaal 'playingparentsnl' -Ffmpeg $vhFfmpeg -Ffprobe $vhProbePad -Plaats $vhPlaats -Stuur $vhStuur -IsLive $vhLive -Nu $vnu.AddMinutes(1) -AppMap $vhApp
+    Check ($r -eq '' -and $script:vhGeplaatst.Count -eq 1) 'vooraf: de volgende minuut niet nog een keer'
+    # Live: de eerste keer dat Twitch zegt dat je live bent.
+    $vhLive = { $script:vhLiveVragen++; [pscustomobject]@{ Live = $true; Gestart = '2026-12-28T20:03:00Z' } }
+    $vnu = [datetime]'2026-12-28 21:04'
+    $r = Verhaal-Ronde -CfgMap $vhCfg -SocialsMap $vhSoc -ClipMappen @($vhAi) -Kanaal 'playingparentsnl' -Ffmpeg $vhFfmpeg -Ffprobe $vhProbePad -Plaats $vhPlaats -Stuur $vhStuur -IsLive $vhLive -Nu $vnu -AppMap $vhApp
+    Check ($r -match 'naar je telefoon gestuurd' -and $script:vhGestuurd.Count -eq 1 -and $script:vhGeplaatst.Count -eq 1) "live: verhaal naar de telefoon, niet vanzelf op Instagram ($r)"
+    Check ((Test-Path -LiteralPath $script:vhGestuurd[0][0]) -and (Vh-Maat $script:vhGestuurd[0][0]) -in '', '1080,1920' -and $script:vhGestuurd[0][2] -match 'twitch\.tv/playingparentsnl') 'live: plaatje van 1080 bij 1920 en het adres voor de linksticker in de melding'
+    Check ((Verhaal-LeesStand $vhCfg).laatsteBron -eq 'clip') 'live: nu een beeld uit de clip (om en om met de eigen foto)'
+    $vhN = $script:vhLiveVragen
+    $r = Verhaal-Ronde -CfgMap $vhCfg -SocialsMap $vhSoc -ClipMappen @($vhAi) -Kanaal 'playingparentsnl' -Ffmpeg $vhFfmpeg -Ffprobe $vhProbePad -Plaats $vhPlaats -Stuur $vhStuur -IsLive $vhLive -Nu $vnu.AddMinutes(1) -AppMap $vhApp
+    Check ($r -eq '' -and $script:vhLiveVragen -eq $vhN) 'live: binnen 2 minuten niet opnieuw bij Twitch kijken'
+    $r = Verhaal-Ronde -CfgMap $vhCfg -SocialsMap $vhSoc -ClipMappen @($vhAi) -Kanaal 'playingparentsnl' -Ffmpeg $vhFfmpeg -Ffprobe $vhProbePad -Plaats $vhPlaats -Stuur $vhStuur -IsLive $vhLive -Nu $vnu.AddMinutes(30) -AppMap $vhApp
+    Check ($r -eq '' -and $script:vhGestuurd.Count -eq 1 -and $script:vhLiveVragen -eq ($vhN + 1)) 'live: zelfde uitzending krijgt geen tweede verhaal'
+    # De volgende dag lukt plaatsen niet: dan gaat het plaatje naar de telefoon.
+    $vhPlaats = { param($mp4) 'FOUT|verhaal aanmaken: nep' }
+    $vnu = [datetime]'2026-12-29 20:20'
+    $r = Verhaal-Ronde -CfgMap $vhCfg -SocialsMap $vhSoc -ClipMappen @($vhAi) -Kanaal 'playingparentsnl' -Ffmpeg $vhFfmpeg -Ffprobe $vhProbePad -Plaats $vhPlaats -Stuur $vhStuur -IsLive { $null } -Nu $vnu -AppMap $vhApp
+    Check ($r -match 'lukte niet: verhaal aanmaken: nep' -and $r -match 'naar je telefoon gestuurd' -and $script:vhGestuurd.Count -eq 2 -and $script:vhGestuurd[1][2] -match 'live om 21:00') "plaatsen mislukt: reden in het logboek en het plaatje naar de telefoon ($r)"
+    $r = Verhaal-Ronde -CfgMap $vhCfg -SocialsMap $vhSoc -ClipMappen @($vhAi) -Kanaal 'playingparentsnl' -Ffmpeg $vhFfmpeg -Ffprobe $vhProbePad -Plaats $vhPlaats -Stuur $vhStuur -IsLive { $null } -Nu $vnu.AddMinutes(2) -AppMap $vhApp
+    Check ($r -eq '' -and $script:vhGestuurd.Count -eq 2) 'plaatsen mislukt: niet elke minuut opnieuw proberen'
+    # Zonder foto en zonder clips werkt het ook (effen achtergrond), en zonder meldingen staat het plaatje in de map.
+    Remove-Item -LiteralPath $vhEigen -Force; Get-ChildItem -LiteralPath $vhSoc -File | Remove-Item -Force
+    Remove-Item -LiteralPath (Verhaal-StandPad $vhCfg) -Force
+    $r = Verhaal-Ronde -CfgMap $vhCfg -SocialsMap $vhSoc -ClipMappen @($vhAi) -Kanaal 'playingparentsnl' -Ffmpeg $vhFfmpeg -Plaats $null -Stuur { param($j, $t, $x) $false } -IsLive { [pscustomobject]@{ Live = $true; Gestart = 'x' } } -Nu ([datetime]'2026-12-30 21:10') -AppMap $vhApp
+    Check ($r -match 'staat klaar in' -and @(Get-ChildItem -LiteralPath $vhKlaar -Filter 'verhaal-live-20261230-2110.jpg').Count -eq 1) "zonder foto, clips en meldingen: plaatje staat klaar in de map ($r)"
+    "== Verhaal: niets mislukt stil en niets gaat dubbel online"
+    $script:vhSt = @{}
+    $vhStoring = { param([string]$s, [string]$t) $script:vhSt[$s] = $t }
+    $vhBasis = @{ CfgMap = $vhCfg; SocialsMap = $vhSoc; ClipMappen = @($vhAi); Ffmpeg = $vhFfmpeg; Ffprobe = $vhProbePad; Storing = $vhStoring; AppMap = $vhApp }
+    # Eerst onthouden, dan plaatsen: tijdens het plaatsen staat al vast dat deze stream geweest is.
+    Remove-Item -LiteralPath (Verhaal-StandPad $vhCfg) -Force
+    $script:vhTijdens = ''
+    [void](Verhaal-Ronde @vhBasis -Kanaal 'x_y_z' -Plaats { param($m) $script:vhTijdens = (Verhaal-LeesStand $vhCfg).vooraf; 'OK|1' } -IsLive { $null } -Nu ([datetime]'2026-12-31 20:10'))
+    Check ($script:vhTijdens -eq '2026-12-31 21:00') 'pc valt uit tijdens het plaatsen: het verhaal komt niet nog een keer online'
+    Check ($script:vhSt['verhaal:vooraf'] -eq '') 'gelukt: geen storing'
+    [void](Verhaal-Ronde @vhBasis -Kanaal 'x_y_z' -Plaats { param($m) 'FOUT|geen zakelijk account' } -Stuur { $false } -IsLive { $null } -Nu ([datetime]'2027-01-01 20:10'))
+    Check ($script:vhSt['verhaal:vooraf'] -match 'geen zakelijk account.*Het plaatje staat in') "plaatsen mislukt: de reden is te zien in Kliplab ($($script:vhSt['verhaal:vooraf']))"
+    # Een foto die niet te lezen is wordt overgeslagen, de volgende wordt gebruikt.
+    [IO.File]::WriteAllText((Join-Path $vhFoto 'a-kapot.jpg'), 'geen foto')
+    [void](Verhaal-Start $vhFfmpeg @('-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=s=900x1600', '-frames:v', '1', (Join-Path $vhFoto 'b-goed.jpg')) $vhMap 120)
+    $r = Verhaal-Ronde @vhBasis -Kanaal 'x_y_z' -Plaats { param($m) 'OK|1' } -IsLive { $null } -Nu ([datetime]'2027-01-02 20:10')
+    $vs = Verhaal-LeesStand $vhCfg
+    Check ($r -match 'overgeslagen: a-kapot\.jpg' -and @($vs.fotos) -contains 'b-goed.jpg') "kapotte foto overgeslagen, de volgende gebruikt ($r)"
+    Remove-Item -LiteralPath (Join-Path $vhFoto 'b-goed.jpg') -Force
+    $r = Verhaal-Ronde @vhBasis -Kanaal 'x_y_z' -Plaats { param($m) 'OK|1' } -IsLive { $null } -Nu ([datetime]'2027-01-03 20:10')
+    Check ($r -match 'staat op Instagram.*overgeslagen: a-kapot\.jpg\.$') "alleen een kapotte foto: toch een verhaal, met effen achtergrond ($r)"
+    Remove-Item -LiteralPath (Join-Path $vhFoto 'a-kapot.jpg') -Force
+    # Kan Kliplab niet zien of je live bent, dan zegt hij dat na een half uur, en het verdwijnt als Twitch weer antwoordt.
+    $script:vhSt = @{}; $vnu = [datetime]'2027-01-04 21:00'
+    for ($i = 0; $i -lt 14; $i++) { [void](Verhaal-Ronde @vhBasis -Kanaal 'x_y_z' -IsLive { $null } -Nu $vnu.AddMinutes(2 * $i)) }
+    Check (-not $script:vhSt['verhaal:live']) 'Twitch een paar minuten weg: nog geen melding'
+    [void](Verhaal-Ronde @vhBasis -Kanaal 'x_y_z' -IsLive { $null } -Nu $vnu.AddMinutes(28))
+    Check ($script:vhSt['verhaal:live'] -match 'half uur niet zien of je live bent') 'Twitch een half uur weg: melding in Kliplab'
+    [void](Verhaal-Ronde @vhBasis -Kanaal 'x_y_z' -IsLive { [pscustomobject]@{ Live = $false; Gestart = '' } } -Nu $vnu.AddMinutes(30))
+    Check ($script:vhSt['verhaal:live'] -eq '' -and (Verhaal-LeesStand $vhCfg).liveMis -eq 0) 'Twitch antwoordt weer: melding weg'
+    [void](Verhaal-Ronde @vhBasis -Kanaal '' -IsLive { throw 'mag niet' } -Nu $vnu.AddMinutes(32))
+    Check ($script:vhSt['verhaal:live'] -match 'Vul je kanaalnaam in') 'geen kanaalnaam: Kliplab zegt wat er mist'
+    [void](Verhaal-Ronde @vhBasis -Kanaal 'x_y_z' -IsLive { [pscustomobject]@{ Live = $false; Gestart = '' } } -Nu $vnu.AddMinutes(34))
+    Check ($script:vhSt['verhaal:live'] -eq '') 'kanaalnaam ingevuld: melding weg'
+    [void](Vh-Cfg $false); [void](Verhaal-Ronde @vhBasis -Kanaal '' -IsLive { throw 'mag niet' } -Nu $vnu.AddMinutes(36)); [void](Vh-Cfg $true)
+    Check ($script:vhSt['verhaal:live'] -eq '' -and $script:vhSt['verhaal:vooraf'] -eq '') 'verhaal uitgezet: geen melding meer'
+    # Opruimen raakt alleen wat Kliplab zelf maakte.
+    $vhOud = Join-Path $vhKlaar 'verhaal-live-20261201-2100.jpg'; $vhEigenBestand = Join-Path $vhKlaar 'mijn vakantie.jpg'
+    foreach ($f in $vhOud, $vhEigenBestand) { [IO.File]::WriteAllText($f, 'x'); (Get-Item -LiteralPath $f).LastWriteTime = [datetime]'2026-12-01' }
+    Verhaal-Opruimen $vhKlaar ([datetime]'2026-12-30')
+    Check (-not (Test-Path -LiteralPath $vhOud) -and (Test-Path -LiteralPath $vhEigenBestand)) 'opruimen: oude verhalen van Kliplab weg, andere bestanden blijven'
+}
+
+"== Verhaal op Instagram zetten (nagebootst)"
+$vhMp4 = Join-Path $vhMap 'verhaal.mp4'; [IO.File]::WriteAllText($vhMp4, 'x')
+function Test-InstaGekoppeld { $false }
+Check ((Send-InstaVerhaal $vhMp4 0) -match '^FOUT\|Instagram is niet gekoppeld') 'niet gekoppeld: duidelijke melding, er gaat niets naar Instagram'
+function Test-InstaGekoppeld { $true }
+function Get-InstaToken { 'nep-token' }
+function Get-Koppeling([string]$path) { [pscustomobject]@{ IgId = '1784'; Soort = 'unified' } }
+$script:vhIg = New-Object System.Collections.Generic.List[string]
+function Send-InstaBestand([string]$uri, [string]$token, [string]$path) { $script:vhIg.Add('upload ' + $uri + ' ' + (Split-Path $path -Leaf)) }
+function Invoke-RestMethod { param($Uri, $Method, $Body, $ContentType, $TimeoutSec)
+    if ($Uri -match '/1784/media$') { $script:vhIg.Add('container ' + [Text.Encoding]::UTF8.GetString([byte[]]$Body)); return [pscustomobject]@{ id = '555'; uri = 'https://rupload.example/555' } }
+    if ($Uri -match '/555$') { $script:vhIg.Add('status'); return [pscustomobject]@{ status_code = 'FINISHED' } }
+    if ($Uri -match '/1784/media_publish$') { $script:vhIg.Add('publiceer ' + [string]$Body.creation_id); return [pscustomobject]@{ id = '9001' } }
+    throw ('onverwacht: ' + $Uri)
+}
+$vhUit = Send-InstaVerhaal $vhMp4 0
+Check ($vhUit -eq 'OK|9001' -and $script:vhIg.Count -eq 4 -and $script:vhIg[0] -match 'media_type=STORIES&upload_type=resumable' -and $script:vhIg[0] -notmatch 'caption' -and $script:vhIg[1] -eq 'upload https://rupload.example/555 verhaal.mp4' -and $script:vhIg[3] -eq 'publiceer 555') "als verhaal geplaatst: aanmaken, uploaden, wachten, plaatsen ($vhUit)"
+$vhUitslag = Invoke-VerhaalPost $vhMp4
+Check ($vhUitslag -eq 'OK|9001' -and ([IO.File]::ReadAllText($vhMp4 + '.uitslag.txt')) -eq 'OK|9001') 'de uitslag staat naast het filmpje (voor de clip-hulp)'
+# Geen antwoord bij het plaatsen: eerst nakijken of het er al staat.
+$script:vhStaat = 'PUBLISHED'; $script:vhPub = $false
+function Invoke-RestMethod { param($Uri, $Method, $Body, $ContentType, $TimeoutSec)
+    if ($Uri -match '/1784/media$') { $script:vhPub = $false; return [pscustomobject]@{ id = '555'; uri = 'https://rupload.example/555' } }
+    if ($Uri -match '/555$') { return [pscustomobject]@{ status_code = $(if ($script:vhPub) { $script:vhStaat } else { 'FINISHED' }) } }
+    $script:vhPub = $true; throw 'De time-out is verstreken'
+}
+Check ((Send-InstaVerhaal $vhMp4 0) -eq 'OK|555') 'geen antwoord maar het verhaal staat er: telt als geplaatst'
+$script:vhStaat = 'FINISHED'
+Check ((Send-InstaVerhaal $vhMp4 0) -match '^FOUT\|plaatsen: ') 'geen antwoord en het staat er niet: mislukt'
+function Invoke-RestMethod { param($Uri, $Method, $Body, $ContentType, $TimeoutSec) throw 'The user is not an Instagram Business account' }
+$vhUit = Send-InstaVerhaal $vhMp4 0
+Check ($vhUit -match '^FOUT\|verhaal aanmaken: ' -and $vhUit -match 'zakelijk account' -and $vhUit -notmatch "[\r\n]") "geen zakelijk account: uitleg erbij ($vhUit)"
+Check ((Send-InstaVerhaal (Join-Path $vhMap 'weg.mp4') 0) -match '^FOUT\|het filmpje bestaat niet meer') 'filmpje weg: geen poging'
+Remove-Item function:Invoke-RestMethod
+Remove-Item -LiteralPath $vhMap -Recurse -Force -ErrorAction SilentlyContinue
+
 ""
 if ($script:fails) { "MISLUKT: $script:fails test(s)"; exit 1 } else { 'ALLE TESTS GESLAAGD'; exit 0 }

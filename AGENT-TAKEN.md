@@ -115,3 +115,19 @@ Nagekeken op de pc (21 december, alleen gelezen): 237 staande clips in `Clips vo
 - [x] Na #77 (kijken naar de webcam, drie opmaken) klopten README, het plaatje "Zo ziet een Kliplab-clip eruit" en de releasetekst van 1.26.0 niet meer. In SECURITY.md staat nu dat het zoeken naar gezichten op de pc gebeurt.
 - [ ] Bij Filmisch met opmaak "heel streambeeld" komen er geen zwarte balken (die zouden de webcam afdekken). Freddy: op de eerste echte clips kijken of dat er goed uitziet.
 - [ ] De drie opmaken en de webcam-momenten zijn alleen met testbeelden nagekeken, niet met een echte clip van Freddy en Anne.
+
+## 4. Verhaal op Instagram (1.29.0)
+
+- [x] Een uur voor de starttijd een verhaal vanzelf op Instagram (zonder link, dat laat Instagram een app niet toe), bij live gaan een tweede verhaal als plaatje naar de telefoon om zelf te delen met de linksticker. Eigen foto's en clipbeelden om en om. Aanzetten bij Instellingen > Koppelingen > Verhaal op Instagram.
+- [x] Verhaal vooraf kon dubbel online komen (clip-hulp start opnieuw tijdens het plaatsen, of Instagram geeft geen antwoord). Nu niet meer.
+- [x] Lukt een verhaal niet, of kan Kliplab niet zien of je live bent, dan staat de reden op Overzicht en een keer op de telefoon.
+- [x] Een eigen foto die niet te lezen is werd steeds opnieuw gekozen. Nu neemt Kliplab de volgende.
+- [ ] Stond de clip-hulp uit tussen een uur en 5 minuten voor de start, dan komt er geen verhaal en zegt Kliplab dat niet.
+- [ ] Nakijken op de pc: het venster Verhaal op Instagram is niet bekeken (de tests openen het niet). Staan de vinkjes, het tijdvak en de knoppen goed, ook met grotere letters in Windows?
+- [ ] Nakijken met het echte account: plaatsen als verhaal is alleen nagebootst getest. Instagram laat het alleen toe bij een zakelijk account. Welk soort account heeft playingparentsnl?
+- [ ] Nakijken: komt het plaatje als bijlage aan in de ntfy-app op de telefoon, en is delen naar Instagram vandaar makkelijk genoeg?
+- [ ] Beter: het live-verhaal in de Kliplab-app op de telefoon tonen met een knop Delen (dan hoeft ntfy niet). Vraagt een wijziging aan de server.
+- [ ] De starttijd staat los van de Twitch-planning. Kan Kliplab die bij Twitch ophalen (vraagt een nieuw adres op de server)?
+- [ ] Het verhaal vooraf gaat ook online op een avond dat er niet gestreamd wordt. Freddy: dagen kiezen in het venster, of een knop "vanavond niet"?
+- [ ] Alleen het hoofdkanaal. Extra kanalen hebben een eigen Instagram-koppeling maar krijgen nog geen verhaal.
+- [ ] Het plaatje heeft een vaste stijl. De thema's per kanaal en de feestdagen (events) gebruikt het nog niet.

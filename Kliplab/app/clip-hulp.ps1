@@ -13,6 +13,7 @@
 . (Join-Path $PSScriptRoot 'telefoon.ps1')          # clips keuren op je telefoon (webapp op de Kliplab-server)
 . (Join-Path $PSScriptRoot 'bijwerken.ps1')         # kijken of er een nieuwe Kliplab is
 . (Join-Path $PSScriptRoot 'storingen.ps1')         # waar het op vastloopt: te zien in Kliplab en op je telefoon
+. (Join-Path $PSScriptRoot 'verhaal.ps1')           # verhaal op Instagram als je gaat streamen
 $std = Kliplab-Standaardmappen
 $cfg = $null
 try { $cfg = Get-Content -LiteralPath (Join-Path $env:APPDATA 'Kliplab\instellingen.json') -Raw -Encoding UTF8 | ConvertFrom-Json } catch { }
@@ -404,6 +405,36 @@ function Volg-Telefoon {
     $script:laatsteTelefoon = $s
 }
 
+# Verhaal op Instagram als je gaat streamen (zie verhaal.ps1). Een uur voor je starttijd zet Kliplab er zelf een op
+# Instagram (via ClipPoster.ps1 -Verhaal, daar staat de koppeling); ga je live, dan gaat het plaatje naar je telefoon.
+# Staat uit tot je het aanzet bij Instellingen > Koppelingen > Verhaal op Instagram.
+function Volg-Verhaal {
+    $cfgMap = Join-Path $env:APPDATA 'Kliplab'
+    $storing = { param([string]$sleutel, [string]$tekst) if ($tekst) { Storing-Zet $hulpData $sleutel $tekst } else { Storing-Weg $hulpData $sleutel } }
+    if (-not (Verhaal-Lees $cfgMap).Aan) { & $storing 'verhaal:vooraf' ''; & $storing 'verhaal:live' ''; return }
+    $topic = ''
+    try { $topic = [string]((Get-Content -LiteralPath (Join-Path (Kliplab-Gegevensmap 'Posten' 'ClipPoster') 'config.json') -Raw -Encoding UTF8 | ConvertFrom-Json).NtfyTopic) } catch { }
+    $poster = Join-Path $PSScriptRoot 'ClipPoster.ps1'
+    $plaats = {
+        param([string]$mp4)
+        $uitslag = $mp4 + '.uitslag.txt'
+        Remove-Item -LiteralPath $uitslag -Force -ErrorAction SilentlyContinue
+        $p = Start-Process -FilePath 'powershell.exe' -ArgumentList ('-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "{0}" -Verhaal "{1}"' -f $poster, $mp4) -WindowStyle Hidden -PassThru
+        if (-not $p.WaitForExit(480000)) { try { $p.Kill() } catch { }; return 'FOUT|plaatsen duurde langer dan 8 minuten' }
+        $uit = 'FOUT|het post-onderdeel gaf geen uitslag (kijk in het logboek van Posten)'
+        try { if (Test-Path -LiteralPath $uitslag) { $uit = ([IO.File]::ReadAllText($uitslag)).Trim() } } catch { }
+        Remove-Item -LiteralPath $uitslag -Force -ErrorAction SilentlyContinue
+        return $uit
+    }
+    $stuur = { param([string]$jpg, [string]$titel, [string]$tekst) return (Verhaal-StuurTelefoon $topic $jpg $titel $tekst) }
+    $isLive = { return (Verhaal-IsLive $kliplabServer $twitchKanaal) }
+    $opname = [bool]@(Get-ChildItem -LiteralPath $videos -File -ErrorAction SilentlyContinue |
+        Where-Object { $_.Name -match '^\d{4}-\d{2}-\d{2} \d{2}-\d{2}-\d{2}\.(mp4|mkv|mov|flv|ts)$' -and $_.LastWriteTime -gt (Get-Date).AddMinutes(-3) }).Count
+    $s = Verhaal-Ronde -CfgMap $cfgMap -SocialsMap $socialsMap -ClipMappen @($aiMap, $f9Map) -Kanaal $twitchKanaal -Ffmpeg $ffmpeg -Ffprobe $ffprobe `
+        -Plaats $plaats -Stuur $stuur -IsLive $isLive -Storing $storing -Opname $opname
+    if ($s) { Zeg $s }
+}
+
 # Een nieuwe Kliplab? Het venster vraagt het bij de start, maar vaak draait alleen de clip-hulp (met Windows mee).
 # Dan komt er een melding op je telefoon (als die is ingesteld) en een regel in het logboek. Hij installeert zelf niets.
 $script:updateLaatst = [datetime]::MinValue; $script:updateMislukt = $false
@@ -462,7 +493,7 @@ function Volg-Storingen {
     try { $topic = [string]((Get-Content -LiteralPath (Join-Path (Kliplab-Gegevensmap 'Posten' 'ClipPoster') 'config.json') -Raw -Encoding UTF8 | ConvertFrom-Json).NtfyTopic) } catch { }
     if (-not $topic) { return }
     Invoke-RestMethod -TimeoutSec 15 -Method Post -Uri ('https://ntfy.sh/' + $topic) -Body ([Text.Encoding]::UTF8.GetBytes($tekst)) `
-        -Headers @{ Title = 'Kliplab: clips maken lukt niet'; Tags = 'warning' } -ContentType 'text/plain; charset=utf-8' | Out-Null
+        -Headers @{ Title = 'Kliplab: er lukt iets niet'; Tags = 'warning' } -ContentType 'text/plain; charset=utf-8' | Out-Null
     Storing-Gemeld $hulpData $st
 }
 
@@ -545,6 +576,7 @@ while ($true) {
     } catch { Zeg ('Fout bij staande clips: ' + $_.Exception.Message) }
     try { Volg-Twitch } catch { Zeg ('Fout bij Twitch: ' + $_.Exception.Message) }
     try { Volg-Telefoon } catch { Zeg ('Fout bij clips keuren op je telefoon: ' + $_.Exception.Message) }
+    try { Volg-Verhaal } catch { Zeg ('Fout bij het verhaal op Instagram: ' + $_.Exception.Message) }
     try { Volg-Update } catch { Zeg ('Fout bij zoeken naar een nieuwe versie: ' + $_.Exception.Message) }
     try { Volg-Stilstand } catch { Zeg ('Fout bij kijken of het posten stilstaat: ' + $_.Exception.Message) }
     try { Volg-Storingen } catch { Zeg ('Fout bij melden dat er iets vastloopt: ' + $_.Exception.Message) }

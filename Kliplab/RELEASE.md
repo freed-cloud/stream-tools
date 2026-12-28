@@ -2,7 +2,17 @@
 
 **Installeren:** download `Kliplab-Setup.exe` hieronder en dubbelklik. Geen beheerdersrechten nodig. Een eerdere versie van Kliplab wordt netjes bijgewerkt; je instellingen en koppelingen blijven staan.
 
-**Nieuw na 1.28.0: de test op Instagram keurt geen goede clips meer af**
+**Nieuw in 1.29.0: een verhaal op Instagram als je gaat streamen**
+- *Een uur voor je starttijd* maakt Kliplab een verhaal ("Vanavond live" met de tijd) en zet het zelf op Instagram. Instagram laat een app geen linksticker of aftelsticker plaatsen, dus dit verhaal heeft geen link: er staat "Link in bio" op.
+- *Ga je live,* dan krijg je een tweede verhaal ("Nu live") als plaatje op je telefoon. Dat deel je zelf op Instagram en dan plak je de linksticker naar je kanaal erop. Het adres staat in de melding.
+- *De foto:* zet eigen foto's in de map *Kliplab verhaal > Eigen foto's* bij je Afbeeldingen. Kliplab wisselt ze af met een stilstaand beeld uit de sterkste clip van je laatste stream. Heb je geen van beide, dan krijgt het verhaal een effen achtergrond.
+- *Niet elk beeld:* uit een clip die je hebt afgekeurd, die Zwak is, die je nog moet nakijken of waar iets van je privélijst in zit, haalt Kliplab geen beeld.
+- *Aanzetten:* *Instellingen > Koppelingen > Verhaal op Instagram*. Daar vul je in hoe laat je meestal start. Het staat uit tot je het aanzet.
+- *Lukt vanzelf plaatsen niet* (bijvoorbeeld omdat je geen zakelijk Instagram-account hebt), dan gaat ook dat plaatje naar je telefoon. De reden staat op Overzicht en in het logboek.
+- *Foto niet te lezen?* Dan neemt Kliplab de volgende. De naam staat in het logboek.
+- Voor het plaatje op je telefoon moeten *Meldingen op je telefoon* aan staan; het plaatje gaat via ntfy en is daar 3 uur op te halen. De gemaakte verhalen staan ook in *Kliplab verhaal > Gemaakt* en gaan na 7 dagen weg. Werkt zonder Claude, voor het hoofdkanaal.
+
+**Ook in 1.29.0: de test op Instagram keurt geen goede clips meer af**
 - *Geen cijfers is geen 0 weergaven:* heeft Instagram nog geen cijfers, dan wacht Kliplab en gaat de clip na 7 dagen gewoon door. Eerst werd hij afgekeurd.
 - *Ander Instagram-account gekoppeld?* Dan keurt Kliplab de geteste clips niet meer af, maar zegt hij in het logboek dat je Instagram opnieuw moet koppelen.
 - *Twee clips van hetzelfde moment:* haalt de ene de test niet, dan zet Kliplab de andere niet alsnog online. Hij staat bij *Overgeslagen* met de reden; zelf goedkeuren kan altijd.
