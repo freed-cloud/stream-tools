@@ -426,3 +426,49 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 - Agents: opdrachten bekeken, niets aangepast.
 - Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel).
 - Volgende beurt: een agent (Wekelijks streamplan is het langst geleden), daarna Kliplab, daarna Welkom Terug of Factcheckbot (26 december).
+
+## 2026-12-27 (run 17:09)
+
+- Agent: Wekelijks streamplan. **Voorstel, niet doorgevoerd.** Een geplande run mag een andere taak niet wijzigen zonder bericht van Freddy. Dat is eerder steeds geweigerd, dus niet opnieuw geprobeerd. De nieuwe tekst staat in het bericht van deze run en vervangt het voorstel van 25 december.
+  - Gevonden: een TwitchTracker-pagina uit de zoekresultaten was een kopie van mei 2025, en die van Streams Charts ging over oktober 2025. Voorstel: kijkcijfers ouder dan 2 weken niet gebruiken, en dat zeggen.
+  - Nagekeken op de Twitch-blog van 13 mei 2026: Affiliate vraagt 25 volgers, 4 uur, 4 dagen en minstens 3 kijkers gemiddeld op 4 dagen. Subs en bits zijn er voor alle streamers, uitbetaling pas met Affiliate.
+  - Ook in het voorstel: feestdagen in het weekplan, en de achtergrond van het kanaal bijwerken.
+  - Veiligheidsregels (niets posten, versturen of kopen) blijven ongewijzigd.
+- Project: Kliplab, nieuwe branch `claude/verbeter-20261227-17`, verder op pull request #82 (daar zitten #80 en #81 al in).
+  - Gevonden bij het nalopen van #82: een clip kon voorgoed afgekeurd worden terwijl Instagram alleen nog geen cijfers had, of terwijl er een ander account gekoppeld was.
+  - Veranderd: opgelost, met nieuwe tests die op de vorige versie mislukken.
+- Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel). Niet getest met het echte Instagram.
+- Volgende beurt: een ander project (Welkom Terug of Factcheckbot, allebei 26 december), daarna Kliplab, daarna een agent (Vacature-agent of Socials).
+
+## 2026-12-27 (run 19:09)
+
+- Project: Welkom Terug, zelfde branch en pull request (1 in die repo).
+  - Gevonden: menuwijzigingen gingen stil verloren als er in een ander tabblad een bestelling binnenkwam. De naam en wensen van een verlopen profiel bleven staan in een bestelling die nooit was afgehandeld. Een gerecht dat op raakte verdween zonder uitleg uit de bestelling, en een oude opmerking ging mee met de volgende.
+  - Veranderd: alle vier opgelost, met 7 nieuwe tests die op de vorige versie mislukken (38 in totaal, allemaal geslaagd). De tests draaien nu ook op GitHub.
+- Kliplab: niet aan de code gewerkt. #80, #81 en #82 zijn vanavond samengevoegd, #83 staat nog open.
+- Agents: opdrachten deels bekeken, niets aangepast.
+- Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel). Niet nodig voor deze run.
+- Volgende beurt: Kliplab, daarna een agent (Vacature-agent of Socials), daarna Factcheckbot (26 december).
+
+## 2026-12-27 (run 21:09)
+
+- Project: Kliplab, zelfde branch en pull request (#83). Kliplab 1.28.0 is om 20:25 uitgebracht, zonder #83.
+- Gevonden: stonden er twee clips van hetzelfde moment klaar en haalde de ene de test op Instagram niet, dan ging de andere alsnog online. Hetzelfde moment stond dan twee keer op Instagram.
+- Veranderd: een clip die op Instagram staat houdt het moment bezet, met de reden bij Overgeslagen. Kliplab begrijpt bij het keuren ook "slowmo weg", "eerste 5 seconden eraf", "laatste stuk mag weg" en "snellere start". Nieuwe tests, releasetekst aangevuld.
+- Agents: opdrachten deels bekeken, niets aangepast.
+- Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel). Niet getest met het echte Instagram.
+- Volgende beurt: een agent (Vacature-agent of Socials), daarna Kliplab, daarna Factcheckbot (26 december).
+
+## 2026-12-27 (run 23:09)
+
+- Agent: Socials: weekrapport en groeitips. **Voorstel, niet doorgevoerd.** Een geplande run mag een andere taak niet wijzigen zonder bericht van Freddy. Dat is eerder steeds geweigerd, dus niet opnieuw geprobeerd. De nieuwe tekst staat in het bericht van deze run en vervangt het voorstel van 26 december.
+  - Gevonden: de run van vanavond (19:24) duurde maar 4 minuten en staat als geslaagd. Wat hij heeft gedaan is vanuit hier niet te zien.
+  - Nog steeds zo: er is geen map aan die taak gekoppeld, dus het dashboard kan niet bijgewerkt worden. Dat kan alleen Freddy instellen.
+  - Voorstel: Chrome later in de run nog een keer proberen, ontbrekende cijfers in de eerste zin melden, en WebFetch niet gebruiken voor kanaalpagina's.
+  - Veiligheidsregels (niets posten, niets kopen, geen wachtwoorden) blijven ongewijzigd.
+- Project: Factcheckbot, zelfde branch en pull request (3 in die repo).
+  - Gevonden: Perplexity heeft een veld hernoemd (`preset` is nu `effort`). Een spatie achter een geheim liet alles stil mislukken. Een half antwoord kon verstuurd worden. Berichten in het Arabisch of Oekraïens werden als groet gezien. Een link uit het bericht kon als eigen bewijs onder "Bronnen" komen.
+  - Veranderd: alle vijf opgelost, met 15 nieuwe tests (172 in totaal, allemaal geslaagd). Ook lokaal gedraaid in de omgeving van Cloudflare, met nepsleutels.
+- Kliplab: niet aan de code gewerkt. #83 staat nog open en zit niet in 1.28.0.
+- Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel). Niet nodig voor deze run. De Factcheckbot is niet getest met een echte sleutel of een echt WhatsApp-bericht.
+- Volgende beurt: Kliplab, daarna ict-portfolio (26 december), daarna een agent (Vacature-agent is het langst geleden).

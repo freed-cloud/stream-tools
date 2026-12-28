@@ -1078,16 +1078,18 @@ function Get-OverlapDeel($a, $b) {
 # Overlapt minstens 30 procent van de kortste clip, dan gaat alleen de sterkste vanzelf online: eerst wat al gepost is,
 # dan wat je zelf goedkeurde, dan de hoogste score. De andere staat bij Overgeslagen met de reden; er wordt niets
 # weggegooid. Een clip die je zelf goedkeurt gaat altijd door. Clips die zelf niet online gaan, houden niets tegen.
+# Een clip die op Instagram staat (of stond) houdt het moment wel bezet, ook als hij de test niet haalde: anders kwam de
+# andere clip van dat moment er alsnog naast te staan.
 function Set-Overlap($clips) {
-    $rij = @($clips | Where-Object { $_.Van -and $_.Einde -and ($_.Gepost -or $_.Test -in 'loopt', 'goed' -or (-not $_.Probleem -and -not $_.Zwak -and -not $_.MuziekNodig)) } |
-        Sort-Object @{ Expression = { [int]($_.Gepost -or $_.Test -in 'loopt', 'goed') }; Descending = $true }, @{ Expression = { [int][bool]$_.Goed }; Descending = $true }, @{ Expression = { [int]$_.Score }; Descending = $true }, Key)
+    $rij = @($clips | Where-Object { $_.Van -and $_.Einde -and ($_.Gepost -or $_.Instagram -or (-not $_.Probleem -and -not $_.Zwak -and -not $_.MuziekNodig)) } |
+        Sort-Object @{ Expression = { if ($_.Gepost) { 2 } elseif ($_.Instagram) { 1 } else { 0 } }; Descending = $true }, @{ Expression = { [int][bool]$_.Goed }; Descending = $true }, @{ Expression = { [int]$_.Score }; Descending = $true }, Key)
     $blijft = New-Object System.Collections.Generic.List[object]
     foreach ($c in $rij) {
-        if (-not $c.Gepost -and -not $c.Goed -and $c.Test -notin 'loopt', 'goed') {
+        if (-not $c.Gepost -and -not $c.Goed -and $c.Test -notin 'loopt', 'goed', 'af') {
             $w = $null
             foreach ($b in $blijft) { if ((Get-OverlapDeel $c $b) -ge 0.3) { $w = $b; break } }
             if ($w) {
-                $c.Probleem = ('zelfde moment als "{0}" ({1}), die {2}' -f $w.Title, $w.Key, $(if ($w.Gepost -or $w.Test) { 'al online staat' } elseif ($w.Goed) { 'je hebt goedgekeurd' } else { 'even sterk of sterker is' }))
+                $c.Probleem = ('zelfde moment als "{0}" ({1}), die {2}' -f $w.Title, $w.Key, $(if ($w.Gepost) { 'al online staat' } elseif ($w.Instagram) { $(if ([int](Get-State $w.Key).testViews -lt 0) { 'je van Instagram hebt gehaald' } else { 'al op Instagram staat' }) } elseif ($w.Goed) { 'je hebt goedgekeurd' } else { 'even sterk of sterker is' }))
                 continue
             }
         }
@@ -1226,26 +1228,49 @@ function Get-TestGrens($metingen) {
     if ($m.Count -lt $TestNodig) { return 0 }
     return [math]::Max(1, [int]$m[[int][math]::Ceiling($m.Count / 3.0) - 1])
 }
+# Is deze Reel echt van Instagram gehaald? "Does not exist" zegt Instagram ook als er een ander account gekoppeld is of als
+# de toestemming ontbreekt. Dus pas ja als het profiel wel andere Reels van Kliplab laat zien, en deze niet.
+function Test-ReelWeg([string]$token, [string]$basis, [string]$id) {
+    try { $r = Invoke-RestMethod -TimeoutSec 30 -Uri ($basis + '/' + $MetaVersie + '/' + [string](Get-Koppeling $InstaFile).IgId + '/media') -Body @{ fields = 'id'; limit = 100; access_token = $token } }
+    catch { return $false }
+    $opProfiel = @($r.data | Where-Object { $_ } | ForEach-Object { [string]$_.id })
+    if ($opProfiel -contains $id) { return $false }
+    return [bool]@($script:Done.Values | Where-Object { $opProfiel -contains [string]$_.instagram }).Count
+}
 # Haalt de weergaven op van Reels die lang genoeg online staan en beslist welke tests geslaagd zijn. Elke Reel wordt een
 # keer gemeten, ook de Reels van voor deze functie: daar vergelijkt Kliplab mee.
 function Update-TestUitslagen([datetime]$nu = (Get-Date)) {
     $token = Get-InstaToken; if (-not $token) { return }
     $basis = Get-InstaBasis (Get-Koppeling $InstaFile)
     Reload-State
-    $open = @($script:Done.Keys | Where-Object { $s = $script:Done[$_]; [string]$s.instagram -match '^\d+$' -and $null -eq $s.testViews -and (Get-ReelUren $s $nu) -ge $TestUren } |
+    $open = @($script:Done.Keys | Where-Object { $s = $script:Done[$_]; [string]$s.instagram -match '^\d+$' -and $null -eq $s.testViews -and -not $s.testLeeg -and (Get-ReelUren $s $nu) -ge $TestUren } |
         Sort-Object @{ Expression = { [int][bool][string]$script:Done[$_].youtube } }, @{ Expression = { Get-ReelUren $script:Done[$_] $nu } } | Select-Object -First $TestVergelijk)
-    $uit = @{}; $mis = 0
+    $uit = @{}; $leeg = @(); $mis = 0
     foreach ($k in $open) {
-        try { $uit[$k] = [int](Get-InstaReelCijfers $token $basis ([string]$script:Done[$k].instagram)).Views; $mis = 0 }
+        $id = [string]$script:Done[$k].instagram
+        try {
+            $cijfers = Get-InstaReelCijfers $token $basis $id; $mis = 0
+            if (-not $cijfers.Leeg) { $uit[$k] = [int]$cijfers.Views; continue }
+            # Instagram heeft (nog) geen cijfers: dat is iets anders dan 0 weergaven. Later opnieuw, na 7 dagen niet meer.
+            Write-Log ('Test op Instagram: nog geen cijfers voor ' + $k + '.')
+            if ((Get-ReelUren $script:Done[$k] $nu) -gt 24 * $TestMaxDagen) { $leeg += $k }
+        }
         catch {
             $f = [string]$_.ErrorDetails.Message + ' ' + $_.Exception.Message
-            if ($f -match 'does not exist') { $uit[$k] = -1; continue }
-            $mis++; $uitleg = Get-InstaUitleg $f
+            $weg = ($f -match 'does not exist')
+            if ($weg -and (Test-ReelWeg $token $basis $id)) { $uit[$k] = -1; $mis = 0; continue }
+            $mis++
+            $uitleg = $(if ($weg) { ('lukte niet: Instagram kent de Reel van {0} niet bij dit account. Heb je een ander Instagram-account gekoppeld, of mist Kliplab toestemming? Koppel Instagram dan opnieuw (Instellingen > Koppelingen).' -f $k) } else { Get-InstaUitleg $f })
             Write-Log ('Test op Instagram: cijfers ophalen ' + $uitleg)
             if ($mis -ge 3 -or $uitleg -like 'nog geen toestemming*') { break }
         }
     }
-    if ($uit.Count) { Reload-State; foreach ($k in $uit.Keys) { Set-Prop (Get-State $k) 'testViews' $uit[$k] }; Save-Status }
+    if ($uit.Count -or $leeg.Count) {
+        Reload-State
+        foreach ($k in $uit.Keys) { Set-Prop (Get-State $k) 'testViews' $uit[$k] }
+        foreach ($k in $leeg) { Set-Prop (Get-State $k) 'testLeeg' $true }
+        Save-Status
+    }
     $grens = Get-TestGrens (Get-TestMetingen)
     if (-not $grens) { return }
     $meld = @()
@@ -3400,10 +3425,11 @@ function Get-InstaUitleg([string]$m) {
 }
 function Get-InstaReelCijfers([string]$token, [string]$basis, [string]$mediaId) {
     $r = Invoke-RestMethod -TimeoutSec 60 -Uri ($basis + '/' + $MetaVersie + '/' + $mediaId + '/insights') -Body @{ metric = 'views,ig_reels_avg_watch_time,shares'; access_token = $token }
-    $uit = @{ Views = 0; KijkSec = 0.0; Delen = 0 }
+    # Leeg: Instagram stuurt een lege lijst (geen 0) als er geen cijfers zijn.
+    $uit = @{ Views = 0; KijkSec = 0.0; Delen = 0; Leeg = $true }
     foreach ($m in @($r.data)) {
         $w = @($m.values)[0].value
-        if ([string]$m.name -eq 'views') { $uit.Views = [int]$w }
+        if ([string]$m.name -eq 'views' -and $null -ne $w) { $uit.Views = [int]$w; $uit.Leeg = $false }
         elseif ([string]$m.name -eq 'ig_reels_avg_watch_time') { $uit.KijkSec = [double]$w / 1000.0 }
         elseif ([string]$m.name -eq 'shares') { $uit.Delen = [int]$w }
     }

@@ -2,6 +2,12 @@
 
 **Installeren:** download `Kliplab-Setup.exe` hieronder en dubbelklik. Geen beheerdersrechten nodig. Een eerdere versie van Kliplab wordt netjes bijgewerkt; je instellingen en koppelingen blijven staan.
 
+**Nieuw na 1.28.0: de test op Instagram keurt geen goede clips meer af**
+- *Geen cijfers is geen 0 weergaven:* heeft Instagram nog geen cijfers, dan wacht Kliplab en gaat de clip na 7 dagen gewoon door. Eerst werd hij afgekeurd.
+- *Ander Instagram-account gekoppeld?* Dan keurt Kliplab de geteste clips niet meer af, maar zegt hij in het logboek dat je Instagram opnieuw moet koppelen.
+- *Twee clips van hetzelfde moment:* haalt de ene de test niet, dan zet Kliplab de andere niet alsnog online. Hij staat bij *Overgeslagen* met de reden; zelf goedkeuren kan altijd.
+- *Keuren:* Kliplab begrijpt nu ook "slowmo weg", "eerste 5 seconden eraf", "laatste stuk mag weg" en "snellere start".
+
 **Nieuw in 1.28.0: eerst testen, dan pas posten**
 - *Nieuwe clips gaan eerst alleen naar Instagram.* Na 3 dagen telt Kliplab de weergaven en vergelijkt ze met je laatste 20 Reels. Hoort een clip bij het beste derde deel, dan gaat hij ook naar YouTube en komt hij in de lijst voor TikTok. De rest gaat niet vanzelf verder; met de hand posten kan altijd.
 - *Je ziet hoe het ervoor staat:* bij *Clips* staat per clip of de test loopt, geslaagd is of te weinig weergaven kreeg, met de aantallen erbij.

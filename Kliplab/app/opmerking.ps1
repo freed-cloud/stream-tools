@@ -34,8 +34,8 @@ $script:WensOnderwerpen = [ordered]@{
     webcam   = 'webcam\w*|camera|cam|gezicht\w*'
     spel     = 'hele? (?:spel|spelbeeld|beeld|scherm|stream\w*)|game|gameplay|spel|spelbeeld'
     effecten = 'effect\w*|(?:on)?rustig\w*|druk|drukker|drukte|flits\w*|bewerking|edits?|chaotisch'
-    begin    = 'voor(?:dat)? er|begin\w*|start\w*|intro|aanloop|opening'
-    einde    = 'eind\w*|stopt|stoppen|slot|afgekapt|afgebroken|abrupt|kapt'
+    begin    = 'voor(?:dat)? er|begin\w*|start\w*|intro|aanloop|opening|eerste (?:\w+ )?(?:second\w*|stuk\w*|deel)'
+    einde    = 'eind\w*|stopt|stoppen|slot|afgekapt|afgebroken|abrupt|kapt|laatste (?:\w+ )?(?:second\w*|stuk\w*|deel)'
 }
 $script:WensLelijk = '(?<!niet )\b(?:irritant\w*|stor\w*|vervelend\w*|lelijk\w*|stom\w*|slecht\w*|overbodig\w*|hinderlijk\w*)\b|\bniet (?:goed|mooi|leuk|nodig|fijn)\b'
 $script:WensGroter = '\bgroter\w*\b|\bte klein\b|\bminder klein\b|\bniet (?:zo|te) klein\b'
@@ -48,6 +48,8 @@ function Wens-Richting([string]$z) {
     if ($z -match '\bte (?:veel|vaak|druk|hard|groot|snel|heftig|fel|luid|erg|lang|onrustig|chaotisch)\b') { return -1 }
     if ($z -match '\bniet (?:zo |te |zo te )?(?:veel|vaak|zoveel|groot|hard|druk|fel|luid|lang)\b') { return -1 }
     if ($z -match '\b(?:mag|kan|moet|mogen|kunnen|moeten|laat|haal)\b.*\b(?:weg|uit)\b') { return -1 }
+    # "Slowmo weg", "eerste seconden eraf". Niet "ondertitels vallen weg" of "het geluid is weg": dat is een klacht.
+    if ($z -match '\b(?:weg|eraf|eruit)$' -and $z -notmatch '\b(?:is|zijn|was|waren|val\w*|viel\w*|raak\w*|gaat|gaan|ging\w*)\b') { return -1 }
     if ($z -match '\b(?:meer|vaker|groter|harder|sterker|drukker)\b') { return 1 }
     return 0
 }
@@ -88,10 +90,12 @@ function Wens-Van([string]$o, [string]$z, [int]$r) {
             if ($z -match '\b(?:meer|minder) (?:van )?(?:de |het )?(?:game\w*|spel\w*)\b') { return ('webcam:' + (-$r)) }
         }
         'begin' {
+            if ($r -lt 0 -and $z -match '\b(?:weg|eraf|eruit)$') { return 'begin:-1' }
             if ($z -match '\bte (?:laat|snel|kort|abrupt|plots\w*)\b|\b(?:eerder|langer|langere|meer)\b|\bmist\b|\bmidden in\b') { return 'begin:1' }
-            if ($z -match '\bte (?:lang\w*|vroeg|traag|sloom)\b|\b(?:sneller|korter|kortere|later|langzaam|traag|sloom|saai|minder|meteen|direct|gelijk)\b|\bduurt\b.*\blang\b') { return 'begin:-1' }
+            if ($z -match '\bte (?:lang\w*|vroeg|traag|sloom)\b|\b(?:snellere?|korter|kortere|later|langzaam|traag|sloom|saai|minder|meteen|direct|gelijk)\b|\bduurt\b.*\blang\b') { return 'begin:-1' }
         }
         'einde' {
+            if ($r -lt 0 -and $z -match '\b(?:weg|eraf|eruit)$') { return 'einde:-1' }
             if ($z -match '\bte (?:lang\w*|laat|traag|sloom)\b|\b(?:korter|kortere|eerder|sneller|saai|minder)\b|\bduurt\b.*\blang\b') { return 'einde:-1' }
             if ($z -match '\b(?:afgekapt|afgebroken|abrupt|kapt)\b|\bte (?:vroeg|snel|kort|plots\w*)\b|\b(?:langer|later|meer)\b|\bmist\b') { return 'einde:1' }
         }
