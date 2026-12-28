@@ -25,7 +25,7 @@ try {
 } catch { }
 
 # ---------- paden ----------
-$KliplabVersie = '1.30.0'
+$KliplabVersie = '1.31.0'
 $app     = $PSScriptRoot                                           # programmabestanden
 . (Join-Path $app 'onderdelen.ps1')                                # standaardmappen, ffmpeg en Python zoeken
 . (Join-Path $app 'kliplab-namen.ps1')                             # alles heet Kliplab (clips, gegevens, taak)
@@ -71,6 +71,7 @@ function Standaard-Instellingen {
         NamenOmgezet = $false     # oude clipnamen "Replay ..." zijn omgezet naar "Kliplab ..." (kliplab-namen.ps1)
         Animaties  = $true        # beweging in het venster (kaarten die oplichten, hover); uit bij Instellingen > Deze pc
         Venster    = ''           # plek en maat van het venster bij het sluiten (x,y,breed,hoog,max); zo opent Kliplab weer
+        VanzelfBijwerken = $true  # de clip-hulp werkt Kliplab zelf bij als je niet streamt (vinkje bij Instellingen > Deze pc)
         UpdateOvergeslagen = ''   # versie waarvoor de gebruiker 'Nee' zei bij bijwerken (geen vraag meer bij de start; hij blijft wel bovenin staan)
     }
 }
@@ -3550,6 +3551,12 @@ $script:chkBeweging = Nieuw-Vinkje 'Beweging en animaties (zet dit uit als Klipl
 $chkBeweging.Checked = [bool]$script:Bw.Aan
 $chkBeweging.Add_Click({ try { Zet-Beweging $chkBeweging.Checked } catch { Meld ('Dat lukte niet: ' + $_.Exception.Message) } })
 [void](Regel $kInstPc $chkBeweging)
+# Vanzelf bijwerken: de clip-hulp doet het, nooit tijdens een stream, opname of terwijl er gepost wordt (bijwerken.ps1).
+function Zet-VanzelfBijwerken([bool]$aan) { $Inst.VanzelfBijwerken = $aan; Bewaar-Instellingen $Inst }
+$script:chkVanzelf = Nieuw-Vinkje 'Kliplab vanzelf bijwerken (nooit tijdens een stream of opname, of terwijl er gepost wordt)' $cTekst
+$chkVanzelf.Checked = ($Inst.VanzelfBijwerken -ne $false)
+$chkVanzelf.Add_Click({ try { Zet-VanzelfBijwerken $chkVanzelf.Checked } catch { Meld ('Dat lukte niet: ' + $_.Exception.Message) } })
+[void](Regel $kInstPc $chkVanzelf)
 # Onderhoud: wat je zelden nodig hebt, in een menu.
 $script:menuOnderhoud = Nieuw-Menu
 [void](Menu-Item $menuOnderhoud 'Opslag bekijken (opnames die weg kunnen)' { Toon-Pagina 'Opslag' })
@@ -3580,7 +3587,7 @@ $kOpslaan = Knop 'Opslaan' 'hoofd' {
     $n.MinScore = $ms
     # Instellingen die niet op deze pagina staan, blijven zoals ze waren.
     # (Ook NamenOmgezet, Venster en UpdateOvergeslagen: die gingen voor 1.18.0 bij elke keer Opslaan verloren.)
-    foreach ($k in 'OndertitelModel', 'OpnieuwGevraagd', 'ObsGekoppeld', 'HookSoort', 'Opmaak', 'BeeldKijken', 'Animaties', 'NamenOmgezet', 'Venster', 'UpdateOvergeslagen') { $n[$k] = $Inst[$k] }
+    foreach ($k in 'OndertitelModel', 'OpnieuwGevraagd', 'ObsGekoppeld', 'HookSoort', 'Opmaak', 'BeeldKijken', 'Animaties', 'NamenOmgezet', 'Venster', 'UpdateOvergeslagen', 'VanzelfBijwerken') { $n[$k] = $Inst[$k] }
     foreach ($k in 'OpnameMap', 'DataMap', 'AiMap', 'F9Map', 'SocialsMap') {
         if (-not $n[$k]) { Meld ('Vul een map in bij ' + $k + '.'); return }
         if ($n[$k] -match '[*?"<>|]') { Meld ('Deze map kan niet: ' + $n[$k]); return }
@@ -4229,6 +4236,13 @@ if ($env:KLIPLAB_ROOKTEST) {
         $chkBeweging.Checked = $true; Zet-Beweging $true
         $aanOk = $bw.Aan -and ((Get-Content -Raw -LiteralPath $cfgPad | ConvertFrom-Json).Animaties -eq $true)
         if ($uitOk -and $aanOk) { $uit += 'BEWEGING vinkje uit en weer aan: werkt meteen en wordt bewaard' } else { $uit += ('FOUT beweging: vinkje uit/aan werkt niet goed (uit {0}, aan {1})' -f $uitOk, $aanOk) }
+        # Het vinkje Kliplab vanzelf bijwerken: staat standaard aan, uit en weer aan wordt bewaard (de clip-hulp leest het daar).
+        $vStart = [bool]$chkVanzelf.Checked
+        $chkVanzelf.Checked = $false; Zet-VanzelfBijwerken $false
+        $vUit = ((Get-Content -Raw -LiteralPath $cfgPad | ConvertFrom-Json).VanzelfBijwerken -eq $false)
+        $chkVanzelf.Checked = $true; Zet-VanzelfBijwerken $true
+        $vAan = ((Get-Content -Raw -LiteralPath $cfgPad | ConvertFrom-Json).VanzelfBijwerken -eq $true)
+        if ($vStart -and $vUit -and $vAan -and $chkVanzelf.Visible -ne $null) { $uit += 'BIJWERKEN vinkje vanzelf bijwerken: staat aan, uit en weer aan wordt bewaard' } else { $uit += ('FOUT bijwerken: vinkje vanzelf bijwerken werkt niet goed (start {0}, uit {1}, aan {2})' -f $vStart, $vUit, $vAan) }
         # Terug naar de toestand van de test: vaste tijd, alles in het eindbeeld.
         $bw.Aan = $true; $bw.Stil = $true; $bw.TestTijd = 102.5; $script:hulpAan = $false
         Bw-AllesKlaar; Bw-Tik

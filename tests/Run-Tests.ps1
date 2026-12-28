@@ -1286,6 +1286,32 @@ $env:KLIPLAB_TESTROOT = $kroot
     Check ($us.Hoog -eq 1080 -and $us.Links -eq 0 -and $ub.Hoog -lt 600 -and [Math]::Abs($ub.Breed - $ub.Bw) -lt 3) "uitsnede van de webcam: een persoon vierkant, allebei in beeld breder ($($us.Hoog) en $($ub.Hoog) hoog)"
     $lh = Bepaal-Layout $oc 'heel'; $lw = Bepaal-Layout $oc 'webcam' $us
     Check ($lh.Gw -eq 1920 -and $lh.GameH -eq 608 -and $lh.HookY -lt $lh.GameY -and $lh.OnderY -gt $lh.GameY + $lh.GameH -and $lw.GameY -eq 1080 -and $lw.OnderY -lt 1450) 'indeling heel streambeeld (tekst boven en onder) en webcam groot'
+    "== Lege stoel: zit er niemand achter de webcam, dan alleen het spel in beeld"
+    $cfgWas = $cfg; $cfg = $null
+    $leeg = [pscustomobject]@{ clip = [pscustomobject]@{ gezicht = 0.0 }; momenten = @() }
+    $vol = [pscustomobject]@{ clip = [pscustomobject]@{ gezicht = 0.92 }; momenten = @() }
+    $even = [pscustomobject]@{ clip = [pscustomobject]@{ gezicht = 0.1 }; momenten = @([pscustomobject]@{ soort = 'reactie'; van = 3.0; tot = 5.0 }) }
+    Check ((Is-LegeWebcam $leeg $oc) -and -not (Is-LegeWebcam $vol $oc)) 'niemand in beeld: lege webcam; iemand in beeld: niet'
+    Check (-not (Is-LegeWebcam ([pscustomobject]@{ clip = [pscustomobject]@{ gezicht = 0.2 }; momenten = @() }) $oc) -and (Is-LegeWebcam ([pscustomobject]@{ clip = [pscustomobject]@{ gezicht = 0.14 }; momenten = @() }) $oc)) 'de grens ligt op 15% van de clip'
+    Check (-not (Is-LegeWebcam $even $oc)) 'kort in beeld met een reactie: de webcam blijft'
+    Check (-not (Is-LegeWebcam $null $oc) -and -not (Is-LegeWebcam ([pscustomobject]@{ clip = [pscustomobject]@{ } }) $oc) -and -not (Is-LegeWebcam $leeg $null)) 'niet naar het beeld kunnen kijken, of geen webcam: er verandert niets'
+    $cfg = [pscustomobject]@{ Opmaak = 'gesplitst' }
+    Check (-not (Is-LegeWebcam $leeg $oc)) 'zelf een vaste opmaak gekozen in de instellingen: Kliplab blijft daar af'
+    $cfg = [pscustomobject]@{ Opmaak = 'automatisch' }
+    Check (Is-LegeWebcam $leeg $oc) 'opmaak op automatisch: lege webcam wordt herkend'
+    $cfg = $cfgWas
+    $ls = Bepaal-Layout $null 'spel' $oc; $lg = Bepaal-Layout $oc
+    Check ($ls.Opmaak -eq 'spel' -and -not $ls.Cam -and $ls.Gx -eq $lg.Gx -and $ls.Gw -eq $lg.Gw -and $ls.GameH -eq $lg.GameH) 'alleen het spel: geen webcamvak, dezelfde uitsnede van het spel'
+    Check ($ls.GameY -eq [int]((1920 - $ls.GameH) / 2) -and $ls.HookY -ge 60 -and $ls.HookY -lt $ls.GameY -and $ls.OnderY -gt $ls.GameY -and $ls.OnderY -le 1400) "alleen het spel: spel in het midden, hooktekst erboven ($($ls.GameY), $($ls.HookY), $($ls.OnderY))"
+    $pl = Plan-Layout ([pscustomobject]@{ Opmaak = 'spel'; LegeCam = $oc; Uitsnede = $null }) $null
+    Check ($pl.Opmaak -eq 'spel' -and $pl.Gx -eq $lg.Gx) 'alleen het spel: het spelbeeld komt naast de (lege) webcam vandaan, niet uit het midden'
+    "== Filmisch: het gezicht wordt niet donker, een donker spel wordt lichter"
+    $fs = $ClipStijlen['filmisch']
+    Check (-not [string]$fs.Kleur -and [string]$fs.SpelKleur -match '^eq=' -and [string]$fs.SpelRand -match 'vignette' -and $fs.Ophelderen) 'filmisch: geen kleur over het hele beeld (dus niet over de webcam), wel over het spel'
+    Check (@('reactie', 'chaos', 'klassiek' | ? { (Spel-Kleur $ClipStijlen[$_] $false 1.0) -ne '' }).Count -eq 0) 'de andere stijlen: spelbeeld blijft zoals het was'
+    Check ((Licht-Gamma 90) -eq 1.0 -and (Licht-Gamma 80) -eq 1.0 -and (Licht-Gamma 5) -eq 1.0 -and (Licht-Gamma 70) -gt 1.1 -and (Licht-Gamma 70) -lt 1.3 -and (Licht-Gamma 40) -eq 1.3 -and (Licht-Gamma 78) -gt 1.0 -and (Licht-Gamma -1) -eq 1.0) "lichter maken: alleen als het spel donker is, hoogstens 1,3 (70 geeft $(Licht-Gamma 70))"
+    Check ((Spel-Kleur $fs $false 1.0) -eq 'eq=contrast=1.08:saturation=0.85,vignette=angle=PI/7' -and (Spel-Kleur $fs $false 1.21) -eq 'eq=contrast=1.08:saturation=0.85:gamma=1.21,vignette=angle=PI/7') 'filmisch spelbeeld: kleur, lichter als het donker is, zachte hoeken'
+    Check ((Spel-Kleur $fs $true 1.3) -eq 'eq=contrast=1.08:saturation=0.85') 'heel streambeeld (webcam zit erin): geen donkere hoeken en niet lichter'
     $wp = [pscustomobject]@{ Start = 9.0; Eind = 21.0; Teaser = @(17.0, 19.0); Knip = @() }
     $wb = [pscustomobject]@{ momenten = @([pscustomobject]@{ soort = 'reactie'; van = 17.0; tot = 19.0; x = 0.3; breedte = 0.3 }) }
     $wmo = Webcam-Momenten $wb $wp 2.0 14.0 $oc
@@ -1430,7 +1456,7 @@ if (-not $ffmpegCmd -or -not $ffprobeCmd -or -not $pyNumpy) {
     Check ($info -and [int]$info.versie -eq 2 -and ([int]$info.zoom -ge 1) -eq ($script:zoomVoorClip01 -and $info.opmaak -ne 'heel') -and (@($info.edits) -contains 'zoom') -eq ($script:zoomVoorClip01 -and $info.opmaak -ne 'heel') -and @($info.edits) -contains 'teaser' -and @($info.edits) -contains 'hooktekst') "info.json: wat er gedaan is ($(@($info.edits) -join ', '))"
     Check ($info -and $info.hooksoort -eq 'titel' -and $info.game -eq 'GTA 6') 'info.json: hooksoort en game (om later te leren wat werkt)'
     # Twee wijzigingen raakten dezelfde plek (webcam-opmaak en landkaart): allebei moeten erin blijven.
-    Check ($info -and $info.opmaak -in 'gesplitst', 'heel', 'webcam' -and $info.PSObject.Properties.Name -contains 'moment' -and $info.PSObject.Properties.Name -contains 'beeld' -and $info.PSObject.Properties.Name -contains 'kaart' -and [int]$info.menuCheck -ge 1) "info.json: opmaak ($($info.opmaak)) en kaartcontrole staan er allebei in"
+    Check ($info -and $info.opmaak -in 'gesplitst', 'heel', 'webcam', 'spel' -and $info.PSObject.Properties.Name -contains 'moment' -and $info.PSObject.Properties.Name -contains 'beeld' -and $info.PSObject.Properties.Name -contains 'kaart' -and [int]$info.menuCheck -ge 1) "info.json: opmaak ($($info.opmaak)) en kaartcontrole staan er allebei in"
     # Twitch: wanneer gebeurde het stuk in echte tijd? Opname begon 2026-12-01 20:00:00, de clip zit op 100 s in de opname.
     $twBegin = [datetime]::new(2026, 12, 1, 20, 0, 0, [DateTimeKind]::Local).ToUniversalTime().AddSeconds(100)
     $twVan = $null; $twTot = $null
@@ -1980,6 +2006,30 @@ Check ((Is-UpdateTijd $nuU.AddHours(-6) $false $nuU) -and -not (Is-UpdateTijd $n
 Check ((Get-UpdateRegel $u '1.6.0') -match '1\.6\.0.*1\.7\.2.*Nieuwe versie zoeken' -and (Get-UpdateRegel $null '1.6.0') -eq '') 'regel over de nieuwe versie (en geen regel als je bij bent)'
 $nuM = [datetime]'2026-12-24 12:00'
 Check ((Moet-UpdateMelden $u '' $nuM) -and (Moet-UpdateMelden $u '1.7.1;2026-12-24' $nuM) -and -not (Moet-UpdateMelden $u '1.7.2;2026-12-22' $nuM) -and (Moet-UpdateMelden $u '1.7.2;2026-12-21' $nuM) -and -not (Moet-UpdateMelden $null '' $nuM)) 'clip-hulp meldt een nieuwe versie een keer, en na 3 dagen weer'
+"== Kliplab: vanzelf bijwerken (alleen als je er geen last van hebt)"
+function Toestand([string[]]$aan) { $t = [ordered]@{ Aan = $true; Venster = $false; Obs = $false; Opname = $false; Live = $false; Posten = $false; Maken = $false }; foreach ($a in $aan) { $t[$a] = -not $t[$a] }; return [pscustomobject]$t }
+Check ((Mag-VanzelfBijwerken (Toestand @())) -eq '') 'niets aan de hand: bijwerken mag'
+Check ((Mag-VanzelfBijwerken (Toestand 'Aan')) -match 'staat uit') 'vinkje uit: niet vanzelf bijwerken'
+Check ((Mag-VanzelfBijwerken (Toestand 'Live')) -match 'live' -and (Mag-VanzelfBijwerken (Toestand 'Opname')) -match 'opname' -and (Mag-VanzelfBijwerken (Toestand 'Obs')) -match 'OBS') 'nooit tijdens een stream of opname, of met OBS open'
+Check ((Mag-VanzelfBijwerken (Toestand 'Posten')) -match 'posten' -and (Mag-VanzelfBijwerken (Toestand 'Maken')) -match 'clip' -and (Mag-VanzelfBijwerken (Toestand 'Venster')) -match 'venster') 'nooit terwijl er gepost of een clip gemaakt wordt, of met het venster open'
+Check ((Mag-VanzelfBijwerken (Toestand 'Venster', 'Live')) -match 'live') 'meer redenen tegelijk: de stream wordt genoemd'
+$nuV = [datetime]'2026-12-28 21:00'
+$stV = Lees-VanzelfStand (Maak-VanzelfStand '1.7.2' 2 $nuV)
+Check ($stV.Versie -eq '1.7.2' -and $stV.Pogingen -eq 2 -and $stV.Wanneer -eq $nuV -and -not $stV.Klaar -and (Lees-VanzelfStand (Maak-VanzelfStand '1.7.2' 1 $nuV $true)).Klaar) 'wat er over vanzelf bijwerken bewaard is: schrijven en teruglezen'
+$stL = Lees-VanzelfStand 'rommel'; $stN = Lees-VanzelfStand ''
+Check ($stL.Versie -eq '' -and $stL.Pogingen -eq 0 -and $stN.Versie -eq '' -and -not $stN.Klaar) 'leeg of kapot bestand: geen fout'
+Check ((Moet-VanzelfProberen $u '' $nuV) -and (Moet-VanzelfProberen $u (Maak-VanzelfStand '1.7.1' 3 $nuV) $nuV) -and -not (Moet-VanzelfProberen $null '' $nuV)) 'nieuwe versie: meteen proberen (ook als de vorige versie 3 keer mislukte)'
+Check (-not (Moet-VanzelfProberen $u (Maak-VanzelfStand '1.7.2' 1 $nuV.AddHours(-2)) $nuV) -and (Moet-VanzelfProberen $u (Maak-VanzelfStand '1.7.2' 1 $nuV.AddHours(-7)) $nuV)) 'mislukt: pas na 6 uur weer'
+Check (-not (Moet-VanzelfProberen $u (Maak-VanzelfStand '1.7.2' 3 $nuV.AddDays(-5)) $nuV) -and $VanzelfMaxPogingen -eq 3) 'na 3 pogingen stopt het (dan komt de gewone melding)'
+Check ((Is-NetBijgewerkt (Maak-VanzelfStand '1.7.2' 1 $nuV) '1.7.2') -and -not (Is-NetBijgewerkt (Maak-VanzelfStand '1.7.2' 1 $nuV $true) '1.7.2') -and -not (Is-NetBijgewerkt (Maak-VanzelfStand '1.7.2' 1 $nuV) '1.6.0') -and -not (Is-NetBijgewerkt '' '1.7.2') -and -not (Is-NetBijgewerkt (Maak-VanzelfStand '1.7.2' 1 $nuV) '')) 'melding "bijgewerkt": een keer, en alleen als de nieuwe versie er echt staat'
+Check (($StilleInstallatie -contains '/VERYSILENT') -and ($StilleInstallatie -contains '/SUPPRESSMSGBOXES') -and ($StilleInstallatie -contains '/NORESTART') -and ($StilleInstallatie -contains '/SP-')) 'de installatie loopt zonder vensters en start de pc niet opnieuw op'
+$issV = [IO.File]::ReadAllText((Join-Path $repo 'Kliplab/installer/Kliplab.iss'))
+Check ($issV -match 'postinstall[^\r\n]*skipifsilent' -and $issV -notmatch '(?m)^AppMutex') 'installer: na stil bijwerken opent er geen venster, en hij weigert niet omdat de clip-hulp draait'
+$chV = [IO.File]::ReadAllText((Join-Path $repo 'Kliplab/app/clip-hulp.ps1'))
+$wvV = [regex]::Match($chV, '(?s)function Werk-VanzelfBij.*?\r?\n\}').Value
+Check ($wvV -and $wvV.IndexOf('Mag-VanzelfBijwerken') -lt $wvV.IndexOf('Download-KliplabUpdate') -and $wvV.IndexOf('Download-KliplabUpdate') -lt $wvV.LastIndexOf('Mag-VanzelfBijwerken') -and $wvV.LastIndexOf('Mag-VanzelfBijwerken') -lt $wvV.IndexOf('Start-StilleInstallatie')) 'clip-hulp: kijkt voor het downloaden en nog een keer vlak voor de installatie of het mag; alleen de gecontroleerde download wordt gestart'
+$saV = [IO.File]::ReadAllText((Join-Path $repo 'Kliplab/app/Stream-app.ps1'))
+Check ($saV -match 'VanzelfBijwerken\s*=\s*\$true' -and $saV -match 'chkVanzelf') 'instellingen: vanzelf bijwerken staat standaard aan en heeft een vinkje'
 Check ((Lees-KliplabVersie (Join-Path (Join-Path $repo 'Kliplab') 'app')) -eq ([IO.File]::ReadAllText((Join-Path (Join-Path $repo 'Kliplab') 'versie.txt')).Trim())) 'clip-hulp leest de eigen versie'
 $script:UpdateRegel = Get-UpdateRegel $u '1.6.0'
 Check (@((Get-Checks @()) -match '1\.7\.2 staat klaar').Count -eq 1) 'Controle van de wachtrij zegt dat je Kliplab verouderd is'

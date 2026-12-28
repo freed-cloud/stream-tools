@@ -2,19 +2,27 @@
 
 **Installeren:** download `Kliplab-Setup.exe` hieronder en dubbelklik. Geen beheerdersrechten nodig. Een eerdere versie van Kliplab wordt netjes bijgewerkt; je instellingen en koppelingen blijven staan.
 
-**Nieuw na 1.30.0: TikTok-lijst en Instagram-weergaven**
+**Nieuw na 1.31.0: TikTok-lijst en Instagram-weergaven**
 - *Geen toestemming voor je Instagram-weergaven?* Dat stond alleen in het logboek. Nu staat het op *Overzicht*, bij *Controle van de wachtrij*, op de TikTok-kaart en een keer op je telefoon, met wat je moet doen.
 - *Niet afgemaakt in TikTok:* een clip die je naar je TikTok-inbox stuurde en niet afmaakte, verdween uit de lijst. Na een week staat hij er weer, met uitleg. Staat hij toch al op TikTok, dan stuurt Kliplab hem niet nog een keer.
 - *Inbox vol?* Heb je clips net afgemaakt in de TikTok-app, dan ziet Kliplab dat nu meteen. Eerst kon dat een uur duren.
 - *Wisselen van kanaal* kan niet meer tijdens het versturen naar TikTok. De clip werd anders bij het verkeerde kanaal afgevinkt.
 - *Verhaal op Instagram:* lukt plaatsen niet, dan staat de reden ook op Overzicht. Is een eigen foto niet te lezen, dan neemt Kliplab de volgende.
 
-**Ook nieuw na 1.30.0: een kapotte clip houdt de rest niet meer tegen**
+**Ook nieuw na 1.31.0: een kapotte clip houdt de rest niet meer tegen**
 - *Een beschadigde clip* (bijvoorbeeld omdat OBS of de pc uitviel) stopte het maken van alle clips, voorgoed. Nu gaan de andere clips gewoon door en probeert Kliplab de kapotte later nog eens.
 - *Volle schijf of iets anders mis?* Dan probeert Kliplab het vanzelf opnieuw, ook bij hele opnames. Eerst gaf hij na een mislukte poging op tot je hem opnieuw startte.
 - *Je ziet wat er misgaat:* op Overzicht bij *Waar staat het systeem?*, bij *Controle van de wachtrij* en een keer op je telefoon (als meldingen aan staan). Ook als er uit een stream geen clips komen omdat je microfoon niet te horen was.
 
-**Nieuw in 1.30.0: je best bekeken clips met één klik naar TikTok**
+**Nieuw in 1.31.0: geen lege stoel meer, lichtere clips en Kliplab werkt zichzelf bij**
+- *Geen lege stoel:* zit er in een clip niemand achter de webcam, dan krijgt de clip geen apart webcamvak meer. Je ziet alleen het spel, met de tekst erboven. Kliplab kijkt daarvoor naar het hele stuk; ben je maar even weg, dan blijft de webcam gewoon staan.
+- *Filmisch maakt je gezicht niet meer donker:* de stijl Filmisch (Arma Reforger en andere rustige games) legde zijn kleur en donkere hoeken over het hele beeld, ook over de webcam. Dat gebeurt nu alleen nog op het spel, en zachter.
+- *Donker spel wordt lichter:* is het spelbeeld in een Filmisch-clip donker (nacht, binnen), dan maakt Kliplab het lichter zodat je op een telefoon ziet wat er gebeurt. In het logboek staat dan dat het gedaan is.
+- *Kliplab werkt zichzelf bij:* staat er een nieuwe versie klaar, dan installeert Kliplab die zelf, zonder vensters. Nooit terwijl je live bent, er een opname loopt of OBS open staat, nooit terwijl er gepost of een clip gemaakt wordt, en niet als het Kliplab-venster open staat (dan vraagt het venster het, zoals altijd). Daarna krijg je een melding op je telefoon dat het gelukt is.
+- *Uitzetten kan:* *Instellingen > Deze pc > Kliplab vanzelf bijwerken*. Lukt het 3 keer niet, dan krijg je de gewone melding dat er een nieuwe versie klaarstaat.
+- *Deze ene keer nog zelf:* vanzelf bijwerken werkt vanaf 1.31. Deze versie installeer je dus nog met de hand. Werkt zonder Claude.
+
+**Ook in 1.30.0: je best bekeken clips met één klik naar TikTok**
 - *Beste clip voor TikTok:* op *Overzicht* staat de clip die het op Instagram of YouTube het best doet en nog niet op TikTok staat, met de weergaven erbij. Klik op *Naar TikTok* en Kliplab stuurt de video naar je TikTok-inbox. Daarna staat de volgende clip klaar. Past een clip niet, dan klik je op *Overslaan*.
 - *Afmaken in de TikTok-app:* je krijgt een melding van TikTok. Tik erop, plak de tekst en post. Die laatste stap in de TikTok-app moet van TikTok. Staan *Meldingen op je telefoon* aan, dan stuurt Kliplab de tekst mee; op Android zit er een knop *Tekst kopiëren* bij.
 - *Vanzelf afgevinkt:* heb je de clip in TikTok gepost, dan ziet Kliplab dat en vinkt hij hem af.

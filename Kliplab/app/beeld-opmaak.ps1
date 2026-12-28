@@ -4,6 +4,7 @@
 #   gesplitst : webcam boven, spel eronder (zoals Kliplab het altijd deed)
 #   heel      : het hele streambeeld (16:9) in het midden, met een vervaagde achtergrond
 #   webcam    : de webcam groot, een kleiner stuk spel eronder (voor gesprekken en momenten met jullie samen)
+#   spel      : alleen het spel, zonder webcamvak. Kiest Kliplab zelf als er niemand achter de webcam zit.
 #
 # In elke opmaak kan de webcam even het beeld overnemen (een webcam-moment, gevonden door beeld.py): hij groeit
 # vloeiend naar 1080 breed, gericht op wie er iets doet, het spel schuift naar beneden, en daarna weer terug.
@@ -55,6 +56,17 @@ function Moment-Soort($beeld, [bool]$gesprek) {
     if ($mo.Count) { return 'reactie' }
     if ([double]$beeld.clip.spel -ge 8) { return 'actie' }
     return 'gewoon'
+}
+
+# Zit er (bijna) niemand achter de webcam? Dan krijgt de webcam geen eigen vak: een lege stoel groot in beeld zegt
+# niets. Het spel krijgt die ruimte (opmaak 'spel'). Alleen als Kliplab naar het beeld kon kijken en er ook geen
+# webcam-moment is; kies je zelf een vaste opmaak (instellingen.json, Opmaak), dan blijft die.
+$LegeWebcamGrens = 0.15      # in minder dan 15% van de clip is er een gezicht te zien
+function Is-LegeWebcam($beeld, $cam) {
+    if (-not $cam -or -not $beeld -or -not $beeld.clip -or $null -eq $beeld.clip.gezicht) { return $false }
+    if ($Opmaken -contains (Uit-Cfg 'Opmaak' 'automatisch').Trim().ToLower()) { return $false }
+    if (@(@($beeld.momenten) | Where-Object { $_ }).Count) { return $false }
+    return ([double]$beeld.clip.gezicht -lt $LegeWebcamGrens)
 }
 
 # ---------- kiezen ----------
