@@ -1347,7 +1347,15 @@ $env:KLIPLAB_TESTROOT = $kroot
     $sfC = Spel-Filter 70 1180 $z 1.3 3
     Check ($sfC -match '0\.3\*clip' -and $sfC -notmatch 'sin\(|cos\(' -and $sfC.EndsWith('[game]')) 'chaos: zoom 1,3x glijdend, zonder schok'
     Check ($ClipStijlen['chaos'].CamZoom -and $ClipStijlen['chaos'].Schok -eq 0) 'chaos: met webcam zoomt de webcam in op de reactie'
-    Check ((Kies-SpraakModel '') -eq 'large-v3-turbo' -and (Kies-SpraakModel 'small') -eq 'large-v3-turbo' -and (Kies-SpraakModel 'snel') -eq 'small' -and (Kies-SpraakModel 'Medium') -eq 'medium') 'ondertitels: standaard het grote spraakmodel (ook als er nog small in de instellingen staat); snel = het kleine'
+    Check ((Kies-SpraakModel '') -eq 'large-v3' -and (Kies-SpraakModel 'small') -eq 'large-v3' -and (Kies-SpraakModel 'turbo') -eq 'large-v3-turbo' -and (Kies-SpraakModel 'snel') -eq 'small' -and (Kies-SpraakModel 'Medium') -eq 'medium') 'ondertitels: standaard het grote spraakmodel (ook als er nog small in de instellingen staat); snel = het kleine'
+    $nl1 = Ondertitel-Namen ' Tadek, wiepwap,Tarek = Tadek; nick zo = Nixo, = ,x=' 'Sam & Lisa en Henk'
+    Check (($nl1.Namen -join '|') -ceq 'Tadek|wiepwap|Nixo|Sam|Lisa|Henk' -and ($nl1.Verbeter -join '|') -ceq 'Tarek=Tadek|nick zo=Nixo') "namenlijst: namen en vervangingen ($($nl1.Namen -join '|') / $($nl1.Verbeter -join '|'))"
+    $nl0 = Ondertitel-Namen '' ''
+    Check ($nl0.Namen.Count -eq 0 -and $nl0.Verbeter.Count -eq 0 -and (Whisper-Woorden $nl0 '' @()) -eq '') 'lege namenlijst: niets meegeven'
+    $wwT = Whisper-Woorden $nl1 'kanaalx' @('Arma Reforger')
+    Check ($wwT -match '^Tadek, wiepwap' -and $wwT -match 'kanaalx, Arma Reforger, base, supplies' -and $wwT -notmatch 'Vice City') "woorden vooraf voor het spraakmodel: namen eerst, dan de game ($wwT)"
+    $tb = Titel-Bekend $nl1 'kanaalx' @('Arma Reforger')
+    Check ($tb['tadek'] -and $tb['reforger'] -and $tb['base'] -and -not $tb['tarek']) 'bekende namen voor titels'
     Check ((Is-Clou ([pscustomobject]@{ piek = 5.0; piekkracht = 1.2 })) -and -not (Is-Clou ([pscustomobject]@{ piek = 5.0; piekkracht = 0.2 })) -and -not (Is-Clou ([pscustomobject]@{ piek = $null })) -and (Is-Clou ([pscustomobject]@{ piek = 5.0 }))) 'echte clou: alleen als het hoogtepunt duidelijk uitsteekt (oudere viraal.py zonder piekkracht: zoals vroeger)'
     Check ((Spel-Filter 70 1180 $z 0.0 0) -eq '[c]crop=1180:1080:70:0,scale=1080:988[game]') 'filmisch: geen zoom'
     Check ((Game-Stijl 'GTA 6' $true) -eq 'chaos' -and (Game-Stijl 'Arma Reforger' $true) -eq 'filmisch' -and (Game-Stijl '' $true) -eq 'reactie' -and (Game-Stijl '' $false) -eq 'chaos') 'stijl per game (GTA chaos, Arma filmisch, onbekend met webcam reactie)'
@@ -2867,6 +2875,11 @@ function Ct-Bron($w) { return (Kliplab-ClipTitel -Woorden $w -Kern @() -Game 'Ar
 foreach ($z in 'Het is een ultra hardcore server en', 'Die tank rijdt achter de...', 'We rennen snel weg omdat', 'Hij schiet gewoon door het') { Check ((Ct-Bron @(Ct-Woorden $z 0)) -eq 'soort') "halve zin is geen titel: $z" }
 foreach ($z in 'Die hond gaat helemaal tegen je', 'Beetje net zoals...', 'Close the - raise the gate!', 'We hebben een lekker knock -out.', 'Echt, ik neuk jou niet!') { Check ((Ct-Bron @(Ct-Woorden $z 0)) -eq 'soort') "niet af, dus geen titel: $z" }
 foreach ($z in 'Het is een ultra hardcore server.', 'Gaan we schieten of?', 'Ik ben alweer dood man.', 'Kijk uit achter je!', 'Wat een mooie knock-out!', 'Dan moet je erachter door.') { Check ((Ct-Bron @(Ct-Woorden $z 0)) -eq 'citaat') "hele zin mag wel: $z" }
+# Een naam die niet in de namenlijst staat is vaak verkeerd verstaan (27 december: Tarek).
+Check ((Ct-Bron @(Ct-Woorden 'Ja, wat denk je dat die denkt, Tarek?' 0)) -eq 'soort') 'onbekende naam: geen titel'
+$script:TitelBekend = @{ tarek = $true }
+Check ((Ct-Bron @(Ct-Woorden 'Ja, wat denk je dat die denkt, Tarek?' 0)) -eq 'citaat') 'naam uit de namenlijst mag wel in de titel'
+$script:TitelBekend = @{}
 # Zoals maak-staand.ps1 het doet: de woorden uit viraal.py, met de clip van 10 tot 20 seconden.
 $cwAlle = @(Ct-Woorden 'Kom snel naar die grote brug' 9.4) + @(Ct-Woorden 'Daar rijdt een tank.' 13) + @(Ct-Woorden 'Niemand heeft nog kogels.' 16) + @(Ct-Woorden 'Straks gaan we allemaal kapot hier' 19.2)
 $cw = Clip-Woorden $cwAlle 10.0 20.0 2.0

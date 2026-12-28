@@ -2,7 +2,14 @@
 
 **Installeren:** download `Kliplab-Setup.exe` hieronder en dubbelklik. Geen beheerdersrechten nodig. Een eerdere versie van Kliplab wordt netjes bijgewerkt; je instellingen en koppelingen blijven staan.
 
-**Nieuw in 1.31.0: geen lege stoel meer, lichtere clips en Kliplab werkt zichzelf bij**
+**Nieuw in 1.33.0: ondertitels en namen die kloppen**
+- *Je eigen namenlijst:* bij *Instellingen > Namen in ondertitels* typ je medespelers, kijkers en bijnamen, met een komma ertussen. Kliplab schrijft ze zoals jij ze typt. Verstaat het iets steeds verkeerd, zet dan "fout = goed" in de lijst, zoals "Tarek = Tadek".
+- *Beter verstaan:* Kliplab gebruikt nu het grootste spraakmodel. Dat verstaat Nederlands met spelgeluid erdoor beter. Clips maken duurt daardoor langer, en de eerste keer haalt Kliplab eenmalig ongeveer 3 GB op. Lukt dat niet op je pc, dan gebruikt het vanzelf het vorige model.
+- *Namen ook na 30 seconden:* Kliplab gaf je kanaal en games alleen mee voor de eerste 30 seconden geluid. Nu voor het hele stuk.
+- *Liever niets dan onzin:* een zin die Kliplab zelf niet goed verstond, komt niet meer in beeld. In het logboek staat hoeveel zinnen dat waren.
+- *Titels:* een zin met een naam die Kliplab niet kent, wordt geen titel meer. Werkt zonder Claude.
+
+**Ook in 1.31.0: geen lege stoel meer, lichtere clips en Kliplab werkt zichzelf bij**
 - *Geen lege stoel:* zit er in een clip niemand achter de webcam, dan krijgt de clip geen apart webcamvak meer. Je ziet alleen het spel, met de tekst erboven. Kliplab kijkt daarvoor naar het hele stuk; ben je maar even weg, dan blijft de webcam gewoon staan.
 - *Filmisch maakt je gezicht niet meer donker:* de stijl Filmisch (Arma Reforger en andere rustige games) legde zijn kleur en donkere hoeken over het hele beeld, ook over de webcam. Dat gebeurt nu alleen nog op het spel, en zachter.
 - *Donker spel wordt lichter:* is het spelbeeld in een Filmisch-clip donker (nacht, binnen), dan maakt Kliplab het lichter zodat je op een telefoon ziet wat er gebeurt. In het logboek staat dan dat het gedaan is.

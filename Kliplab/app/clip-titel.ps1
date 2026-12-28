@@ -41,6 +41,19 @@ function ClipTitel-Sleutel([string]$titel) {
 }
 function ClipTitel-Vorm([string]$w) { return ((([string]$w).ToLower()) -replace '[^\p{L}\p{Nd}*]', '') }
 
+# Namen en woorden die de streamer kent (maak-staand.ps1 vult dit: de namenlijst, het kanaal en de games).
+$script:TitelBekend = @{}
+# Staat er midden in de zin een naam die niet in die lijst staat? Zo'n naam is vaak verkeerd verstaan (27 december:
+# "Ja, wat denk je dat die denkt, Tarek?" stond als titel bij een clip; andere spraakmodellen hoorden daar "Tadik" of "dadelijk").
+function ClipTitel-OnbekendeNaam($ruw) {
+    $ruw = @($ruw)
+    for ($i = 1; $i -lt $ruw.Count; $i++) {
+        $w = ([string]$ruw[$i]) -replace '^\P{L}+', ''
+        if ($w -cmatch '^\p{Lu}\p{L}*\p{Ll}' -and -not $script:TitelBekend.ContainsKey((ClipTitel-Vorm $w))) { return $true }
+    }
+    return $false
+}
+
 # Titels per soort moment. {game} wordt de game; staat er geen game, dan worden die titels overgeslagen.
 # Alleen beloftes die bij die soort echt kloppen (bij "dood met reactie" gaat er echt iets mis).
 $script:TitelSjablonen = [ordered]@{
@@ -177,6 +190,7 @@ function ClipTitel-Citaten($woorden, $kern) {
         $ps = @($zin | Where-Object { $_.PSObject.Properties.Name -contains 'p' -and $null -ne $_.p } | ForEach-Object { [double]$_.p })
         $zeker = 1.0; if ($ps.Count) { $zeker = ($ps | Measure-Object -Average).Average }
         if ($zeker -lt 0.55) { continue }
+        if (ClipTitel-OnbekendeNaam $ruw) { continue }
         $inhoud = @($vormen | Where-Object { $script:TitelVul -notcontains $_ -and $_.Length -ge 2 } | Select-Object -Unique)
         $sterk = @($vormen | Where-Object { $script:TitelSterk -contains $_ -or $kl -contains $_ })
         $uitroep = $tekst -match '!$'; $vraag = $tekst -match '\?$'
