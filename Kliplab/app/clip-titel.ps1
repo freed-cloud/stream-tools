@@ -49,7 +49,11 @@ function ClipTitel-OnbekendeNaam($ruw) {
     $ruw = @($ruw)
     for ($i = 1; $i -lt $ruw.Count; $i++) {
         $w = ([string]$ruw[$i]) -replace '^\P{L}+', ''
-        if ($w -cmatch '^\p{Lu}\p{L}*\p{Ll}' -and -not $script:TitelBekend.ContainsKey((ClipTitel-Vorm $w))) { return $true }
+        if ($w -cnotmatch '^\p{Lu}\p{L}*\p{Ll}') { continue }
+        $v = ClipTitel-Vorm $w
+        # Een uitroep ("Wat Help!") is geen naam.
+        if ($script:TitelBekend.ContainsKey($v) -or $script:TitelSterk -contains $v -or $script:TitelVul -contains $v) { continue }
+        return $true
     }
     return $false
 }

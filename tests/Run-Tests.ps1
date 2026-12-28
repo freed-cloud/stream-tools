@@ -2877,6 +2877,7 @@ foreach ($z in 'Die hond gaat helemaal tegen je', 'Beetje net zoals...', 'Close 
 foreach ($z in 'Het is een ultra hardcore server.', 'Gaan we schieten of?', 'Ik ben alweer dood man.', 'Kijk uit achter je!', 'Wat een mooie knock-out!', 'Dan moet je erachter door.') { Check ((Ct-Bron @(Ct-Woorden $z 0)) -eq 'citaat') "hele zin mag wel: $z" }
 # Een naam die niet in de namenlijst staat is vaak verkeerd verstaan (27 december: Tarek).
 Check ((Ct-Bron @(Ct-Woorden 'Ja, wat denk je dat die denkt, Tarek?' 0)) -eq 'soort') 'onbekende naam: geen titel'
+Check ((Ct-Bron @(Ct-Woorden 'Wat Help!' 0)) -eq 'citaat') 'uitroep met een hoofdletter is geen onbekende naam'
 $script:TitelBekend = @{ tarek = $true }
 Check ((Ct-Bron @(Ct-Woorden 'Ja, wat denk je dat die denkt, Tarek?' 0)) -eq 'citaat') 'naam uit de namenlijst mag wel in de titel'
 $script:TitelBekend = @{}
