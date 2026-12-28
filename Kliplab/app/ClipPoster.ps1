@@ -1453,6 +1453,8 @@ function Get-Checks($all) {
     if (-not (Test-Path -LiteralPath $SocialsDir)) { $msgs.Add(('De map met clips bestaat niet: {0}. Kliplab ziet daardoor geen clips. Kies de goede map bij Instellingen > Mappen en programma''s.' -f $SocialsDir)) }
     # Een oudere Kliplab kan verklaren waarom een clip niet doet wat je verwacht (gezet door Stream-app.ps1).
     if ([string]$script:UpdateRegel) { $msgs.Add([string]$script:UpdateRegel) }
+    # Waar de clip-hulp op vastloopt (ook gezet door Stream-app.ps1, zie storingen.ps1).
+    foreach ($r in @($script:StoringRegels | Where-Object { $_ })) { $msgs.Add([string]$r) }
     $stil = Get-Stilstand $all @(Get-Queue $all)
     if ($stil -and $stil.Soort -notin 'keuren', 'nakijken') { $msgs.Add($stil.Tekst) }
     $kw = Get-KeurWacht $all

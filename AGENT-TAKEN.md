@@ -92,9 +92,14 @@ Nagekeken op de pc (21 december, alleen gelezen): 237 staande clips in `Clips vo
 - [ ] Nakijken met een echt Instagram-account: het nakijken van een vorige poging is alleen getest met een nep-server.
 - [x] Eerst testen op Instagram (1.28.0): een lege cijferlijst van Instagram telde als 0 weergaven, en na het koppelen van een ander account werd elke geteste clip voorgoed afgekeurd ("de Reel staat niet meer op Instagram"). Nu wacht Kliplab, zegt wat er is, en gaat de clip na 7 dagen gewoon door.
 - [x] Twee clips van hetzelfde moment: haalde de ene de test op Instagram niet, dan telde hij niet meer mee en ging de andere alsnog online, naast de eerste. Nu houdt een clip die op Instagram staat het moment bezet.
-- [ ] Freddy: Kliplab 1.28.0 is op 27 december om 20:25 uitgebracht zonder pull request 83. De eerste uitslagen komen op zijn vroegst op 30 december. Voeg #83 voor die tijd samen en breng een nieuwe versie uit.
+- [ ] Freddy: #83 is op 28 december samengevoegd, maar zit nog niet in een uitgebrachte versie (1.28.0 is van 27 december). De eerste uitslagen komen op zijn vroegst op 30 december. Breng voor die tijd een nieuwe versie uit.
 - [ ] Freddy: keur je een clip goed die de test op Instagram al niet haalde, dan gaat hij toch niet vanzelf naar YouTube (met de hand kan wel). Zo laten, of telt jouw goedkeuring dan zwaarder?
 - [ ] Nakijken na de eerste week testen: oude Reels tellen mee met al hun weergaven, nieuwe met die van 3 dagen. De lat kan in het begin dus te hoog liggen, en dan gaat er weinig naar YouTube. Schuift vanzelf bij na 20 nieuwe Reels.
+- [x] Een kapotte clip (OBS of de pc viel uit) stopte het maken van alle clips voorgoed: na 3 mislukte pogingen pauzeerde Kliplab tot je zelf `staand-mislukt.txt` weggooide. Dat stond alleen in het logboek. Nu gaat de rest door, en een echte storing (3 verschillende clips) wordt elk uur opnieuw geprobeerd.
+- [x] Mislukte het geluid halen, momenten zoeken of knippen bij een opname, dan probeerde de clip-hulp het pas na een herstart opnieuw. Nu na 10 minuten, een uur en daarna elke 6 uur.
+- [x] Waar het op vastloopt staat nu op Overzicht, bij Controle van de wachtrij en een keer op de telefoon (`Hulp\storingen.json`, zie `storingen.ps1`).
+- [ ] Freddy: staat er op de pc nu een `staand-mislukt.txt` met 3 erin (Video's\Kliplab, map Hulp)? Dan maakt Kliplab op dit moment geen clips. Vanuit de cloud niet na te kijken.
+- [ ] Mislukt *Opnieuw maken* van een clip, dan blijft de oude staan en staat dat alleen in het logboek. Ook bij de clip zelf laten zien.
 
 ## 3. Afwerking
 

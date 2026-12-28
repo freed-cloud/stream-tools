@@ -220,6 +220,17 @@ else { $script:klikFouten.Add('Nieuwe versie staat niet (goed) bovenin: "' + $we
 Toon-Update $null
 if ($werk.Text -match 'Bijwerken' -or $script:UpdateRegel) { $script:klikFouten.Add('De regel over een nieuwe versie blijft staan terwijl je bij bent') }
 
+# Loopt het maken van clips vast, dan staat dat op Overzicht (en niet alleen in het logboek). Daarna weer weg.
+New-Item -ItemType Directory -Force -Path $hulp | Out-Null
+Storing-Zet $hulp 'clip:kliktest' 'Van Kliplab 2026-12-26 20-00-00 komt geen staande clip: het bestand is niet te lezen, waarschijnlijk is het beschadigd. De andere clips gaan gewoon door. Speelt het bestand in de map F9-clips niet af, dan mag je het weggooien.'
+Ververs-Start; [System.Windows.Forms.Application]::DoEvents()
+$raster.ScrollControlIntoView($kStatus); [System.Windows.Forms.Application]::DoEvents()
+Bewaar-Scherm 'kliplab-storing'
+if ($lblStatus.Text -match 'Let op: Van Kliplab 2026-12-26' -and $lblStatus.Text -notmatch 'Alles is bij' -and @($script:StoringRegels).Count -eq 1) { $script:klikRegels.Add('STORING ok op Overzicht: ' + $lblStatus.Text) }
+else { $script:klikFouten.Add('Een storing staat niet op Overzicht: "' + $lblStatus.Text + '"') }
+Storing-Weg $hulp 'clip:kliktest'; Ververs-Start
+if ($lblStatus.Text -match 'Let op: Van' -or @($script:StoringRegels).Count) { $script:klikFouten.Add('Een opgeloste storing blijft op Overzicht staan') }
+
 # Clips: eerst een clip kiezen, dan doen de knoppen echt iets.
 $volgorde = @('Overzicht', 'Clips', 'Posten', 'Viraal', 'Instellingen', 'Opslag', 'Logboek', 'Aan de slag')
 foreach ($pagina in $volgorde) {

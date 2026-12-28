@@ -8,6 +8,11 @@
 - *Twee clips van hetzelfde moment:* haalt de ene de test niet, dan zet Kliplab de andere niet alsnog online. Hij staat bij *Overgeslagen* met de reden; zelf goedkeuren kan altijd.
 - *Keuren:* Kliplab begrijpt nu ook "slowmo weg", "eerste 5 seconden eraf", "laatste stuk mag weg" en "snellere start".
 
+**Ook nieuw na 1.28.0: een kapotte clip houdt de rest niet meer tegen**
+- *Een beschadigde clip* (bijvoorbeeld omdat OBS of de pc uitviel) stopte het maken van alle clips, voorgoed. Nu gaan de andere clips gewoon door en probeert Kliplab de kapotte later nog eens.
+- *Volle schijf of iets anders mis?* Dan probeert Kliplab het vanzelf opnieuw, ook bij hele opnames. Eerst gaf hij na een mislukte poging op tot je hem opnieuw startte.
+- *Je ziet wat er misgaat:* op Overzicht bij *Waar staat het systeem?*, bij *Controle van de wachtrij* en een keer op je telefoon (als meldingen aan staan). Ook als er uit een stream geen clips komen omdat je microfoon niet te horen was.
+
 **Nieuw in 1.28.0: eerst testen, dan pas posten**
 - *Nieuwe clips gaan eerst alleen naar Instagram.* Na 3 dagen telt Kliplab de weergaven en vergelijkt ze met je laatste 20 Reels. Hoort een clip bij het beste derde deel, dan gaat hij ook naar YouTube en komt hij in de lijst voor TikTok. De rest gaat niet vanzelf verder; met de hand posten kan altijd.
 - *Je ziet hoe het ervoor staat:* bij *Clips* staat per clip of de test loopt, geslaagd is of te weinig weergaven kreeg, met de aantallen erbij.

@@ -30,6 +30,7 @@ $app     = $PSScriptRoot                                           # programmabe
 . (Join-Path $app 'onderdelen.ps1')                                # standaardmappen, ffmpeg en Python zoeken
 . (Join-Path $app 'kliplab-namen.ps1')                             # alles heet Kliplab (clips, gegevens, taak)
 . (Join-Path $app 'bijwerken.ps1')                                 # nieuwe versie zoeken en veilig installeren
+. (Join-Path $app 'storingen.ps1')                                 # waar de clip-hulp op vastloopt
 . (Join-Path $app 'game-herkenning.ps1')                           # game per stream (clips zonder game)
 
 # ---------- instellingen (per gebruiker, in %APPDATA%\Kliplab) ----------
@@ -359,17 +360,22 @@ $script:zoekerBezig = $false
 
 function Status-Tekst {
     $regels = @()
+    # Waar de clip-hulp op vastloopt. Ook voor Controle van de wachtrij (Get-Checks in ClipPoster.ps1).
+    $st = @(Storing-Nu $hulp); $script:StoringRegels = @($st | ForEach-Object { [string]$_.Tekst })
+    $vast = @($st | ForEach-Object { [string]$_.Sleutel })
     $wacht = @(Get-ChildItem -LiteralPath $geluid -File -Filter '*.m4a' -ErrorAction SilentlyContinue |
-        Where-Object { $_.Name -notlike '*.bezig.m4a' } |
+        Where-Object { $_.Name -notlike '*.bezig.m4a' -and $vast -notcontains ('zoek:' + $_.BaseName) } |
         Where-Object { -not (Test-Path -LiteralPath (Join-Path $knippen ($_.BaseName + '.txt'))) -and
                        -not (Test-Path -LiteralPath (Join-Path $knippen ($_.BaseName + '.gedaan.txt'))) })
     $teKnippen = @(Get-ChildItem -LiteralPath $knippen -File -Filter '*.txt' -ErrorAction SilentlyContinue |
-        Where-Object { $_.Name -notlike '*.gedaan.txt' })
+        Where-Object { $_.Name -notlike '*.gedaan.txt' -and $vast -notcontains ('knip:' + $_.BaseName) })
     $bezig = @(Get-ChildItem -LiteralPath $geluid -File -Filter '*.bezig.*' -ErrorAction SilentlyContinue)
     if ($bezig.Count -gt 0) { $regels += 'Bezig: geluid en beeld uit een nieuwe opname halen.' }
     if ($wacht.Count -gt 0) { $regels += ('Momenten zoeken voor: ' + (($wacht | ForEach-Object { $_.BaseName }) -join ', ')) }
     if ($teKnippen.Count -gt 0) { $regels += ('Kniplijst klaar, wordt nu geknipt: ' + (($teKnippen | ForEach-Object { $_.BaseName }) -join ', ')) }
-    if ($regels.Count -eq 0) { $regels += 'Alles is bij. Kliplab wacht op je volgende stream.' }
+    if ($regels.Count -eq 0) { $regels += $(if ($st.Count) { 'Kliplab wacht op je volgende stream, maar niet alles lukt.' } else { 'Alles is bij. Kliplab wacht op je volgende stream.' }) }
+    $regels += @($script:StoringRegels | Select-Object -First 4 | ForEach-Object { 'Let op: ' + $_ })
+    if ($st.Count -gt 4) { $regels += ('En nog {0}. Zie Clips > Hele wachtrij > Controle van de wachtrij.' -f ($st.Count - 4)) }
     if (-not (Zoeker-Klaar)) { $regels += 'Let op: de onderdelen (ffmpeg en de momenten-zoeker) zijn nog niet geïnstalleerd. Ga naar Aan de slag en klik bij Onderdelen op Installeren.' }
     return ($regels -join "`r`n")
 }
@@ -2302,6 +2308,7 @@ function Ververs-Start {
     }
     $status = Status-Tekst
     $lblStatus.Text = $status
+    $lblStatus.ForeColor = $(if (@($script:StoringRegels).Count) { Kleur '#F5B942' } else { $cTekst })
     if ($draait) { $zijTekst.Text = ($status -split "`r`n")[0] }
 
     $ls = Laatste-Stream

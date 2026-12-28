@@ -1842,6 +1842,110 @@ if (-not $ffmpegCmd -or -not $ffprobeCmd -or -not $pyNumpy) {
 }
 Remove-Item Env:KLIPLAB_TESTROOT -ErrorAction SilentlyContinue
 
+"=================== Een mislukte clip of opname houdt de rest niet tegen ==================="
+# Eén kapotte clip (OBS of de pc viel uit) telde elke minuut als fout. Na 3 keer stopte het maken van ALLE clips, voorgoed,
+# en dat stond alleen in het logboek. Hetzelfde bij een opname: mislukte er iets, dan kwamen er nooit clips uit.
+. (Join-Path $repo 'Kliplab/app/storingen.ps1')
+$soH = Join-Path ([IO.Path]::GetTempPath()) 'kliplab-test-storing'
+Remove-Item -Recurse -Force $soH -ErrorAction SilentlyContinue; New-Item -ItemType Directory -Force $soH | Out-Null
+$soNu = [datetime]'2026-12-28 12:00'; $soBestand = Join-Path $soH 'clip.mp4'; [IO.File]::WriteAllText($soBestand, 'x')
+Check (@(Storing-Nu $soH $soNu).Count -eq 0 -and (Storing-Melding @()) -eq '') 'geen storingen: niets te melden'
+Storing-Zet $soH 'staand' 'Kliplab kan nu geen clips maken. Melding: C:\Users\Jan Smit\Videos\x.mp4: fout.' '' $soNu
+Storing-Zet $soH 'clip:a' 'Clip a lukt niet.' $soBestand $soNu
+$soL = @(Storing-Nu $soH $soNu); $soM = Storing-Melding $soL
+Check ($soL.Count -eq 2 -and $soM -match 'Clip a lukt niet' -and $soM -match 'x\.mp4: fout' -and $soM -notmatch 'Jan Smit|Users') "twee storingen, in een melding zonder mappen van de pc ($soM)"
+Storing-Gemeld $soH $soL
+Storing-Zet $soH 'clip:a' 'Clip a lukt nog steeds niet.' $soBestand $soNu.AddHours(6)
+$soA = @(Storing-Nu $soH $soNu.AddHours(6) | Where-Object { $_.Sleutel -eq 'clip:a' })[0]
+Check ((Storing-Melding @(Storing-Nu $soH $soNu)) -eq '' -and $soA.Sinds -eq '2026-12-28 12:00' -and $soA.Laatst -eq '2026-12-28 18:00') 'dezelfde storing wordt maar een keer gemeld'
+Check (@(Storing-Nu $soH $soNu.AddDays(7)).Count -eq 1 -and @(Storing-Nu $soH $soNu.AddDays(9)).Count -eq 0) 'een storing die zich niet herhaalt verdwijnt na 7 dagen'
+Remove-Item -LiteralPath $soBestand -Force; Storing-Opruimen $soH $soNu
+Check (@(Storing-Lees $soH).Count -eq 1) 'bestand weggegooid: storing ook weg'
+Storing-Weg $soH 'staand'; Check (@(Storing-Lees $soH).Count -eq 0) 'opgelost: storing weg'
+[IO.File]::WriteAllText((Join-Path $soH 'storingen.json'), '{kapot'); Check (@(Storing-Nu $soH).Count -eq 0) 'kapot bestand: geen fout'
+$soP = @{ a = @{ N = 2; Laatst = '2026-12-28 12:00' }; b = @{ N = 3; Laatst = '2026-12-28 12:00' } }
+Poging-Bewaar $soH $soP; $soP = Poging-Lees $soH
+Check ((Poging-MagNu $soP 'a' $soNu) -and (Poging-MagNu $soP 'nieuw' $soNu) -and -not (Poging-MagNu $soP 'b' $soNu.AddHours(5)) -and (Poging-MagNu $soP 'b' $soNu.AddHours(6))) 'na 3 keer mislukken: elke 6 uur een nieuwe poging'
+$script:StoringRegels = @('Van clip X komt geen staande clip.'); $soC1 = @((Get-Checks @()) -match 'Van clip X komt').Count
+$script:StoringRegels = @(); $soC2 = @((Get-Checks @()) -match 'Van clip X komt').Count
+Check ($soC1 -eq 1 -and $soC2 -eq 0) 'Controle van de wachtrij noemt waar het maken op vastloopt'
+
+if ($ffmpegCmd -and $ffprobeCmd) {
+    $soFf = $ffmpegCmd.Source; $soFp = $ffprobeCmd.Source; $soShell = (Get-Process -Id $PID).Path
+    $soRoot = Join-Path ([IO.Path]::GetTempPath()) 'kliplab-test-kapot'; Remove-Item -Recurse -Force $soRoot -ErrorAction SilentlyContinue
+    $soV = Join-Path $soRoot 'Videos'; $soF9 = Join-Path $soV 'F9-clips'; $soData = Join-Path $soV 'Hele streams'; $soHulp = Join-Path $soData 'Hulp'
+    $soSoc = Join-Path (Join-Path $soRoot 'Desktop') 'Clips voor socials'; $soCfg = Join-Path (Join-Path $soRoot 'AppData') 'Kliplab'
+    foreach ($d in $soF9, $soHulp, $soSoc, $soCfg) { New-Item -ItemType Directory -Force $d | Out-Null }
+    [IO.File]::WriteAllText((Join-Path $soSoc 'verwerkt.txt'), '')
+    [IO.File]::WriteAllText((Join-Path $soCfg 'instellingen.json'), '{"Kanaal":"testkanaal","Games":["GTA 6"],"BeeldKijken":false}')
+    $soKapot = Join-Path $soF9 'Replay 2026-12-26 20-00-00.mp4'; $soGoed = Join-Path $soF9 'Replay 2026-12-27 20-00-00.mp4'
+    [IO.File]::WriteAllBytes($soKapot, [byte[]](1..5000 | ForEach-Object { $_ % 251 }))
+    $null = Invoke-Native $soFf @('-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=1280x720:rate=30:duration=12', '-f', 'lavfi', '-i', 'sine=frequency=300:duration=12', '-c:v', 'libx264', '-preset', 'ultrafast', '-c:a', 'aac', $soGoed)
+    foreach ($p in $soKapot, $soGoed) { (Get-Item -LiteralPath $p).LastWriteTime = (Get-Date).AddMinutes(-10) }
+    function Staand-Ronde {
+        $env:KLIPLAB_TESTROOT = $soRoot
+        try { return (Invoke-Native $soShell @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $staand, '-Ffmpeg', $soFf, '-Ffprobe', $soFp)).Out } finally { Remove-Item Env:KLIPLAB_TESTROOT -ErrorAction SilentlyContinue }
+    }
+    $soUit = @(1..4 | ForEach-Object { Staand-Ronde })
+    $soSt = @(Storing-Nu $soHulp)
+    Check (Test-Path -LiteralPath (Join-Path $soSoc 'Kliplab 2026-12-27 20-00-00 - staand.mp4')) 'een kapotte clip houdt de andere clips niet tegen'
+    Check ($soSt.Count -eq 1 -and $soSt[0].Tekst -match '2026-12-26 20-00-00.*niet te lezen.*andere clips gaan gewoon door.*map F9-clips') "en Kliplab zegt welke clip het is: $(@($soSt | ForEach-Object { $_.Tekst }) -join ' / ')"
+    Check ($soUit[3] -match '1 clip\(s\) lukten 3 keer niet' -and $soUit[3] -notmatch 'bekijken') 'na 3 keer niet elke minuut opnieuw'
+    # Kapotte clip weggegooid: de melding verdwijnt.
+    Remove-Item -LiteralPath $soKapot -Force; $null = Staand-Ronde
+    Check (@(Storing-Lees $soHulp).Count -eq 0 -and (Poging-Lees $soHulp).Count -eq 0) 'kapotte clip weggegooid: melding weg'
+    # Gepauzeerd (3 verschillende clips achter elkaar): stil binnen het uur, daarna vanzelf weer een poging.
+    Remove-Item -LiteralPath (Join-Path $soSoc 'Kliplab 2026-12-27 20-00-00 - staand.mp4') -Force; [IO.File]::WriteAllText((Join-Path $soSoc 'verwerkt.txt'), '')
+    $soMis = Join-Path $soHulp 'staand-mislukt.txt'; [IO.File]::WriteAllText($soMis, '3'); Storing-Zet $soHulp 'staand' 'Kliplab kan nu geen staande clips maken.'
+    $soU1 = Staand-Ronde; $soWas = Test-Path -LiteralPath (Join-Path $soSoc 'Kliplab 2026-12-27 20-00-00 - staand.mp4')
+    (Get-Item -LiteralPath $soMis).LastWriteTime = (Get-Date).AddMinutes(-61); $null = Staand-Ronde
+    Check ($soU1 -match 'gepauzeerd' -and -not $soWas -and (Test-Path -LiteralPath (Join-Path $soSoc 'Kliplab 2026-12-27 20-00-00 - staand.mp4')) -and [IO.File]::ReadAllText($soMis) -eq '0' -and @(Storing-Lees $soHulp).Count -eq 0) 'pauze na 3 mislukte clips gaat na een uur vanzelf over'
+    # Drie verschillende kapotte clips: dan pauzeert Kliplab wel, met een melding.
+    foreach ($i in 1..3) { $p = Join-Path $soF9 ('Replay 2026-12-28 20-00-0' + $i + '.mp4'); [IO.File]::WriteAllText($p, 'kapot'); (Get-Item -LiteralPath $p).LastWriteTime = (Get-Date).AddMinutes(-10) }
+    foreach ($i in 1..3) { $null = Staand-Ronde }
+    Check ([IO.File]::ReadAllText($soMis) -eq '3' -and @(Storing-Nu $soHulp | Where-Object { $_.Sleutel -eq 'staand' -and $_.Tekst -match 'elk uur opnieuw' }).Count -eq 1) '3 verschillende clips mislukt: pauze, en Kliplab zegt het'
+    Remove-Item -LiteralPath (Join-Path $soSoc 'verwerkt.txt') -Force; Remove-Item -LiteralPath $soMis -Force; $null = Staand-Ronde
+    Check (@(Storing-Nu $soHulp | Where-Object { $_.Sleutel -eq 'map' -and $_.Tekst -match 'verwerkt\.txt.*Clips voor socials' }).Count -eq 1) 'verwerkt.txt weg: Kliplab zegt waarom er geen clips komen'
+
+    # De clip-hulp zelf (de functies uit het script, zonder de eindeloze lus): opnames.
+    & {
+        $chPad = Join-Path $repo 'Kliplab/app/clip-hulp.ps1'; $t = $null; $e = $null
+        $ast = [System.Management.Automation.Language.Parser]::ParseFile($chPad, [ref]$t, [ref]$e)
+        Check ($e.Count -eq 0) "clip-hulp syntax ($($e.Count) fouten)"
+        foreach ($f in $ast.FindAll({ param($x) $x -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $false)) { . ([scriptblock]::Create($f.Extent.Text)) }
+        . (Join-Path $repo 'Kliplab/app/kliplab-namen.ps1')
+        function Zeg([string]$x) { $script:soLog += $x }
+        $script:soLog = @(); $inv = [Globalization.CultureInfo]::InvariantCulture
+        $videos = Join-Path $soRoot 'Opnames'; $root = Join-Path $soRoot 'Data'; $hulpData = Join-Path $root 'Hulp'; $geluid = Join-Path $root 'Geluid'; $knippen = Join-Path $root 'Knippen'; $aiMap = Join-Path $soRoot 'AI'
+        foreach ($d in $videos, $hulpData, $geluid, $knippen, $aiMap) { New-Item -ItemType Directory -Force $d | Out-Null }
+        $kortLijst = Join-Path $hulpData 'kort.txt'; $ffmpeg = $soFf; $ffprobe = $soFp; $minMinuten = 0.05; $overgeslagen = @{}; $gemeld = @{}; $pogingen = @{}
+        # Een opname zonder geluid en een kapotte opname.
+        $o1 = Join-Path $videos '2026-12-27 20-00-00.mp4'; $o2 = Join-Path $videos '2026-12-27 21-00-00.mp4'
+        $null = Invoke-Native $soFf @('-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=320x180:rate=10:duration=6', '-c:v', 'libx264', '-preset', 'ultrafast', $o1)
+        [IO.File]::WriteAllText($o2, 'kapot')
+        foreach ($p in $o1, $o2) { (Get-Item -LiteralPath $p).LastWriteTime = (Get-Date).AddMinutes(-10) }
+        Haal-Geluid; $n1 = @(Storing-Nu $hulpData).Count; $l1 = $script:soLog.Count; Haal-Geluid; $l2 = $script:soLog.Count
+        Check ($n1 -eq 0 -and $pogingen.Count -eq 2 -and $l1 -eq $l2) 'opname mislukt: eerst stil nog een keer proberen, niet elke minuut'
+        foreach ($k in @($pogingen.Keys)) { $pogingen[$k].Volgende = (Get-Date).AddMinutes(-1) }
+        Haal-Geluid; $s1 = (@(Storing-Nu $hulpData) | ForEach-Object { $_.Tekst }) -join ' / '
+        Check ($s1 -match '20-00-00\.mp4: er zit geen geluid in' -and $s1 -match '21-00-00\.mp4: het bestand is niet te lezen') "tweede keer mislukt: Kliplab zegt waarom ($s1)"
+        # De opname is alsnog goed (bijvoorbeeld opnieuw gekopieerd): dan gaat hij door en is de storing weg.
+        $null = Invoke-Native $soFf @('-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=320x180:rate=10:duration=6', '-f', 'lavfi', '-i', 'sine=duration=6', '-c:v', 'libx264', '-preset', 'ultrafast', '-c:a', 'aac', $o2)
+        (Get-Item -LiteralPath $o2).LastWriteTime = (Get-Date).AddMinutes(-10); $pogingen['geluid:2026-12-27 21-00-00'].Volgende = (Get-Date).AddMinutes(-1)
+        Haal-Geluid
+        Check ((Test-Path -LiteralPath (Join-Path $geluid '2026-12-27 21-00-00.m4a')) -and @(Storing-Nu $hulpData | Where-Object { $_.Sleutel -like '*21-00-00' }).Count -eq 0) 'lukt het later wel, dan gaat de opname gewoon door'
+        # Kniplijst zonder opname, en een kniplijst waarbij het knippen mislukt en later lukt.
+        [IO.File]::WriteAllText((Join-Path $knippen '2026-12-25 20-00-00.txt'), '1.0;2.0;Kliplab 2026-12-25 20-00-00 moment 01.mp4')
+        [IO.File]::WriteAllText((Join-Path $knippen '2026-12-27 21-00-00.txt'), '1.0;2.0;Kliplab 2026-12-27 21-00-00 moment 01.mp4')
+        $ffmpeg = $soFp; Knip-Momenten; $ffmpeg = $soFf
+        Check (@(Storing-Nu $hulpData | Where-Object { $_.Tekst -match '2026-12-25 20-00-00: de opname staat niet meer in je opnamemap' }).Count -eq 1) 'opname weg: Kliplab zegt waarom er geen clips komen'
+        $pogingen['knip:2026-12-27 21-00-00'].Volgende = (Get-Date).AddMinutes(-1); Knip-Momenten
+        Check ((Test-Path -LiteralPath (Join-Path $aiMap 'Kliplab 2026-12-27 21-00-00 moment 01.mp4')) -and (Test-Path -LiteralPath (Join-Path $knippen '2026-12-27 21-00-00.gedaan.txt'))) 'knippen mislukt: later opnieuw, zonder de clip-hulp te herstarten'
+    }
+} else { '  (ffmpeg niet gevonden: test met een kapotte clip overgeslagen)' }
+$chBron = [IO.File]::ReadAllText((Join-Path $repo 'Kliplab/app/clip-hulp.ps1'))
+Check ($chBron -match 'try \{ Volg-Storingen \}' -and $chBron -match "'staand-mislukt\.txt', 'staand-pogingen\.json'\) \{ Remove-Item") 'de clip-hulp meldt storingen, en begint na een herstart met een schone lei'
+
 "== Kliplab: bijwerken (nieuwe versie kiezen en controlecode lezen) =="
 . (Join-Path (Join-Path (Join-Path $repo 'Kliplab') 'app') 'bijwerken.ps1')
 function Rel([string]$tag, [string[]]$namen, [bool]$pre = $false) {

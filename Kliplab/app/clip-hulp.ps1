@@ -12,6 +12,7 @@
 . (Join-Path $PSScriptRoot 'game-tekst.ps1')        # game herkennen aan de tekst in beeld (zonder Claude)
 . (Join-Path $PSScriptRoot 'telefoon.ps1')          # clips keuren op je telefoon (webapp op de Kliplab-server)
 . (Join-Path $PSScriptRoot 'bijwerken.ps1')         # kijken of er een nieuwe Kliplab is
+. (Join-Path $PSScriptRoot 'storingen.ps1')         # waar het op vastloopt: te zien in Kliplab en op je telefoon
 $std = Kliplab-Standaardmappen
 $cfg = $null
 try { $cfg = Get-Content -LiteralPath (Join-Path $env:APPDATA 'Kliplab\instellingen.json') -Raw -Encoding UTF8 | ConvertFrom-Json } catch { }
@@ -43,7 +44,7 @@ $kliplabServer = $(if ($env:KLIPLAB_SERVER) { $env:KLIPLAB_SERVER.TrimEnd('/') }
 $script:python = $null
 $script:pyKlaar = $false
 $script:pyVolgende = Get-Date
-$zoekMislukt = @{}
+$pogingen = @{}      # opnames waarbij iets mislukte: hoe vaak, en wanneer de volgende poging is
 
 # Maar 1 clip-hulp tegelijk. Draait hij al, dan stopt dit venster meteen.
 $script:slot = New-Object System.Threading.Mutex($false, 'Local\Kliplab-ClipHulp')
@@ -64,6 +65,23 @@ if (Test-Path -LiteralPath $kortLijst) {
 }
 
 New-Item -ItemType Directory -Force -Path $geluid, $knippen, $aiMap, $f9Map | Out-Null
+
+# De clip-hulp start (opnieuw): alles wat eerder mislukte krijgt meteen weer een kans, ook als het maken gepauzeerd was.
+foreach ($p in 'staand-mislukt.txt', 'staand-pogingen.json') { Remove-Item -LiteralPath (Join-Path $hulpData $p) -Force -ErrorAction SilentlyContinue }
+
+# Mislukt er iets bij een opname, dan proberen we het later opnieuw (na 10 minuten, een uur, en daarna elke 6 uur).
+# Vanaf de tweede keer staat het in Kliplab en op de telefoon. Een opname van langer dan 14 dagen terug is geen nieuws meer.
+function Mag-Nu([string]$sleutel) { return (-not $pogingen.ContainsKey($sleutel) -or (Get-Date) -ge $pogingen[$sleutel].Volgende) }
+function Meld-Storing([string]$sleutel, [string]$tekst, [string]$pad) {
+    try { if ($pad -and (Get-Item -LiteralPath $pad -ErrorAction Stop).LastWriteTime -lt (Get-Date).AddDays(-14)) { return } } catch { }
+    Storing-Zet $hulpData $sleutel $tekst $pad
+}
+function Zet-Mislukking([string]$sleutel, [string]$tekst, [string]$pad) {
+    $n = 1; if ($pogingen.ContainsKey($sleutel)) { $n = 1 + $pogingen[$sleutel].N }
+    $pogingen[$sleutel] = @{ N = $n; Volgende = (Get-Date).AddMinutes((Poging-Minuten $n)) }
+    if ($n -ge 2) { Meld-Storing $sleutel ($tekst + (Storing-Schijf $root) + ' Kliplab probeert het later opnieuw.') $pad }
+}
+function Zet-Gelukt([string]$sleutel) { if ($pogingen.ContainsKey($sleutel)) { $pogingen.Remove($sleutel) }; Storing-Weg $hulpData $sleutel }
 
 function Find-Tool([string]$name) {
     $local = Join-Path $PSScriptRoot ($name + '.exe')
@@ -147,6 +165,7 @@ function Haal-Geluid {
         if (Test-Path -LiteralPath $doel) { Zoek-Beeld $o; continue }
         # Overgeslagen opnames alleen opnieuw bekijken als het bestand intussen groter is geworden
         if ($overgeslagen.ContainsKey($o.Name) -and $overgeslagen[$o.Name] -eq $o.Length) { continue }
+        if (-not (Mag-Nu ('geluid:' + $o.BaseName))) { continue }
         if ($o.LastWriteTime -gt (Get-Date).AddMinutes(-2)) { continue }   # wordt nog opgenomen
         if (Wordt-Opgenomen $o) { continue }                                # OBS heeft het bestand nog open
         $duur = Get-Duur $o.FullName
@@ -155,6 +174,7 @@ function Haal-Geluid {
                 $gemeld[$o.Name] = $true
                 Zeg ('De lengte van ' + $o.Name + ' is niet te lezen. Melding van ffprobe: ' + $script:laatsteFout)
             }
+            Zet-Mislukking ('geluid:' + $o.BaseName) ('Geen clips uit de opname ' + $o.Name + ': het bestand is niet te lezen, waarschijnlijk is het beschadigd (bijvoorbeeld omdat OBS of de pc uitviel).') $o.FullName
             continue
         }
         if ($duur -lt ($minMinuten * 60)) {
@@ -165,15 +185,17 @@ function Haal-Geluid {
         }
         Zeg ('Geluid halen uit ' + $o.Name + ' (' + [math]::Round($duur / 60) + ' minuten)...')
         $tijdelijk = Join-Path $geluid ($o.BaseName + '.bezig.m4a')
-        & $ffmpeg -hide_banner -loglevel error -y -i $o.FullName -vn -map 0:a:0 -ac 1 -ar 16000 -c:a aac -b:a 32k $tijdelijk
+        $uit = & $ffmpeg -hide_banner -loglevel error -y -i $o.FullName -vn -map 0:a:0 -ac 1 -ar 16000 -c:a aac -b:a 32k $tijdelijk 2>&1
         if ($LASTEXITCODE -eq 0 -and (Test-Path -LiteralPath $tijdelijk)) {
             Zoek-Beeld $o
             Move-Item -LiteralPath $tijdelijk -Destination $doel -Force
+            Zet-Gelukt ('geluid:' + $o.BaseName)
             Zeg ('Klaar. Nu worden de momenten gezocht.')
         } else {
             Remove-Item -LiteralPath $tijdelijk -ErrorAction SilentlyContinue
-            $overgeslagen[$o.Name] = $o.Length
-            Zeg ('Mislukt bij ' + $o.Name + '. Deze opname wordt overgeslagen.')
+            $geenGeluid = ((@($uit) | ForEach-Object { [string]$_ }) -join ' ') -match 'matches no streams'
+            Zeg ('Mislukt bij ' + $o.Name + '. Ik probeer het later opnieuw. ' + $(if ($geenGeluid) { 'Er zit geen geluid in deze opname.' } else { [string](@($uit) | Select-Object -Last 1) }))
+            Zet-Mislukking ('geluid:' + $o.BaseName) ('Geen clips uit de opname ' + $o.Name + ': ' + $(if ($geenGeluid) { 'er zit geen geluid in. Kijk in OBS of het geluid wordt opgenomen.' } else { 'het geluid eruit halen lukt niet.' })) $o.FullName
         }
     }
 }
@@ -182,6 +204,8 @@ function Knip-Momenten {
     $lijsten = Get-ChildItem -LiteralPath $knippen -File -Filter '*.txt' |
         Where-Object { $_.Name -notlike '*.gedaan.txt' }
     foreach ($l in $lijsten) {
+        $sleutel = 'knip:' + $l.BaseName
+        if (-not (Mag-Nu $sleutel)) { continue }
         $opname = Get-ChildItem -LiteralPath $videos -File |
             Where-Object { $_.BaseName -eq $l.BaseName -and $_.Extension -match '^\.(mp4|mkv|mov|flv|ts)$' } |
             Select-Object -First 1
@@ -189,6 +213,7 @@ function Knip-Momenten {
             if (-not $overgeslagen.ContainsKey($l.Name)) {
                 Zeg ('De opname bij ' + $l.Name + ' is niet meer te vinden. Knippen kan niet.')
                 $overgeslagen[$l.Name] = $true
+                Meld-Storing $sleutel ('Geen clips uit de stream ' + $l.BaseName + ': de opname staat niet meer in je opnamemap. Zet hem terug, dan knipt Kliplab hem alsnog.') $l.FullName
             }
             continue
         }
@@ -223,9 +248,10 @@ function Knip-Momenten {
         }
         if ($allesGoed) {
             Move-Item -LiteralPath $l.FullName -Destination (Join-Path $knippen ($l.BaseName + '.gedaan.txt')) -Force
+            Zet-Gelukt $sleutel
             Zeg ('Alle momenten uit ' + $l.BaseName + ' zijn geknipt. Ze staan in de map AI-clips.')
         } else {
-            $overgeslagen[$l.Name] = $true
+            Zet-Mislukking $sleutel ('Niet alle momenten uit de stream ' + $l.BaseName + ' konden geknipt worden.') $l.FullName
         }
     }
 }
@@ -274,7 +300,7 @@ function Python-Klaar {
 function Zoek-Momenten {
     # Zoekt zelf de leukste momenten in nieuwe streams en schrijft de kniplijst. Alles op deze pc.
     $nieuw = @(Get-ChildItem -LiteralPath $geluid -File -Filter '*.m4a' -ErrorAction SilentlyContinue |
-        Where-Object { $_.Name -notlike '*.bezig.m4a' -and -not $zoekMislukt.ContainsKey($_.Name) } |
+        Where-Object { $_.Name -notlike '*.bezig.m4a' -and (Mag-Nu ('zoek:' + $_.BaseName)) } |
         Where-Object { -not (Test-Path -LiteralPath (Join-Path $knippen ($_.BaseName + '.txt'))) -and
                        -not (Test-Path -LiteralPath (Join-Path $knippen ($_.BaseName + '.gedaan.txt'))) } |
         Sort-Object Name)
@@ -304,7 +330,7 @@ function Zoek-Momenten {
             $laatste = ''
             if (Test-Path -LiteralPath $foutF) { $laatste = (Get-Content -LiteralPath $foutF -Tail 1) -join '' }
             Zeg ('Momenten zoeken is mislukt bij ' + $naam + '. ' + $laatste)
-            $zoekMislukt[$g.Name] = $true
+            Zet-Mislukking ('zoek:' + $naam) ('Geen clips uit de stream ' + $naam + ': het zoeken naar leuke momenten lukt niet. Helpt het niet vanzelf, installeer dan de onderdelen opnieuw via Instellingen > Onderhoud.') $g.FullName
             continue
         }
         $regels = @()
@@ -314,7 +340,10 @@ function Zoek-Momenten {
         if ($j.momenten) { $ms = @($j.momenten | Sort-Object { [double]$_.start }) }
         if ($j.fout -or $spraak -lt 3 -or $ms.Count -eq 0) {
             $regels = @('# geen momenten gevonden')
-            Zeg ('Geen momenten gevonden in ' + $naam + '. Bijna geen stemmen: kijk in OBS of je microfoon wordt opgenomen.')
+            # Zonder stemmen is er iets met de microfoon. Zijn er wel stemmen, dan was er gewoon geen moment dat eruit sprong.
+            $waarom = $(if ($j.fout -or $spraak -lt 3) { 'Er zijn bijna geen stemmen te horen. Kijk in OBS of je microfoon wordt opgenomen.' } else { 'Er sprong geen moment uit.' })
+            Zeg ('Geen momenten gevonden in ' + $naam + '. ' + $waarom)
+            Meld-Storing ('leeg:' + $naam) ('Geen clips uit de stream ' + $naam + '. ' + $waarom) $g.FullName
         } else {
             $i = 1
             foreach ($m in $ms) {
@@ -336,6 +365,7 @@ function Zoek-Momenten {
         $tijdelijk = $lijst + '.bezig'
         Set-Content -LiteralPath $tijdelijk -Value $regels -Encoding ASCII
         Move-Item -LiteralPath $tijdelijk -Destination $lijst -Force
+        Zet-Gelukt ('zoek:' + $naam)
     }
 }
 
@@ -420,6 +450,22 @@ function Volg-Stilstand {
     }
 }
 
+# Loopt er iets vast (zie storingen.ps1)? Een keer een melding op je telefoon, als die is ingesteld.
+$script:storingVolgende = Get-Date
+function Volg-Storingen {
+    Storing-Opruimen $hulpData
+    if ((Get-Date) -lt $script:storingVolgende) { return }
+    $st = @(Storing-Nu $hulpData); $tekst = Storing-Melding $st
+    if (-not $tekst) { return }
+    $script:storingVolgende = (Get-Date).AddMinutes(10)       # geen internet: over 10 minuten weer
+    $topic = ''
+    try { $topic = [string]((Get-Content -LiteralPath (Join-Path (Kliplab-Gegevensmap 'Posten' 'ClipPoster') 'config.json') -Raw -Encoding UTF8 | ConvertFrom-Json).NtfyTopic) } catch { }
+    if (-not $topic) { return }
+    Invoke-RestMethod -TimeoutSec 15 -Method Post -Uri ('https://ntfy.sh/' + $topic) -Body ([Text.Encoding]::UTF8.GetBytes($tekst)) `
+        -Headers @{ Title = 'Kliplab: clips maken lukt niet'; Tags = 'warning' } -ContentType 'text/plain; charset=utf-8' | Out-Null
+    Storing-Gemeld $hulpData $st
+}
+
 function Herken-Games {
     # Clips zonder game (geen #gta6 enz. in de tekst) worden niet gepost. Kliplab vult de game per stream aan
     # (game-herkenning.ps1). Weet hij de game van een stream niet, dan een keer een melding op de telefoon.
@@ -501,6 +547,7 @@ while ($true) {
     try { Volg-Telefoon } catch { Zeg ('Fout bij clips keuren op je telefoon: ' + $_.Exception.Message) }
     try { Volg-Update } catch { Zeg ('Fout bij zoeken naar een nieuwe versie: ' + $_.Exception.Message) }
     try { Volg-Stilstand } catch { Zeg ('Fout bij kijken of het posten stilstaat: ' + $_.Exception.Message) }
+    try { Volg-Storingen } catch { Zeg ('Fout bij melden dat er iets vastloopt: ' + $_.Exception.Message) }
     try { Herken-Games } catch { Zeg ('Fout bij game herkennen: ' + $_.Exception.Message) }
     Start-Sleep -Seconds 60
 }

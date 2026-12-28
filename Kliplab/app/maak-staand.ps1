@@ -53,6 +53,7 @@ try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::
 . (Join-Path $PSScriptRoot 'prive-controle.ps1')    # je privélijst: wat er in de clip gezegd wordt bewaren
 . (Join-Path $PSScriptRoot 'beeld-opmaak.ps1')      # kijken wat er op de webcam gebeurt, en de opmaak kiezen
 . (Join-Path $PSScriptRoot 'opmerking.ps1')         # wat je bij het keuren typte (wensen)
+. (Join-Path $PSScriptRoot 'storingen.ps1')         # waar het op vastloopt: te zien in Kliplab en op je telefoon
 # (KLIPLAB_TESTROOT is alleen voor testen: dan staan alle mappen daaronder.)
 if ($env:KLIPLAB_TESTROOT) {
     $v = Join-Path $env:KLIPLAB_TESTROOT 'Videos'
@@ -208,10 +209,40 @@ function Start-Tool([string]$exe, [string[]]$argumenten, [string]$map = '', [int
     $pr.WaitForExit()
     return [pscustomobject]@{ Code = $pr.ExitCode; Uit = $uit.Result; Fout = $fout.Result }
 }
-# Gaat het maken steeds mis (bijvoorbeeld door een andere ffmpeg-versie)? Dan na 3 keer pauzeren,
-# zodat er niet ongemerkt clips op de lijst komen. Weer starten: verwijder staand-mislukt.txt in Hele streams\Hulp.
+# Gaat het bij 3 verschillende clips achter elkaar mis (bijvoorbeeld door een volle schijf of een andere ffmpeg)? Dan
+# ligt het niet aan de clip: pauzeren, en elk uur een clip proberen. Lukt die, dan gaat alles weer door. Eerder bleef
+# Kliplab voorgoed stilstaan, ook als er maar een kapotte clip tussen zat.
+$pauzeMinuten = 60
 function Lees-Mislukt { try { if (Test-Path -LiteralPath $misluktPad) { return [int]([IO.File]::ReadAllText($misluktPad).Trim()) } } catch { }; return 0 }
 function Zet-Mislukt([int]$x) { if ($Proef) { return }; try { [IO.File]::WriteAllText($misluktPad, [string]$x) } catch { } }
+function In-Pauze([datetime]$nu = (Get-Date)) {
+    if ((Lees-Mislukt) -lt 3) { return $false }
+    try { $m = ($nu - (Get-Item -LiteralPath $misluktPad).LastWriteTime).TotalMinutes } catch { return $false }
+    return ($m -ge 0 -and $m -lt $pauzeMinuten)
+}
+# Deze clip lukte niet. Dezelfde clip telt een keer mee voor de pauze.
+function Clip-Mislukt($clip, [string]$wat, [string]$fout = '') {
+    if ($Proef) { return }
+    $p = Poging-Lees $hulp; $was = Poging-Aantal $p $clip.Naam
+    $p[$clip.Naam] = @{ N = $was + 1; Laatst = (Get-Date).ToString('yyyy-MM-dd HH:mm', $inv) }
+    Poging-Bewaar $hulp $p
+    $tot = Lees-Mislukt
+    if ($was -eq 0 -or $tot -ge 3) { $tot++; Zet-Mislukt $tot }     # (in de pauze ook: dan telt het uur opnieuw)
+    $schijf = Storing-Schijf $socials
+    if ($tot -ge 3) {
+        Storing-Zet $hulp 'staand' ('Kliplab kan nu geen staande clips maken: het ging bij 3 clips achter elkaar mis.' + $(if ($schijf) { $schijf } elseif ($fout) { ' Melding: ' + $fout.TrimEnd('.') + '.' } else { '' }) + ' Kliplab probeert het elk uur opnieuw.')
+    } elseif ($was + 1 -ge $PogingMax) {
+        Storing-Zet $hulp ('clip:' + $clip.Naam) ('Van ' + $clip.Naam + ' komt geen staande clip: ' + $wat + '.' + $schijf + ' De andere clips gaan gewoon door. Speelt het bestand in de map ' + (Split-Path -Leaf (Split-Path -Parent $clip.Pad)) + ' niet af, dan mag je het weggooien.') $clip.Pad
+    }
+}
+# Deze clip lukte: dan ligt het niet aan Kliplab of de pc. Na een pauze krijgen ook de andere clips meteen weer een kans.
+function Clip-Gelukt([string]$naam) {
+    if ($Proef) { return }
+    $p = Poging-Lees $hulp
+    if ((Lees-Mislukt) -ge 3) { $p = @{}; Poging-Bewaar $hulp $p } elseif ($p.ContainsKey($naam)) { $p.Remove($naam); Poging-Bewaar $hulp $p }
+    Zet-Mislukt 0
+    Storing-Weg $hulp 'staand'; Storing-Weg $hulp ('clip:' + $naam)
+}
 function Getal([string]$t) { $d = 0.0; [void][double]::TryParse($t, [System.Globalization.NumberStyles]::Float, $inv, [ref]$d); return $d }
 function T([double]$d) { return $d.ToString('0.###', $inv) }
 
@@ -1557,6 +1588,8 @@ function Test-Gemaakt($r, [string]$pad) {
     $check = Start-Tool $Ffprobe @('-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', $pad)
     return ((Getal (([string]$check.Uit).Trim())) -gt 1)
 }
+# De laatste regel van de foutmelding (bij ffmpeg staat daar wat er misging), kort genoeg voor een melding.
+function Laatste-Fout($r) { $f = [string](@(([string]$r.Fout) -split "`r?`n" | Where-Object { $_.Trim() }) | Select-Object -Last 1); $f = $f.Trim(); if ($f.Length -gt 120) { $f = $f.Substring(0, 120) }; return $f }
 function Korte-Fout($r) { $f = ([string]$r.Fout).Trim(); if ($f.Length -gt 300) { $f = $f.Substring(0, 300) }; return $f }
 
 if ($AlleenFuncties) { return }   # alleen de functies laden (voor de tests)
@@ -1588,14 +1621,17 @@ if (-not $Proef) {
 # =====================================================================================
 # Start
 # =====================================================================================
-if ((Lees-Mislukt) -ge 3) {
-    Zeg-Eenmalig ('Staande clips: gepauzeerd, het maken ging 3 keer achter elkaar mis (zie de regels hierboven). Verwijder ' + $misluktPad + ' om het opnieuw te proberen.')
+if (In-Pauze) {
+    Zeg-Eenmalig 'Staande clips: gepauzeerd, het maken ging bij 3 clips achter elkaar mis (zie de regels hierboven). Ik probeer het elk uur opnieuw.'
     return
 }
+if ((Lees-Mislukt) -ge 3) { $Max = 1 }      # een uur voorbij: een clip als proef
 if (-not (Test-Path -LiteralPath $socials) -or -not (Test-Path -LiteralPath $lijstPad)) {
     Zeg-Eenmalig ('Staande clips: map "' + $socials + '" of verwerkt.txt niet gevonden. Ik maak niets tot die er weer is.')
+    if (-not $Proef) { Storing-Zet $hulp 'map' ('Kliplab maakt geen staande clips: ' + $(if (Test-Path -LiteralPath $socials) { 'het bestand verwerkt.txt staat niet meer in je clipsmap' } else { 'je clipsmap is niet te vinden' }) + ' (' + (Split-Path -Leaf $socials) + '). Zet dat terug, of kies de goede map bij Instellingen > Mappen en programma''s.') }
     return
 }
+if (-not $Proef) { Storing-Weg $hulp 'map' }
 
 # Niet tijdens het streamen/opnemen: dan krijgt OBS alle rekenkracht.
 $opname = Get-ChildItem -LiteralPath $opnameMap -File -ErrorAction SilentlyContinue |
@@ -1661,8 +1697,17 @@ if ($kanaal -or $gameNamen.Count) {
     if ($gameNamen.Count) { $whisperPrompt += '. ' + ($gameNamen -join ', ') }
     $whisperPrompt += '.'
 }
+# Clips die 3 keer mislukten wachten 6 uur. Clips die er niet meer zijn (of klaar zijn) tellen niet meer mee.
+$pogingen = Poging-Lees $hulp
+if (-not $Proef) {
+    $namen = @($nieuw | ForEach-Object { $_.Naam }); $weg = @($pogingen.Keys | Where-Object { $namen -notcontains $_ })
+    if ($weg.Count) { foreach ($n in $weg) { $pogingen.Remove($n); Storing-Weg $hulp ('clip:' + $n) }; Poging-Bewaar $hulp $pogingen }
+}
+$aantalAlle = $nieuw.Count
+$nieuw = @($nieuw | Where-Object { Poging-MagNu $pogingen $_.Naam })
+$wachtLater = $aantalAlle - $nieuw.Count
 if ($nieuw.Count -eq 0) {
-    Zeg-Eenmalig 'Staande clips: alles is bij.'
+    Zeg-Eenmalig $(if ($wachtLater) { 'Staande clips: ' + $wachtLater + ' clip(s) lukten 3 keer niet, die probeer ik later opnieuw. De rest is bij.' } else { 'Staande clips: alles is bij.' })
     # Niets te maken: clips die al klaarstaan een keer nakijken op menu, wachtrij en landkaart (een paar per ronde).
     if (-not $Proef) {
         New-Item -ItemType Directory -Force -Path $werk | Out-Null
@@ -1696,8 +1741,8 @@ if (-not $script:py) { Zeg '  Sterke start en ondertitels: Python met de momente
 # Zoals ingesteld; een Pro-clip zet alles tijdelijk aan (per clip, hieronder).
 $basisViraal = @{ SterkeStart = $sterkeStart; Hook = $hookAan; Onder = $ondertitelsAan; Zoom = $autoZoom; Stiltes = $stiltesKnippen }
 
-# Nieuwe clips eerst, daarna pas de clips die opnieuw gemaakt worden.
-foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $Max)) {
+# Nieuwe clips eerst, daarna pas de clips die opnieuw gemaakt worden. Een clip die net mislukte gaat achteraan.
+foreach ($clip in @($nieuw | Sort-Object @{ Expression = { Poging-Aantal $pogingen $_.Naam } }, Opnieuw, Naam | Select-Object -First $Max)) {
     $n = $clip.Naam
     $pro = [bool]$clip.Pro
     # Vanaf de telefoon (Clips keuren): wat had de vorige versie? Hook wisselen houdt de stijl, Effecten minder zet
@@ -1734,7 +1779,7 @@ foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $M
     if ($a.Duur -le 0) {
         # ffprobe kon de clip niet lezen: niet op de lijst zetten (kan ook aan ffmpeg liggen), later opnieuw.
         Zeg ('  Kon ' + $n + ' niet lezen. Ik probeer het later opnieuw.')
-        Zet-Mislukt ((Lees-Mislukt) + 1); break
+        Clip-Mislukt $clip 'het bestand is niet te lezen, waarschijnlijk is het beschadigd'; break
     }
     if ($a.Fouten -gt 30) {
         if ($clip.Opnieuw) { Klaar-Opnieuw $n; Zeg ('  Origineel beschadigd, ' + $n + ' blijft zoals hij was.'); continue }
@@ -1744,7 +1789,7 @@ foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $M
     if ($a.Code -ne 0 -or ($a.Audio -and -not $a.Gemeten)) {
         # De meting zelf ging mis: niets op de lijst zetten, later opnieuw.
         Zeg ('  Meten lukte niet bij ' + $n + '. Ik probeer het later opnieuw.')
-        Zet-Mislukt ((Lees-Mislukt) + 1); break
+        Clip-Mislukt $clip 'het beeld of geluid is niet te lezen, waarschijnlijk is het bestand beschadigd'; break
     }
     if (-not $a.Audio) {
         if ($clip.Opnieuw) { Klaar-Opnieuw $n; Zeg ('  Geen geluid, ' + $n + ' blijft zoals hij was.'); continue }
@@ -2045,7 +2090,7 @@ foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $M
         Zeg ('  Maken mislukt: ' + $n + ' ' + (Korte-Fout $r))
         if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -ErrorAction SilentlyContinue }
         if ($clip.Opnieuw) { Klaar-Opnieuw $n; Zeg ('  ' + $n + ' blijft zoals hij was.') }
-        Zet-Mislukt ((Lees-Mislukt) + 1); break
+        Clip-Mislukt $clip 'het maken van de video lukt niet' (Laatste-Fout $r); break
     }
     if ($clip.Opnieuw) {
         # Pas wisselen als de oude versie niet net gepost wordt; anders de volgende keer opnieuw proberen.
@@ -2146,14 +2191,14 @@ foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $M
     catch {
         Zeg ('  Klaarzetten lukte niet: ' + $n + ' (' + $_.Exception.Message + '). Ik probeer het later opnieuw.')
         Remove-Item -LiteralPath $tmp -ErrorAction SilentlyContinue
-        Zet-Mislukt ((Lees-Mislukt) + 1); break
+        Clip-Mislukt $clip 'de video kan niet in je clipsmap gezet worden' $_.Exception.Message; break
     }
     if ($clip.Opnieuw) {
         # De clip stond al in de wachtrij: meteen klaar om te posten (de Clip-poster wacht anders 3 minuten).
         try { $oudTijd = (Get-Date).AddMinutes(-10); $fi = Get-Item -LiteralPath $doel; $fi.CreationTime = $oudTijd; $fi.LastWriteTime = $oudTijd } catch { }
         Klaar-Opnieuw $n
     }
-    Zet-Mislukt 0
+    Clip-Gelukt $n
 
     $extra = @()
     if ($clip.Opnieuw) { $extra += 'opnieuw gemaakt' }

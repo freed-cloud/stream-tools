@@ -472,3 +472,12 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 - Kliplab: niet aan de code gewerkt. #83 staat nog open en zit niet in 1.28.0.
 - Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel). Niet nodig voor deze run. De Factcheckbot is niet getest met een echte sleutel of een echt WhatsApp-bericht.
 - Volgende beurt: Kliplab, daarna ict-portfolio (26 december), daarna een agent (Vacature-agent is het langst geleden).
+
+## 2026-12-28 (run 11:06)
+
+- Project: Kliplab, nieuwe branch `claude/verbeter-20261228-11`. #83 is vanochtend samengevoegd.
+- Gevonden en nagespeeld: een kapotte clip stopte het maken van alle clips voorgoed, alleen zichtbaar in het logboek. Een opname waarbij iets mislukte werd pas na een herstart opnieuw geprobeerd.
+- Veranderd: de rest gaat door, Kliplab probeert het vanzelf opnieuw, en de reden staat op Overzicht, bij Controle van de wachtrij en een keer op de telefoon. Met nieuwe tests.
+- Agents: niets aangepast.
+- Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel). Dus niet nagekeken of dit op de pc van Freddy nu speelt.
+- Volgende beurt: ict-portfolio (26 december), daarna Kliplab, daarna een agent (Vacature-agent is het langst geleden).
