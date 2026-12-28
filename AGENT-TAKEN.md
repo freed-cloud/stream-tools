@@ -103,6 +103,10 @@ Nagekeken op de pc (21 december, alleen gelezen): 237 staande clips in `Clips vo
 - [x] Waar het op vastloopt staat nu op Overzicht, bij Controle van de wachtrij en een keer op de telefoon (`Hulp\storingen.json`, zie `storingen.ps1`).
 - [ ] Freddy: staat er op de pc nu een `staand-mislukt.txt` met 3 erin (Video's\Kliplab, map Hulp)? Dan maakt Kliplab op dit moment geen clips. Vanuit de cloud niet na te kijken.
 - [ ] Mislukt *Opnieuw maken* van een clip, dan blijft de oude staan en staat dat alleen in het logboek. Ook bij de clip zelf laten zien.
+- [x] Vanzelf bijwerken (1.31.0): stond het Kliplab-venster of OBS dagen open, dan kwam er nooit een nieuwe versie en stond dat alleen in het logboek. Na een dag staat de reden nu op Overzicht en een keer op de telefoon.
+- [ ] Nakijken op de pc: vanzelf bijwerken is alleen nagespeeld, niet met een echte installatie op de pc van Freddy.
+- [ ] Freddy: de pc draaide op 28 december om 11:08 nog 1.25.0 (staat in `info.json` van de clips van 27 december). Vanzelf bijwerken zit er pas vanaf 1.31.0 in, dus de eerste keer moet met de hand. 1.31.0 en 1.35.0 stonden op 28 december om 23:30 nog niet bij de releases, 1.30.0 was de nieuwste.
+- [ ] In een clip van 27 december (moment 02) staat de webcam half in beeld en niet in een eigen vak: het kader is roze, en 1.25.0 zoekt alleen oranje. 1.35.0 moet dit oplossen. Nakijken met een echte clip.
 
 ## 3. Afwerking
 

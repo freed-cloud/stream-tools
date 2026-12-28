@@ -441,6 +441,22 @@ function Volg-Verhaal {
 $script:updateLaatst = [datetime]::MinValue; $script:updateMislukt = $false
 $script:updateWacht = $null; $script:updateWachtTijd = [datetime]::MinValue; $script:updateWaarom = ''
 $vanzelfStand = Join-Path (Join-Path $env:APPDATA 'Kliplab') 'update-vanzelf.txt'
+$updateWachtPad = Join-Path (Join-Path $env:APPDATA 'Kliplab') 'update-wacht.txt'
+$script:updateWachtBegin = [datetime]::MinValue
+# Bijwerken moet wachten. Duurt dat langer dan een dag, dan staat het op Overzicht en krijg je een keer een melding.
+function Zet-UpdateWacht([string]$versie, [string]$waarom) {
+    $nu = Get-Date
+    if ($script:updateWachtBegin -eq [datetime]::MinValue) { $script:updateWachtBegin = $nu }
+    $sinds = Lees-WachtSinds $(try { if (Test-Path -LiteralPath $updateWachtPad) { [IO.File]::ReadAllText($updateWachtPad) } else { '' } } catch { '' })
+    if ($sinds -eq [datetime]::MinValue) { try { [IO.File]::WriteAllText($updateWachtPad, $nu.ToString('yyyy-MM-dd HH:mm', $inv)) } catch { }; return }
+    if (Is-WachtTeLang $sinds ($nu - $script:updateWachtBegin).TotalMinutes $nu) { Storing-Zet $hulpData 'bijwerken' (Get-WachtTekst $versie $sinds $waarom) }
+}
+# Bijwerken wacht niet meer: het begint nu, je bent al bij, of het vinkje staat uit.
+function Wis-UpdateWacht {
+    $script:updateWachtBegin = [datetime]::MinValue
+    try { if (Test-Path -LiteralPath $updateWachtPad) { Remove-Item -LiteralPath $updateWachtPad -Force } } catch { }
+    Storing-Weg $hulpData 'bijwerken'
+}
 function Stuur-UpdateMelding([string]$titel, [string]$tekst) {
     $topic = ''
     try { $topic = [string]((Get-Content -LiteralPath (Join-Path (Kliplab-Gegevensmap 'Posten' 'ClipPoster') 'config.json') -Raw -Encoding UTF8 | ConvertFrom-Json).NtfyTopic) } catch { }
@@ -476,6 +492,7 @@ function Werk-VanzelfBij($u, [string]$huidig) {
     if ($waarom) {
         if ($waarom -ne $script:updateWaarom) { Zeg ('Kliplab ' + $u.Versie + ' staat klaar. Bijwerken wacht even: ' + $waarom + '.') }
         $script:updateWaarom = $waarom
+        Zet-UpdateWacht ([string]$u.Versie) $waarom
         return $false
     }
     $script:updateWaarom = ''
@@ -488,7 +505,8 @@ function Werk-VanzelfBij($u, [string]$huidig) {
     try { $setup = Download-KliplabUpdate $u } catch { Zeg ('Vanzelf bijwerken lukte niet: ' + $_.Exception.Message); return $false }
     # Het downloaden duurt even: ben je intussen begonnen met streamen, dan niet nu.
     $waarom = Mag-VanzelfBijwerken (Kliplab-Toestand)
-    if ($waarom) { Zeg ('Bijwerken uitgesteld: ' + $waarom + '.'); try { [IO.File]::WriteAllText($vanzelfStand, (Maak-VanzelfStand ([string]$u.Versie) ($poging - 1) (Get-Date).AddHours(-6))) } catch { }; return $false }
+    if ($waarom) { Zeg ('Bijwerken uitgesteld: ' + $waarom + '.'); $script:updateWacht = $u; Zet-UpdateWacht ([string]$u.Versie) $waarom; try { [IO.File]::WriteAllText($vanzelfStand, (Maak-VanzelfStand ([string]$u.Versie) ($poging - 1) (Get-Date).AddHours(-6))) } catch { }; return $false }
+    Wis-UpdateWacht
     try { Start-StilleInstallatie $setup } catch { Zeg ('Vanzelf bijwerken lukte niet: ' + $_.Exception.Message); return $false }
     # De installatie stopt deze clip-hulp en start de nieuwe. Gebeurt dat niet binnen 10 minuten, dan gewoon doorwerken.
     for ($i = 0; $i -lt 120; $i++) { Start-Sleep -Seconds 5 }
@@ -513,7 +531,7 @@ function Volg-Update {
     # of het nu kan, zonder GitHub opnieuw te vragen.
     if ($script:updateWacht -and ((Get-Date) - $script:updateWachtTijd).TotalMinutes -ge 10) {
         $script:updateWachtTijd = Get-Date
-        if (Vanzelf-Aan) { [void](Werk-VanzelfBij $script:updateWacht $nu) } else { $script:updateWacht = $null }
+        if (Vanzelf-Aan) { [void](Werk-VanzelfBij $script:updateWacht $nu) } else { $script:updateWacht = $null; Wis-UpdateWacht }
     }
     if (-not (Is-UpdateTijd $script:updateLaatst $script:updateMislukt)) { return }
     $script:updateLaatst = Get-Date; $script:updateMislukt = $true
@@ -521,6 +539,7 @@ function Volg-Update {
     try { $u = Zoek-KliplabUpdate $nu } catch { return }          # geen internet: over een uur weer
     $script:updateMislukt = $false
     $script:updateWacht = $null
+    if (-not $u -or -not (Vanzelf-Aan)) { Wis-UpdateWacht }
     if ($u -and (Vanzelf-Aan)) {
         $vorigeV = ''; try { if (Test-Path -LiteralPath $vanzelfStand) { $vorigeV = [IO.File]::ReadAllText($vanzelfStand) } } catch { }
         if (Moet-VanzelfProberen $u $vorigeV) {

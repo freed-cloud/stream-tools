@@ -523,3 +523,15 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 - Agents: opdrachten bekeken, niets aangepast. De eerdere voorstellen wachten nog op Freddy.
 - Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel). Niet nodig voor deze run.
 - Volgende beurt: Kliplab, daarna een agent (IT-scout Venlo is het langst geleden), daarna freed-cloud.github.io (27 december).
+
+## 2026-12-28 (run 23:09)
+
+- Project: Kliplab, zelfde branch en pull request (#84). Er staan nog 3 pull requests open, dus geen nieuwe.
+- #84 botste weer met main sinds #90 en #93 (1.31.0 en 1.35.0). Opgelost: main zit in de branch.
+- Gevonden bij het nalopen van 1.31.0: vanzelf bijwerken wacht zolang het Kliplab-venster of OBS open staat. Staan die altijd open, dan kwam er nooit een nieuwe versie en stond dat alleen in het logboek. Begon je te streamen tijdens het downloaden, dan duurde het 6 uur tot de volgende poging.
+- Veranderd: na een dag wachten staat de reden op Overzicht en een keer op de telefoon. Na uitstel tijdens het downloaden probeert Kliplab het elke 10 minuten opnieuw. Met 6 nieuwe tests.
+- Op de pc gelezen (alleen de map met clips, op verzoek gekoppeld): de clips van 27 december zijn op 28 december om 11:00 nog gemaakt met 1.25.0. In moment 02 staat de webcam half in beeld.
+- Nagekeken of de open pull requests samengaan: #85 en #86 gaan samen met main en met #84. #91 gaat samen met main, maar botst in `maak-staand.ps1` met #84. #89 (1.32.0) en #92 (1.34.0) botsen met main, en hun versienummer is lager dan 1.35.0.
+- Agents: opdrachten deels bekeken, niets aangepast. De eerdere voorstellen wachten nog op Freddy.
+- Kon niet: git of Kliplab draaien op de pc (geen opdrachtregel).
+- Volgende beurt: een agent (IT-scout Venlo is het langst geleden), daarna Kliplab, daarna freed-cloud.github.io (27 december).

@@ -2026,6 +2026,35 @@ Check (-not (Moet-VanzelfProberen $u (Maak-VanzelfStand '1.7.2' 1 $nuV.AddHours(
 Check (-not (Moet-VanzelfProberen $u (Maak-VanzelfStand '1.7.2' 3 $nuV.AddDays(-5)) $nuV) -and $VanzelfMaxPogingen -eq 3) 'na 3 pogingen stopt het (dan komt de gewone melding)'
 Check ((Is-NetBijgewerkt (Maak-VanzelfStand '1.7.2' 1 $nuV) '1.7.2') -and -not (Is-NetBijgewerkt (Maak-VanzelfStand '1.7.2' 1 $nuV $true) '1.7.2') -and -not (Is-NetBijgewerkt (Maak-VanzelfStand '1.7.2' 1 $nuV) '1.6.0') -and -not (Is-NetBijgewerkt '' '1.7.2') -and -not (Is-NetBijgewerkt (Maak-VanzelfStand '1.7.2' 1 $nuV) '')) 'melding "bijgewerkt": een keer, en alleen als de nieuwe versie er echt staat'
 Check (($StilleInstallatie -contains '/VERYSILENT') -and ($StilleInstallatie -contains '/SUPPRESSMSGBOXES') -and ($StilleInstallatie -contains '/NORESTART') -and ($StilleInstallatie -contains '/SP-')) 'de installatie loopt zonder vensters en start de pc niet opnieuw op'
+Check ((Lees-WachtSinds '2026-12-27 20:30') -eq [datetime]'2026-12-27 20:30' -and (Lees-WachtSinds 'rommel') -eq [datetime]::MinValue -and (Lees-WachtSinds '') -eq [datetime]::MinValue) 'sinds wanneer bijwerken wacht: teruglezen, en een kapot bestand geeft geen fout'
+Check ((Is-WachtTeLang $nuV.AddHours(-25) 61 $nuV) -and -not (Is-WachtTeLang $nuV.AddHours(-23) 61 $nuV) -and -not (Is-WachtTeLang $nuV.AddHours(-50) 10 $nuV) -and -not (Is-WachtTeLang ([datetime]::MinValue) 500 $nuV)) 'bijwerken wacht te lang: na een dag, en niet meteen na het opstarten'
+# Nagespeeld met de echte functies uit clip-hulp.ps1: het Kliplab-venster blijft dagen open staan.
+& {
+    . (Join-Path (Join-Path (Join-Path $repo 'Kliplab') 'app') 'storingen.ps1')
+    $hulpData = Join-Path ([IO.Path]::GetTempPath()) ('kliplab-wacht-' + [guid]::NewGuid().ToString('N')); New-Item -ItemType Directory -Path $hulpData | Out-Null
+    $inv = [Globalization.CultureInfo]::InvariantCulture
+    $updateWachtPad = Join-Path $hulpData 'update-wacht.txt'; $vanzelfStand = Join-Path $hulpData 'update-vanzelf.txt'
+    $script:updateWachtBegin = [datetime]::MinValue; $script:updateWaarom = ''; $script:updateWacht = $null; $script:gestart = 0
+    $bron = [IO.File]::ReadAllText((Join-Path $repo 'Kliplab/app/clip-hulp.ps1'))
+    foreach ($f in 'Zet-UpdateWacht', 'Wis-UpdateWacht', 'Werk-VanzelfBij') { . ([scriptblock]::Create([regex]::Match($bron, '(?s)function ' + $f + '\b.*?\r?\n\}').Value)) }
+    function Zeg([string]$t) { }
+    function Start-Sleep { }
+    function Kliplab-Toestand { return $script:toe.Dequeue() }
+    function Download-KliplabUpdate($x) { return 'setup.exe' }
+    function Start-StilleInstallatie([string]$x) { $script:gestart++ }
+    $open = Toestand 'Venster'; $vrij = Toestand @(); $script:toe = New-Object Collections.Queue
+    $script:toe.Enqueue($open); [void](Werk-VanzelfBij $u '1.6.0')
+    Check ((Test-Path -LiteralPath $updateWachtPad) -and @(Storing-Nu $hulpData).Count -eq 0) 'venster staat open: de clip-hulp onthoudt sinds wanneer bijwerken wacht, nog geen melding'
+    [IO.File]::WriteAllText($updateWachtPad, (Get-Date).AddDays(-2).ToString('yyyy-MM-dd HH:mm', $inv)); $script:updateWachtBegin = (Get-Date).AddHours(-2)
+    $script:toe.Enqueue($open); [void](Werk-VanzelfBij $u '1.6.0')
+    $stW = @(Storing-Nu $hulpData)
+    Check ($stW.Count -eq 1 -and $stW[0].Tekst -match '1\.7\.2.*venster staat open.*Nieuwe versie zoeken' -and (Storing-Melding $stW)) 'na een dag: de reden staat op Overzicht en gaat een keer naar je telefoon'
+    $script:toe.Enqueue($vrij); $script:toe.Enqueue((Toestand 'Obs')); [void](Werk-VanzelfBij $u '1.6.0')
+    Check ($script:gestart -eq 0 -and $script:updateWacht -and (Lees-VanzelfStand ([IO.File]::ReadAllText($vanzelfStand))).Pogingen -eq 0) 'OBS geopend tijdens het downloaden: niet installeren, wel over 10 minuten weer proberen'
+    $script:toe.Enqueue($vrij); $script:toe.Enqueue($vrij); [void](Werk-VanzelfBij $u '1.6.0')
+    Check ($script:gestart -eq 1 -and @(Storing-Nu $hulpData).Count -eq 0 -and -not (Test-Path -LiteralPath $updateWachtPad)) 'venster dicht: bijwerken begint en de melding is weg'
+    Remove-Item -LiteralPath $hulpData -Recurse -Force
+}
 $issV = [IO.File]::ReadAllText((Join-Path $repo 'Kliplab/installer/Kliplab.iss'))
 Check ($issV -match 'postinstall[^\r\n]*skipifsilent' -and $issV -notmatch '(?m)^AppMutex') 'installer: na stil bijwerken opent er geen venster, en hij weigert niet omdat de clip-hulp draait'
 $chV = [IO.File]::ReadAllText((Join-Path $repo 'Kliplab/app/clip-hulp.ps1'))
