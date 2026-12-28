@@ -1428,6 +1428,9 @@ if (-not $ffmpegCmd -or -not $ffprobeCmd -or -not $pyNumpy) {
     $pyW = Invoke-Native $pyNumpy @((Join-Path $PSScriptRoot 'test_webcam.py'))
     ($pyW.Err + "`n" + $pyW.Out) -split "`n" | Where-Object { $_ -match '^(Ran |OK|FAILED|ERROR|FAIL:|AssertionError)' } | % { "     $_" }
     Check ($pyW.Code -eq 0) 'Python-tests van webcam.py'
+    $pyM = Invoke-Native $pyNumpy @((Join-Path $PSScriptRoot 'test_momenten.py'))
+    ($pyM.Err + "`n" + $pyM.Out) -split "`n" | Where-Object { $_ -match '^(Ran |OK|FAILED|ERROR|FAIL:|AssertionError)' } | % { "     $_" }
+    Check ($pyM.Code -eq 0) 'Python-tests van zoek_momenten.py'
     # Nagemaakte AI-clip: rustig praten, en van 18 tot 21 s een "lach" (korte hoge stootjes). Rechtsonder een oranje webcamkader.
     $geluid = "aevalsrc='0.5*(sin(2*PI*420*t)+0.5*sin(2*PI*840*t)+0.33*sin(2*PI*1260*t))*between(t,18,21)*lt(mod(t,0.2),0.1)+0.08*sin(2*PI*160*t)*lt(mod(t,1.2),0.8)*gte(t,2)+0.02*(random(0)-0.5)':s=16000:d=30"
     $beeld = 'drawbox=x=1258:y=608:w=658:h=354:color=0xE8551C:t=10,drawbox=x=1268:y=618:w=638:h=334:color=0x334455:t=fill'

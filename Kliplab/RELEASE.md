@@ -2,7 +2,11 @@
 
 **Installeren:** download `Kliplab-Setup.exe` hieronder en dubbelklik. Geen beheerdersrechten nodig. Een eerdere versie van Kliplab wordt netjes bijgewerkt; je instellingen en koppelingen blijven staan.
 
-**Nieuw in 1.35.0: je webcam wordt gevonden bij elke streamoverlay**
+**Nieuw in 1.35.1: lange, harde reacties worden niet meer overgeslagen**
+- *Ook een lage stem telt:* Kliplab zocht bij lachen en gillen vooral naar hoge stemmen en korte uitschieters. Wie twintig seconden lang hard lacht of schreeuwt met een lage stem, kwam daardoor te laag op de lijst. Nu zoekt Kliplab ook naar het stuk van de stream waar het langst hard gereageerd wordt, en wisselt die af met de korte uitschieters.
+- *Gemeten op je eigen F9-clips:* van vijf momenten die zelf met F9 geknipt waren koos Kliplab er eerst een, nu twee. Per stream verandert een van de tien clips; de rest blijft gelijk. Werkt zonder Claude.
+
+**Ook in 1.35.0: je webcam wordt gevonden bij elke streamoverlay**
 - *Je gezicht weer in beeld:* Kliplab zocht de webcam aan het oranje kader. Met een andere overlay vond hij hem niet, en dan kreeg de clip alleen het spel, zonder jou. Nu zoekt Kliplab een gezicht dat steeds op dezelfde plek zit en de rand eromheen. De kleur, de vorm en de plek van het kader maken niet meer uit, ook niet als de webcam strak in een hoek staat.
 - *Geen vergissingen met het spel:* een personage dat rondloopt of een plaatje in een menu telt niet als webcam. Een echt mens beweegt altijd een beetje, een plaatje niet.
 - *Ook als je even wegkijkt:* de plek wordt per stream onthouden. Zit je in een clip niet recht voor de camera, dan gebruikt Kliplab de plek uit een andere clip van dezelfde stream.
