@@ -79,6 +79,7 @@ Nagekeken op de pc (21 december, alleen gelezen): 237 staande clips in `Clips vo
 - [x] Clips die al klaarstonden hadden die controle niet en gingen dus gewoon online. Gevonden op 28 december in een klaarstaande clip met label Goed. Nu beluistert de clip-hulp ze alsnog, een per ronde, eerst wat vanzelf online kan. Alleen als ondertitels aan staan.
 - [x] Discriminerende scheldwoorden stonden voluit in de ondertitels, ook van nieuwe clips. Nu afgeplakt. "Homo" en "gay" als scheldwoord tellen mee bij de controle.
 - [ ] Tot een klaarstaande clip beluisterd is, kan hij nog online gaan (met opzet, anders staat de wachtrij na het bijwerken uren stil). Freddy: liever wachten tot alles beluisterd is?
+- [x] Lukte het beluisteren 3 keer niet, dan ging de clip zonder controle online en zei Kliplab niets. Nu noemt Controle van de wachtrij die clips. Ze worden niet tegengehouden: dat hoort bij de keuze hierboven.
 - [x] Clips van alleen het pauze- of startscherm van de stream ("Be right back", "Stream starting soon"). Op 26 december 3 stuks, waarvan een met score 100. Ze worden niet meer gemaakt, en klaarstaande worden Zwak.
 - [ ] Nakijken op de pc of de tekstlezer van Windows het pauzescherm ook leest (hier getest met tesseract).
 - [ ] Het is een woordenlijst: hij mist wat de spraakherkenning verkeerd verstaat en begrijpt geen context.

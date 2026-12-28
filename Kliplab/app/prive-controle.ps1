@@ -298,6 +298,12 @@ function Uitspraak-ControleerKlaar {
     }
     if (-not $rest -and -not $gt) { try { [IO.File]::WriteAllText($KlaarPad, $merk) } catch { } }
 }
+# Is het beluisteren van deze clip opgegeven (te vaak mislukt)? Dan is hij niet gecontroleerd op uitspraken.
+function Uitspraak-NietBeluisterd([string]$cfgMap, [string]$mp4) {
+    if (-not $mp4) { return $false }
+    $p = Prive-GesprokenPad $cfgMap $mp4
+    return (-not (Test-Path -LiteralPath $p) -and (Prive-Pogingen $p) -ge $script:PriveMaxPogingen)
+}
 # Gesproken tekst van clips die al meer dan $Dagen dagen geleden zijn gemaakt en nergens meer klaarstaan: weg.
 function Prive-Opruimen([string]$CfgMap, [string[]]$Mappen, [int]$Dagen = 30) {
     $map = Join-Path $CfgMap 'gesproken'

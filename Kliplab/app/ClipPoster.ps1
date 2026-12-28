@@ -1458,6 +1458,11 @@ function Get-Checks($all) {
     $kw = Get-KeurWacht $all
     if ($kw) { $msgs.Add((Get-KeurWachtTekst $kw)) }
     $nt = (Get-NakijkTekst $all).Trim(); if ($nt) { $msgs.Add($nt) }
+    # Beluisteren lukte niet: zo'n clip kan online gaan zonder controle op uitspraken. Dat moet je dan wel weten.
+    $nb = @(Get-Queue $all | Where-Object { $_.Bron -eq 'Socials' -and -not $_.Goed -and (Uitspraak-NietBeluisterd $script:TelefoonMap $_.Mp4) })
+    if ($nb.Count) {
+        $msgs.Add(('{0} clip(s) in de wachtrij zijn niet gecontroleerd op uitspraken, want beluisteren lukte {1} keer niet. Ze kunnen wel vanzelf online gaan, dus luister ze eerst zelf (Clips > Hele wachtrij): {2}{3}.' -f $nb.Count, $script:PriveMaxPogingen, (@($nb | Select-Object -First 5 | ForEach-Object { (Split-Path $_.Mp4 -Leaf) -replace '\s*-\s*staand\.mp4$', '' }) -join ', '), $(if ($nb.Count -gt 5) { ' en nog ' + ($nb.Count - 5) } else { '' })))
+    }
     # Volgorde in Vandaag posten: oplopende nummers moeten ook oud-naar-nieuw zijn.
     $v = @($all | Where-Object { $_.Bron -eq 'Vandaag posten' -and $_.Nr -gt 0 } | Sort-Object Nr)
     for ($i = 1; $i -lt $v.Count; $i++) {

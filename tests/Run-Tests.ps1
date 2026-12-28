@@ -764,6 +764,14 @@ Check ($pvH -and $pvH.Key -eq $pvC.Key) 'zonder privélijst wel'
 Reload-State; $script:Done.Remove($pvC.Key); Save-Status
 Check (@(Get-Queue @(Get-AllClips)).Count -eq $pvQ0) 'lijst leeggemaakt: alles zoals het was'
 Remove-Item -Recurse -Force (Join-Path $script:TelefoonMap 'gesproken'), (Prive-Pad $script:TelefoonMap), (Telefoon-Pad $script:TelefoonMap) -ErrorAction SilentlyContinue
+# Beluisteren lukte 3 keer niet: de clip blijft in de wachtrij, maar Kliplab zegt dat hij niet gecontroleerd is.
+$nbP = Prive-GesprokenPad $script:TelefoonMap $pvC.Mp4; New-Item -ItemType Directory -Force (Split-Path $nbP -Parent) | Out-Null
+[IO.File]::WriteAllText(($nbP + '.fout'), '2'); $nb2 = @((Get-Checks @(Get-AllClips)) -match 'niet gecontroleerd op uitspraken').Count
+[IO.File]::WriteAllText(($nbP + '.fout'), '3'); $nbA = @(Get-AllClips); $nb3 = @((Get-Checks $nbA) -match 'niet gecontroleerd op uitspraken')
+Check ($nb2 -eq 0 -and $nb3.Count -eq 1 -and $nb3[0] -match [regex]::Escape($pvN) -and @(Get-Queue $nbA).Key -contains $pvC.Key) 'beluisteren opgegeven: Controle van de wachtrij noemt de clip'
+Prive-BewaarGesproken $script:TelefoonMap $pvC.Mp4 'gewoon een potje'
+Check (@((Get-Checks @(Get-AllClips)) -match 'niet gecontroleerd op uitspraken').Count -eq 0) 'alsnog beluisterd: de melding is weg'
+Remove-Item -Recurse -Force (Join-Path $script:TelefoonMap 'gesproken')
 $pvMs = [IO.File]::ReadAllText((Join-Path $repo 'Kliplab/app/maak-staand.ps1'))
 Check ($pvMs -match 'Prive-BewaarGesproken \$cfgMap \$doel' -and $pvMs -match 'Prive-LuisterKlaar -CfgMap \$cfgMap') 'maak-staand bewaart wat er gezegd wordt en beluistert clips die klaarstaan'
 

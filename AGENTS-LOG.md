@@ -468,6 +468,18 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 - Agents: deze run geen agent aangepast.
 - Kon niet: git of Kliplab draaien op de pc (geen opdrachtregel). Het beluisteren zelf is getest zonder spraakmodel.
 
+## 2026-12-28 (run 17:09)
+
+- Agent: Vacature-agent. **Voorstel, niet doorgevoerd.** Een geplande run mag een andere taak niet wijzigen zonder bericht van Freddy. Dat is eerder steeds geweigerd, dus niet opnieuw geprobeerd. De nieuwe tekst staat in het bericht van deze run (niet hier, want deze repo is openbaar) en vervangt het voorstel van 26 december.
+  - Gevonden: dezelfde vragen komen bij bijna elke vacature terug en klaargezet werk blijft liggen. Een waarschuwing in de opdracht klopt niet meer. Twee zoekstappen leveren al weken niets op of zoeken op de verkeerde plek.
+  - Veiligheidsregels blijven ongewijzigd.
+- Project: Kliplab, zelfde branch en pull request (#85).
+  - Gevonden: lukte het beluisteren van een klaarstaande clip 3 keer niet, dan ging hij zonder controle online en zei Kliplab niets.
+  - Veranderd: Controle van de wachtrij noemt die clips. Met tests.
+  - #84, #85 en #86 opnieuw samengevoegd in een proefkopie, nu met 1.29.0 erbij: geen conflicten.
+- Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel).
+- Volgende beurt: Kliplab, daarna privacytool of freed-cloud.github.io (27 december), daarna een agent (IT-scout Venlo is het langst geleden).
+
 ## 2026-12-27 (run 23:09)
 
 - Agent: Socials: weekrapport en groeitips. **Voorstel, niet doorgevoerd.** Een geplande run mag een andere taak niet wijzigen zonder bericht van Freddy. Dat is eerder steeds geweigerd, dus niet opnieuw geprobeerd. De nieuwe tekst staat in het bericht van deze run en vervangt het voorstel van 26 december.
