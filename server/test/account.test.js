@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { nepD1 } from './nep-d1.js';
 import { route } from '../src/index.js';
-import { sessieGebruiker, totp, base32, sleutelBytes } from '../src/account.js';
+import { sessieGebruiker, totp, base32, sleutelBytes, ipDeel } from '../src/account.js';
 
 const sleutel = Buffer.alloc(32, 7).toString('base64');
 const base = 'https://kliplab.example';
@@ -231,4 +231,101 @@ test('wachtwoord vergeten: mail mislukt geeft een duidelijke fout', async () => 
   const a = await nieuwAccount(env);
   const r = await route(post('/account/wachtwoord/vergeten', { email: a.email }), env);
   assert.equal(r.status, 502);
+});
+
+// ---------- limieten, ook bij verzoeken die tegelijk binnenkomen
+const tegelijk = (n, maak) => Promise.all(Array.from({ length: n }, (_, i) => maak(i)));
+const tel = (rs, status) => rs.filter((r) => r.status === status).length;
+const postIp = (pad, body, ip) => { const r = post(pad, body); r.headers.set('cf-connecting-ip', ip); return r; };
+
+test('60 wachtwoorden tegelijk: er worden er maar 5 bekeken, daarna op slot', async () => {
+  const env = { DB: nepD1(), ACCOUNT_SLEUTEL: sleutel };
+  const a = await nieuwAccount(env);
+  const rs = await tegelijk(60, (i) => route(post('/account/login', { email: a.email, wachtwoord: 'fout-wachtwoord-' + i }), env));
+  assert.equal(tel(rs, 401), 5);
+  assert.equal(tel(rs, 429), 55);
+  assert.equal((await route(post('/account/login', { email: a.email, wachtwoord: a.wachtwoord }), env)).status, 429);
+  // na een kwartier mag het weer, met opnieuw 5 pogingen
+  env.DB.raw.prepare('UPDATE users SET slot_tot = 1').run();
+  assert.equal((await route(post('/account/login', { email: a.email, wachtwoord: 'fout-wachtwoord' }), env)).status, 401);
+  assert.equal((await route(post('/account/login', { email: a.email, wachtwoord: a.wachtwoord }), env)).status, 200);
+});
+
+test('60 codes tegelijk: hoogstens 5, ook over meer login-tokens samen', async () => {
+  const env = { DB: nepD1(), ACCOUNT_SLEUTEL: sleutel };
+  const a = await nieuwAccount(env);
+  const tokens = [];
+  for (let i = 0; i < 6; i++) tokens.push((await (await route(post('/account/login', { email: a.email, wachtwoord: a.wachtwoord }), env)).json()).login_token);
+  const rs = await tegelijk(60, (i) => route(post('/account/login/code', { login_token: tokens[i % 6], code: 'x' }), env));
+  assert.equal(rs.filter((r) => r.status === 200).length, 0);
+  assert.equal(env.DB.raw.prepare('SELECT fouten FROM users').get().fouten, 5);
+  assert.ok(env.DB.raw.prepare('SELECT slot_tot FROM users').get().slot_tot > Date.now());
+  const redenen = await Promise.all(rs.map(async (r) => (await r.json()).error));
+  assert.equal(redenen.filter((e) => e === 'onjuiste_code').length, 5);
+});
+
+test('60 codes tegelijk bij registreren: hoogstens 5 bekeken', async () => {
+  const env = { DB: nepD1(), ACCOUNT_SLEUTEL: sleutel };
+  const j = await (await route(post('/account/registreer', { email: 'a@b.nl', wachtwoord: 'GeheimWachtwoord!7' }), env)).json();
+  const rs = await tegelijk(60, () => route(post('/account/registreer/bevestig', { setup_token: j.setup_token, code: 'x' }), env));
+  const redenen = await Promise.all(rs.map(async (r) => (await r.json()).error));
+  assert.equal(redenen.filter((e) => e === 'onjuiste_code').length, 5);
+});
+
+test('goed wachtwoord kost geen poging en maakt eerdere foute codes niet ongedaan', async () => {
+  const env = { DB: nepD1(), ACCOUNT_SLEUTEL: sleutel };
+  const a = await nieuwAccount(env);
+  for (let i = 0; i < 12; i++) assert.equal((await route(post('/account/login', { email: a.email, wachtwoord: a.wachtwoord }), env)).status, 200);
+  // wie het wachtwoord kent, krijgt door steeds opnieuw in te loggen niet meer dan 5 codes
+  for (let i = 0; i < 5; i++) {
+    const l = await (await route(post('/account/login', { email: a.email, wachtwoord: a.wachtwoord }), env)).json();
+    assert.equal((await route(post('/account/login/code', { login_token: l.login_token, code: 'x' }), env)).status, 401);
+  }
+  assert.equal((await route(post('/account/login', { email: a.email, wachtwoord: a.wachtwoord }), env)).status, 429);
+});
+
+test('dezelfde goede code tegelijk werkt maar een keer', async () => {
+  const env = { DB: nepD1(), ACCOUNT_SLEUTEL: sleutel };
+  const a = await nieuwAccount(env);
+  const l = await (await route(post('/account/login', { email: a.email, wachtwoord: a.wachtwoord }), env)).json();
+  const code = await codeNu(a.geheim, 1);
+  const rs = await tegelijk(4, () => route(post('/account/login/code', { login_token: l.login_token, code }), env));
+  assert.equal(tel(rs, 200), 1);
+});
+
+test('limiet per internetadres: inloggen 30 per kwartier, registreren en vergeten 10 per uur', async () => {
+  const env = metMail({ DB: nepD1(), ACCOUNT_SLEUTEL: sleutel });
+  const inlog = await tegelijk(40, (i) => route(postIp('/account/login', { email: `n${i}@b.nl`, wachtwoord: 'x' }, '1.2.3.4'), env));
+  assert.equal(tel(inlog, 401), 30);
+  assert.equal(tel(inlog, 429), 10);
+  assert.equal((await route(postIp('/account/login', { email: 'n@b.nl', wachtwoord: 'x' }, '1.2.3.5'), env)).status, 401);
+  const reg = await tegelijk(15, (i) => route(postIp('/account/registreer', { email: `n${i}@b.nl`, wachtwoord: 'GeheimWachtwoord!7' }, '1.2.3.4'), env));
+  assert.equal(tel(reg, 200), 10);
+  const verg = await tegelijk(15, (i) => route(postIp('/account/wachtwoord/vergeten', { email: `n${i}@b.nl` }, '1.2.3.4'), env));
+  assert.equal(tel(verg, 429), 5);
+  const melding = await (await route(postIp('/account/login', { email: 'n@b.nl', wachtwoord: 'x' }, '1.2.3.4'), env)).json();
+  assert.match(melding.error_description, /over \d+ minuten opnieuw/);
+  // geen internetadres of e-mailadres leesbaar in de tabel; na de wachttijd mag het weer
+  assert.ok(env.DB.raw.prepare('SELECT sleutel FROM limieten').all().every((r) => /^[\w-]{43}$/.test(r.sleutel)));
+  env.DB.raw.prepare('UPDATE limieten SET tot = 1').run();
+  assert.equal((await route(postIp('/account/login', { email: 'n@b.nl', wachtwoord: 'x' }, '1.2.3.4'), env)).status, 401);
+});
+
+test('20 keer tegelijk wachtwoord vergeten: 1 mail, en hoogstens 8 mails per dag', async () => {
+  const env = metMail({ DB: nepD1(), ACCOUNT_SLEUTEL: sleutel });
+  const a = await nieuwAccount(env);
+  const vraag = () => route(post('/account/wachtwoord/vergeten', { email: a.email }), env);
+  const rs = await tegelijk(20, vraag);
+  assert.equal(tel(rs, 200), 20);                       // zelfde antwoord, verraadt niets
+  assert.equal(env.mails.length, 2);                    // bevestigingsmail + 1 code
+  for (let i = 0; i < 12; i++) { env.DB.raw.prepare('UPDATE limieten SET tot = 1 WHERE tot < ?').run(Date.now() + 3 * 60000); await vraag(); }
+  assert.equal(env.mails.length, 8);
+});
+
+test('ipDeel: IPv6 telt per /64, IPv4 heel', () => {
+  assert.equal(ipDeel('1.2.3.4'), '1.2.3.4');
+  assert.equal(ipDeel('2a02:0a44:1:2:3:4:5:6'), ipDeel('2A02:a44:1:2::9'));
+  assert.notEqual(ipDeel('2a02:a44:1:2::1'), ipDeel('2a02:a44:1:3::1'));
+  assert.equal(ipDeel('2a02::1'), '2a02:0:0:0');
+  assert.equal(ipDeel(null), '');
 });

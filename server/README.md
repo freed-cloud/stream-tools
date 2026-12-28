@@ -23,7 +23,8 @@ Wel opgeslagen: Kliplab-accounts en, als je *Clips keuren op je telefoon* aanzet
 De accounts staan in Cloudflare D1 (gratis laag). Wachtwoorden worden gehasht (PBKDF2-SHA256, 100.000 rondes, eigen zout),
 de geheimen van de authenticator-app versleuteld met `ACCOUNT_SLEUTEL` (AES-GCM), en van sessies en herstelcodes staat
 alleen een SHA-256 opgeslagen. Na 5 mislukte pogingen gaat een account 15 minuten op slot; een gebruikte code werkt geen
-tweede keer. Andere routes controleren een sessie met `sessieGebruiker(request, env)` uit `src/account.js`.
+tweede keer. Per internetadres gelden limieten op inloggen, registreren en wachtwoord vergeten, en per e-mailadres op het
+aantal mails (tabel `limieten`, maakt zichzelf aan; er staat alleen een HMAC van het adres in). Andere routes controleren een sessie met `sessieGebruiker(request, env)` uit `src/account.js`.
 Posten en koppelen (`/google`, `/tiktok`, `/instagram`, `/config`) blijven werken zonder sessie.
 
 ## Clips keuren op je telefoon
