@@ -99,12 +99,15 @@ $langsteClip = 60
 try { if ($cfg -and [int]$cfg.LangsteClip -gt 0) { $langsteClip = [Math]::Max(15, [Math]::Min(60, [int]$cfg.LangsteClip)) } } catch { }
 $maxSeconden = $langsteClip - 2     # ruimte voor slow motion of een freeze: die maken de clip iets langer
 $basisMaxSeconden = $maxSeconden; $minSeconden = 10     # (per clip aangepast als je bij het keuren "te lang" of "te kort" typte)
-# Spraakmodel voor de ondertitels. Standaard het grote (verstaat Nederlands met spelgeluid erdoor veel beter).
+# Spraakmodel voor de ondertitels. Standaard het beste (large-v3). De turbo daarvan is sneller, maar verstond echte
+# clips van 27 december op meer plekken verkeerd. Lukt het grote niet, dan pakt viraal.py
+# vanzelf een kleiner model.
 # 'small' stond tot 1.22 vast in de instellingen zonder dat iemand het koos: dat telt als "standaard".
-# Wie echt het kleine, snelle model wil, zet OndertitelModel op 'snel'.
+# Wie een sneller model wil, zet OndertitelModel op 'turbo' of 'snel' (het kleinste).
 function Kies-SpraakModel([string]$inst) {
     $m = ([string]$inst).Trim().ToLower()
-    if (-not $m -or $m -eq 'small' -or $m -eq 'nauwkeurig') { return 'large-v3-turbo' }
+    if (-not $m -or $m -eq 'small' -or $m -eq 'nauwkeurig') { return 'large-v3' }
+    if ($m -eq 'turbo') { return 'large-v3-turbo' }
     if ($m -eq 'snel') { return 'small' }
     return $m
 }
@@ -1468,6 +1471,44 @@ function Kort-Stuk([double]$start, [double]$eind, $mi, [double]$max) {
     $s = [Math]::Max($start, [Math]::Min($eind - $max, $s))
     return @($s, ($s + $max))
 }
+# De lijst "Namen in ondertitels" (Instellingen): namen en woorden zoals je ze schrijft, met een komma ertussen.
+# "Tarek = Tadek" betekent: verstaat Kliplab Tarek, schrijf dan Tadek. "Jullie namen" ("Sam & Lisa") tellen mee.
+function Ondertitel-Namen([string]$lijst, [string]$jullie) {
+    $namen = New-Object System.Collections.ArrayList; $verbeter = New-Object System.Collections.ArrayList
+    $delen = @($lijst -split '[,;\r\n]+') + @($jullie -split '[,;&+/]+|\s+(?:en|and)\s+')
+    foreach ($d in $delen) {
+        $d = ($d -replace '["\s]+', ' ').Trim(); if (-not $d) { continue }
+        $goed = $d
+        if ($d.Contains('=')) {
+            $fout, $goed = $d -split '=', 2
+            $fout = $fout.Trim(); $goed = ($goed -replace '=', ' ').Trim()
+            if (-not $goed) { continue }
+            if ($fout) { [void]$verbeter.Add($fout + '=' + $goed) }
+        }
+        if (-not ($namen -contains $goed)) { [void]$namen.Add($goed) }
+    }
+    return [pscustomobject]@{ Namen = @($namen.ToArray()); Verbeter = @($verbeter.ToArray()) }
+}
+# Woorden uit een game die anders als een gewoon Nederlands woord in beeld komen ("onze baas" is "onze base").
+$script:GameWoorden = [ordered]@{
+    'arma' = 'base, supplies, spawnen, enemies, mortier'
+    'gta'  = 'Vice City, Leonida, Jason, Lucia'
+}
+# De tekst die Whisper vooraf krijgt. De namen vooraan: is het te lang, dan valt het eind eraf.
+function Whisper-Woorden($lijst, [string]$kanaal, $games) {
+    $w = @(@($lijst.Namen) + @($kanaal) + @($games) | Where-Object { $_ })
+    foreach ($k in $script:GameWoorden.Keys) { if (@($games | Where-Object { [string]$_ -match $k }).Count) { $w += $script:GameWoorden[$k] } }
+    if (-not $w.Count) { return '' }
+    return (($w -join ', ') + '.')
+}
+# Welke woorden met een hoofdletter mogen in een titel uit de clip? Een onbekende naam is vaak verkeerd verstaan.
+function Titel-Bekend($lijst, [string]$kanaal, $games) {
+    $h = @{}
+    foreach ($t in @(@($lijst.Namen) + @($kanaal) + @($games) + @($script:GameWoorden.Values))) {
+        foreach ($w in ([string]$t -split '[\s,]+')) { $v = ClipTitel-Vorm $w; if ($v) { $h[$v] = $true } }
+    }
+    return $h
+}
 # Vraagt viraal.py om het beste stuk (sterke start) en de woorden met tijden. $null = lukt niet (dan zoals vroeger).
 function Vraag-Viraal([string]$pad, [double]$start, [double]$eind, $mi, [string]$prompt) {
     if (-not $script:py -or -not (Test-Path -LiteralPath $viraalScript)) { return $null }
@@ -1476,9 +1517,11 @@ function Vraag-Viraal([string]$pad, [double]$start, [double]$eind, $mi, [string]
     if ($ondertitelsAan) {
         $arg += @('--ondertitels', '--model', $whisperModel, '--taal', 'nl')
         if ($prompt) { $arg += @('--prompt', $prompt) }
+        if ($namenLijst.Namen.Count) { $arg += @('--namen', ($namenLijst.Namen -join ';')) }
+        if ($namenLijst.Verbeter.Count) { $arg += @('--verbeter', ($namenLijst.Verbeter -join ';')) }
     }
     if ($mi -and $mi.Tot -gt $mi.Van) { $arg += @('--moment', ((T $mi.Van) + ',' + (T $mi.Tot))) }
-    # Eenmalig: faster-whisper haalt het taalmodel op (ongeveer 1,6 GB). Daarom ruim de tijd.
+    # Eenmalig: faster-whisper haalt het taalmodel op (ongeveer 3 GB). Daarom ruim de tijd.
     $env:HF_HUB_DISABLE_SYMLINKS_WARNING = '1'; $env:HF_HUB_DISABLE_TELEMETRY = '1'; $env:PYTHONIOENCODING = 'utf-8'
     $r = Start-Tool $script:py $arg '' 3600
     $j = $null
@@ -1489,7 +1532,8 @@ function Vraag-Viraal([string]$pad, [double]$start, [double]$eind, $mi, [string]
         Zeg ('  Sterke start en ondertitels lukten niet (' + $waarom + '). Ik maak de clip zoals vroeger.')
         return $null
     }
-    if ($j.ondertitel_model -and [string]$j.ondertitel_model -ne $whisperModel) { Zeg ('  Het grote spraakmodel lukte niet; de ondertitels zijn gemaakt met het kleine (' + [string]$j.ondertitel_model + ').') }
+    if ($j.ondertitel_model -and [string]$j.ondertitel_model -ne $whisperModel) { Zeg ('  Het grote spraakmodel lukte niet; de ondertitels zijn gemaakt met een kleiner (' + [string]$j.ondertitel_model + ').') }
+    if ([int]$j.onzeker -gt 0) { Zeg ('  ' + [int]$j.onzeker + ' zin(nen) niet goed te verstaan: die staan niet in de ondertitels.') }
     if ($j.ondertitel_fout) { Zeg ('  Ondertitels lukten niet: ' + [string]$j.ondertitel_fout + ' (de clip komt er zonder ondertitels).') }
     return $j
 }
@@ -1497,7 +1541,9 @@ function Vraag-Viraal([string]$pad, [double]$start, [double]$eind, $mi, [string]
 function Luister-Clip([string]$pad) {
     if (-not $script:py -or -not (Test-Path -LiteralPath $viraalScript)) { return $null }
     $env:HF_HUB_DISABLE_SYMLINKS_WARNING = '1'; $env:HF_HUB_DISABLE_TELEMETRY = '1'; $env:PYTHONIOENCODING = 'utf-8'
-    $arg = @('-E', '-P', $viraalScript, $pad, '--luister', '--ffmpeg', $Ffmpeg, '--model', $whisperModel, '--taal', 'nl')
+    # Dit gaat over veel clips tegelijk en komt niet in beeld: daarvoor is de snellere turbo goed genoeg.
+    $lm = $(if ($whisperModel -eq 'large-v3') { 'large-v3-turbo' } else { $whisperModel })
+    $arg = @('-E', '-P', $viraalScript, $pad, '--luister', '--ffmpeg', $Ffmpeg, '--model', $lm, '--taal', 'nl')
     if ($whisperPrompt) { $arg += @('--prompt', $whisperPrompt) }
     $r = Start-Tool $script:py $arg '' 3600
     $j = $null
@@ -1727,14 +1773,10 @@ foreach ($n in @($opnieuw.Keys)) {
     if (-not $gezien.ContainsKey($n)) { Zeg ('Opnieuw maken kan niet: het origineel van ' + $n + ' is niet gevonden. De clip blijft zoals hij was.'); Klaar-Opnieuw $n }
 }
 # Een paar woorden die Whisper helpen de juiste namen te schrijven.
-$whisperPrompt = ''
 $gameNamen = @(); try { $gameNamen = @($cfg.Games | Where-Object { $_ } | ForEach-Object { [string]$_ }) } catch { }
-if ($kanaal -or $gameNamen.Count) {
-    $whisperPrompt = 'Gamestream'
-    if ($kanaal) { $whisperPrompt += ' van ' + $kanaal }
-    if ($gameNamen.Count) { $whisperPrompt += '. ' + ($gameNamen -join ', ') }
-    $whisperPrompt += '.'
-}
+$namenLijst = Ondertitel-Namen (Uit-Cfg 'OndertitelNamen' '') (Uit-Cfg 'Namen' '')
+$whisperPrompt = Whisper-Woorden $namenLijst $kanaal $gameNamen
+$script:TitelBekend = Titel-Bekend $namenLijst $kanaal $gameNamen
 if ($nieuw.Count -eq 0) {
     Zeg-Eenmalig 'Staande clips: alles is bij.'
     # Niets te maken: clips die al klaarstaan een keer nakijken op menu, wachtrij en landkaart (een paar per ronde).

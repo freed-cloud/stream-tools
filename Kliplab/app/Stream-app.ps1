@@ -40,6 +40,7 @@ function Standaard-Instellingen {
     $m = Kliplab-Standaardmappen
     return [ordered]@{
         Namen      = ''
+        OndertitelNamen = ''      # namen en woorden voor de ondertitels, met komma's; "Tarek = Tadek" vervangt altijd
         Kanaal     = ''
         Omschrijving = ''
         Hashtags   = ''
@@ -3397,6 +3398,7 @@ function Veld($kaart, [string]$sleutel, [string]$label, [string]$uitleg, [bool]$
     $veldDelen[$sleutel] = $delen
 }
 Veld $kInstKanaal 'Namen' 'Jullie namen' 'Voor de begroeting, bijvoorbeeld "Sam & Lisa".' $false
+Veld $kInstKanaal 'OndertitelNamen' 'Namen in ondertitels' 'Medespelers, kijkers en bijnamen, met een komma ertussen. Verstaat Kliplab iets steeds verkeerd? Zet er dan "fout = goed" bij, zoals "Tarek = Tadek".' $false
 Veld $kInstKanaal 'Kanaal' 'Kanaalnaam' 'Je Twitch-naam, zonder @. Komt als @naam en #naam bij je clips.' $false
 Veld $kInstKanaal 'Omschrijving' 'Over jullie stream' 'Een zin voor de AI die de teksten schrijft, bijvoorbeeld "een gezellige gamestream met vrienden".' $false
 Veld $kInstKanaal 'Hashtags' 'Vaste hashtags' 'Komen onder elke clip als de AI geen tekst maakt, bijvoorbeeld #gaming #twitch.' $false
@@ -3436,7 +3438,7 @@ $cmbLengte.Font = $fBasis; $cmbLengte.Width = 640; $cmbLengte.Margin = '0,0,0,8'
 function Gekozen-Lengte { if ($cmbLengte.SelectedIndex -ge 0) { return [int](@($LengteKeuzes.Keys)[$cmbLengte.SelectedIndex]) } else { return 60 } }
 $script:chkHook = Nieuw-Vinkje 'Hooktekst groot in beeld in de eerste 3 seconden (met een Claude-sleutel bedacht door Claude, anders de titel)' $cTekst
 [void](Regel $kInstViraal $chkHook)
-$script:chkOnder = Nieuw-Vinkje 'Ondertitels in beeld, woord voor woord (op deze pc, eenmalig ongeveer 1,6 GB download)' $cTekst
+$script:chkOnder = Nieuw-Vinkje 'Ondertitels in beeld, woord voor woord (op deze pc, eenmalig ongeveer 3 GB download)' $cTekst
 [void](Regel $kInstViraal $chkOnder)
 $script:chkZoom = Nieuw-Vinkje 'Auto-zoom: op het hoogtepunt zoomt het spelbeeld even in (1 van de 5 clips zonder, om te vergelijken)' $cTekst
 [void](Regel $kInstViraal $chkZoom)
