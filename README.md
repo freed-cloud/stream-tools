@@ -28,6 +28,7 @@
 | **Privélijst** | Vul bij Instellingen namen, woorden en onderwerpen in die niet online mogen. Kliplab vergelijkt wat er in elke clip gezegd wordt, de titel en de hooktekst ermee, en zet zo'n clip bij *Te keuren* in plaats van hem te posten. |
 | **Keuren op je telefoon** | Optioneel: bekijk nieuwe clips in de Kliplab-app op je telefoon en kies Goed, Afkeuren, Hook wisselen, Effecten minder of Opnieuw maken. Je pc doet de rest, en Kliplab leert van je keuzes. |
 | **Zeg wat er beter kan** | Typ bij het keuren (op je pc of telefoon) kort wat anders moet, zoals "te lang, ondertitels groter". Kliplab laat zien wat hij begreep en past nieuwe clips erop aan. Werkt zonder Claude. |
+| **Verhaal als je gaat streamen** | Optioneel: een uur voor je starttijd zet Kliplab een verhaal op Instagram (zonder link, die kan een app daar niet plaatsen). Ga je live, dan krijg je een tweede verhaal op je telefoon om zelf te delen met de linksticker. Met een eigen foto of een beeld uit je sterkste clip. |
 | **Meldingen** | Optioneel een seintje op je telefoon bij elke post en als er iets misgaat. |
 
 ## Wat je nodig hebt
@@ -57,6 +58,7 @@ Er zijn geen beheerdersrechten nodig. Een nieuwe versie installeer je over de ou
 - Je opnames en clips blijven op je eigen pc. De clips die je post gaan naar YouTube, Instagram of TikTok. Met keuren aan gaat er ook een voorvertoning naar de Kliplab-server (zie hieronder).
 - Zet je *Clips keuren op je telefoon* aan, dan gaat van elke clip die klaarstaat een kleine voorvertoning (540 pixels breed) met titel en tekst naar de Kliplab-server, en ook wat je zelf bij het keuren typt. Staat de clip op YouTube, dan haalt Kliplab die weer weg. Zet je keuren uit, dan haalt Kliplab alle voorvertoningen binnen een paar minuten van de server.
 - Je privélijst en de uitgeschreven tekst van je clips blijven op je pc. Staat keuren op je telefoon aan, dan gaat bij zo'n clip alleen de melding mee dat je eerst moet luisteren, niet het woord of het onderwerp. Dat geldt ook voor een uitspraak die je eerst zelf moet horen.
+- Zet je *Verhaal op Instagram* aan, dan gaat het verhaal vooraf naar Instagram. Het verhaal bij live gaan gaat als plaatje via ntfy.sh naar je telefoon en is daar 3 uur op te halen voor wie het adres van de melding kent. Staan meldingen uit, dan blijft het plaatje op je pc.
 - Inlogsleutels worden versleuteld opgeslagen en zijn alleen leesbaar voor je eigen Windows-account.
 - Kliplab vraagt alleen de rechten die nodig zijn: uploaden en je eigen cijfers lezen. Het kan niets verwijderen.
 - Claude is optioneel. Vul je zelf een Claude-sleutel in, dan gaan per clip een paar beelden en wat er gezegd wordt naar Claude, en de reacties van kijkers als je die zelf invult (zonder namen en links). Claude bedenkt hookteksten en kraakt ze daarna af als kritische kijker. Zonder sleutel werkt Kliplab ook.
