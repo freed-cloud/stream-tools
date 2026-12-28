@@ -224,6 +224,80 @@ function Prive-LuisterKlaar {
         [pscustomobject]@{ Naam = $f.BaseName; Gelukt = ($null -ne $t) }
     }
 }
+# ---------------------------------------------------------------- uitspraken in clips die al klaarstaan
+# Een nieuwe clip wordt bij het maken gecontroleerd op uitspraken die je eerst zelf moet horen (nakijken in viraal.py).
+# Clips die er al stonden niet, en die gingen dus gewoon online. Hier krijgen ze die controle alsnog: eerst wat vanzelf
+# online kan, de nieuwste eerst. Is al bekend wat er gezegd wordt, dan kost dat bijna niets; anders beluistert Kliplab er
+# hooguit $MaxLuister per ronde. Een clip die je zelf goedkeurde of afkeurde, of die al online staat, blijft zoals hij is.
+$script:NakijkVersie = 1             # gelijk aan NAKIJK_VERSIE in viraal.py
+
+# Clips die je al gekeurd hebt (naam = $true). Niet te lezen: leeg, dan kijkt Kliplab er gewoon een paar te veel na.
+function Uitspraak-Gekeurd([string]$cfgMap) {
+    $r = @{}
+    try {
+        $j = [IO.File]::ReadAllText((Join-Path $cfgMap 'telefoon.json'), [Text.Encoding]::UTF8) | ConvertFrom-Json
+        foreach ($p in $j.Clips.PSObject.Properties) { if ([string]$p.Value.Status -in 'goed', 'afgekeurd') { $r[$p.Name] = $true } }
+    } catch { }
+    return $r
+}
+# $Luister: pad van de video -> gesproken tekst, '' (niets gezegd) of $null (lukte niet).
+# $Beoordeel: pad van een tekstbestand -> @{ Soorten = ... } of $null (lukte niet).
+# Geeft per bekeken clip: Naam, Gelukt en Gevonden. $KlaarPad: hier staat dat alles nagekeken is, zodat niet elke minuut
+# alle clips opengaan.
+function Uitspraak-ControleerKlaar {
+    param([string]$CfgMap, [string]$Socials, [string]$KlaarPad, [scriptblock]$Luister, [scriptblock]$Beoordeel, $Gepost = @{}, [int]$MaxLuister = 1, [int]$MaxTekst = 10)
+    if (-not $Socials -or -not (Test-Path -LiteralPath $Socials)) { return }
+    $infos = @(Get-ChildItem -LiteralPath $Socials -Filter '* - info.json' -File -ErrorAction SilentlyContinue)
+    if (-not $infos.Count) { return }
+    $nieuwste = [string](@($infos | ForEach-Object { $_.LastWriteTimeUtc.Ticks }) | Measure-Object -Maximum).Maximum
+    $merk = ('{0};{1};{2}' -f $script:NakijkVersie, $infos.Count, $nieuwste)
+    try { if ((Test-Path -LiteralPath $KlaarPad) -and [IO.File]::ReadAllText($KlaarPad).Trim() -eq $merk) { return } } catch { }
+    $gekeurd = Uitspraak-Gekeurd $CfgMap
+    $werk = @(foreach ($f in $infos) {
+        $naam = $f.Name -replace ' - info\.json$', ''
+        $mp4 = Join-Path $Socials ($naam + ' - staand.mp4')
+        if ($gekeurd.ContainsKey($naam) -or -not (Test-Path -LiteralPath $mp4)) { continue }
+        $sleutel = Prive-Sleutel $mp4
+        if ($sleutel -match '^(.+) moment (\d+)$') { $sleutel = ('{0} m{1:D2}' -f $Matches[1], [int]$Matches[2]) }
+        if ($Gepost -and $Gepost.ContainsKey($sleutel)) { continue }
+        $info = $null; try { $info = [IO.File]::ReadAllText($f.FullName) | ConvertFrom-Json } catch { }
+        if (-not $info -or (($info.PSObject.Properties.Name -contains 'nakijkCheck') -and [int]$info.nakijkCheck -ge $script:NakijkVersie)) { continue }
+        [pscustomobject]@{ Naam = $naam; Mp4 = $mp4; Info = $f.FullName; Zwak = [int]([string]$info.label -eq 'Zwak') }
+    })
+    $gl = 0; $gt = 0; $rest = $false
+    foreach ($w in @($werk | Sort-Object Zwak, @{ Expression = 'Naam'; Descending = $true })) {
+        $p = Prive-GesprokenPad $CfgMap $w.Mp4
+        if (-not (Test-Path -LiteralPath $p)) {
+            if ((Prive-Pogingen $p) -ge $script:PriveMaxPogingen) { continue }
+            if ($gl -ge $MaxLuister) { $rest = $true; continue }
+            $gl++
+            $t = $null; try { $t = & $Luister $w.Mp4 } catch { }
+            if ($null -eq $t) {
+                New-Item -ItemType Directory -Force -Path (Split-Path -Parent $p) | Out-Null
+                [IO.File]::WriteAllText(($p + '.fout'), [string]((Prive-Pogingen $p) + 1))
+                $rest = $true
+                [pscustomobject]@{ Naam = $w.Naam; Gelukt = $false; Gevonden = $false }
+                continue
+            }
+            Prive-BewaarGesproken $CfgMap $w.Mp4 ([string]$t)
+        } elseif ($gt -ge $MaxTekst) { $rest = $true; continue }
+        $gt++
+        $o = $null; try { $o = & $Beoordeel $p } catch { }
+        if (-not $o) { $rest = $true; continue }
+        # Beluisteren duurt soms minuten: de gegevens vlak voor het schrijven opnieuw lezen, zodat er niets verloren gaat.
+        try {
+            $info = [IO.File]::ReadAllText($w.Info) | ConvertFrom-Json
+            $s = @(@(@($info.nakijken) + @($o.Soorten)) | ForEach-Object { [string]$_ } | Where-Object { $_ } | Select-Object -Unique)
+            $info | Add-Member -NotePropertyName nakijken -NotePropertyValue $s -Force
+            $info | Add-Member -NotePropertyName nakijkCheck -NotePropertyValue $script:NakijkVersie -Force
+            $tmp = $w.Info + '.bezig'
+            [IO.File]::WriteAllText($tmp, ($info | ConvertTo-Json -Depth 4), (New-Object System.Text.UTF8Encoding($false)))
+            Move-Item -LiteralPath $tmp -Destination $w.Info -Force
+        } catch { $rest = $true; continue }
+        [pscustomobject]@{ Naam = $w.Naam; Gelukt = $true; Gevonden = [bool]$s.Count }
+    }
+    if (-not $rest -and -not $gt) { try { [IO.File]::WriteAllText($KlaarPad, $merk) } catch { } }
+}
 # Gesproken tekst van clips die al meer dan $Dagen dagen geleden zijn gemaakt en nergens meer klaarstaan: weg.
 function Prive-Opruimen([string]$CfgMap, [string[]]$Mappen, [int]$Dagen = 30) {
     $map = Join-Path $CfgMap 'gesproken'

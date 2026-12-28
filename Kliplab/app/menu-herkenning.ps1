@@ -8,6 +8,8 @@
 # Gevonden op de echte clip "2026-12-10 23-41-45 moment 10" (19 dec gepost als Top-clip, 11 van de 16 s menu).
 #  - Ook het wachtrijscherm van een server telt ("You are waiting in the server queue"): op 24 december stonden er
 #    5 zulke clips klaar met score 93 tot 100, want er wordt gepraat en gelachen tijdens het wachten.
+#  - Ook het pauze- en startscherm van de stream ("Be right back", "Stream starting soon"): op 28 december stond er zo'n
+#    clip klaar met score 100, want er klonk muziek en gelach terwijl er niets te zien was.
 #  - De landkaart van Arma Reforger is geen menu (even kijken hoort bij het spel). Is er bijna de hele clip alleen
 #    de kaart te zien, dan wordt de clip Zwak: hij gaat niet vanzelf online, zelf goedkeuren kan altijd.
 #    Niet bij clips die je zelf knipte met F9: dat moment koos je bewust.
@@ -20,7 +22,9 @@ $script:MenuSterk = @(
     'play game', 'trophies', 'friends who play', 'voice chat', 'share screen', 'official news',
     'loading', 'bezig met laden', 'even geduld', 'please wait', 'connecting to server', 'verbinding maken',
     # Wachtrij van een server (Arma Reforger)
-    'waiting in the server queue', 'position in queue', 'maximum queue size', 'leave queue')
+    'waiting in the server queue', 'position in queue', 'maximum queue size', 'leave queue',
+    # Pauze- en startscherm van de stream zelf
+    'be right back', 'taking short break', 'taking a short break', 'stay tuned', 'starting soon', 'welcome to the stream', 'stream begint zo')
 $script:MenuZwak = @('activiteiten', 'activities', 'doelstellingen', 'is online', 'kortingen', 'party')
 # Plaatsen op de kaart van Arma Reforger (Everon), zoals ze op echte beelden staan. In het spel zelf staan er hooguit
 # een paar tegelijk in beeld ("SEIZE COASTAL BASE CHOTAIN"); op de kaart veel meer.
@@ -31,7 +35,7 @@ $script:KaartPlaatsen = @('montignac', 'provins', 'entre deux', 'chotain', 'lame
 $script:KaartMinPlaatsen = 4
 $script:KaartMinReeks = 3            # zoveel keer twee opvolgende kaartcoordinaten (034 035 036 037)
 $script:KaartGrens = 0.6             # zoveel van de clip alleen kaart: Zwak
-$script:MenuCheckVersie = 1          # ophogen als de herkenning verandert: dan worden klaarstaande clips opnieuw nagekeken
+$script:MenuCheckVersie = 2          # ophogen als de herkenning verandert: dan worden klaarstaande clips opnieuw nagekeken
 $script:MenuMaxBeelden = 60          # hoogstens zoveel seconden bekijken (langere clips: alleen het begin)
 
 function Menu-Schoon([string]$t) { return ' ' + (($t.ToLower() -replace '[^a-z]+', ' ').Trim()) + ' ' }
@@ -143,7 +147,7 @@ function Menu-ControleerKlaar {
         }
         $oud = [int]$info.score; $wat = ''
         # Strenger dan bij het maken (0,6 in plaats van 0,25): in een klare clip staan ook ondertitels in beeld.
-        if ($menu -ge 0.6) { $wat = 'vooral menu, laadscherm of wachtrij in beeld' }
+        if ($menu -ge 0.6) { $wat = 'vooral menu, laadscherm, wachtrij of pauzescherm in beeld' }
         elseif ($kaart -ge $script:KaartGrens -and $sleutel) { $wat = 'vooral de landkaart in beeld' }
         if ($wat) {
             $info | Add-Member -NotePropertyName score -NotePropertyValue 40 -Force

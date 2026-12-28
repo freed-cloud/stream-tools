@@ -459,6 +459,15 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 - Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel). Niet getest met het echte Instagram.
 - Volgende beurt: een agent (Vacature-agent of Socials), daarna Kliplab, daarna Factcheckbot (26 december).
 
+## 2026-12-28 (run 11:10)
+
+- Project: Kliplab, branch `claude/verbeter-20261228-11-clips`. Tegelijk draaide er nog een run, die maakte #84.
+- De mappen op de pc waren weer niet vanzelf gekoppeld, maar zijn op verzoek gekoppeld (alleen lezen). Bekeken: 34 klaarstaande clips van 25 tot en met 27 december, van de meeste ook de ondertitels.
+- Gevonden: een clip met label Goed die niet online mag door wat er in de ondertitels staat (meteen gemeld aan Freddy), 3 clips van alleen het pauze- of startscherm (een met score 100), en de pc draait nog 1.25.0.
+- Veranderd: klaarstaande clips worden alsnog gecontroleerd op uitspraken, discriminerende scheldwoorden worden afgeplakt, en het pauzescherm telt als menu. Nieuwe tests.
+- Agents: deze run geen agent aangepast.
+- Kon niet: git of Kliplab draaien op de pc (geen opdrachtregel). Het beluisteren zelf is getest zonder spraakmodel.
+
 ## 2026-12-27 (run 23:09)
 
 - Agent: Socials: weekrapport en groeitips. **Voorstel, niet doorgevoerd.** Een geplande run mag een andere taak niet wijzigen zonder bericht van Freddy. Dat is eerder steeds geweigerd, dus niet opnieuw geprobeerd. De nieuwe tekst staat in het bericht van deze run en vervangt het voorstel van 26 december.

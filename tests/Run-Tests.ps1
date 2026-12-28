@@ -767,6 +767,45 @@ Remove-Item -Recurse -Force (Join-Path $script:TelefoonMap 'gesproken'), (Prive-
 $pvMs = [IO.File]::ReadAllText((Join-Path $repo 'Kliplab/app/maak-staand.ps1'))
 Check ($pvMs -match 'Prive-BewaarGesproken \$cfgMap \$doel' -and $pvMs -match 'Prive-LuisterKlaar -CfgMap \$cfgMap') 'maak-staand bewaart wat er gezegd wordt en beluistert clips die klaarstaan'
 
+# Uitspraken in clips die al klaarstonden voordat Kliplab daarop controleerde.
+$usMap = Join-Path ([IO.Path]::GetTempPath()) 'kliplab-uitspraak-test'
+Remove-Item -Recurse -Force $usMap -ErrorAction SilentlyContinue
+$usS = Join-Path $usMap 'clips'; New-Item -ItemType Directory -Force $usS | Out-Null
+$usK = Join-Path $usMap 'nagekeken.txt'
+function Us-Clip([string]$n, [string]$label, [string]$extra = '') {
+    [IO.File]::WriteAllText((Join-Path $usS ($n + ' - staand.mp4')), 'x')
+    [IO.File]::WriteAllText((Join-Path $usS ($n + ' - info.json')), ('{"naam":"' + $n + '","score":64,"label":"' + $label + '","edits":["balken"]' + $extra + '}'))
+}
+function Us-Info([string]$n) { return [IO.File]::ReadAllText((Join-Path $usS ($n + ' - info.json'))) | ConvertFrom-Json }
+Us-Clip 'Kliplab 2026-12-27 20-00-00 moment 05' 'Goed'                    # fout, nog niet beluisterd
+Us-Clip 'Kliplab 2026-12-27 20-00-00 moment 09' 'Zwak'                    # gaat niet vanzelf online: als laatste
+Us-Clip 'Kliplab 2026-12-26 18-30-48 moment 01' 'Top'                     # al beluisterd, niets aan de hand
+Us-Clip 'Kliplab 2026-12-26 18-30-48 moment 02' 'Top'                     # al gepost
+Us-Clip 'Kliplab 2026-12-26 18-30-48 moment 03' 'Top'                     # zelf goedgekeurd
+Us-Clip 'Kliplab 2026-12-26 18-30-48 moment 04' 'Top' ',"nakijken":["bedreiging"],"nakijkCheck":0'   # reden van eerder blijft
+Us-Clip 'Kliplab 2026-12-25 12-00-00' 'Top'                               # beluisteren lukt niet
+Us-Clip 'Kliplab 2026-12-28 12-00-00' 'Top' (',"nakijken":[],"nakijkCheck":' + $script:NakijkVersie)   # nieuwe clip: al gecontroleerd
+[IO.File]::WriteAllText((Join-Path $usMap 'telefoon.json'), '{"Aan":true,"Clips":{"Kliplab 2026-12-26 18-30-48 moment 03":{"Status":"goed"}}}')
+foreach ($n in '01', '04') { Prive-BewaarGesproken $usMap (Join-Path $usS "Kliplab 2026-12-26 18-30-48 moment $n - staand.mp4") 'gewoon een potje' }
+$script:usGehoord = @()
+$usArg = @{ CfgMap = $usMap; Socials = $usS; KlaarPad = $usK; Gepost = @{ '2026-12-26 18-30-48 m02' = $true }
+    Luister = { param($p) $script:usGehoord += ((Split-Path $p -Leaf) -replace ' - staand\.mp4$', ''); if ($p -match '12-25') { return $null }; if ($p -match 'moment 05') { return 'dit is niet netjes' }; return '' }
+    Beoordeel = { param($p) if ([IO.File]::ReadAllText($p) -match 'niet netjes') { @{ Soorten = @('discriminatie') } } else { @{ Soorten = @() } } } }
+$us1 = @(Uitspraak-ControleerKlaar @usArg)
+Check ($script:usGehoord.Count -eq 1 -and $script:usGehoord[0] -like '*moment 05' -and @($us1 | Where-Object { $_.Gevonden -and $_.Naam -like '*12-27*moment 05' }).Count -eq 1) 'uitspraken: eerst de nieuwste clip die vanzelf online kan, een per ronde beluisteren'
+$usI = Us-Info 'Kliplab 2026-12-27 20-00-00 moment 05'
+Check ((Get-NakijkReden $usI) -match 'discriminatie' -and $usI.score -eq 64 -and @($usI.edits)[0] -eq 'balken') 'uitspraken: de clip gaat niet vanzelf online, de rest van de gegevens blijft'
+Check ((Us-Info 'Kliplab 2026-12-26 18-30-48 moment 01').nakijkCheck -eq $script:NakijkVersie -and (Get-NakijkReden (Us-Info 'Kliplab 2026-12-26 18-30-48 moment 01')) -eq '' -and (Get-NakijkReden (Us-Info 'Kliplab 2026-12-26 18-30-48 moment 04')) -match 'bedreiging') 'uitspraken: al beluisterd is meteen klaar, een eerdere reden blijft staan'
+1..6 | ForEach-Object { $null = @(Uitspraak-ControleerKlaar @usArg) }
+Check (@($script:usGehoord -like '*12-25*').Count -eq 3 -and $script:usGehoord[-1] -like '*moment 09' -and $script:usGehoord.Count -eq 5) "uitspraken: mislukt hooguit 3 keer, zwak als laatste ($($script:usGehoord -join ', '))"
+Check (-not ((Us-Info 'Kliplab 2026-12-26 18-30-48 moment 02').PSObject.Properties.Name -contains 'nakijkCheck') -and -not ((Us-Info 'Kliplab 2026-12-26 18-30-48 moment 03').PSObject.Properties.Name -contains 'nakijkCheck')) 'uitspraken: gepost en zelf goedgekeurd blijven zoals ze zijn'
+Check (Test-Path -LiteralPath $usK) 'uitspraken: daarna klaar'
+Us-Clip 'Kliplab 2026-12-28 13-00-00' 'Top'; $null = @(Uitspraak-ControleerKlaar @usArg)
+Check ($script:usGehoord[-1] -like '*12-28 13-00-00') 'uitspraken: komt er een clip bij zonder controle, dan kijkt Kliplab die ook na'
+Remove-Item -Recurse -Force $usMap -ErrorAction SilentlyContinue
+$usPy = [regex]::Match([IO.File]::ReadAllText((Join-Path $repo 'Kliplab/app/viraal.py')), '(?m)^NAKIJK_VERSIE = (\d+)').Groups[1].Value
+Check ($usPy -eq [string]$script:NakijkVersie -and $pvMs -match 'Uitspraak-ControleerKlaar -CfgMap' -and $pvMs -match '\$script:py -and \$ondertitelsAan') 'uitspraken: versie gelijk aan viraal.py, en maak-staand doet de controle alleen met ondertitels aan'
+
 # Twee clips van hetzelfde moment (tijden van echte F9-clips van 22 december: ongeveer 5 seconden overlap).
 function Zet-Moment([string]$naam, [int]$score, [string]$van, [string]$tot) {
     [IO.File]::WriteAllText((Join-Path $SocialsDir ($naam + ' - staand.mp4')), 'x'); [IO.File]::WriteAllText((Join-Path $SocialsDir ($naam + ' - tekst.txt')), "Test $naam`n`n#armareforger")
@@ -2631,6 +2670,9 @@ $mnRij = 'All Community Official Favorite Recently played You are waiting in the
 Check (Menu-IsMenu $mnRij) 'wachtrij van een server: menu'
 Check (Menu-IsMenu 'YOU ARE WAITIN Position in queue 11') 'wachtrij half gelezen: nog steeds menu'
 Check (-not (Menu-IsMenu 'we stonden in de wachtrij van de server')) 'praten over een wachtrij (ondertitel): geen menu'
+# Zoals gelezen op echte clips van 26 december (pauze- en startscherm; de ene had score 100).
+Check ((Menu-IsMenu "@Instagram playingparentsnl !samen`nBE RIGHT`n`nBACK`nTAKING SHORT BREAK, STAY TUNED!") -and (Menu-IsMenu "STREAM 00:00`nSTARTING`nSOON`nWELCOME TO THE STREAM!")) 'pauzescherm en startscherm van de stream: menu'
+Check (-not (Menu-IsMenu 'ik ben zo terug, right back at you, we gaan zo starten')) 'praten over een pauze (ondertitel): geen menu'
 $mnKaart = 'Tyrone AMBER Military Hospital NEW YORK Gravette VESPER Montignac VIRGINIA Entre-Deux CALIFORNIA Villeneuve CHICAGO'
 Check ((Menu-IsKaart $mnKaart) -and -not (Menu-IsMenu $mnKaart)) 'landkaart met veel plaatsen: kaart, geen menu'
 Check (Menu-IsKaart 'Meaux PRINCETON Crabapple Bay 034 035 036 037 038 039 040') 'ingezoomde kaart: herkend aan de coordinaten'
@@ -2678,7 +2720,7 @@ Mc-Clip 'Kliplab 2026-12-19 22-22-16' 87 'Top'                # F9-clip met de l
 }
 $mcA = Mc-Info 'Kliplab 2026-12-20 20-06-50 moment 01'; $mcF = Mc-Info 'Kliplab 2026-12-19 22-22-16'; $mcB = Mc-Info 'Kliplab 2026-12-24 00-08-56 moment 10'
 Check ($mcA.score -eq 40 -and $mcA.label -eq 'Zwak' -and $mcA.scoreVoorCheck -eq 93 -and (Get-ZwakReden $mcA) -match 'wachtrij' -and @($mcA.edits)[0] -eq 'balken' -and $mcA.twitch.van) 'wachtrijclip is Zwak met de reden, de rest van de gegevens blijft'
-Check ($mcF.score -eq 87 -and $mcF.menuCheck -eq 1 -and $msLos -match "Soort -eq 'F9-clip'") 'zelf geknipte F9-clip met de landkaart: score blijft'
+Check ($mcF.score -eq 87 -and $mcF.menuCheck -eq $script:MenuCheckVersie -and $msLos -match "Soort -eq 'F9-clip'") 'zelf geknipte F9-clip met de landkaart: score blijft'
 Check ($mcB.score -eq 40 -and (Get-ZwakReden $mcB) -match 'landkaart') 'kaartclip is Zwak met de reden'
 Check ((Mc-Info 'Kliplab 2026-12-20 20-06-50 moment 02').score -eq 94 -and (Mc-Info 'Kliplab 2026-12-20 20-06-50 moment 09').score -eq 35 -and (Mc-Info 'Kliplab 2026-12-24 01-00-00').score -eq 88) 'al gepost, al zwak of niet te lezen: score blijft'
 Remove-Item -Recurse -Force $mcMap -ErrorAction SilentlyContinue
