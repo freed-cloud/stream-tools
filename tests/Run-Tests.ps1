@@ -1749,7 +1749,10 @@ if (-not $ffmpegCmd -or -not $ffprobeCmd -or -not $pyNumpy) {
     }
     finally { $env:KLIPLAB_TESTROOT = $kroot; Remove-Item Env:KLIPLAB_TEST_WOORDEN -ErrorAction SilentlyContinue }
     ($pUit -split "`n") | Where-Object { $_.Trim() } | % { "     $_" }
-    Check ($pProef0 -match 'Zou maken: [^\r\n]*, stijl reactie, ' -and $pNietsGemaakt) 'proef zonder game: stijl Reactie, en er is niets gemaakt'
+    # Heeft deze pc onnxruntime, dan ziet Kliplab dat er in dit testbeeld niemand achter de webcam zit. Dan telt de webcam
+    # niet mee en past Chaos. Zonder onnxruntime (GitHub) weet Kliplab dat niet, en blijft het Reactie.
+    $pStijl0 = $(if ($pProef0 -match 'niemand achter') { 'chaos' } else { 'reactie' })
+    Check ($pProef0 -match ('Zou maken: [^\r\n]*, stijl ' + $pStijl0 + ', ') -and $pNietsGemaakt) ('proef zonder game: stijl ' + $pStijl0 + ', en er is niets gemaakt')
     Check ($pProef1 -match 'Zou maken: [^\r\n]*, stijl chaos, ') 'game van de stream bekend (GTA 6): de clip krijgt de stijl van die game (Chaos)'
     $pInfo = $null; try { $pInfo = Get-Content -LiteralPath (Join-Path $pSoc ($pNaam + ' - info.json')) -Raw -Encoding UTF8 | ConvertFrom-Json } catch { }
     Check ((Test-Path -LiteralPath $pMp4) -and $pInfo) 'clip met een dode stilte: gemaakt, met info'
