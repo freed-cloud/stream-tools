@@ -25,7 +25,7 @@ try {
 } catch { }
 
 # ---------- paden ----------
-$KliplabVersie = '1.29.0'
+$KliplabVersie = '1.30.0'
 $app     = $PSScriptRoot                                           # programmabestanden
 . (Join-Path $app 'onderdelen.ps1')                                # standaardmappen, ffmpeg en Python zoeken
 . (Join-Path $app 'kliplab-namen.ps1')                             # alles heet Kliplab (clips, gegevens, taak)
@@ -1600,8 +1600,8 @@ $raster = Scroll-Vlak $pStart 4
 $raster.Padding = '0,10,0,0'
 $raster.ColumnStyles.Clear()
 foreach ($pct in 25, 25, 25, 25) { [void]$raster.ColumnStyles.Add((New-Object System.Windows.Forms.ColumnStyle('Percent', $pct))) }
-$raster.RowCount = 4
-foreach ($i in 1..4) { [void]$raster.RowStyles.Add((New-Object System.Windows.Forms.RowStyle('AutoSize'))) }
+$raster.RowCount = 5
+foreach ($i in 1..5) { [void]$raster.RowStyles.Add((New-Object System.Windows.Forms.RowStyle('AutoSize'))) }
 function Doorzichtig($c) { $c.BackColor = [System.Drawing.Color]::Transparent; return $c }
 # Kleine tegel: grijs kopje, groot getal, regel eronder.
 function Tegel([string]$titel) {
@@ -1740,6 +1740,74 @@ $script:lWachtLeeg = Label-Maak 'Er staan nog geen clips in de wachtrij. Zodra d
 $lWachtLeeg.Location = '0,8'; $lWachtLeeg.Visible = $false
 $rijWacht.Controls.Add($lWachtLeeg)
 
+# Kaart: de best bekeken clip die nog niet op TikTok staat. Een klik en hij staat in je TikTok-inbox (zie tiktok-beste.ps1).
+$script:kTikTok = Kaart '' -Kolommen 2
+$kTikTok.Padding = '22,14,22,12'
+$ttLinks = Stapel 1; $ttLinks.BackColor = $cKaart; $ttLinks.Dock = 'Fill'
+$script:lTtKop = Regel $ttLinks (Label-Maak 'Beste clip voor TikTok' $fBasis $cZacht)
+$script:lTtTitel = Regel $ttLinks (Label-Maak '' $fKop $cTekst)
+$script:lTtInfo = Regel $ttLinks (Label-Maak '' $fKlein $cZacht)
+$script:knopTt = Knop 'Naar TikTok' 'hoofd' { Doe-TikTok }
+$script:knopTtKijk = Knop 'Afspelen' 'gewoon' { if ($script:TtClip) { [void](Speel-Clip ([string]$script:TtClip.Mp4)) } }
+$script:knopTtNee = Knop 'Overslaan' 'gewoon' { if ($script:TtClip) { Set-TikTokNee $script:TtClip; $script:TtMelding = ''; Ververs-Wachtrij -Nu } }
+$ttKnoppen = New-Object System.Windows.Forms.FlowLayoutPanel
+$ttKnoppen.FlowDirection = 'LeftToRight'; $ttKnoppen.WrapContents = $false; $ttKnoppen.AutoSize = $true; $ttKnoppen.AutoSizeMode = 'GrowAndShrink'
+$ttKnoppen.Margin = '12,14,0,0'; $ttKnoppen.Padding = '0,0,0,0'; $ttKnoppen.BackColor = $cKaart
+foreach ($k in @($knopTt, $knopTtKijk, $knopTtNee)) { $ttKnoppen.Controls.Add($k) }
+[void](Regel $kTikTok @($ttLinks, $ttKnoppen))
+$kTikTok.Visible = $false
+$script:TtClip = $null; $script:TtMelding = ''; $script:TtBezig = $false; $script:TtCijfersStart = [datetime]::MinValue
+function Toon-TikTok($beste) {
+    if ($script:TtBezig) { return }
+    $b = @($beste) | Select-Object -First 1
+    $script:TtClip = $(if ($b) { $b.Clip } else { $null })
+    $klaar = $(if ($b) { Test-TikTokKlaar } else { $true })
+    $knopTt.Text = $(if ($klaar) { 'Naar TikTok' } else { 'TikTok koppelen' })
+    foreach ($k in @($knopTt, $knopTtKijk, $knopTtNee)) { $k.Visible = [bool]$b; $k.Enabled = $true }
+    if ($b) {
+        $lTtTitel.Text = [string]$b.Clip.Title
+        $lTtInfo.Text = $(if ($script:TtMelding) { $script:TtMelding } elseif ($klaar) { Get-TikTokBesteTekst $b } else { (Get-TikTokBesteTekst $b) + ' Eerst een keer koppelen, daarna is het een klik per clip.' })
+    } else { $lTtTitel.Text = 'Alles staat op TikTok of in je TikTok-inbox.'; $lTtInfo.Text = $script:TtMelding }
+    $kTikTok.Visible = [bool]($b -or $script:TtMelding)
+    if ($b) { Start-TikTokCijfers }
+}
+# Verse weergaven op de achtergrond halen (hooguit elk uur; ClipPoster haalt ze zelf hoogstens een keer per dag op).
+function Start-TikTokCijfers {
+    if ($env:KLIPLAB_ROOKTEST -or ((Get-Date) - $script:TtCijfersStart).TotalMinutes -lt 60) { return }
+    $script:TtCijfersStart = Get-Date
+    $a = '-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "{0}" -Cijfers' -f (Join-Path $app 'ClipPoster.ps1')
+    if ($script:KanaalSlug) { $a += ' -Kanaal "' + $script:KanaalSlug + '"' }
+    try { Start-Process powershell.exe -ArgumentList $a -WindowStyle Hidden } catch { Schrijf-WachtFout ('Weergaven bijwerken starten lukte niet: ' + $_.Exception.Message) }
+}
+function Doe-TikTok {
+    $c = $script:TtClip
+    if (-not $c -or $script:TtBezig) { return }
+    $ErrorActionPreference = 'Stop'
+    $script:TtMelding = ''
+    foreach ($k in @($knopTt, $knopTtKijk, $knopTtNee)) { $k.Enabled = $false }
+    $script:TtBezig = $true
+    try {
+        if (-not (Test-TikTokKlaar)) {
+            $script:CentraalCfg = $null   # opnieuw vragen: misschien staat TikTok sinds kort klaar op de server
+            if (Test-Centraal 'tiktok_client_key') {
+                $lTtInfo.Text = 'Log in bij TikTok in je browser en geef toestemming...'
+                [void](Connect-TikTok '' '')
+                $script:TtMelding = 'TikTok is gekoppeld. Klik nu op Naar TikTok.'
+            } else { Invoke-Socials }
+        }
+        elseif ((Get-TikTokModus) -eq 'inbox') {
+            $lTtInfo.Text = 'Versturen naar je TikTok-inbox...'
+            $r = Send-TikTokInboxStil $c { [System.Windows.Forms.Application]::DoEvents() }
+            $script:TtMelding = $(if ($r.Ok) { '"' + [string]$c.Title + '": ' + $r.Tekst } else { $r.Tekst })
+        }
+        else {
+            if (Show-TikTokPost $c) { if ($c.TikTok) { try { Move-ToGepost $c } catch { } }; $script:TtMelding = '"' + [string]$c.Title + '" staat op TikTok.' }
+        }
+    } catch { $script:TtMelding = 'Dat lukte niet: ' + $_.Exception.Message }
+    finally { $script:TtBezig = $false }
+    Ververs-Wachtrij -Nu
+}
+
 # Kaart: status (breed)
 $kStatus = Kaart 'Waar staat het systeem?'
 $script:lblStatus = Regel $kStatus (Label-Maak '' $fBasis $cTekst)
@@ -1755,9 +1823,10 @@ $kMappen.Visible = $false; $script:mappenKaartAan = $false
 $raster.Controls.Add($kHulp, 0, 0); $raster.SetColumnSpan($kHulp, 2); $raster.SetRowSpan($kHulp, 2)
 $raster.Controls.Add($kWachtAantal, 2, 0); $raster.Controls.Add($kOpslag, 3, 0)
 $raster.Controls.Add($kLive, 2, 1); $raster.SetColumnSpan($kLive, 2)
-$raster.Controls.Add($kWacht, 0, 2); $raster.SetColumnSpan($kWacht, 4)
-$raster.Controls.Add($kStatus, 0, 3); $raster.SetColumnSpan($kStatus, 4)
-$raster.Controls.Add($kMappen, 2, 3); $raster.SetColumnSpan($kMappen, 2)
+$raster.Controls.Add($kTikTok, 0, 2); $raster.SetColumnSpan($kTikTok, 4)
+$raster.Controls.Add($kWacht, 0, 3); $raster.SetColumnSpan($kWacht, 4)
+$raster.Controls.Add($kStatus, 0, 4); $raster.SetColumnSpan($kStatus, 4)
+$raster.Controls.Add($kMappen, 2, 4); $raster.SetColumnSpan($kMappen, 2)
 
 # ----- wachtrij-tegels met clip-voorbeeld -----
 # Per clip maakt ffmpeg op de achtergrond een klein bewegend voorbeeld (GIF, 5 seconden, 10 beeldjes per seconde) in
@@ -2081,7 +2150,9 @@ function Ververs-Wachtrij([switch]$Nu) {
         catch { $q = @(); Schrijf-WachtFout ('Wachtrij lezen lukte niet: ' + $_.Exception.Message) }
         finally { $ErrorActionPreference = $oud }
     }
-    $tiktok = @($script:All | Where-Object { $_.Gepost -and -not $_.TikTok -and $_.YouTubeId -ne 'al eerder gepost' }).Count
+    $ttBeste = @(); if ($script:posterGeladen) { try { $ttBeste = @(Get-TikTokBeste $script:All) } catch { Schrijf-WachtFout ('Beste clips voor TikTok: ' + $_.Exception.Message) } }
+    $tiktok = $ttBeste.Count
+    try { Toon-TikTok $ttBeste } catch { Schrijf-WachtFout ('Kaart TikTok: ' + $_.Exception.Message) }
     $lblWachtAantal.Text = [string]$q.Count
     $lblWachtKlein.Text = $(if ($q.Count) { $(if ($tiktok) { [string]$tiktok + ' nog naar TikTok' } else { 'klaar om te posten' }) } else { 'nog leeg' })
     $lblHeld.Text = $(if ($q.Count -eq 1) { '1 clip staat klaar.' } elseif ($q.Count) { [string]$q.Count + ' clips staan klaar.' } else { 'Nog geen clips klaar.' })
@@ -2906,7 +2977,7 @@ function Refresh-List {
         $sleutel = ''
         if ($lvPost.SelectedIndices.Count -and $lvPost.SelectedIndices[0] -lt @($script:Shown).Count) { $sleutel = [string]@($script:Shown)[$lvPost.SelectedIndices[0]].Key }
         switch ($cmbBeeld.SelectedIndex) {
-            1 { $script:Shown = @($script:All | Where-Object { $_.Gepost -and -not $_.TikTok -and $_.YouTubeId -ne 'al eerder gepost' } | Sort-Object { Get-SortKey $_ }) }
+            1 { $script:Shown = @(Get-TikTokBeste $script:All | ForEach-Object { $_.Clip }) }
             2 { $script:Shown = @($script:All | Where-Object { -not $_.Gepost -and ($_.MuziekNodig -or $_.Probleem -or $_.Zwak) } | Sort-Object { Get-SortKey $_ }) }
             3 { $script:Shown = @($script:All | Sort-Object { Get-SortKey $_ }) }
             4 { $script:Shown = @($script:All | Where-Object { Is-TeKeuren $_ } | Sort-Object { Get-SortKey $_ }) }
@@ -2938,7 +3009,7 @@ function Refresh-List {
         if ($kies -lt 0 -and $lvPost.Items.Count) { $kies = 0 }
         if ($kies -ge 0) { $lvPost.Items[$kies].Selected = $true; $lvPost.EnsureVisible($kies) }
         else { $tbPTitel.Text = ''; $tbPTekst.Text = '' }
-        $tiktok = @($script:All | Where-Object { $_.Gepost -and -not $_.TikTok -and $_.YouTubeId -ne 'al eerder gepost' }).Count
+        $tiktok = @(Get-TikTokBeste $script:All).Count
         $skip = @($script:All | Where-Object { -not $_.Gepost -and ($_.MuziekNodig -or $_.Probleem -or $_.Zwak) }).Count
         $lTellers.Text = ('{0} in de wachtrij   {1} nog naar TikTok   {2} overgeslagen' -f $script:Queue.Count, $tiktok, $skip)
         $opn = Opnieuw-Aantal; if ($opn) { $lTellers.Text += ('   {0} worden opnieuw gemaakt' -f $opn) }
@@ -3059,7 +3130,7 @@ function Post-Rest($c) {
         if ((Test-InstaGekoppeld) -and -not [string]$st.instagram) { if (Show-InstaPost $c) { $msg += 'Ook op Instagram gezet.' } }
         Reload-State; $st = Get-State $c.Key
         if (-not $st.tiktok) {
-            if (Test-TikTokGekoppeld) { if (Show-TikTokPost $c) { $msg += 'Ook op TikTok gezet.' } }
+            if (Test-TikTokGekoppeld) { if (Show-TikTokPost $c) { $msg += $(if ($c.TikTok) { 'Ook op TikTok gezet.' } else { 'Staat in je TikTok-inbox: maak hem af in de TikTok-app.' }) } }
             else { Prepare-TikTok $c; $msg += 'TikTok staat klaar: sleep de video naar de uploadpagina en plak de tekst (Ctrl+V). Daarna: Clips > Posten > Staat al op TikTok.' }
         }
         Reload-State; $st = Get-State $c.Key
@@ -3090,7 +3161,7 @@ function Toon-Platforms {
         $st = Get-State $c.Key
         $yt = $(if ([string]$st.youtube) { $VINK + ' staat erop' } else { 'nog niet' })
         $ig = $(if ([string]$st.instagram) { $VINK + ' staat erop' + $(if ($c.Test) { ', ' + (Get-TestTekst $c) } else { '' }) } elseif (Test-InstaGekoppeld) { 'nog niet' } else { 'niet gekoppeld' })
-        $tt = $(if ($st.tiktok) { $VINK + ' staat erop' } elseif ([string]$st.ttId) { 'verstuurd, nog niet bevestigd' } elseif (Test-TikTokGekoppeld) { $(if ([bool](Get-Koppeling $TikTokFile).Goedgekeurd) { 'nog niet' } else { 'nog niet (app nog niet goedgekeurd: alleen "Alleen ik")' }) } else { 'nog niet (zelf uploaden)' })
+        $tt = $(if ($st.tiktok) { $VINK + ' staat erop' } elseif ([string]$st.ttId) { 'in je TikTok-inbox, nog af te maken in de TikTok-app' } elseif (Test-TikTokGekoppeld) { $(if (Test-TikTokKlaar) { 'nog niet' } else { 'nog niet (app nog niet goedgekeurd: alleen "Alleen ik")' }) } else { 'nog niet (zelf uploaden)' })
         $lPlatform.Text = ('YouTube:  {0}' -f $yt) + "`r`n" + ('Instagram:  {0}' -f $ig) + "`r`n" + ('TikTok:  {0}' -f $tt)
         $miTtKlaar.Available = -not $st.tiktok
     } catch { $lPlatform.Text = '' }

@@ -26,6 +26,10 @@ test('config geeft alleen openbare ID\'s', async () => {
   assert.equal(j.google_client_id, 'g-id');
   assert.equal(j.instagram_config_id, 'cfg-1');
   assert.equal(j.tiktok_direct_post, false);
+  assert.equal(j.tiktok_client_key, 'tt-key');
+  // Zonder geheim kan TikTok koppelen niet: dan de sleutel ook niet geven, anders eindigt inloggen in een fout.
+  const zonder = await (await route(new Request(base + '/config'), { ...env, TIKTOK_CLIENT_SECRET: '' })).json();
+  assert.equal(zonder.tiktok_client_key, '');
   assert.ok(!JSON.stringify(j).includes('geheim'));
 });
 
