@@ -288,7 +288,7 @@ function schoonInfo(i) {
   const tekst = (v, max) => String(v ?? '').slice(0, max);
   const getal = (v) => (Number.isFinite(Number(v)) && v !== '' && v !== null ? Number(v) : null);
   return {
-    ...(i.doel === 'tiktok' ? { doel: 'tiktok', plek: getal(i.plek) || 0, ig: getal(i.ig) || 0, yt: getal(i.yt) || 0, keer: getal(i.keer) || 0 } : {}),
+    ...(i.doel === 'tiktok' ? { doel: 'tiktok', eigen: i.eigen === true, plek: getal(i.plek) || 0, ig: getal(i.ig) || 0, yt: getal(i.yt) || 0, keer: getal(i.keer) || 0 } : {}),
     titel: tekst(i.titel, 200), tekst: tekst(i.tekst, 2200), game: tekst(i.game, 80), stijl: tekst(i.stijl, 30),
     hook: tekst(i.hook, 200), hooksoort: tekst(i.hooksoort, 30), score: getal(i.score), label: tekst(i.label, 40), nakijken: tekst(i.nakijken, 120),
     duur: getal(i.duur), pro: !!i.pro, rustig: !!i.rustig, ronde: getal(i.ronde) || 0,

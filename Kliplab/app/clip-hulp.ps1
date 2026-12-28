@@ -434,6 +434,9 @@ $script:tikTokVolgende = (Get-Date).AddMinutes(2); $script:tikTokGezien = @{}
 function Volg-TikTok {
     if (-not (Telefoon-Lees (Join-Path $env:APPDATA 'Kliplab')).Aan -and -not (Test-Path -LiteralPath (Join-Path (Kliplab-Gegevensmap 'Posten' 'ClipPoster') 'tiktok-telefoon.json'))) { return }
     $nieuw = @($script:TelefoonTikTok | Where-Object { -not $script:tikTokGezien.ContainsKey($_) })
+    # Een TikTok-versie die net klaar is (maak-staand.ps1) gaat ook meteen naar je telefoon.
+    $nieuw += @(Get-ChildItem -LiteralPath (Join-Path $hulpData 'tiktok') -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -match ' - (tiktok\.mp4|niet\.txt)$' } |
+        ForEach-Object { $_.Name + '|' + $_.LastWriteTimeUtc.Ticks } | Where-Object { -not $script:tikTokGezien.ContainsKey($_) })
     if (-not $nieuw.Count -and (Get-Date) -lt $script:tikTokVolgende) { return }
     if (-not (Test-Path -LiteralPath (Join-Path (Kliplab-Gegevensmap 'Posten' 'ClipPoster') 'config.json'))) { return }      # posten is nog niet ingesteld
     # Loopt de vorige ronde nog (uploaden kan even duren), dan de volgende minuut.

@@ -130,6 +130,10 @@ $lijstPad  = Join-Path $socials 'verwerkt.txt'
 $knippenMap = Join-Path $dataMap 'Knippen'
 $opnieuwMap = Join-Path $hulp 'opnieuw'                      # briefjes van Kliplab: deze clips opnieuw maken
 $oudMap     = Join-Path $socials '_Oude versies'
+# TikTok-versies (zie tiktok-beste.ps1): briefjes in "maken", de versies met een nieuwe hooktekst en titel ernaast.
+$tikTokMap  = Join-Path $hulp 'tiktok'
+$tikTokMaak = Join-Path $tikTokMap 'maken'
+$script:tikTokNu = $false          # wordt er nu een TikTok-versie gemaakt?
 $vandaagMap = Join-Path $socials 'Vandaag posten'
 
 function Zeg([string]$tekst) {
@@ -1518,7 +1522,15 @@ function Lees-Briefje([string]$pad) {
     if ($t -match '(?m)^\s*wens\s*=\s*([a-z0-9:,-]+)\s*$') { foreach ($x in ($Matches[1] -split ',')) { if ($x -match '^([a-z]+):(-?\d)$') { $w[$Matches[1]] = [int]$Matches[2] } } }
     return [pscustomobject]@{ Pro = [bool]($t -match '(?m)^\s*pro\s*$'); Keuze = $k; Ronde = $r; Wensen = $w }
 }
-function Klaar-Opnieuw([string]$naam) { Remove-Item -LiteralPath (Join-Path $opnieuwMap ($naam + '.txt')) -Force -ErrorAction SilentlyContinue }
+function Klaar-Opnieuw([string]$naam) {
+    if ($script:tikTokNu) {
+        # Geen TikTok-versie gelukt? Dat onthouden: dan gaat de gewone versie naar TikTok en blijft Kliplab het niet proberen.
+        if (-not (Test-Path -LiteralPath (Join-Path $tikTokMap ($naam + ' - tiktok.mp4')))) { try { [IO.File]::WriteAllText((Join-Path $tikTokMap ($naam + ' - niet.txt')), (Get-Date).ToString('yyyy-MM-dd HH:mm', $inv)) } catch { } }
+        Remove-Item -LiteralPath (Join-Path $tikTokMaak ($naam + '.txt')) -Force -ErrorAction SilentlyContinue
+        return
+    }
+    Remove-Item -LiteralPath (Join-Path $opnieuwMap ($naam + '.txt')) -Force -ErrorAction SilentlyContinue
+}
 # Muziekversies van deze clip in "Vandaag posten" (de .txt heeft dan een regel "Origineel: <naam>").
 function Zoek-Vandaagversies([string]$naam) {
     $uit = @()
@@ -1622,6 +1634,13 @@ foreach ($f in @(Get-ChildItem -LiteralPath $opnieuwMap -File -Filter '*.txt' -E
     $opnieuw[(Kliplab-Clipnaam $f.BaseName)] = Lees-Briefje $f.FullName
 }
 
+# Clips waarvan een TikTok-versie gemaakt moet worden (briefje: de oude titel, die komt niet terug)
+$tikTok = @{}
+foreach ($f in @(Get-ChildItem -LiteralPath $tikTokMaak -File -Filter '*.txt' -ErrorAction SilentlyContinue | Where-Object { Is-Clipnaam $_.Name })) {
+    $ot = ''; try { $ot = ([IO.File]::ReadAllText($f.FullName, [Text.Encoding]::UTF8)).Trim() } catch { }
+    $tikTok[$f.BaseName] = $ot
+}
+
 # Nieuwe clips zoeken
 $gezien = @{}
 $nieuw = New-Object System.Collections.ArrayList
@@ -1633,6 +1652,10 @@ foreach ($m in @($f9Map, $aiMap, (Join-Path $aiMap '_Originelen'), $opnameMap)) 
         if ($n -match '\s-\s(staand|tekst)$') { continue }
         if ($gezien.ContainsKey($n)) { continue }
         $gezien[$n] = $true
+        if ($tikTok.ContainsKey($n) -and $f.LastWriteTime -le (Get-Date).AddMinutes(-2)) {
+            # Zelfde stuk en stijl als de clip die het goed deed (keuze hook), met een andere hooktekst en titel.
+            [void]$nieuw.Add([pscustomobject]@{ Naam = $n; Pad = $f.FullName; Soort = $(if ($n -match ' moment \d+$') { 'AI-clip' } else { 'F9-clip' }); Grootte = $f.Length; Opnieuw = $true; TikTok = $true; Pro = $proAltijd; Keuze = 'hook'; Ronde = 1; Wensen = @{} })
+        }
         $isOpnieuw = $opnieuw.ContainsKey($n)
         if (-not $isOpnieuw) {
             if ($gedaan.ContainsKey($n)) { continue }
@@ -1645,13 +1668,16 @@ foreach ($m in @($f9Map, $aiMap, (Join-Path $aiMap '_Originelen'), $opnameMap)) 
         $isPro = $proAltijd -or ($br -and $br.Pro)
         $keuze = $(if ($br) { $br.Keuze } else { '' }); $ronde = $(if ($br) { $br.Ronde } else { 0 })
         $wens = $(if ($br) { $br.Wensen } else { @{} })
-        [void]$nieuw.Add([pscustomobject]@{ Naam = $n; Pad = $f.FullName; Soort = $soort; Grootte = $f.Length; Opnieuw = $isOpnieuw; Pro = $isPro; Keuze = $keuze; Ronde = $ronde; Wensen = $wens })
+        [void]$nieuw.Add([pscustomobject]@{ Naam = $n; Pad = $f.FullName; Soort = $soort; Grootte = $f.Length; Opnieuw = $isOpnieuw; TikTok = $false; Pro = $isPro; Keuze = $keuze; Ronde = $ronde; Wensen = $wens })
     }
 }
 # Briefjes van clips waarvan het origineel nergens meer staat: weghalen, anders blijven ze hangen.
 foreach ($n in @($opnieuw.Keys)) {
     if (-not $gezien.ContainsKey($n)) { Zeg ('Opnieuw maken kan niet: het origineel van ' + $n + ' is niet gevonden. De clip blijft zoals hij was.'); Klaar-Opnieuw $n }
 }
+$script:tikTokNu = $true
+foreach ($n in @($tikTok.Keys)) { if (-not $gezien.ContainsKey($n)) { Zeg ('TikTok-versie kan niet: het origineel van ' + $n + ' is niet gevonden. De gewone versie blijft over.'); Klaar-Opnieuw $n } }
+$script:tikTokNu = $false
 # Een paar woorden die Whisper helpen de juiste namen te schrijven.
 $whisperPrompt = ''
 $gameNamen = @(); try { $gameNamen = @($cfg.Games | Where-Object { $_ } | ForEach-Object { [string]$_ }) } catch { }
@@ -1681,11 +1707,13 @@ if ($nieuw.Count -eq 0) {
     }
     return
 }
-$aantalOpnieuw = @($nieuw | Where-Object { $_.Opnieuw }).Count
-$aantalNieuw = $nieuw.Count - $aantalOpnieuw
+$aantalTikTok = @($nieuw | Where-Object { $_.TikTok }).Count
+$aantalOpnieuw = @($nieuw | Where-Object { $_.Opnieuw }).Count - $aantalTikTok
+$aantalNieuw = $nieuw.Count - $aantalOpnieuw - $aantalTikTok
 $telTekst = @()
 if ($aantalNieuw) { $telTekst += ([string]$aantalNieuw + ' nieuwe clip(s) te doen') }
 if ($aantalOpnieuw) { $telTekst += ([string]$aantalOpnieuw + ' clip(s) opnieuw te maken') }
+if ($aantalTikTok) { $telTekst += ([string]$aantalTikTok + ' TikTok-versie(s) te maken') }
 Zeg-Eenmalig ('Staande clips: ' + ($telTekst -join ' en ') + '.')
 
 $sleutel = Lees-Sleutel
@@ -1696,15 +1724,17 @@ if (-not $script:py) { Zeg '  Sterke start en ondertitels: Python met de momente
 # Zoals ingesteld; een Pro-clip zet alles tijdelijk aan (per clip, hieronder).
 $basisViraal = @{ SterkeStart = $sterkeStart; Hook = $hookAan; Onder = $ondertitelsAan; Zoom = $autoZoom; Stiltes = $stiltesKnippen }
 
-# Nieuwe clips eerst, daarna pas de clips die opnieuw gemaakt worden.
-foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $Max)) {
+# Nieuwe clips eerst, daarna de clips die opnieuw gemaakt worden, en als laatste de TikTok-versies.
+foreach ($clip in @($nieuw | Sort-Object TikTok, Opnieuw, Naam | Select-Object -First $Max)) {
     $n = $clip.Naam
+    $script:tikTokNu = [bool]$clip.TikTok
+    $uitMap = $(if ($clip.TikTok) { $tikTokMap } else { $socials })
     $pro = [bool]$clip.Pro
     # Vanaf de telefoon (Clips keuren): wat had de vorige versie? Hook wisselen houdt de stijl, Effecten minder zet
     # de effecten uit, Opnieuw maken kiest een andere stijl en hook. Elke ronde geeft een andere versie.
     $telKeuze = [string]$clip.Keuze; $telRonde = [int]$clip.Ronde
     $oudInfo = $null
-    if ($telKeuze) { try { $oi = Join-Path $socials ($n + ' - info.json'); if (Test-Path -LiteralPath $oi) { $oudInfo = Get-Content -LiteralPath $oi -Raw -Encoding UTF8 | ConvertFrom-Json } } catch { } }
+    if ($telKeuze) { try { $oi = Join-Path $socials ($n + ' - info.json'); if ($clip.TikTok -and -not (Test-Path -LiteralPath $oi)) { $oi = Join-Path (Join-Path $socials 'Gepost') ($n + ' - info.json') }; if (Test-Path -LiteralPath $oi) { $oudInfo = Get-Content -LiteralPath $oi -Raw -Encoding UTF8 | ConvertFrom-Json } } catch { } }
     # Wat je bij het keuren typte: voor deze clip (briefje), of wat Kliplab er in het algemeen van leerde.
     $script:clipWensen = $(if ($clip.Wensen) { $clip.Wensen } else { @{} })
     $wl = Wens-Lengte $basisMaxSeconden $(if ($oudInfo -and $oudInfo.duur) { [double]$oudInfo.duur } else { 0 })
@@ -1720,18 +1750,20 @@ foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $M
     }
     if ('hook', 'wens' -contains $telKeuze -and $oudInfo -and [bool]$oudInfo.pro) { $pro = $true }
     if ($rustig) { $pro = $false }
-    if ($telKeuze) { Zeg ('  Vanaf de telefoon: ' + @{ hook = 'andere hook'; rustig = 'minder effecten'; opnieuw = 'opnieuw maken'; wens = 'aanpassen wat je typte' }[$telKeuze] + ' (ronde ' + $telRonde + ').') }
+    if ($telKeuze -and -not $clip.TikTok) { Zeg ('  Vanaf de telefoon: ' + @{ hook = 'andere hook'; rustig = 'minder effecten'; opnieuw = 'opnieuw maken'; wens = 'aanpassen wat je typte' }[$telKeuze] + ' (ronde ' + $telRonde + ').') }
     $wt = Wens-Tekst @(foreach ($as in 'lengte', 'begin', 'einde', 'effecten', 'zoom', 'geluid', 'slowmo', 'tekst', 'hook', 'webcam') { $wn = $(if ($as -eq 'lengte' -and $script:clipWensen.ContainsKey('lengte')) { [int]$script:clipWensen['lengte'] } else { Wens-Niveau $as }); if ($wn) { $as + ':' + [Math]::Sign($wn) } })
     if ($wt) { Zeg ('  Volgens je opmerkingen bij het keuren: ' + $wt + '.') }
     $sterkeStart = $basisViraal.SterkeStart -or $pro; $hookAan = $basisViraal.Hook -or $pro; $ondertitelsAan = $basisViraal.Onder -or $pro
     $autoZoom = ($basisViraal.Zoom -or $pro -or (Wens-Niveau 'zoom') -gt 0) -and -not $rustig -and (Wens-Niveau 'zoom') -gt -2; $stiltesKnippen = $basisViraal.Stiltes -or $pro
     if ($pro) { Zeg ('  Pro-bewerking voor ' + $n + '.') }
-    if ($clip.Opnieuw) { Zeg ('Staande clip opnieuw maken: ' + $n + ' (' + $clip.Soort + ')...') }
+    if ($clip.TikTok) { Zeg ('TikTok-versie met een nieuwe hooktekst en titel: ' + $n + '...') }
+    elseif ($clip.Opnieuw) { Zeg ('Staande clip opnieuw maken: ' + $n + ' (' + $clip.Soort + ')...') }
     else { Zeg ('Staande clip: ' + $n + ' (' + $clip.Soort + ') bekijken...') }
     $a = Analyseer $clip.Pad
 
     # Kapot of saai?
     if ($a.Duur -le 0) {
+        if ($clip.TikTok) { Klaar-Opnieuw $n; Zeg ('  Kon het origineel niet lezen, de gewone versie blijft over.'); continue }
         # ffprobe kon de clip niet lezen: niet op de lijst zetten (kan ook aan ffmpeg liggen), later opnieuw.
         Zeg ('  Kon ' + $n + ' niet lezen. Ik probeer het later opnieuw.')
         Zet-Mislukt ((Lees-Mislukt) + 1); break
@@ -1742,6 +1774,7 @@ foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $M
         Zeg ('  Beschadigd bestand, overgeslagen: ' + $n); continue
     }
     if ($a.Code -ne 0 -or ($a.Audio -and -not $a.Gemeten)) {
+        if ($clip.TikTok) { Klaar-Opnieuw $n; Zeg ('  Meten lukte niet, de gewone versie blijft over.'); continue }
         # De meting zelf ging mis: niets op de lijst zetten, later opnieuw.
         Zeg ('  Meten lukte niet bij ' + $n + '. Ik probeer het later opnieuw.')
         Zet-Mislukt ((Lees-Mislukt) + 1); break
@@ -1832,7 +1865,7 @@ foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $M
         }
     }
     # Vanaf de telefoon gevraagd: de streamer wil deze clip, dus niet afwijzen als saai.
-    if ($telKeuze -and $reden) { Zeg ('  (Claude vond hem saai: ' + $reden + '. Toch gemaakt, want je vroeg erom op je telefoon.)'); $reden = '' }
+    if ($telKeuze -and $reden) { Zeg ('  (Claude vond hem saai: ' + $reden + '. Toch gemaakt, ' + $(if ($clip.TikTok) { 'want hij deed het goed op Instagram.' } else { 'want je vroeg erom op je telefoon.' }) + ')'); $reden = '' }
     if ($reden) {
         $reden = ($reden -replace '[\(\)\r\n]', ' ').Trim()
         if ($clip.Opnieuw) {
@@ -1869,7 +1902,7 @@ foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $M
                 $hook = $kritiek.Hook
             }
         }
-        elseif ($titelInfo) { $hook = [string]$titelInfo.Titel; $hookSoort = 'titel' }
+        elseif ($titelInfo -and -not $clip.TikTok) { $hook = [string]$titelInfo.Titel; $hookSoort = 'titel' }
     }
     # Alleen aanpassen wat je typte: de hooktekst van de vorige versie blijft staan.
     if ($telKeuze -eq 'wens' -and -not $nieuweHook -and $hookAan -and $oudeHook) { $hook = $oudeHook; $hookSoort = [string]$oudInfo.hooksoort; $kritiek = $null }
@@ -2002,8 +2035,14 @@ foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $M
     if ($mi -and $mi.Soort) { $soort = $mi.Soort } elseif ($clip.Soort -eq 'F9-clip') { $soort = 'zelf geknipt (F9)' }
     $titelSoort = ClipTitel-Soort $soort $(if ($vi) { [string]$vi.keuze } else { '' })
     $eigenTitel = $null
-    if (-not ($oordeel -and [string]$oordeel.tekst) -and -not $titelInfo) {
-        $eigenTitel = Kliplab-ClipTitel -Woorden $woorden -Kern $kern -Game $game -Soort $titelSoort -Naam $n -Gebruikt (Kliplab-GebruikteTitels $socials $n)
+    if (-not ($oordeel -and [string]$oordeel.tekst) -and ($clip.TikTok -or -not $titelInfo)) {
+        $gebruikt = Kliplab-GebruikteTitels $socials $(if ($clip.TikTok) { '' } else { $n })
+        if ($clip.TikTok) {
+            # Niet de titel die al op Instagram en YouTube staat, en niet die van een andere TikTok-versie.
+            foreach ($k in @((Kliplab-GebruikteTitels $tikTokMap $n).Keys)) { $gebruikt[$k] = $true }
+            if ([string]$tikTok[$n]) { $gebruikt[(ClipTitel-Sleutel ([string]$tikTok[$n]))] = $true }
+        }
+        $eigenTitel = Kliplab-ClipTitel -Woorden $woorden -Kern $kern -Game $game -Soort $titelSoort -Naam $n -Gebruikt $gebruikt
     }
     # De hooktekst zelf is nooit een citaat: wat er gezegd wordt staat al in de ondertitels.
     if ($hookAan -and -not $hook -and $eigenTitel) {
@@ -2012,9 +2051,9 @@ foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $M
     }
     $planTekst = (T $plan.Start) + ' tot ' + (T $plan.Eind) + ' s'
     if ($plan.Teaser) { $planTekst = 'eerst het hoogtepunt (' + (T $plan.Teaser[0]) + ' tot ' + (T $plan.Teaser[1]) + ' s), dan ' + $planTekst }
-    $doel = Join-Path $socials ($n + ' - staand.mp4')
-    $txt  = Join-Path $socials ($n + ' - tekst.txt')
-    $infoPad = Join-Path $socials ($n + ' - info.json')
+    $doel = Join-Path $uitMap ($n + $(if ($clip.TikTok) { ' - tiktok.mp4' } else { ' - staand.mp4' }))
+    $txt  = Join-Path $uitMap ($n + ' - tekst.txt')
+    $infoPad = Join-Path $uitMap ($n + ' - info.json')
     if ($Proef) {
         Zeg ('  Zou ' + $(if ($clip.Opnieuw) { 'opnieuw ' } else { '' }) + 'maken: ' + $doel + ' (' + $planTekst + ', ' + [Math]::Round($nieuweDuur) + ' s, ' + $camTekst + ', viraal-score ' + $score + ', stijl ' + $stijlNaam + ', opmaak ' + $opmaak + $(if ($momentSoort) { ' (moment: ' + $momentSoort + ')' } else { '' }) + $(if (@($plan.Webcam).Count) { ', webcam naar voren op ' + ((@($plan.Webcam) | ForEach-Object { (T $_.Van) + '-' + (T $_.Tot) + ' s (' + $_.Soort + ')' }) -join ' en ') } else { '' }) + ', ' + $woorden.Count + ' woorden ondertitel' + $(if ($plan.Slowmo) { ', slow motion op ' + (T $plan.Slowmo[0]) + ' s' } else { '' }) + $(if (@($plan.Bas).Count) { ', bas op ' + ((@($plan.Bas) | ForEach-Object { T $_ }) -join ' en ') + ' s' } else { '' }) + $(if ($loopEinde) { ', loop-einde' } else { '' }) + $(if ($geknipt -gt 0) { ', ' + @($plan.Knip).Count + ' dode stukken eruit (' + (T ([Math]::Round($geknipt, 1))) + ' s)' } else { '' }) + $(if ($kern.Count) { ', kernwoorden: ' + ($kern -join ' ') } else { '' }) + $(if ($hook) { ', hook (' + $hookSoort + '): ' + $hook } else { '' }) + $(if (@($plan.Zoom).Count) { ', zoom op ' + ((@($plan.Zoom) | ForEach-Object { (T $_[0]) + '-' + (T $_[1]) + ' s' }) -join ' en ') } else { '' }) + $(if ($pro) { ', pro: ' + (Pro-Tekst $plan) } else { '' }) + ')')
         continue
@@ -2032,7 +2071,7 @@ foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $M
     if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -ErrorAction SilentlyContinue }
     $r = Maak-Video $clip.Pad $plan $cam $tmp $assNaam $stijl
     $ok = Test-Gemaakt $r $tmp
-    if (-not $ok -and ($assNaam -or $opmaak -ne 'gesplitst' -or @($plan.Webcam).Count -or $plan.Teaser -or @($plan.Zoom).Count -or @($plan.Knip).Count -or $stijlNaam -ne 'klassiek' -or $pro)) {
+    if (-not $ok -and -not $clip.TikTok -and ($assNaam -or $opmaak -ne 'gesplitst' -or @($plan.Webcam).Count -or $plan.Teaser -or @($plan.Zoom).Count -or @($plan.Knip).Count -or $stijlNaam -ne 'klassiek' -or $pro)) {
         # Ging het mis met de tekst, de teaser, de zoom of de clipstijl? Dan nog een keer op de oude manier, zodat er wel een clip komt.
         Zeg ('  Maken met hooktekst/ondertitels/teaser/zoom/stijl ' + $stijlNaam + ' lukte niet (' + (Korte-Fout $r) + '). Ik maak hem zonder.')
         if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -ErrorAction SilentlyContinue }
@@ -2045,9 +2084,10 @@ foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $M
         Zeg ('  Maken mislukt: ' + $n + ' ' + (Korte-Fout $r))
         if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -ErrorAction SilentlyContinue }
         if ($clip.Opnieuw) { Klaar-Opnieuw $n; Zeg ('  ' + $n + ' blijft zoals hij was.') }
+        if ($clip.TikTok) { continue }      # niet meetellen: het gewone maken mag hier niet door stoppen
         Zet-Mislukt ((Lees-Mislukt) + 1); break
     }
-    if ($clip.Opnieuw) {
+    if ($clip.Opnieuw -and -not $clip.TikTok) {
         # Pas wisselen als de oude versie niet net gepost wordt; anders de volgende keer opnieuw proberen.
         $oud = @($doel, (Join-Path $socials (($n -replace '^Kliplab ', 'Replay ') + ' - staand.mp4'))) + @(Zoek-Vandaagversies $n | Where-Object { $_ -like '*.mp4' })
         if (@($oud | Where-Object { In-Gebruik $_ }).Count) {
@@ -2068,7 +2108,8 @@ foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $M
         if ($weg) { Zeg ('  ' + $weg + ' oude bestand(en) van ' + $n + ' staan nu in ' + $oudMap) }
     }
     # Wat er in de clip gezegd wordt, voor je privélijst (alleen op deze pc). Niet uitgeschreven: de clip-hulp luistert later.
-    try { Prive-BewaarGesproken $cfgMap $doel (Prive-Gezegd $vi $(if ($plan.Teaser) { [Math]::Min($plan.Start, $plan.Teaser[0]) } else { $plan.Start }) $(if ($plan.Teaser) { [Math]::Max($plan.Eind, $plan.Teaser[1]) } else { $plan.Eind })) } catch { Zeg ('  Gesproken tekst bewaren lukte niet: ' + $_.Exception.Message) }
+    $gezegdNu = $null
+    try { $gezegdNu = Prive-Gezegd $vi $(if ($plan.Teaser) { [Math]::Min($plan.Start, $plan.Teaser[0]) } else { $plan.Start }) $(if ($plan.Teaser) { [Math]::Max($plan.Eind, $plan.Teaser[1]) } else { $plan.Eind }); if (-not $clip.TikTok) { Prive-BewaarGesproken $cfgMap $doel $gezegdNu } } catch { Zeg ('  Gesproken tekst bewaren lukte niet: ' + $_.Exception.Message) }
     # Eerst de tekst en de gegevens voor de Clip-poster, dan pas de video (dan ziet de poster nooit een clip
     # zonder tekst of score).
     # (De soort moment en de game zijn hierboven al bepaald, bij de clipstijl; hij gaat ook in info.json om per game te leren.)
@@ -2127,7 +2168,7 @@ foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $M
         $onder = [string]$oordeel.tekst
         $tags = [string]$oordeel.hashtags
     } else {
-        if ($titelInfo) { $onder = $titelInfo.Titel + ' ' + $emoji }
+        if ($titelInfo -and -not $clip.TikTok) { $onder = $titelInfo.Titel + ' ' + $emoji }
         else {
             # Een eigen titel: een zin uit de clip, anders een titel die past bij wat er gebeurt (zonder Claude).
             # (Al gekozen bij de hooktekst; dezelfde titel.)
@@ -2142,8 +2183,15 @@ foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $M
     if ($kanaalTag -and $tags -notmatch [regex]::Escape($kanaalTag)) { $tags = $kanaalTag + ' ' + $tags }
     [IO.File]::WriteAllText($txt, ($onder.Trim() + "`r`n`r`n" + $tags.Trim() + "`r`n"), (New-Object System.Text.UTF8Encoding($false)))
 
+    if ($clip.TikTok) {
+        # Wat er gezegd wordt, voor de controle met je privelijst (zie Get-TikTokVersie). Niet bekend: dan geen bestand.
+        $gz = Join-Path $tikTokMap ($n + ' - gezegd.txt')
+        Remove-Item -LiteralPath $gz -Force -ErrorAction SilentlyContinue
+        if ($null -ne $gezegdNu) { [IO.File]::WriteAllText($gz, [string]$gezegdNu, (New-Object System.Text.UTF8Encoding($false))) }
+    }
     try { Move-Item -LiteralPath $tmp -Destination $doel -Force -ErrorAction Stop }
     catch {
+        if ($clip.TikTok) { Remove-Item -LiteralPath $tmp -ErrorAction SilentlyContinue; Klaar-Opnieuw $n; Zeg ('  TikTok-versie klaarzetten lukte niet: ' + $_.Exception.Message); continue }
         Zeg ('  Klaarzetten lukte niet: ' + $n + ' (' + $_.Exception.Message + '). Ik probeer het later opnieuw.')
         Remove-Item -LiteralPath $tmp -ErrorAction SilentlyContinue
         Zet-Mislukt ((Lees-Mislukt) + 1); break
@@ -2154,6 +2202,7 @@ foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $M
         Klaar-Opnieuw $n
     }
     Zet-Mislukt 0
+    if ($clip.TikTok) { Zeg ('  Klaar: TikTok-versie van ' + $n + $(if ($hook) { ', hooktekst: ' + $hook } else { '' }) + '.'); continue }
 
     $extra = @()
     if ($clip.Opnieuw) { $extra += 'opnieuw gemaakt' }

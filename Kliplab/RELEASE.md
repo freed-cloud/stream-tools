@@ -4,6 +4,8 @@
 
 **Nieuw in 1.31.0: je beste Reels voor TikTok uitkiezen op je telefoon**
 - *Tabblad TikTok in de app:* in de app waarin je clips keurt staan nu ook je 10 best bekeken Reels die nog niet op TikTok staan. Per clip zie je hoe vaak hij bekeken is en hoeveel beter dat is dan je middelste Reel. Kies *Naar TikTok* of *Overslaan*.
+- *Elke clip krijgt een eigen TikTok-versie* met een nieuwe hooktekst in beeld en een nieuwe titel. Het moment en de stijl blijven, want die deden het goed. Je ziet precies de versie die naar TikTok gaat. De eerste keer duurt het even voor ze er staan, want je pc maakt ze een voor een. Lukt het niet (bijvoorbeeld omdat het origineel weg is), dan staat de gewone clip er.
+- *Vast postmoment:* elke dag een melding op je telefoon op het uur waarop je Reels het meest bekeken worden, als er iets klaarstaat. Kliplab leert dat uur uit je eigen Reels; tot er genoeg zijn is het je beste posttijd. Je pc hoeft op dat moment niet aan te staan. *Meldingen op je telefoon* moeten aan staan.
 - *Daarna:* je pc stuurt de clip binnen een paar minuten naar je TikTok-inbox (staat je pc uit, dan zodra hij aan gaat). In de app kopieer je de tekst en open je TikTok om hem te plaatsen.
 - *Instagram bepaalt de volgorde,* ook op *Overzicht* op je pc. YouTube telt alleen voor clips zonder cijfers van Instagram. Een clip die de test op Instagram haalt, staat er meteen bij.
 - *Bedacht?* *Toch weer kiezen* haalt een overgeslagen clip terug. Is je TikTok-inbox vol (5 video's), dan wacht je keuze tot er plek is.

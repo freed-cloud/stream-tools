@@ -459,6 +459,10 @@ function tikTokBinnen(b, c, i) {
   if (i.keer >= 1.5) chips.appendChild(chip(String(i.keer).replace('.', ',') + ' keer je middelste Reel', 'paars'));
   if (i.yt) chips.appendChild(chip(i.yt + 'x op YouTube'));
   b.appendChild(chips);
+  if (i.eigen) {
+    const e = document.createElement('p'); e.className = 'zacht klein'; e.style.margin = '0 0 12px';
+    e.textContent = i.hook ? 'Nieuw voor TikTok, in beeld: ' + i.hook : 'Nieuwe titel voor TikTok.'; b.appendChild(e);
+  }
   const s = document.createElement('div'); s.className = 'status';
   if (c.status === 'gepost') { s.className = 'status goed'; s.textContent = c.uitleg || 'Staat in je TikTok-inbox.'; b.appendChild(s); b.appendChild(tikTokAfmaken(i)); }
   else if (c.status === 'goed') { s.textContent = c.uitleg || 'Gekozen. Je pc stuurt hem naar je TikTok-inbox (staat je pc uit, dan zodra hij aan gaat).'; b.append(s, knop('Toch niet', 'breed', () => kies(c, 'terug'))); }
