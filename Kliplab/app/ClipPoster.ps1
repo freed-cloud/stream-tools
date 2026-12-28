@@ -1002,7 +1002,7 @@ function Get-AllClips {
         $c.Gepost = [bool]([string]$s.youtube)
         if ([int]$s.fouten -ge 3 -and -not $c.Probleem -and -not $c.Gepost) { $c.Probleem = 'upload 3 keer mislukt' }
         $c.TikTok = [bool]$s.tiktok
-        $c.TikTokInbox = [bool](-not $s.tiktok -and [string]$s.ttId)   # al gestuurd, nog af te maken in de TikTok-app
+        $c.TikTokInbox = Test-InTikTokInbox $s   # al gestuurd, nog af te maken in de TikTok-app
         $c.Instagram = [bool]([string]$s.instagram)
         if ($c.Title.Length -gt 100) { $c.Title = $c.Title.Substring(0, 100).Trim() }
         # Viraal-score: zwakke clips gaan niet vanzelf online (wel met de hand).
@@ -1250,11 +1250,11 @@ function Update-TestUitslagen([datetime]$nu = (Get-Date)) {
     Reload-State
     $open = @($script:Done.Keys | Where-Object { $s = $script:Done[$_]; [string]$s.instagram -match '^\d+$' -and $null -eq $s.testViews -and -not $s.testLeeg -and (Get-ReelUren $s $nu) -ge $TestUren } |
         Sort-Object @{ Expression = { [int][bool][string]$script:Done[$_].youtube } }, @{ Expression = { Get-ReelUren $script:Done[$_] $nu } } | Select-Object -First $TestVergelijk)
-    $uit = @{}; $leeg = @(); $mis = 0
+    $uit = @{}; $leeg = @(); $mis = 0; $gelukt = $false
     foreach ($k in $open) {
         $id = [string]$script:Done[$k].instagram
         try {
-            $cijfers = Get-InstaReelCijfers $token $basis $id; $mis = 0
+            $cijfers = Get-InstaReelCijfers $token $basis $id; $mis = 0; $gelukt = $true; Set-InstaMeetFout ''
             if (-not $cijfers.Leeg) { $uit[$k] = [int]$cijfers.Views; continue }
             # Instagram heeft (nog) geen cijfers: dat is iets anders dan 0 weergaven. Later opnieuw, na 7 dagen niet meer.
             Write-Log ('Test op Instagram: nog geen cijfers voor ' + $k + '.')
@@ -1267,6 +1267,7 @@ function Update-TestUitslagen([datetime]$nu = (Get-Date)) {
             $mis++
             $uitleg = $(if ($weg) { ('lukte niet: Instagram kent de Reel van {0} niet bij dit account. Heb je een ander Instagram-account gekoppeld, of mist Kliplab toestemming? Koppel Instagram dan opnieuw (Instellingen > Koppelingen).' -f $k) } else { Get-InstaUitleg $f })
             Write-Log ('Test op Instagram: cijfers ophalen ' + $uitleg)
+            if ($uitleg -like 'nog geen toestemming*' -and -not $gelukt) { Set-InstaMeetFout 'toestemming' }
             if ($mis -ge 3 -or $uitleg -like 'nog geen toestemming*') { break }
         }
     }
@@ -1460,6 +1461,7 @@ function Get-Checks($all) {
     if ([string]$script:UpdateRegel) { $msgs.Add([string]$script:UpdateRegel) }
     # Waar de clip-hulp op vastloopt (ook gezet door Stream-app.ps1, zie storingen.ps1).
     foreach ($r in @($script:StoringRegels | Where-Object { $_ })) { $msgs.Add([string]$r) }
+    $im = Get-InstaMeetTekst; if ($im -and -not $msgs.Contains($im)) { $msgs.Add($im) }
     $stil = Get-Stilstand $all @(Get-Queue $all)
     if ($stil -and $stil.Soort -notin 'keuren', 'nakijken') { $msgs.Add($stil.Tekst) }
     $kw = Get-KeurWacht $all
@@ -2168,6 +2170,7 @@ function Connect-Instagram([string]$appId, [string]$appSecret) {
         Auto = $(if ($oud -and ($oud.PSObject.Properties.Name -contains 'Auto')) { [bool]$oud.Auto } else { $true })
     }
     Save-Koppeling $InstaFile $k
+    Reset-InstaMeting
     Write-Log ('Instagram gekoppeld: @' + $k.IgNaam)
     return $k
 }
@@ -2212,6 +2215,7 @@ function Connect-InstagramCentraal {
         Auto = $(if ($oud -and ($oud.PSObject.Properties.Name -contains 'Auto')) { [bool]$oud.Auto } else { $true })
     }
     Save-Koppeling $InstaFile $k
+    Reset-InstaMeting
     Write-Log ('Instagram gekoppeld (Unified login): @' + $k.IgNaam)
     return $k
 }
@@ -3527,6 +3531,31 @@ function Get-InstaUitleg([string]$m) {
     if ($m.Length -gt 200) { $m = $m.Substring(0, 200) }
     return ('lukte nu niet (' + $m.Trim() + ').')
 }
+# Kan Kliplab de weergaven van je Reels niet zien, dan vergelijkt 'Eerst testen op Instagram' niets en mist TikTok de beste
+# clips. Dat stond alleen in het logboek. Nu onthoudt Kliplab het (per kanaal), tot het meten weer lukt of je opnieuw
+# koppelt. $soort: 'toestemming' of '' (opgelost). Hooguit een keer per week een melding op je telefoon.
+function Get-InstaMeetFile { return (Join-Path $script:AppDir 'insta-meten.json') }
+function Set-InstaMeetFout([string]$soort, [datetime]$nu = (Get-Date)) {
+    $f = Get-InstaMeetFile; $oud = Load-Json $f $null
+    if ([string]$oud.soort -eq $soort) { return }
+    $grens = $nu.AddDays(-7).ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)
+    $meld = [bool]($soort -and [string]$oud.gemeld -lt $grens)
+    $gemeld = $(if ($meld) { $nu.ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture) } else { [string]$oud.gemeld })
+    try { Save-Json $f ([pscustomobject]@{ soort = $soort; gemeld = $gemeld }) } catch { return }
+    if ($meld -and (Get-InstaMeetTekst)) { Send-Phone ($Merk + ': koppel Instagram opnieuw') (Get-InstaMeetTekst) }
+}
+# De uitleg voor Overzicht, Controle van de wachtrij en je telefoon. '' = meten lukt, of Instagram is niet gekoppeld.
+function Get-InstaMeetTekst {
+    if (-not [string](Load-Json (Get-InstaMeetFile) $null).soort -or -not (Get-Koppeling $InstaFile)) { return '' }
+    return ('Kliplab ziet de weergaven van je Reels niet: Instagram heeft daar geen toestemming voor gekregen.' +
+        $(if (Test-EerstTesten) { ' Daardoor kan "Eerst testen op Instagram" niets meten.' } else { '' }) +
+        ' Koppel Instagram een keer opnieuw (Instellingen > Koppelingen) en geef toestemming voor statistieken.')
+}
+# Net opnieuw gekoppeld: de melding weg, en de weergaven bij de eerstvolgende keer meteen ophalen in plaats van na een dag.
+function Reset-InstaMeting {
+    Set-InstaMeetFout ''
+    try { $c = Load-Json (Get-CijferFile) $null; if ($c) { Set-Prop $c 'datum' ''; Save-Json (Get-CijferFile) $c } } catch { }
+}
 function Get-InstaReelCijfers([string]$token, [string]$basis, [string]$mediaId) {
     $r = Invoke-RestMethod -TimeoutSec 60 -Uri ($basis + '/' + $MetaVersie + '/' + $mediaId + '/insights') -Body @{ metric = 'views,ig_reels_avg_watch_time,shares'; access_token = $token }
     # Leeg: Instagram stuurt een lege lijst (geen 0) als er geen cijfers zijn.
@@ -3549,13 +3578,14 @@ function Add-InstaCijfers($rows) {
     $basis = Get-InstaBasis (Get-Koppeling $InstaFile)
     # De nieuwste 100. Een Reel die je zelf van Instagram haalde geeft een fout: die overslaan. Geen toestemming, of
     # 3 fouten achter elkaar: stoppen.
-    $mis = 0
+    $mis = 0; $gelukt = $false
     foreach ($r in ($metInsta | Sort-Object { $d = [string]$script:Done[$_.Key].datum; if (-not $d) { $d = [string]$script:Done[$_.Key].instaDatum }; $d } -Descending | Select-Object -First 100)) {
         $s = $script:Done[$r.Key]
-        try { $c = Get-InstaReelCijfers $token $basis ([string]$s.instagram); $mis = 0 }
+        try { $c = Get-InstaReelCijfers $token $basis ([string]$s.instagram); $mis = 0; $gelukt = $true; Set-InstaMeetFout '' }
         catch {
             $uitleg = Get-InstaUitleg (Get-WebFout $_); $mis++
             Write-Log ('Instagram-cijfers: ' + $uitleg)
+            if ($uitleg -like 'nog geen toestemming*' -and -not $gelukt) { Set-InstaMeetFout 'toestemming' }
             if ($mis -ge 3 -or $uitleg -like 'nog geen toestemming*') { $script:InstaFout = $uitleg; break }
             continue
         }

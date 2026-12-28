@@ -499,3 +499,17 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 - Agents: niets aangepast. De eerdere voorstellen wachten nog op Freddy.
 - Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel). Niet getest met het echte Instagram.
 - Volgende beurt: een agent (Vacature-agent is het langst geleden), daarna Kliplab, daarna privacytool of freed-cloud.github.io (27 december).
+
+## 2026-12-28 (run 19:09)
+
+- Project: Kliplab, zelfde branch en pull request (#84). Er staan nog 3 pull requests open, dus geen nieuwe.
+- #84 botste weer met main sinds #88 (1.30.0, beste clips naar TikTok). Opgelost: main zit in de branch.
+- Gevonden bij het nalopen van #88:
+  - Mist Kliplab toestemming voor de weergaven van je Reels, dan stond dat alleen in het logboek. "Eerst testen op Instagram" en de TikTok-kaart werken daar niet goed zonder.
+  - Een clip die in de TikTok-inbox bleef liggen verdween voorgoed uit de lijst.
+  - "Er staan al 5 video's in je inbox" kon een uur blijven staan nadat je ze had afgemaakt.
+  - Wisselde je van kanaal tijdens het versturen, dan werd de clip bij het verkeerde kanaal afgevinkt.
+- Veranderd: alle vier opgelost, met nieuwe tests.
+- Agents: opdrachten bekeken, niets aangepast. De eerdere voorstellen wachten nog op Freddy.
+- Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel). Niet getest met het echte TikTok of Instagram.
+- Volgende beurt: privacytool of freed-cloud.github.io (27 december), daarna Kliplab, daarna een agent (IT-scout Venlo is het langst geleden).

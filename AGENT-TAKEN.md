@@ -29,6 +29,9 @@ Nagekeken op de pc (21 december, alleen gelezen): 237 staande clips in `Clips vo
 
 ## 2. Betrouwbaarheid
 
+- [x] 1.30.0 (#88) nagelopen: geen toestemming voor de Instagram-weergaven stond alleen in het logboek, terwijl "Eerst testen op Instagram" en de TikTok-kaart daarop draaien. Staat nu op Overzicht, bij Controle van de wachtrij, op de TikTok-kaart en een keer op de telefoon, tot het meten lukt.
+- [x] Een clip die in de TikTok-inbox bleef liggen verdween voorgoed uit de lijst. Na een week staat hij er weer, met uitleg. TikTok-inbox "vol" wordt voor het versturen opnieuw nagekeken.
+- [ ] Nakijken met een echte koppeling: geeft TikTok na het afmaken echt `PUBLISH_COMPLETE` terug? Hier alleen nagebootst. En vraagt de Instagram-koppeling via de Kliplab-server om `instagram_manage_insights`? Dat staat in de configuratie bij Meta, niet in de code.
 - [x] Clips met label Zwak: Kliplab zegt nu waarom (geen lach, gil of harde roep gehoord, veel menu, laag cijfer van Claude, of start en hoogtepunt niet sterk genoeg). Het tabblad Viraal zei ten onrechte dat ze allemaal onder het minimum van 30 zaten.
 - [x] Freddy wil dat gesprekken diep beoordeeld worden: eigen cijfer (0 tot 10) met conclusie per clip, en een conclusie uit de Instagram-cijfers die de score bijstuurt.
 - [ ] Gesprek-cijfer ijken met echte uitgeschreven clips. De regels zonder Claude zijn nog maar op een echte clip nagekeken.

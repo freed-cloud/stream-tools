@@ -2700,9 +2700,25 @@ Check (-not $r.Ok -and $r.Tekst -match '5 video' -and -not [string]$script:Done[
 # Al 5 in de inbox: niet eens proberen.
 $tbNu = Get-Date -Format 'yyyy-MM-dd HH:mm'
 foreach ($k in 1..4) { $s = Get-State ('vol' + $k); Set-Prop $s 'ttId' ('v' + $k); Set-Prop $s 'ttTijd' $tbNu }; Save-Status
+$tbStatusEcht = (Get-Item Function:Get-TikTokStatus).ScriptBlock; $script:tbKlaar = @()
+function Get-TikTokStatus([string]$id) { return [pscustomobject]@{ status = $(if ($script:tbKlaar -contains $id) { 'PUBLISH_COMPLETE' } else { 'SEND_TO_USER_INBOX' }); fail_reason = '' } }
 $script:tbMp4 = ''; $r = Send-TikTokInboxStil $c5
 Check (-not $r.Ok -and -not $script:tbMp4 -and $r.Tekst -match 'inbox') 'TikTok-inbox vol (5): eerst afmaken, geen upload'
 Check ((Get-TikTokInboxTel (Get-Date).AddHours(25)) -eq 0) 'na 24 uur telt de limiet niet meer mee'
+# Intussen afgemaakt in de TikTok-app: meteen weer ruimte, niet pas na een uur.
+$script:tbKlaar = @('v1')
+$script:tbUit = 'OK|pub5'; $r = Send-TikTokInboxStil $c5
+Check ($r.Ok -and $script:tbMp4 -eq $c5.Mp4 -and $script:Done['vol1'].tiktok) 'inbox leek vol, maar een clip is intussen gepost: versturen kan meteen'
+# Een week niet afgemaakt: niet stil weg, maar terug in de lijst met uitleg.
+Reload-State; Check ((Tb) -notcontains $tbK[4]) 'net verstuurd: niet in de lijst'
+Set-Prop (Get-State $tbK[4]) 'ttTijd' ((Get-Date).AddDays(-8).ToString('yyyy-MM-dd HH:mm')); Save-Status
+Check ((Tb) -contains $tbK[4]) 'na een week niet afgemaakt: terug in de lijst'
+$b5 = @(Get-TikTokBeste @(Get-AllClips) | Where-Object { $_.Clip.Key -eq $tbK[4] })[0]
+Check ((Get-TikTokBesteTekst $b5) -match 'Al eerder naar TikTok gestuurd \(\d{4}-\d\d-\d\d\), maar niet afgemaakt') "met uitleg erbij ($(Get-TikTokBesteTekst $b5))"
+# Stond hij er toch al op, dan niet nog een keer sturen.
+$script:tbKlaar = @('v1', 'pub5'); $script:tbMp4 = ''; $r = Send-TikTokInboxStil $b5.Clip
+Check ($r.Ok -and -not $script:tbMp4 -and $script:Done[$tbK[4]].tiktok -and $b5.Clip.TikTok) 'staat al op TikTok: niet dubbel versturen, wel afvinken'
+Set-Item Function:Get-TikTokStatus $tbStatusEcht
 foreach ($k in 1..4) { $script:Done.Remove('vol' + $k) }; Save-Status
 # Afgemaakt in de TikTok-app: vanzelf afgevinkt en naar Gepost.
 function Get-TikTokStatus([string]$id) { return [pscustomobject]@{ status = $script:tbSt; fail_reason = '' } }
@@ -2715,6 +2731,28 @@ $tbErr = [pscustomobject]@{ ErrorDetails = $null; Exception = (New-Object psobje
 $tbErr.Exception.Response | Add-Member ScriptMethod GetResponseStream { return (New-Object IO.MemoryStream(, [Text.Encoding]::UTF8.GetBytes('{"error":{"message":"(#10) Application does not have permission"}}'))) }
 Check ((Get-InstaUitleg (Get-WebFout $tbErr)) -like 'nog geen toestemming*') 'Instagram-cijfers: zegt dat er toestemming ontbreekt in plaats van alleen (400)'
 Check ($InstaScopes -match 'instagram_manage_insights') 'Instagram koppelen vraagt ook om de kijkcijfers'
+# Geen toestemming voor de weergaven: zichtbaar in Kliplab en een keer op je telefoon, niet alleen in het logboek.
+Reload-State; foreach ($i in 0, 3) { (Get-State $tbK[$i]).instagram = '77' + $i }; Save-Status
+Save-Json $InstaFile ([pscustomobject]@{ IgId = '1'; IgNaam = 'test'; Auto = $true })
+$script:tbTel = @(); $tbPhone = (Get-Item Function:Send-Phone).ScriptBlock; function Send-Phone([string]$title, [string]$msg, [string]$prio) { $script:tbTel += ($title + ' | ' + $msg) }
+$tbToken = (Get-Item Function:Get-InstaToken).ScriptBlock; function Get-InstaToken { 'nep' }
+$tbReel = (Get-Item Function:Get-InstaReelCijfers).ScriptBlock; $script:tbMag = $false
+function Get-InstaReelCijfers([string]$t, [string]$b, [string]$id) { if (-not $script:tbMag) { throw '(#10) Application does not have permission for this action' }; return @{ Views = 50; KijkSec = 5.0; Delen = 0; Leeg = $false } }
+$tbRijen = { @(0, 3 | ForEach-Object { [pscustomobject]@{ Key = $tbK[$_]; IgViews = 0; IgKijk = 0.0; AnViews = 0; Engaged = 0 } }) }
+Check (-not (Get-InstaMeetTekst)) 'vooraf geen melding over weergaven'
+Add-InstaCijfers (& $tbRijen); Add-InstaCijfers (& $tbRijen); Update-TestUitslagen
+Check ((Get-InstaMeetTekst) -match 'geen toestemming.*Koppel Instagram een keer opnieuw' -and @((Get-Checks @(Get-AllClips)) -match 'weergaven van je Reels niet').Count -eq 1) 'geen toestemming: staat een keer bij Controle van de wachtrij'
+Check ($script:tbTel.Count -eq 1 -and $script:tbTel[0] -match 'koppel Instagram opnieuw') 'een melding op de telefoon, niet elke ronde'
+Check ((Get-TikTokBesteTekst ([pscustomobject]@{ Ig = 0; Yt = 9 })) -match 'Weergaven van Instagram ontbreken' -and (Get-TikTokBesteTekst ([pscustomobject]@{ Ig = 3; Yt = 9 })) -notmatch 'ontbreken') 'ook op de TikTok-kaart'
+$script:tbMag = $true; Add-InstaCijfers (& $tbRijen)
+Check (-not (Get-InstaMeetTekst)) 'meten lukt weer: melding weg'
+$script:tbMag = $false; Add-InstaCijfers (& $tbRijen)
+Check ((Get-InstaMeetTekst) -and $script:tbTel.Count -eq 1) 'opnieuw mis binnen een week: wel zichtbaar, geen tweede melding'
+Reset-InstaMeting
+Check (-not (Get-InstaMeetTekst) -and -not [string](Get-Cijfers).datum -and [int](Get-Cijfers).clips.($tbK[2]).yt -eq 3000) 'opnieuw gekoppeld: melding weg, weergaven meteen opnieuw ophalen, oude cijfers blijven'
+Set-InstaMeetFout 'toestemming'; Remove-Item -LiteralPath $InstaFile
+Check (-not (Get-InstaMeetTekst)) 'Instagram niet gekoppeld: geen melding'
+Set-Item Function:Send-Phone $tbPhone; Set-Item Function:Get-InstaToken $tbToken; Set-Item Function:Get-InstaReelCijfers $tbReel
 foreach ($fn in 'Get-YouTubeStats', 'Get-TikTokToken', 'Invoke-TikTokUpload', 'Get-TikTokStatus', 'Tb') { Remove-Item ('Function:' + $fn) }
 Remove-Item Env:CLIPPOSTER_TESTROOT
 

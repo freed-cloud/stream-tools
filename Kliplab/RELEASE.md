@@ -2,6 +2,18 @@
 
 **Installeren:** download `Kliplab-Setup.exe` hieronder en dubbelklik. Geen beheerdersrechten nodig. Een eerdere versie van Kliplab wordt netjes bijgewerkt; je instellingen en koppelingen blijven staan.
 
+**Nieuw na 1.30.0: TikTok-lijst en Instagram-weergaven**
+- *Geen toestemming voor je Instagram-weergaven?* Dat stond alleen in het logboek. Nu staat het op *Overzicht*, bij *Controle van de wachtrij*, op de TikTok-kaart en een keer op je telefoon, met wat je moet doen.
+- *Niet afgemaakt in TikTok:* een clip die je naar je TikTok-inbox stuurde en niet afmaakte, verdween uit de lijst. Na een week staat hij er weer, met uitleg. Staat hij toch al op TikTok, dan stuurt Kliplab hem niet nog een keer.
+- *Inbox vol?* Heb je clips net afgemaakt in de TikTok-app, dan ziet Kliplab dat nu meteen. Eerst kon dat een uur duren.
+- *Wisselen van kanaal* kan niet meer tijdens het versturen naar TikTok. De clip werd anders bij het verkeerde kanaal afgevinkt.
+- *Verhaal op Instagram:* lukt plaatsen niet, dan staat de reden ook op Overzicht. Is een eigen foto niet te lezen, dan neemt Kliplab de volgende.
+
+**Ook nieuw na 1.30.0: een kapotte clip houdt de rest niet meer tegen**
+- *Een beschadigde clip* (bijvoorbeeld omdat OBS of de pc uitviel) stopte het maken van alle clips, voorgoed. Nu gaan de andere clips gewoon door en probeert Kliplab de kapotte later nog eens.
+- *Volle schijf of iets anders mis?* Dan probeert Kliplab het vanzelf opnieuw, ook bij hele opnames. Eerst gaf hij na een mislukte poging op tot je hem opnieuw startte.
+- *Je ziet wat er misgaat:* op Overzicht bij *Waar staat het systeem?*, bij *Controle van de wachtrij* en een keer op je telefoon (als meldingen aan staan). Ook als er uit een stream geen clips komen omdat je microfoon niet te horen was.
+
 **Nieuw in 1.30.0: je best bekeken clips met één klik naar TikTok**
 - *Beste clip voor TikTok:* op *Overzicht* staat de clip die het op Instagram of YouTube het best doet en nog niet op TikTok staat, met de weergaven erbij. Klik op *Naar TikTok* en Kliplab stuurt de video naar je TikTok-inbox. Daarna staat de volgende clip klaar. Past een clip niet, dan klik je op *Overslaan*.
 - *Afmaken in de TikTok-app:* je krijgt een melding van TikTok. Tik erop, plak de tekst en post. Die laatste stap in de TikTok-app moet van TikTok. Staan *Meldingen op je telefoon* aan, dan stuurt Kliplab de tekst mee; op Android zit er een knop *Tekst kopiëren* bij.
@@ -17,8 +29,7 @@
 - *De foto:* zet eigen foto's in de map *Kliplab verhaal > Eigen foto's* bij je Afbeeldingen. Kliplab wisselt ze af met een stilstaand beeld uit de sterkste clip van je laatste stream. Heb je geen van beide, dan krijgt het verhaal een effen achtergrond.
 - *Niet elk beeld:* uit een clip die je hebt afgekeurd, die Zwak is, die je nog moet nakijken of waar iets van je privélijst in zit, haalt Kliplab geen beeld.
 - *Aanzetten:* *Instellingen > Koppelingen > Verhaal op Instagram*. Daar vul je in hoe laat je meestal start. Het staat uit tot je het aanzet.
-- *Lukt vanzelf plaatsen niet* (bijvoorbeeld omdat je geen zakelijk Instagram-account hebt), dan gaat ook dat plaatje naar je telefoon. De reden staat op Overzicht en in het logboek.
-- *Foto niet te lezen?* Dan neemt Kliplab de volgende. De naam staat in het logboek.
+- *Lukt vanzelf plaatsen niet* (bijvoorbeeld omdat je geen zakelijk Instagram-account hebt), dan gaat ook dat plaatje naar je telefoon en staat de reden in het logboek.
 - Voor het plaatje op je telefoon moeten *Meldingen op je telefoon* aan staan; het plaatje gaat via ntfy en is daar 3 uur op te halen. De gemaakte verhalen staan ook in *Kliplab verhaal > Gemaakt* en gaan na 7 dagen weg. Werkt zonder Claude, voor het hoofdkanaal.
 
 **Ook in 1.29.0: de test op Instagram keurt geen goede clips meer af**
@@ -26,11 +37,6 @@
 - *Ander Instagram-account gekoppeld?* Dan keurt Kliplab de geteste clips niet meer af, maar zegt hij in het logboek dat je Instagram opnieuw moet koppelen.
 - *Twee clips van hetzelfde moment:* haalt de ene de test niet, dan zet Kliplab de andere niet alsnog online. Hij staat bij *Overgeslagen* met de reden; zelf goedkeuren kan altijd.
 - *Keuren:* Kliplab begrijpt nu ook "slowmo weg", "eerste 5 seconden eraf", "laatste stuk mag weg" en "snellere start".
-
-**Ook nieuw na 1.28.0: een kapotte clip houdt de rest niet meer tegen**
-- *Een beschadigde clip* (bijvoorbeeld omdat OBS of de pc uitviel) stopte het maken van alle clips, voorgoed. Nu gaan de andere clips gewoon door en probeert Kliplab de kapotte later nog eens.
-- *Volle schijf of iets anders mis?* Dan probeert Kliplab het vanzelf opnieuw, ook bij hele opnames. Eerst gaf hij na een mislukte poging op tot je hem opnieuw startte.
-- *Je ziet wat er misgaat:* op Overzicht bij *Waar staat het systeem?*, bij *Controle van de wachtrij* en een keer op je telefoon (als meldingen aan staan). Ook als er uit een stream geen clips komen omdat je microfoon niet te horen was.
 
 **Nieuw in 1.28.0: eerst testen, dan pas posten**
 - *Nieuwe clips gaan eerst alleen naar Instagram.* Na 3 dagen telt Kliplab de weergaven en vergelijkt ze met je laatste 20 Reels. Hoort een clip bij het beste derde deel, dan gaat hij ook naar YouTube en komt hij in de lijst voor TikTok. De rest gaat niet vanzelf verder; met de hand posten kan altijd.
