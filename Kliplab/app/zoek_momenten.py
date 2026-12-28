@@ -306,7 +306,31 @@ def main():
                 if not len(voor): break
                 k0 = max(0, k0 - 30) + int(voor[0])
         kand.append(maak(begin_bij_pauze(k0, a.aanloop), eind_na_levendig(k1), k0, k1, "lachen of gillen", s))
-    lijsten["lachen of gillen"] = kand
+
+    # 1b. Lang en hard reageren, ook met een lage stem. Het ha-ha-ritme hierboven let op hoge stemmen en op
+    # korte uitschieters; wie 20 seconden lang hard schreeuwt of lacht met een lage stem viel daardoor weg.
+    # Om en om met de lijst hierboven, zodat beide manieren van reageren aan bod komen.
+    w = 200
+    v = venster(luid, w); v[venster(sp, w) < 0.15] = 0
+    top = kand[0]["score"] if kand else 0.0
+    lang = []
+    pk = pieken(v, 1200, 0.05, 6)
+    for i, s in pk:
+        k0, k1 = i, min(m - 1, i + w)
+        binnen = np.flatnonzero(luid[k0:k1] > 0)
+        if len(binnen):
+            k0, k1 = k0 + int(binnen[0]), k0 + int(binnen[-1])
+        # De score op dezelfde schaal als hierboven: de hardste lange reactie telt even zwaar als de beste lach.
+        sc = s / pk[0][1] * top if top > 0 else s
+        lang.append(maak(begin_bij_pauze(k0, a.aanloop), eind_na_levendig(k1), k0, k1, "lachen of gillen", sc))
+    samen = []
+    for j in range(max(len(kand), len(lang))):
+        for lijst in (kand, lang):
+            if j >= len(lijst): continue
+            g = lijst[j]
+            if not any(g["start"] < h["start"] + h["duur"] and h["start"] < g["start"] + g["duur"] for h in samen):
+                samen.append(g)
+    lijsten["lachen of gillen"] = samen
 
     # 2. Dood met reactie: zwart beeld + harde reactie eromheen
     kand = []
