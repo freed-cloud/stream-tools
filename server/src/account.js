@@ -116,7 +116,7 @@ async function bevestig(env, b, basis) {
   if (!tok) return fout('verlopen', 'De instelling is verlopen. Begin opnieuw met een account maken.', 401);
   const u = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(tok.user_id).first();
   const stap = await checkTotp(env, u, b.code);
-  if (!stap) return await codeFout(env, tok, 'De code klopt niet. Kijk of de tijd op je telefoon goed staat en probeer de nieuwste code.');
+  if (!stap) return codeFout(tok, 'De code klopt niet. Kijk of de tijd op je telefoon goed staat en probeer de nieuwste code.');
   await env.DB.prepare('UPDATE users SET totp_actief = 1, laatste_stap = ? WHERE id = ?').bind(stap, u.id).run();
   await env.DB.prepare('DELETE FROM tokens WHERE hash = ?').bind(tok.hash).run();
   const herstelcodes = await maakHerstelcodes(env, u.id);
@@ -135,10 +135,14 @@ async function login(env, b) {
     await pbkdf2(String(b.wachtwoord || ''), randomBytes(16), PBKDF2_RONDES); // zelfde wachttijd, verraadt niet of het account bestaat
     return algemeen();
   }
+  // De poging telt mee voordat het wachtwoord wordt gecontroleerd: zie pogingNemen.
+  const poging = u.totp_actief ? await pogingNemen(env, u.id) : 0;
+  if (u.totp_actief && !poging) return opSlot(await slotVan(env, u.id));
   if (!(await wachtwoordKlopt(u, b.wachtwoord))) {
-    if (u.totp_actief) await telFout(env, u);
+    if (poging) await pogingFout(env, u.id, poging);
     return algemeen();
   }
+  if (poging) await pogingTerug(env, u.id);
   // Wachtwoord klopt, maar de authenticator-app is bij het aanmaken nooit gekoppeld: de app maakt het account dan af.
   if (!u.totp_actief) return fout('niet_afgemaakt', 'Je account is nog niet af: de authenticator-app is nog niet gekoppeld.', 409);
   const login_token = await maakToken(env, u.id, 'login', LOGIN_MINUTEN * 60000);
@@ -151,14 +155,16 @@ async function loginCode(env, b) {
   const u = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(tok.user_id).first();
   if (!u || !u.totp_actief) return fout('verlopen', 'Log opnieuw in.', 401);
   if (u.slot_tot > nu()) return opSlot(u);
+  const poging = await pogingNemen(env, u.id);
+  if (!poging) return opSlot(await slotVan(env, u.id));
 
   if (b.herstelcode) {
     const h = await sha256Hex(normHerstel(b.herstelcode));
     const r = await env.DB.prepare('UPDATE herstelcodes SET gebruikt = ? WHERE user_id = ? AND hash = ? AND gebruikt = 0').bind(nu(), u.id, h).run();
-    if (!r.meta?.changes) { await telFout(env, u); return await codeFout(env, tok, 'Deze herstelcode klopt niet of is al gebruikt.'); }
+    if (!r.meta?.changes) { await pogingFout(env, u.id, poging); return codeFout(tok, 'Deze herstelcode klopt niet of is al gebruikt.'); }
   } else {
     const stap = await checkTotp(env, u, b.code);
-    if (!stap) { await telFout(env, u); return await codeFout(env, tok, 'De code klopt niet. Probeer de nieuwste code uit je authenticator-app.'); }
+    if (!stap) { await pogingFout(env, u.id, poging); return codeFout(tok, 'De code klopt niet. Probeer de nieuwste code uit je authenticator-app.'); }
     await env.DB.prepare('UPDATE users SET laatste_stap = ? WHERE id = ?').bind(stap, u.id).run();
   }
   await env.DB.prepare('UPDATE users SET fouten = 0, slot_tot = 0 WHERE id = ?').bind(u.id).run();
@@ -204,15 +210,17 @@ async function wachtwoordNieuw(env, b) {
   const ongeldig = () => fout('onjuiste_code', 'Deze code klopt niet of is verlopen. Vraag een nieuwe aan.', 401);
   if (!u) return ongeldig();
   if (u.slot_tot > nu()) return opSlot(u);
+  const poging = await pogingNemen(env, u.id);
+  if (!poging) return opSlot(await slotVan(env, u.id));
   const code = String(b.code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
   const tok = code ? await env.DB.prepare("SELECT * FROM tokens WHERE hash = ? AND soort = 'reset' AND user_id = ?")
     .bind(await sha256Hex('reset:' + u.id + ':' + code), u.id).first() : null;
   if (!tok || tok.verloopt < nu()) {
-    await telFout(env, u);                            // gokken kost pogingen: na 5 keer op slot
+    await pogingFout(env, u.id, poging);              // gokken kost pogingen: na 5 keer op slot
     return ongeldig();
   }
   const pwFout = checkWachtwoord(b.wachtwoord, email);
-  if (pwFout) return fout('zwak_wachtwoord', pwFout);
+  if (pwFout) { await pogingTerug(env, u.id); return fout('zwak_wachtwoord', pwFout); }
   const zout = randomBytes(16);
   const hash = await pbkdf2(b.wachtwoord, zout, PBKDF2_RONDES);
   await env.DB.prepare('UPDATE users SET pw_hash = ?, pw_zout = ?, pw_rondes = ?, fouten = 0, slot_tot = 0, email_bevestigd = 1 WHERE id = ?')
@@ -307,23 +315,49 @@ async function maakToken(env, userId, soort, ms) {
   await env.DB.prepare('INSERT INTO tokens (hash, user_id, soort, verloopt, pogingen) VALUES (?, ?, ?, ?, 0)').bind(await sha256Hex(t), userId, soort, nu() + ms).run();
   return t;
 }
+// Pakt een token en telt meteen een poging mee, in een enkele databaseopdracht. Eerst lezen en later ophogen liet
+// verzoeken die tegelijk binnenkwamen allemaal door: dan kon je met een token veel meer dan 5 codes proberen.
+// Wie het token goed gebruikt, haalt het daarna weg; de meegetelde poging doet er dan niet meer toe.
 async function pakToken(env, t, soort) {
   if (typeof t !== 'string' || !t) return null;
   const h = await sha256Hex(t);
-  const r = await env.DB.prepare('SELECT * FROM tokens WHERE hash = ? AND soort = ?').bind(h, soort).first();
-  if (!r) return null;
-  if (r.verloopt < nu() || r.pogingen >= MAX_POGINGEN_TOKEN) { await env.DB.prepare('DELETE FROM tokens WHERE hash = ?').bind(h).run(); return null; }
-  return r;
+  const r = await env.DB.prepare('UPDATE tokens SET pogingen = pogingen + 1 WHERE hash = ? AND soort = ? AND verloopt >= ? AND pogingen < ? RETURNING *')
+    .bind(h, soort, nu(), MAX_POGINGEN_TOKEN).first();
+  if (r) return r;
+  await env.DB.prepare('DELETE FROM tokens WHERE hash = ? AND soort = ?').bind(h, soort).run();   // verlopen of op
+  return null;
 }
-async function codeFout(env, tok, tekst) {
-  await env.DB.prepare('UPDATE tokens SET pogingen = pogingen + 1 WHERE hash = ?').bind(tok.hash).run();
-  const over = MAX_POGINGEN_TOKEN - tok.pogingen - 1;
+// tok.pogingen is hier al opgehoogd door pakToken.
+function codeFout(tok, tekst) {
+  const over = MAX_POGINGEN_TOKEN - tok.pogingen;
   return fout('onjuiste_code', over > 0 ? tekst : 'Te vaak een verkeerde code. Begin opnieuw.', 401);
 }
-async function telFout(env, u) {
-  const f = (u.fouten || 0) + 1;
-  const slot = f >= MAX_FOUTEN ? nu() + SLOT_MINUTEN * 60000 : 0;
-  await env.DB.prepare('UPDATE users SET fouten = ?, slot_tot = ? WHERE id = ?').bind(slot ? 0 : f, slot, u.id).run();
+// Mislukte pogingen per account: hoogstens MAX_FOUTEN, daarna SLOT_MINUTEN op slot. Een poging wordt geteld voordat
+// hij wordt gecontroleerd, in een enkele databaseopdracht. Eerst lezen en na de controle ophogen liet verzoeken die
+// tegelijk binnenkwamen allemaal door. Geeft het nummer van deze poging, of 0 als het account op slot zit.
+async function pogingNemen(env, userId) {
+  const t = nu();
+  const r = await env.DB.prepare('UPDATE users SET fouten = fouten + 1 WHERE id = ? AND slot_tot <= ? AND fouten < ? RETURNING fouten')
+    .bind(userId, t, MAX_FOUTEN).first();
+  if (r) return Number(r.fouten);
+  // Alle pogingen zijn uitgedeeld maar het slot staat er nog niet op (ze lopen nog, of een verzoek brak af): nu op slot.
+  await env.DB.prepare('UPDATE users SET slot_tot = ?, fouten = 0 WHERE id = ? AND slot_tot <= ? AND fouten >= ?')
+    .bind(t + SLOT_MINUTEN * 60000, userId, t, MAX_FOUTEN).run();
+  return 0;
+}
+// De poging was fout. Was het de laatste, dan gaat het account op slot.
+async function pogingFout(env, userId, poging) {
+  if (poging < MAX_FOUTEN) return;
+  const t = nu();
+  await env.DB.prepare('UPDATE users SET slot_tot = ?, fouten = 0 WHERE id = ? AND slot_tot <= ?').bind(t + SLOT_MINUTEN * 60000, userId, t).run();
+}
+// De poging was goed: hij telt niet als fout.
+async function pogingTerug(env, userId) {
+  await env.DB.prepare('UPDATE users SET fouten = MAX(fouten - 1, 0) WHERE id = ?').bind(userId).run();
+}
+async function slotVan(env, userId) {
+  const r = await env.DB.prepare('SELECT slot_tot FROM users WHERE id = ?').bind(userId).first();
+  return { slot_tot: r ? Number(r.slot_tot) : 0 };
 }
 function opSlot(u) {
   const min = Math.max(1, Math.ceil((u.slot_tot - nu()) / 60000));

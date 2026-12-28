@@ -232,3 +232,52 @@ test('wachtwoord vergeten: mail mislukt geeft een duidelijke fout', async () => 
   const r = await route(post('/account/wachtwoord/vergeten', { email: a.email }), env);
   assert.equal(r.status, 502);
 });
+
+// ---------------------------------------------------------------- limieten bij verzoeken die tegelijk binnenkomen
+
+const telStatus = (lijst) => lijst.reduce((o, x) => { o[x.status] = (o[x.status] || 0) + 1; return o; }, {});
+
+test('wachtwoord raden met verzoeken tegelijk: hoogstens 5 pogingen, daarna op slot', async () => {
+  const env = { DB: nepD1(), ACCOUNT_SLEUTEL: sleutel };
+  const a = await nieuwAccount(env);
+  const r = await Promise.all(Array.from({ length: 40 }, (_, i) => route(post('/account/login', { email: a.email, wachtwoord: 'FoutWachtwoord!' + i }), env)));
+  assert.deepEqual(telStatus(r), { 401: 5, 429: 35 });
+  // Ook het goede wachtwoord komt er nu niet door.
+  assert.equal((await route(post('/account/login', { email: a.email, wachtwoord: a.wachtwoord }), env)).status, 429);
+});
+
+test('code raden met een login_token en verzoeken tegelijk: hoogstens 5 pogingen', async () => {
+  const env = { DB: nepD1(), ACCOUNT_SLEUTEL: sleutel };
+  const a = await nieuwAccount(env);
+  const { login_token } = await (await route(post('/account/login', { email: a.email, wachtwoord: a.wachtwoord }), env)).json();
+  const r = await Promise.all(Array.from({ length: 40 }, (_, i) => route(post('/account/login/code', { login_token, code: String(100000 + i) }), env)));
+  const j = await Promise.all(r.map((x) => x.json()));
+  assert.equal(j.filter((x) => x.error === 'onjuiste_code').length, 5);
+  assert.equal(j.filter((x) => x.error === 'onjuiste_code').length + j.filter((x) => x.error === 'verlopen' || x.error === 'op_slot').length, 40);
+});
+
+test('code raden met veel login_tokens tegelijk: samen hoogstens 5 pogingen per account', async () => {
+  const env = { DB: nepD1(), ACCOUNT_SLEUTEL: sleutel };
+  const a = await nieuwAccount(env);
+  const tokens = [];
+  for (let i = 0; i < 8; i++) tokens.push((await (await route(post('/account/login', { email: a.email, wachtwoord: a.wachtwoord }), env)).json()).login_token);
+  const r = await Promise.all(tokens.flatMap((login_token, t) => Array.from({ length: 5 }, (_, i) => route(post('/account/login/code', { login_token, code: String(200000 + t * 10 + i) }), env))));
+  const j = await Promise.all(r.map((x) => x.json()));
+  assert.equal(j.filter((x) => x.error === 'onjuiste_code').length, 5);
+});
+
+test('goed inloggen telt niet als fout: 4 keer fout en dan goed gaat niet op slot', async () => {
+  const env = { DB: nepD1(), ACCOUNT_SLEUTEL: sleutel };
+  const a = await nieuwAccount(env);
+  for (let ronde = 0; ronde < 3; ronde++) {
+    for (let i = 0; i < 4; i++) assert.equal((await route(post('/account/login', { email: a.email, wachtwoord: 'FoutWachtwoord!' + i }), env)).status, 401);
+    const l = await route(post('/account/login', { email: a.email, wachtwoord: a.wachtwoord }), env);
+    assert.equal(l.status, 200);
+    env.DB.raw.prepare('UPDATE users SET laatste_stap = 0').run();   // dezelfde code mag in deze test opnieuw
+    const c = await route(post('/account/login/code', { login_token: (await l.json()).login_token, code: await codeNu(a.geheim) }), env);
+    assert.equal(c.status, 200);
+  }
+  // 10 keer achter elkaar goed inloggen laat de teller op nul.
+  for (let i = 0; i < 10; i++) assert.equal((await route(post('/account/login', { email: a.email, wachtwoord: a.wachtwoord }), env)).status, 200);
+  assert.equal(env.DB.raw.prepare('SELECT fouten FROM users').get().fouten, 0);
+});
