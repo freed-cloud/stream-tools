@@ -481,3 +481,11 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 - Agents: niets aangepast.
 - Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel). Dus niet nagekeken of dit op de pc van Freddy nu speelt.
 - Volgende beurt: ict-portfolio (26 december), daarna Kliplab, daarna een agent (Vacature-agent is het langst geleden).
+
+## 2026-12-28 (run 13:09)
+
+- Project: ict-portfolio, zelfde branch en pull request (1 in die repo). De pagina over Kliplab ging nog over 1.25.0 en is gelijkgetrokken met 1.28.0. Aantal tests van de Factcheckbot, tijdlijn en contactregel bijgewerkt.
+- Kliplab: geen code veranderd. #84, #85 en #86 los getest waren goed, maar nog niet samen. Nu samengevoegd in een proefkopie: geen conflicten, en alle tests slagen (PowerShell 7 op Linux, server en Python).
+- Agents: niets aangepast. De eerdere voorstellen wachten nog op Freddy.
+- Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel) en de live websites openen (toestemming nodig).
+- Volgende beurt: Kliplab, daarna een agent (Vacature-agent is het langst geleden), daarna privacytool of freed-cloud.github.io (27 december).
