@@ -587,3 +587,13 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 - Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel). Niet getest met het echte Instagram.
 - Volgende beurt: een agent, daarna Kliplab, daarna factcheckbot (27 december).
 - Nagekeken: #96 en #97 botsen met main (onder meer `Stream-app.ps1` en het versienummer). #85 gaat samen met deze branch.
+
+## 2026-12-29 (run 21:09)
+
+- Project: Factcheckbot, zelfde branch en pull request (3 in die repo).
+  - Gevonden en nagespeeld: had Perplexity even een storing, dan kreeg de gebruiker meteen een excuusbericht. Van een bericht boven de 2000 tekens werd alleen het eerste deel gecheckt, zonder dat te zeggen. Zette de AI zelf een bronnenlijst onder de uitleg, dan telden die bronnen ook als bewijs. Bij een link tussen haakjes bleef er "(zie" staan.
+  - Veranderd: alle vier opgelost, README bijgewerkt. 20 nieuwe tests, 192 in totaal, allemaal geslaagd.
+- Kliplab: geen code veranderd. Nagekeken of de open pull requests samengaan met main (1.35.2): #85, #86, #95 en #99 wel, #89, #92, #96 en #97 botsen.
+- Agents: opdrachten bekeken, niets aangepast. De eerdere voorstellen wachten nog op Freddy.
+- Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel). De Factcheckbot is niet getest met een echte sleutel of een echt WhatsApp-bericht.
+- Volgende beurt: Kliplab, daarna een agent, daarna ict-portfolio of privacytool (28 december).
