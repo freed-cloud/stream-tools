@@ -2255,8 +2255,11 @@ function Get-InstaBasis($k) { if ($k -and [string]$k.Soort -eq 'instagram') { re
 # volgers). Wil Instagram dat niet, dan een gewone Reel. Bij een proefreel staat er |proef achter het antwoord.
 # Vlak voor het publiceren komt het nummer van de container in $bezig. Valt de pc dan uit, dan kijkt Kliplab de volgende
 # keer eerst of de Reel er al staat. Complete-Insta haalt het bestand weg als de Reel er staat.
+# Instagram verwerkt de video al tijdens het uploaden en geeft het na ongeveer 32 seconden op (ProcessingFailedError). Een
+# clip van een minuut in 1080p haalt dat niet, ook niet bij een nieuwe poging; dezelfde clip in 720p wel (gemeten 29-12-2026).
+# Daarom: twee keer de gewone clip, en dan met $ffmpeg een kleinere versie. Dan staat er |klein achter het antwoord.
 $InstaJob = {
-    param($token, $igId, $path, $caption, [bool]$feed, $versie, $basis, [int]$tel = 5, [string]$bezig = '', [bool]$proef = $false)   # $tel = seconden tussen twee controles
+    param($token, $igId, $path, $caption, [bool]$feed, $versie, $basis, [int]$tel = 5, [string]$bezig = '', [bool]$proef = $false, [string]$ffmpeg = '')   # $tel = seconden tussen twee controles
     $ProgressPreference = 'SilentlyContinue'
     try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 } catch { }
     Add-Type -AssemblyName System.Net.Http
@@ -2283,7 +2286,7 @@ $InstaJob = {
         return "OK|$nummer|$link"
     }
     $g = $(if ($basis) { $basis } else { 'https://graph.facebook.com' }) + '/' + $versie
-    $hc = $null; $fs = $null
+    $hc = $null; $fs = $null; $klein = ''
     try {
         # Ging de vorige poging mis tijdens het publiceren? Eerst kijken of de Reel er toch staat.
         $v = $null; $vTijd = [DateTime]::MinValue
@@ -2311,41 +2314,61 @@ $InstaJob = {
             } catch { throw ('kon niet nakijken of deze clip al op Instagram staat: ' + (Fout $_)) }
             Remove-Item -LiteralPath $bezig -Force -ErrorAction SilentlyContinue   # staat er zeker niet op: gewoon opnieuw
         }
-        $c = $null
-        if ($proef) {
-            # Meta: trial_params met graduation_strategy MANUAL of SS_PERFORMANCE; share_to_feed hoort daar niet bij.
-            try {
+        $video = $path
+        for ($beurt = 1; ; $beurt++) {
+            $c = $null
+            if ($proef) {
+                # Meta: trial_params met graduation_strategy MANUAL of SS_PERFORMANCE; share_to_feed hoort daar niet bij.
+                try {
+                    $c = Invoke-RestMethod -TimeoutSec 60 -Method Post -Uri ($g + '/' + $igId + '/media') -ContentType 'application/x-www-form-urlencoded; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes(
+                        ('media_type=REELS&upload_type=resumable&trial_params={0}&caption={1}&access_token={2}' -f [Uri]::EscapeDataString('{"graduation_strategy":"SS_PERFORMANCE"}'), [Uri]::EscapeDataString($caption), [Uri]::EscapeDataString($token))))
+                } catch { $c = $null; $proef = $false }
+            }
+            if (-not $c) { try {
                 $c = Invoke-RestMethod -TimeoutSec 60 -Method Post -Uri ($g + '/' + $igId + '/media') -ContentType 'application/x-www-form-urlencoded; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes(
-                    ('media_type=REELS&upload_type=resumable&trial_params={0}&caption={1}&access_token={2}' -f [Uri]::EscapeDataString('{"graduation_strategy":"SS_PERFORMANCE"}'), [Uri]::EscapeDataString($caption), [Uri]::EscapeDataString($token))))
-            } catch { $c = $null; $proef = $false }
+                    ('media_type=REELS&upload_type=resumable&share_to_feed={0}&caption={1}&access_token={2}' -f $(if ($feed) { 'true' } else { 'false' }), [Uri]::EscapeDataString($caption), [Uri]::EscapeDataString($token))))
+            } catch { throw ('container maken: ' + (Fout $_)) } }
+            $id = [string]$c.id
+            $uri = if ($c.uri) { [string]$c.uri } else { 'https://rupload.facebook.com/ig-api-upload/' + $versie + '/' + $id }
+            $mislukt = ''
+            try {
+                $size = (Get-Item -LiteralPath $video).Length
+                $hc = New-Object System.Net.Http.HttpClient
+                $hc.Timeout = [TimeSpan]::FromMinutes(30)
+                $fs = [IO.File]::OpenRead($video)
+                $req = New-Object System.Net.Http.HttpRequestMessage([System.Net.Http.HttpMethod]::Post, $uri)
+                [void]$req.Headers.TryAddWithoutValidation('Authorization', 'OAuth ' + $token)
+                [void]$req.Headers.TryAddWithoutValidation('offset', '0')
+                [void]$req.Headers.TryAddWithoutValidation('file_size', [string]$size)
+                $req.Content = New-Object System.Net.Http.StreamContent($fs)
+                $resp = $hc.SendAsync($req).GetAwaiter().GetResult()
+                if (-not $resp.IsSuccessStatusCode) { throw ('uploaden gaf {0}: {1}' -f [int]$resp.StatusCode, $resp.Content.ReadAsStringAsync().GetAwaiter().GetResult()) }
+                $fs.Dispose(); $fs = $null
+                $eind = (Get-Date).AddMinutes(15); $mis = 0
+                while ($true) {
+                    Start-Sleep -Seconds $tel
+                    try { $st = Invoke-RestMethod -TimeoutSec 30 -Uri ($g + '/' + $id) -Body @{ fields = 'status_code,status'; access_token = $token }; $mis = 0 }
+                    catch { $mis++; if ($mis -ge 5) { throw ('status: ' + (Fout $_)) }; continue }   # een hapering is geen mislukte post
+                    if ($st.status_code -eq 'FINISHED') { break }
+                    if ($st.status_code -in 'ERROR', 'EXPIRED') { throw ('Instagram kon de video niet verwerken: ' + [string]$st.status) }
+                    if ((Get-Date) -gt $eind) { throw 'Instagram is na 15 minuten nog niet klaar met verwerken.' }
+                }
+            } catch {
+                $mislukt = [string]$_.Exception.Message
+                if ($mislukt -notmatch 'ProcessingFailed|retriable"?:\s*true') { throw }
+            } finally { if ($fs) { $fs.Dispose(); $fs = $null }; if ($hc) { $hc.Dispose(); $hc = $null } }
+            if (-not $mislukt) { break }
+            if ($beurt -eq 1) { Start-Sleep -Seconds (6 * $tel); continue }   # vaak lukt het een halve minuut later wel
+            if ($beurt -ge 3) { throw ('Instagram kreeg de video niet verwerkt, ook niet in een kleinere versie. ' + $mislukt) }
+            if (-not $ffmpeg) { throw ('Instagram kreeg de video niet verwerkt, en zonder ffmpeg kan Kliplab geen kleinere versie maken. ' + $mislukt) }
+            $klein = Join-Path ([IO.Path]::GetTempPath()) ('kliplab-insta-' + [guid]::NewGuid().ToString('N') + '.mp4')
+            # -threads 2: je kunt op dit moment aan het streamen zijn.
+            $ErrorActionPreference = 'Continue'
+            & $ffmpeg -nostdin -y -v error -threads 2 -i $path -vf "scale='min(720,iw)':-2,fps=30" -c:v libx264 -threads 2 -preset veryfast -crf 20 -pix_fmt yuv420p -c:a copy -movflags '+faststart' $klein 2>&1 | Out-Null
+            if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $klein)) { throw ('Instagram kreeg de video niet verwerkt, en een kleinere versie maken lukte niet. ' + $mislukt) }
+            $video = $klein
         }
-        if (-not $c) { try {
-            $c = Invoke-RestMethod -TimeoutSec 60 -Method Post -Uri ($g + '/' + $igId + '/media') -ContentType 'application/x-www-form-urlencoded; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes(
-                ('media_type=REELS&upload_type=resumable&share_to_feed={0}&caption={1}&access_token={2}' -f $(if ($feed) { 'true' } else { 'false' }), [Uri]::EscapeDataString($caption), [Uri]::EscapeDataString($token))))
-        } catch { throw ('container maken: ' + (Fout $_)) } }
-        $id = [string]$c.id
-        $uri = if ($c.uri) { [string]$c.uri } else { 'https://rupload.facebook.com/ig-api-upload/' + $versie + '/' + $id }
-        $size = (Get-Item -LiteralPath $path).Length
-        $hc = New-Object System.Net.Http.HttpClient
-        $hc.Timeout = [TimeSpan]::FromMinutes(30)
-        $fs = [IO.File]::OpenRead($path)
-        $req = New-Object System.Net.Http.HttpRequestMessage([System.Net.Http.HttpMethod]::Post, $uri)
-        [void]$req.Headers.TryAddWithoutValidation('Authorization', 'OAuth ' + $token)
-        [void]$req.Headers.TryAddWithoutValidation('offset', '0')
-        [void]$req.Headers.TryAddWithoutValidation('file_size', [string]$size)
-        $req.Content = New-Object System.Net.Http.StreamContent($fs)
-        $resp = $hc.SendAsync($req).GetAwaiter().GetResult()
-        if (-not $resp.IsSuccessStatusCode) { throw ('uploaden gaf {0}: {1}' -f [int]$resp.StatusCode, $resp.Content.ReadAsStringAsync().GetAwaiter().GetResult()) }
-        $fs.Dispose(); $fs = $null
-        $eind = (Get-Date).AddMinutes(15); $mis = 0
-        while ($true) {
-            Start-Sleep -Seconds $tel
-            try { $st = Invoke-RestMethod -TimeoutSec 30 -Uri ($g + '/' + $id) -Body @{ fields = 'status_code,status'; access_token = $token }; $mis = 0 }
-            catch { $mis++; if ($mis -ge 5) { throw ('status: ' + (Fout $_)) }; continue }   # een hapering is geen mislukte post
-            if ($st.status_code -eq 'FINISHED') { break }
-            if ($st.status_code -in 'ERROR', 'EXPIRED') { throw ('Instagram kon de video niet verwerken: ' + [string]$st.status) }
-            if ((Get-Date) -gt $eind) { throw 'Instagram is na 15 minuten nog niet klaar met verwerken.' }
-        }
+        $extra = $(if ($proef) { '|proef' } else { '' }) + $(if ($klein) { '|klein' } else { '' })
         $pub = $null; $sinds = (Get-Date).ToUniversalTime()
         if ($bezig) {
             # Lukt bewaren niet, dan gewoon doorgaan met plaatsen.
@@ -2367,12 +2390,12 @@ $InstaJob = {
             if ($staat -ne 'PUBLISHED') { throw ('publiceren: ' + $pf) }
             # Het nummer van de Reel opzoeken (nodig voor de cijfers).
             $nr = ''; try { $nr = Zoek-Reel $caption $sinds 5 } catch { }
-            return ((Klaar $nr) + $(if ($proef) { '|proef' } else { '' }))
+            return ((Klaar $nr) + $extra)
         }
-        (Klaar ([string]$pub.id)) + $(if ($proef) { '|proef' } else { '' })
+        (Klaar ([string]$pub.id)) + $extra
     } catch {
         "FOUT|$(([string]$_.Exception.Message) -replace '[\r\n|]+', ' ')"
-    } finally { if ($fs) { $fs.Dispose() }; if ($hc) { $hc.Dispose() } }
+    } finally { if ($klein) { Remove-Item -LiteralPath $klein -Force -ErrorAction SilentlyContinue } }
 }
 function Get-InstaBezig([string]$key) { return ((Get-UploadBezig $key) -replace '\.json$', '-insta.json') }
 function Complete-Insta($c, [string]$out, [bool]$test = $false) {
@@ -2383,12 +2406,13 @@ function Complete-Insta($c, [string]$out, [bool]$test = $false) {
     }
     $parts = $out.Split('|')
     Reload-State; $s = Get-State $c.Key; $s.instagram = $parts[1]; Set-Prop $s 'instaDatum' (Get-Date -Format 'yyyy-MM-dd HH:mm')
-    if ($parts.Count -gt 3 -and $parts[3] -eq 'proef') { Set-Prop $s 'proef' $true }
+    if ($parts -contains 'proef') { Set-Prop $s 'proef' $true }
     if ($test) { Add-ClipGegevens $s $c.Key }
     Save-Status
     Remove-Item -LiteralPath (Get-InstaBezig $c.Key) -Force -ErrorAction SilentlyContinue
     $c.Instagram = $true
     $msg = 'Op Instagram gezet: ' + $(if ($parts[2]) { $parts[2] } elseif ($parts[1] -match '^\d+$') { 'Reel ' + $parts[1] } else { 'de link kon Kliplab niet ophalen, kijk op je profiel' })
+    if ($parts -contains 'klein') { $msg += ' (in 720p: de gewone versie kreeg Instagram niet verwerkt)' }
     if ($test) { $msg += $(if ($s.proef) { ' (als proefreel)' } else { '' }) + '. Dit is een test: over 3 dagen kijkt Kliplab of hij ook naar YouTube gaat.' }
     Write-Log $msg; Send-Phone 'Kliplab: op Instagram' ('[{0}] {1}' -f $c.Game, $msg) 'low'
     return $msg
@@ -2402,12 +2426,7 @@ $script:InstaMaxPogingen = 3
 function Send-InstaAuto($c, $ki, [bool]$test = $false) {
     $proef = ($test -and [int](Get-State $c.Key).instaPogingen -eq 0 -and (Test-ProefReels (Get-InstaToken) $ki))
     Reload-State; $s = Get-State $c.Key; Set-Prop $s 'instaPogingen' ([int]$s.instaPogingen + 1); Save-Status
-    $iout = [string](& $InstaJob (Get-InstaToken) ([string]$ki.IgId) $c.Mp4 (Get-InstaCaption $c) $true $MetaVersie (Get-InstaBasis $ki) 5 (Get-InstaBezig $c.Key) $proef | Select-Object -Last 1)
-    # Instagram faalt soms eenmalig bij het verwerken (ProcessingFailedError): dan na een halve minuut nog een keer.
-    if ($iout -like 'FOUT|*' -and $iout -match 'ProcessingFailed|retriable"?:\s*true') {
-        Write-Log 'Instagram: verwerken mislukte, over 30 seconden nog een keer.'; Start-Sleep -Seconds 30
-        $iout = [string](& $InstaJob (Get-InstaToken) ([string]$ki.IgId) $c.Mp4 (Get-InstaCaption $c) $true $MetaVersie (Get-InstaBasis $ki) 5 (Get-InstaBezig $c.Key) $proef | Select-Object -Last 1)
-    }
+    $iout = [string](& $InstaJob (Get-InstaToken) ([string]$ki.IgId) $c.Mp4 (Get-InstaCaption $c) $true $MetaVersie (Get-InstaBasis $ki) 5 (Get-InstaBezig $c.Key) $proef ([string](Find-Ffmpeg)) | Select-Object -Last 1)
     [void](Complete-Insta $c $iout $test)
     if ($test -and $iout -like 'OK|*') { Reload-Cfg; Set-GameBeurt ([string]$c.Game); Save-Cfg }
     if ($iout -notlike 'OK|*') {
@@ -5198,7 +5217,7 @@ function Show-InstaPost($c) {
         $lblVoort.ForeColor = $Kleur.Text
         $script:igStart = Get-Date
         Write-Log ('Instagram: uploaden ' + (Split-Path $c.Mp4 -Leaf))
-        $script:igJob = Start-Job -ScriptBlock $InstaJob -ArgumentList $tok, ([string]$k.IgId), $c.Mp4, $tb.Text.Trim(), ([bool]$chkFeed.Checked), $MetaVersie, (Get-InstaBasis $k), 5, (Get-InstaBezig $c.Key)
+        $script:igJob = Start-Job -ScriptBlock $InstaJob -ArgumentList $tok, ([string]$k.IgId), $c.Mp4, $tb.Text.Trim(), ([bool]$chkFeed.Checked), $MetaVersie, (Get-InstaBasis $k), 5, (Get-InstaBezig $c.Key), $false, ([string](Find-Ffmpeg))
         $igTimer.Start()
     })
     $btnAnn.Add_Click({ $d.Close() })
