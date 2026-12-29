@@ -575,3 +575,15 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 - Agents: niets aangepast. De eerdere voorstellen wachten nog op Freddy.
 - Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel).
 - Volgende beurt: Kliplab, daarna een agent, daarna factcheckbot (27 december).
+
+## 2026-12-29 (run 19:09)
+
+- Project: Kliplab, zelfde branch en pull request (#99). Main (1.35.2) zit nu in de branch, zonder conflicten.
+- Gevonden bij het nalopen van #98 (lange clips op Instagram):
+  - Zegt Instagram pas na het uploaden dat verwerken niet lukte (status ERROR), dan stuurde Kliplab de kleinere versie niet.
+  - Een clip die na 3 pogingen of 3 dagen niet op Instagram kwam, stond nergens in Kliplab. Na 3 pogingen kreeg je alleen een melding op je telefoon, na 3 dagen helemaal niets.
+- Veranderd: ook bij status ERROR volgt nu de kleinere versie. Controle van de wachtrij noemt de clips die niet op Instagram kwamen, met de reden, tot 2 weken terug. Kliplab post ze niet uit zichzelf alsnog. Met nieuwe tests.
+- Agents: niets aangepast. De eerdere voorstellen wachten nog op Freddy.
+- Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel). Niet getest met het echte Instagram.
+- Volgende beurt: een agent, daarna Kliplab, daarna factcheckbot (27 december).
+- Nagekeken: #96 en #97 botsen met main (onder meer `Stream-app.ps1` en het versienummer). #85 gaat samen met deze branch.

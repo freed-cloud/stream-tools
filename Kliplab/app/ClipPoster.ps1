@@ -1462,6 +1462,7 @@ function Get-Checks($all) {
     # Waar de clip-hulp op vastloopt (ook gezet door Stream-app.ps1, zie storingen.ps1).
     foreach ($r in @($script:StoringRegels | Where-Object { $_ })) { $msgs.Add([string]$r) }
     $im = Get-InstaMeetTekst; if ($im -and -not $msgs.Contains($im)) { $msgs.Add($im) }
+    $ig = Get-InstaGemistTekst $all; if ($ig) { $msgs.Add($ig) }
     $stil = Get-Stilstand $all @(Get-Queue $all)
     if ($stil -and $stil.Soort -notin 'keuren', 'nakijken') { $msgs.Add($stil.Tekst) }
     $kw = Get-KeurWacht $all
@@ -2330,7 +2331,7 @@ $InstaJob = {
             } catch { throw ('container maken: ' + (Fout $_)) } }
             $id = [string]$c.id
             $uri = if ($c.uri) { [string]$c.uri } else { 'https://rupload.facebook.com/ig-api-upload/' + $versie + '/' + $id }
-            $mislukt = ''
+            $mislukt = ''; $verwerkFout = $false
             try {
                 $size = (Get-Item -LiteralPath $video).Length
                 $hc = New-Object System.Net.Http.HttpClient
@@ -2350,12 +2351,13 @@ $InstaJob = {
                     try { $st = Invoke-RestMethod -TimeoutSec 30 -Uri ($g + '/' + $id) -Body @{ fields = 'status_code,status'; access_token = $token }; $mis = 0 }
                     catch { $mis++; if ($mis -ge 5) { throw ('status: ' + (Fout $_)) }; continue }   # een hapering is geen mislukte post
                     if ($st.status_code -eq 'FINISHED') { break }
-                    if ($st.status_code -in 'ERROR', 'EXPIRED') { throw ('Instagram kon de video niet verwerken: ' + [string]$st.status) }
+                    if ($st.status_code -in 'ERROR', 'EXPIRED') { $verwerkFout = ($st.status_code -eq 'ERROR'); throw ('Instagram kon de video niet verwerken: ' + [string]$st.status) }
                     if ((Get-Date) -gt $eind) { throw 'Instagram is na 15 minuten nog niet klaar met verwerken.' }
                 }
             } catch {
                 $mislukt = [string]$_.Exception.Message
-                if ($mislukt -notmatch 'ProcessingFailed|retriable"?:\s*true') { throw }
+                # Soms neemt Instagram de upload aan en zegt het pas daarna (status ERROR) dat verwerken niet lukte.
+                if ($mislukt -notmatch 'ProcessingFailed|retriable"?:\s*true' -and -not $verwerkFout) { throw }
             } finally { if ($fs) { $fs.Dispose(); $fs = $null }; if ($hc) { $hc.Dispose(); $hc = $null } }
             if (-not $mislukt) { break }
             if ($beurt -eq 1) { Start-Sleep -Seconds (6 * $tel); continue }   # vaak lukt het een halve minuut later wel
@@ -2406,6 +2408,7 @@ function Complete-Insta($c, [string]$out, [bool]$test = $false) {
     }
     $parts = $out.Split('|')
     Reload-State; $s = Get-State $c.Key; $s.instagram = $parts[1]; Set-Prop $s 'instaDatum' (Get-Date -Format 'yyyy-MM-dd HH:mm')
+    if ([string]$s.instaFout) { Set-Prop $s 'instaFout' '' }
     if ($parts -contains 'proef') { Set-Prop $s 'proef' $true }
     if ($test) { Add-ClipGegevens $s $c.Key }
     Save-Status
@@ -2430,7 +2433,8 @@ function Send-InstaAuto($c, $ki, [bool]$test = $false) {
     [void](Complete-Insta $c $iout $test)
     if ($test -and $iout -like 'OK|*') { Reload-Cfg; Set-GameBeurt ([string]$c.Game); Save-Cfg }
     if ($iout -notlike 'OK|*') {
-        Reload-State; $p = [int](Get-State $c.Key).instaPogingen
+        Reload-State; $s = Get-State $c.Key; $p = [int]$s.instaPogingen
+        Set-Prop $s 'instaFout' (Get-InstaFoutKort $iout); Save-Status   # voor Controle van de wachtrij
         if ($p -ge $script:InstaMaxPogingen) {
             $m = ('Instagram lukte {0} keer niet voor "{1}". Kliplab probeert het niet meer: {2}zet hem zelf op Instagram (Clips > Posten > Instagram).{3}' -f $p, $c.Title, $(if (Test-Path -LiteralPath (Get-InstaBezig $c.Key)) { 'kijk eerst op je profiel of hij er al staat. Zo niet, ' } else { '' }), $(if ($test) { ' Hij gaat zonder test naar YouTube.' } else { '' }))
             Write-Log $m; Send-Phone ($Merk + ': Instagram opgegeven') $m 'high'
@@ -2535,6 +2539,30 @@ function Get-InstaHerkansing($all, [string]$behalve = '', [datetime]$nu = (Get-D
         return $c
     }
     return $null
+}
+# De reden van een mislukte post, kort genoeg voor Controle van de wachtrij.
+function Get-InstaFoutKort([string]$out) {
+    $m = ($out -replace '^FOUT\|', '').Trim()
+    if ($m -match 'ProcessingFailed') { $m = $m -replace '\s*uploaden gaf \d+:.*$', '' }   # de rest is technische tekst van Instagram
+    if ($m.Length -gt 160) { $m = $m.Substring(0, 160).TrimEnd() + '...' }
+    return $m.TrimEnd('.', ' ')
+}
+# Clips die wel op YouTube staan maar niet op Instagram, en die Kliplab niet meer vanzelf probeert: 3 keer mislukt, of
+# binnen 3 dagen niet gelukt. Na 2 weken noemt Kliplab ze niet meer. '' = geen.
+function Get-InstaGemistTekst($all, [datetime]$nu = (Get-Date)) {
+    $ki = Get-Koppeling $InstaFile
+    if (-not $ki -or -not $ki.Auto -or (Get-KanaalProfiel).NietOpenbaar) { return '' }
+    $kans = $nu.AddDays(-3).ToString('yyyy-MM-dd HH:mm'); $oud = $nu.AddDays(-14).ToString('yyyy-MM-dd HH:mm')
+    $mis = @(foreach ($c in @($all)) {
+        $s = Get-State $c.Key; $p = [int]$s.instaPogingen
+        if (-not [string]$s.youtube -or [string]$s.instagram -or $p -lt 1 -or [string]$s.datum -lt $oud) { continue }
+        if ($p -lt $script:InstaMaxPogingen -and [string]$s.datum -ge $kans) { continue }   # komt nog aan de beurt
+        [pscustomobject]@{ Datum = [string]$s.datum; Tekst = ('"{0}" ({1})' -f $c.Title, $(if ([string]$s.instaFout) { [string]$s.instaFout } else { 'de reden staat in het logboek' })) }
+    })
+    if (-not $mis.Count) { return '' }
+    $toon = @($mis | Sort-Object Datum -Descending | Select-Object -First 3 | ForEach-Object { $_.Tekst }) -join ', '
+    if ($mis.Count -gt 3) { $toon += (' en nog {0}' -f ($mis.Count - 3)) }
+    return ('{0} wel op YouTube maar niet op Instagram, en Kliplab probeert het niet meer: {1}. Kijk op je profiel of hij er echt niet staat en zet hem dan zelf op Instagram (Clips > Posten > Instagram). Een te zware clip stuurt Kliplab nu vanzelf in 720p.' -f $(if ($mis.Count -eq 1) { '1 clip staat' } else { '{0} clips staan' -f $mis.Count }), $toon)
 }
 function Invoke-InstaHerkansing($ki, [string]$behalve = '') {
     try {

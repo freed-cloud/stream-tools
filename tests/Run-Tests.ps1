@@ -2407,8 +2407,20 @@ Check ([int]$script:Done['kans2'].instaPogingen -eq 2 -and -not @($ihMeld | ? { 
 Send-InstaAuto ($ihClips | ? Key -eq 'kans1') ([pscustomobject]@{ IgId = '1' })
 Check ([int]$script:Done['kans1'].instaPogingen -eq 3 -and @($ihMeld | ? { $_ -match 'opgegeven' -and $_ -match 'Clip kans1' }).Count -eq 1) 'na 3 keer: melding op de telefoon en niet meer proberen'
 Check ((Get-InstaHerkansing $ihClips '' $ihNu).Key -eq 'kans2') 'opgegeven clip komt niet meer terug'
+Check ([string]$script:Done['kans1'].instaFout -eq 'container maken: Er is een time-out opgetreden') 'de reden van de mislukte post is bewaard'
+# Controle van de wachtrij noemt wat Kliplab niet meer vanzelf op Instagram zet: opgegeven, of na 3 dagen niet gelukt.
+Save-Koppeling $InstaFile ([pscustomobject]@{ Soort = 'instagram'; IgId = '1'; Auto = $true })
+$ihT = Get-InstaGemistTekst $ihClips $ihNu
+Check ($ihT -match '^3 clips staan' -and $ihT -match '"Clip kans1" \(container maken: Er is een time-out opgetreden\)' -and $ihT -match '"Clip vaak" \(de reden staat in het logboek\)' -and $ihT -match '"Clip oud"') "controle zegt welke clips niet op Instagram staan en waarom ($ihT)"
+Check ($ihT -notmatch 'Clip (kans2|klaar|nooit|weg)"') 'niet: komt nog aan de beurt, al gelukt of nooit geprobeerd'
+Check ((Get-InstaGemistTekst $ihClips $ihNu.AddDays(20)) -eq '') 'na 2 weken noemt Kliplab ze niet meer'
+Save-Koppeling $InstaFile ([pscustomobject]@{ Soort = 'instagram'; IgId = '1'; Auto = $false })
+Check ((Get-InstaGemistTekst $ihClips $ihNu) -eq '') 'vanzelf naar Instagram staat uit: geen melding'
+$ihK = Get-InstaFoutKort 'FOUT|Instagram kreeg de video niet verwerkt, ook niet in een kleinere versie. uploaden gaf 400: {"debug_info":{"type":"ProcessingFailedError"}}'
+Check ($ihK -eq 'Instagram kreeg de video niet verwerkt, ook niet in een kleinere versie') "de reden is zonder technische tekst ($ihK)"
 $InstaJob = { 'OK|1799|https://www.instagram.com/reel/abc/' }
 Send-InstaAuto ($ihClips | ? Key -eq 'kans2') ([pscustomobject]@{ IgId = '1' })
+Check ([string]$script:Done['kans2'].instaFout -eq '') 'gelukt: de reden is weer weg'
 Check ([string]$script:Done['kans2'].instagram -eq '1799' -and $null -eq (Get-InstaHerkansing $ihClips '' $ihNu)) 'gelukt: Instagram-id bewaard, niets meer te herkansen'
 $script:Done['kans2'].instagram = ''
 $InstaJob = { 'OK|1800|https://www.instagram.com/reel/def/|proef|klein' }
@@ -2506,6 +2518,8 @@ try {
         Check ($o -eq 'OK|1799|https://www.instagram.com/reel/abc/|klein' -and $s.ruploads -eq 3 -and $s.publiceer -eq 1) "Instagram: te zwaar, de kleinere versie wordt geplaatst, een keer ($o)"
         $igInfo = & { $ErrorActionPreference = 'Continue'; & $igFf -nostdin -hide_banner -i (Join-Path $upMap 'ontvangen.mp4') 2>&1 | Out-String }   # Windows PowerShell 5.1 ziet stderr als fout
         Check ($igInfo -match '720x1280' -and $igInfo -match '\b30 fps' -and $igInfo -match 'Audio: aac') 'Instagram: de kleinere versie is 720x1280, 30 beelden per seconde, met geluid'
+        $o = IgZ 'ig-status' $igVid $igFf; $s = Up-Stand 'ig-status'
+        Check ($o -eq 'OK|1799|https://www.instagram.com/reel/abc/|klein' -and $s.ruploads -eq 3 -and $s.publiceer -eq 1) "Instagram: verwerken mislukt pas na het uploaden (status ERROR): ook dan de kleinere versie ($o)"
         $o = IgZ 'ig-nooit' $igVid $igFf; $s = Up-Stand 'ig-nooit'
         Check ($o -like 'FOUT|*ook niet in een kleinere versie*' -and $s.ruploads -eq 3 -and $s.publiceer -eq 0) "Instagram: ook de kleinere versie lukt niet: niets geplaatst ($o)"
         Check (-not @(Get-ChildItem -LiteralPath $igTmp -Filter 'kliplab-insta-*.mp4').Count) 'Instagram: de tijdelijke kleinere versie is opgeruimd'
