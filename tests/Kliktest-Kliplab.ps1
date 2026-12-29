@@ -743,7 +743,7 @@ try {
     }
     # Afkeuren
     $c1 = & $kies 0
-    $tbOpm.Text = 'saai filmpje'
+    $tbOpm.Text = 'blauwe banaan'
     $knopAf.PerformClick(); [System.Windows.Forms.Application]::DoEvents()
     $st1 = $lPStatus.Text
     if ($st1 -notmatch 'Dit begreep Kliplab niet') { $script:klikFouten.Add('Posten: een opmerking die Kliplab niet begrijpt geeft geen eerlijke uitleg: ' + $st1) }
