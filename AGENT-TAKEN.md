@@ -113,9 +113,13 @@ Nagekeken op de pc (21 december, alleen gelezen): 237 staande clips in `Clips vo
 - [x] Mislukt *Opnieuw maken* van een clip, dan staat de reden bij de clip in Kliplab en op de telefoon. Ging het wisselen mis, dan verdween de clip uit de wachtrij; nu komt de oude versie terug (29 december).
 - [ ] Freddy: `wrangler deploy` in de map `server` na het samenvoegen, anders staat die reden alleen in Kliplab en niet op de telefoon.
 - [x] Vanzelf bijwerken (1.31.0): stond het Kliplab-venster of OBS dagen open, dan kwam er nooit een nieuwe versie en stond dat alleen in het logboek. Na een dag staat de reden nu op Overzicht en een keer op de telefoon.
+- [x] Instagram (#98, 720p) nagelopen: zegt Instagram pas na het uploaden dat verwerken niet lukte (status ERROR), dan kwam de kleinere versie er niet. Nu wel.
+- [x] Een clip die wel op YouTube kwam en niet op Instagram, en die Kliplab niet meer probeert (3 keer mislukt, of na 3 dagen nog niet gelukt), stond nergens in Kliplab. Nu staat hij met de reden bij Controle van de wachtrij.
+- [ ] Nakijken met het echte account: geeft Instagram die status ERROR echt bij zware clips? Alleen nagebootst. Gemeten is tot nu toe alleen de weigering tijdens het uploaden.
 - [ ] Nakijken op de pc: vanzelf bijwerken is alleen nagespeeld, niet met een echte installatie op de pc van Freddy.
 - [ ] Freddy: de pc draaide op 28 december om 11:08 nog 1.25.0 (staat in `info.json` van de clips van 27 december). Vanzelf bijwerken zit er pas vanaf 1.31.0 in, dus de eerste keer moet met de hand. 1.31.0 en 1.35.0 stonden op 28 december om 23:30 nog niet bij de releases, 1.30.0 was de nieuwste.
-- [ ] In een clip van 27 december (moment 02) staat de webcam half in beeld en niet in een eigen vak: het kader is roze, en 1.25.0 zoekt alleen oranje. 1.35.0 moet dit oplossen. Nakijken met een echte clip.
+- [x] In een clip van 27 december (moment 02) staat de webcam half in beeld en niet in een eigen vak: het kader is roze, en 1.25.0 zoekt alleen oranje. Nagekeken op 29 december: `webcam.py` van 1.35.2 vindt het roze kader in 4 van 4 geteste spelclips van die dag, en ook de grote webcam van het praatscherm.
+- [ ] Freddy: de clips van 29 december 22:40 zijn nog gemaakt met 1.30.0 (staat in `info.json`), terwijl 1.35.2 klaarstaat. In 4 van de 10 staat de webcam daardoor half in beeld. Werk Kliplab een keer met de hand bij; pas vanaf 1.31.0 gaat het vanzelf.
 
 ## 3. Afwerking
 
@@ -138,7 +142,7 @@ Nagekeken op de pc (21 december, alleen gelezen): 237 staande clips in `Clips vo
 - [x] Verhaal vooraf kon dubbel online komen (clip-hulp start opnieuw tijdens het plaatsen, of Instagram geeft geen antwoord). Nu niet meer.
 - [x] Lukt een verhaal niet, of kan Kliplab niet zien of je live bent, dan staat de reden op Overzicht en een keer op de telefoon.
 - [x] Een eigen foto die niet te lezen is werd steeds opnieuw gekozen. Nu neemt Kliplab de volgende.
-- [ ] Stond de clip-hulp uit tussen een uur en 5 minuten voor de start, dan komt er geen verhaal en zegt Kliplab dat niet.
+- [x] Stond de clip-hulp uit tussen een uur en 5 minuten voor de start (of was hij te lang bezig met clips), dan kwam er geen verhaal en zei Kliplab dat niet. Nu staat het op Overzicht en een keer op de telefoon. Ook een ontbrekende ffmpeg of een starttijd die niet te lezen is staat daar nu, en niet meer elke minuut in het logboek.
 - [ ] Nakijken op de pc: het venster Verhaal op Instagram is niet bekeken (de tests openen het niet). Staan de vinkjes, het tijdvak en de knoppen goed, ook met grotere letters in Windows?
 - [ ] Nakijken met het echte account: plaatsen als verhaal is alleen nagebootst getest. Instagram laat het alleen toe bij een zakelijk account. Welk soort account heeft playingparentsnl?
 - [ ] Nakijken: komt het plaatje als bijlage aan in de ntfy-app op de telefoon, en is delen naar Instagram vandaar makkelijk genoeg?

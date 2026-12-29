@@ -191,6 +191,8 @@ class H(BaseHTTPRequestHandler):
                 return self.fout(400, 'Unsupported get request')
             if n == 'ig-hapering' and s['status'] == 1:
                 return self.weg()
+            if n == 'ig-status' and s['ruploads'] <= 2:   # de upload lukt, het verwerken daarna niet
+                return self.antwoord(200, {'status_code': 'ERROR', 'status': 'Error: Media upload has failed with error code 2207082'})
             return self.antwoord(200, {'status_code': 'PUBLISHED' if s['online'] and s['publiceer'] >= s['containers'] else 'FINISHED', 'status': ''})
         if pad.endswith('/media'):
             tijd = s.get('geplaatst') or datetime.datetime.now(datetime.timezone.utc)

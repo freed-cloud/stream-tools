@@ -2454,8 +2454,20 @@ Check ([int]$script:Done['kans2'].instaPogingen -eq 2 -and -not @($ihMeld | ? { 
 Send-InstaAuto ($ihClips | ? Key -eq 'kans1') ([pscustomobject]@{ IgId = '1' })
 Check ([int]$script:Done['kans1'].instaPogingen -eq 3 -and @($ihMeld | ? { $_ -match 'opgegeven' -and $_ -match 'Clip kans1' }).Count -eq 1) 'na 3 keer: melding op de telefoon en niet meer proberen'
 Check ((Get-InstaHerkansing $ihClips '' $ihNu).Key -eq 'kans2') 'opgegeven clip komt niet meer terug'
+Check ([string]$script:Done['kans1'].instaFout -eq 'container maken: Er is een time-out opgetreden') 'de reden van de mislukte post is bewaard'
+# Controle van de wachtrij noemt wat Kliplab niet meer vanzelf op Instagram zet: opgegeven, of na 3 dagen niet gelukt.
+Save-Koppeling $InstaFile ([pscustomobject]@{ Soort = 'instagram'; IgId = '1'; Auto = $true })
+$ihT = Get-InstaGemistTekst $ihClips $ihNu
+Check ($ihT -match '^3 clips staan' -and $ihT -match '"Clip kans1" \(container maken: Er is een time-out opgetreden\)' -and $ihT -match '"Clip vaak" \(de reden staat in het logboek\)' -and $ihT -match '"Clip oud"') "controle zegt welke clips niet op Instagram staan en waarom ($ihT)"
+Check ($ihT -notmatch 'Clip (kans2|klaar|nooit|weg)"') 'niet: komt nog aan de beurt, al gelukt of nooit geprobeerd'
+Check ((Get-InstaGemistTekst $ihClips $ihNu.AddDays(20)) -eq '') 'na 2 weken noemt Kliplab ze niet meer'
+Save-Koppeling $InstaFile ([pscustomobject]@{ Soort = 'instagram'; IgId = '1'; Auto = $false })
+Check ((Get-InstaGemistTekst $ihClips $ihNu) -eq '') 'vanzelf naar Instagram staat uit: geen melding'
+$ihK = Get-InstaFoutKort 'FOUT|Instagram kreeg de video niet verwerkt, ook niet in een kleinere versie. uploaden gaf 400: {"debug_info":{"type":"ProcessingFailedError"}}'
+Check ($ihK -eq 'Instagram kreeg de video niet verwerkt, ook niet in een kleinere versie') "de reden is zonder technische tekst ($ihK)"
 $InstaJob = { 'OK|1799|https://www.instagram.com/reel/abc/' }
 Send-InstaAuto ($ihClips | ? Key -eq 'kans2') ([pscustomobject]@{ IgId = '1' })
+Check ([string]$script:Done['kans2'].instaFout -eq '') 'gelukt: de reden is weer weg'
 Check ([string]$script:Done['kans2'].instagram -eq '1799' -and $null -eq (Get-InstaHerkansing $ihClips '' $ihNu)) 'gelukt: Instagram-id bewaard, niets meer te herkansen'
 $script:Done['kans2'].instagram = ''
 $InstaJob = { 'OK|1800|https://www.instagram.com/reel/def/|proef|klein' }
@@ -2553,6 +2565,8 @@ try {
         Check ($o -eq 'OK|1799|https://www.instagram.com/reel/abc/|klein' -and $s.ruploads -eq 3 -and $s.publiceer -eq 1) "Instagram: te zwaar, de kleinere versie wordt geplaatst, een keer ($o)"
         $igInfo = & { $ErrorActionPreference = 'Continue'; & $igFf -nostdin -hide_banner -i (Join-Path $upMap 'ontvangen.mp4') 2>&1 | Out-String }   # Windows PowerShell 5.1 ziet stderr als fout
         Check ($igInfo -match '720x1280' -and $igInfo -match '\b30 fps' -and $igInfo -match 'Audio: aac') 'Instagram: de kleinere versie is 720x1280, 30 beelden per seconde, met geluid'
+        $o = IgZ 'ig-status' $igVid $igFf; $s = Up-Stand 'ig-status'
+        Check ($o -eq 'OK|1799|https://www.instagram.com/reel/abc/|klein' -and $s.ruploads -eq 3 -and $s.publiceer -eq 1) "Instagram: verwerken mislukt pas na het uploaden (status ERROR): ook dan de kleinere versie ($o)"
         $o = IgZ 'ig-nooit' $igVid $igFf; $s = Up-Stand 'ig-nooit'
         Check ($o -like 'FOUT|*ook niet in een kleinere versie*' -and $s.ruploads -eq 3 -and $s.publiceer -eq 0) "Instagram: ook de kleinere versie lukt niet: niets geplaatst ($o)"
         Check (-not @(Get-ChildItem -LiteralPath $igTmp -Filter 'kliplab-insta-*.mp4').Count) 'Instagram: de tijdelijke kleinere versie is opgeruimd'
@@ -3915,7 +3929,9 @@ $rtT = Telefoon-Lees $script:TelefoonMap; $rtT.Aan = $true; Telefoon-Bewaar $scr
 
 "== Een melding per dag"
 $script:PhoneLog = @()
-[void](Invoke-Stilstand $rtNu); [void](Invoke-Stilstand $rtNu.AddMinutes(5))
+# 5 minuten verschil, maar wel op dezelfde dag: vlak voor middernacht is 5 minuten later al de volgende dag.
+$rtZelfde = $(if ($rtNu.AddMinutes(5).Date -eq $rtNu.Date) { $rtNu.AddMinutes(5) } else { $rtNu.AddMinutes(-5) })
+[void](Invoke-Stilstand $rtNu); [void](Invoke-Stilstand $rtZelfde)
 Check (@($script:PhoneLog).Count -eq 1 -and @($script:PhoneLog)[0] -match 'er wordt niets gepost: Er is sinds') "een melding op de telefoon: $(@($script:PhoneLog)[0])"
 [void](Invoke-Stilstand $rtNu.AddDays(1))
 Check (@($script:PhoneLog).Count -eq 2) 'de volgende dag weer een'
@@ -4172,6 +4188,7 @@ else {
     # Zonder foto en zonder clips werkt het ook (effen achtergrond), en zonder meldingen staat het plaatje in de map.
     Remove-Item -LiteralPath $vhEigen -Force; Get-ChildItem -LiteralPath $vhSoc -File | Remove-Item -Force
     Remove-Item -LiteralPath (Verhaal-StandPad $vhCfg) -Force
+    $vs = Verhaal-LeesStand $vhCfg; $vs.vooraf = '2026-12-30 21:00'; Verhaal-BewaarStand $vhCfg $vs      # het verhaal vooraf is geweest
     $r = Verhaal-Ronde -CfgMap $vhCfg -SocialsMap $vhSoc -ClipMappen @($vhAi) -Kanaal 'playingparentsnl' -Ffmpeg $vhFfmpeg -Plaats $null -Stuur { param($j, $t, $x) $false } -IsLive { [pscustomobject]@{ Live = $true; Gestart = 'x' } } -Nu ([datetime]'2026-12-30 21:10') -AppMap $vhApp
     Check ($r -match 'staat klaar in' -and @(Get-ChildItem -LiteralPath $vhKlaar -Filter 'verhaal-live-20261230-2110.jpg').Count -eq 1) "zonder foto, clips en meldingen: plaatje staat klaar in de map ($r)"
     "== Verhaal: niets mislukt stil en niets gaat dubbel online"
@@ -4196,6 +4213,32 @@ else {
     $r = Verhaal-Ronde @vhBasis -Kanaal 'x_y_z' -Plaats { param($m) 'OK|1' } -IsLive { $null } -Nu ([datetime]'2027-01-03 20:10')
     Check ($r -match 'staat op Instagram.*overgeslagen: a-kapot\.jpg\.$') "alleen een kapotte foto: toch een verhaal, met effen achtergrond ($r)"
     Remove-Item -LiteralPath (Join-Path $vhFoto 'a-kapot.jpg') -Force
+    # De clip-hulp stond uit in het uur voor de start: dat zegt Kliplab een keer, en het verdwijnt na het volgende verhaal.
+    $vhPad = Verhaal-CfgPad $vhCfg
+    (Get-Item -LiteralPath $vhPad).LastWriteTime = [datetime]'2027-01-01'; $script:vhSt = @{}
+    $r = Verhaal-Ronde @vhBasis -Kanaal 'x_y_z' -Plaats { throw 'mag niet' } -IsLive { $null } -Nu ([datetime]'2027-01-04 20:56')
+    Check ($r -match 'stream van 04-01 21:00 kwam er geen verhaal' -and $r -match 'tussen 20:00 en 20:55' -and $script:vhSt['verhaal:vooraf'] -eq $r) "clip-hulp stond uit: Kliplab zegt dat het verhaal gemist is ($r)"
+    Check ((Verhaal-LeesStand $vhCfg).vooraf -eq '2027-01-04 21:00' -and (Verhaal-Ronde @vhBasis -Kanaal 'x_y_z' -IsLive { $null } -Nu ([datetime]'2027-01-04 21:03')) -eq '') 'gemist verhaal: een keer gemeld, niet elke minuut'
+    [void](Verhaal-Ronde @vhBasis -Kanaal 'x_y_z' -Plaats { param($m) 'OK|1' } -IsLive { $null } -Nu ([datetime]'2027-01-05 20:10'))
+    Check ($script:vhSt['verhaal:vooraf'] -eq '') 'volgende verhaal lukt: melding over het gemiste verhaal weg'
+    $vc = Verhaal-Lees $vhCfg; $vs = Verhaal-LeesStand $vhCfg; $vd = [datetime]'2027-01-06'; $vEerder = [datetime]'2027-01-01'
+    Check ($null -eq (Verhaal-Gemist $vc $vs $vd.AddHours(20.5) $vEerder) -and $null -eq (Verhaal-Gemist $vc $vs $vd.AddHours(12) $vEerder)) 'tijdvak nog niet voorbij: niets gemist'
+    Check ($null -ne (Verhaal-Gemist $vc $vs $vd.AddHours(23.9) $vEerder) -and $null -eq (Verhaal-Gemist $vc $vs $vd.AddHours(24.1) $vEerder)) 'gemist: melden tot 3 uur na de start, daarna niet meer'
+    Check ($null -eq (Verhaal-Gemist $vc $vs $vd.AddHours(21.5) $vd.AddHours(21.4))) 'verhaal net pas aangezet: niets gemist'
+    $vc.Vooraf = $false; Check ($null -eq (Verhaal-Gemist $vc $vs $vd.AddHours(21.5) $vEerder)) 'verhaal vooraf staat uit: niets gemist'
+    $vc.Vooraf = $true; $vc.Dagen = @(1); Check ($null -eq (Verhaal-Gemist $vc $vs $vd.AddHours(21.5) $vEerder)) 'geen streamdag: niets gemist'
+    # Start na middernacht: het tijdvak ligt dan op de dag ervoor.
+    $vc.Dagen = @(0, 1, 2, 3, 4, 5, 6); $vc.Starttijd = '23:30'
+    Check ((Verhaal-Gemist $vc $vs $vd.AddHours(24.5) $vEerder) -eq $vd.AddHours(23.5)) 'start om 23:30: ook na middernacht nog gemeld'
+    # Zonder ffmpeg of met een onleesbare starttijd kan er geen verhaal komen: zichtbaar in Kliplab, niet elke minuut in het logboek.
+    $vhZonder = $vhBasis.Clone(); $vhZonder.Ffmpeg = ''
+    Check ((Verhaal-Ronde @vhZonder -Kanaal 'x_y_z' -IsLive { $null } -Nu ([datetime]'2027-01-06 12:00')) -eq '' -and $script:vhSt['verhaal:basis'] -match 'ffmpeg ontbreekt') 'ffmpeg ontbreekt: Kliplab zegt het'
+    [void](Vh-Cfg $true 'negen'); [void](Verhaal-Ronde @vhBasis -Kanaal 'x_y_z' -IsLive { $null } -Nu ([datetime]'2027-01-06 12:00'))
+    Check ($script:vhSt['verhaal:basis'] -match 'starttijd klopt niet') 'starttijd niet te lezen: Kliplab zegt het'
+    [void](Vh-Cfg $true); [void](Verhaal-Ronde @vhBasis -Kanaal 'x_y_z' -IsLive { $null } -Nu ([datetime]'2027-01-06 12:00'))
+    Check ($script:vhSt['verhaal:basis'] -eq '') 'weer in orde: melding weg'
+    Remove-Item -LiteralPath (Verhaal-StandPad $vhCfg) -Force
+    $vs = Verhaal-LeesStand $vhCfg; $vs.vooraf = '2027-01-04 21:00'; Verhaal-BewaarStand $vhCfg $vs      # het verhaal vooraf is geweest
     # Kan Kliplab niet zien of je live bent, dan zegt hij dat na een half uur, en het verdwijnt als Twitch weer antwoordt.
     $script:vhSt = @{}; $vnu = [datetime]'2027-01-04 21:00'
     for ($i = 0; $i -lt 14; $i++) { [void](Verhaal-Ronde @vhBasis -Kanaal 'x_y_z' -IsLive { $null } -Nu $vnu.AddMinutes(2 * $i)) }
