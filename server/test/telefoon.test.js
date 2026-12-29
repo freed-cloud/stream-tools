@@ -335,6 +335,21 @@ test('leesRange', () => {
   assert.equal(leesRange('bytes=9-3', 100), false);
 });
 
+test('app: CSP laat alleen het eigen script toe en alleen verkeer met de eigen server', async () => {
+  const r = await route(get('/app'), {});
+  const html = await r.text();
+  const regels = Object.fromEntries(r.headers.get('content-security-policy').split('; ').map((x) => [x.split(' ')[0], x.split(' ').slice(1)]));
+  const scripts = [...html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g)];
+  assert.ok(scripts.length > 0);
+  const hash = async (s) => `'sha256-${Buffer.from(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s))).toString('base64')}'`;
+  assert.deepEqual(regels['script-src'], await Promise.all(scripts.map((m) => hash(m[1]))));   // dus geen 'unsafe-inline'
+  assert.deepEqual(regels['default-src'], ["'none'"]);
+  for (const k of ['media-src', 'connect-src', 'img-src', 'manifest-src', 'worker-src']) assert.deepEqual(regels[k], ["'self'"], k);
+  for (const k of ['frame-ancestors', 'base-uri', 'form-action']) assert.deepEqual(regels[k], ["'none'"], k);
+  // onclick="..." en javascript:-links worden door de CSP geblokkeerd: die mogen er dus niet in sluipen.
+  assert.doesNotMatch(html.replace(/<script>[\s\S]*?<\/script>/g, ''), /\son[a-z]+=|javascript:/i);
+});
+
 test('de app zelf: pagina, manifest, service worker, pictogrammen en QR', async () => {
   const env = {};
   const h = await route(get('/app'), env);

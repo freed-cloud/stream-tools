@@ -34,7 +34,7 @@ de originele clip blijft op de pc. Alle routes vragen een sessie, behalve de app
 
 | Route | Wat |
 |---|---|
-| `GET /app` | De webapp (op het beginscherm te zetten); `/app/qr` geeft de QR-code voor het venster in Kliplab |
+| `GET /app` | De webapp (op het beginscherm te zetten); `/app/qr` geeft de QR-code voor het venster in Kliplab. Heeft een CSP: alleen het eigen script draait, en alleen verkeer met deze server |
 | `PUT /telefoon/clip?naam=...` | Pc: voorvertoning (mp4) sturen. Dezelfde naam nog eens is een nieuwe versie |
 | `GET /telefoon/opdrachten`, `POST /telefoon/klaar` | Pc: keuzes van de telefoon ophalen (met de opmerking die je typte) en afmelden (met wat de pc ervan begreep) |
 | `POST /telefoon/info` | Pc: alleen de titel, tekst of game van een clip bijwerken. Video en keuze blijven staan |

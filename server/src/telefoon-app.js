@@ -16,7 +16,7 @@ export function telefoonApp(request, pad, env = {}) {
   const url = new URL(request.url);
   if (request.method !== 'GET' && request.method !== 'HEAD') return new Response('Niet gevonden.', { status: 404 });
   switch (pad) {
-    case '/app': return tekst(APP_HTML, 'text/html; charset=utf-8', 'no-cache');
+    case '/app': return appPagina();
     case '/app/manifest.webmanifest': return tekst(JSON.stringify(manifest()), 'application/manifest+json; charset=utf-8', 'no-cache');
     case '/app/sw.js': {
       // De app staat op /app (zonder slash); zonder deze kop mag de service worker alleen /app/... bedienen.
@@ -53,6 +53,26 @@ function manifest() {
       { src: '/app/icoon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' },
     ],
   };
+}
+// Content-Security-Policy: de browser voert alleen het script uit dat in APP_HTML staat (vergeleken met de hash) en
+// praat alleen met deze server. Tekst die toch als script op de pagina belandt, doet dus niets en kan niets wegsturen.
+// De hash volgt vanzelf uit APP_HTML. Laadt de app ooit iets van een ander adres, dan moet dat adres er hier bij.
+// Stijl mag wel los in de pagina staan (style="..."): daar kan geen script in.
+let csp = '';
+async function appPagina() {
+  if (!csp) {
+    const hashes = [];
+    for (const [, code] of APP_HTML.matchAll(/<script>([\s\S]*?)<\/script>/g)) {
+      const h = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(code)));
+      hashes.push(`'sha256-${btoa(String.fromCharCode(...h))}'`);
+    }
+    csp = ["default-src 'none'", `script-src ${hashes.join(' ')}`, "style-src 'unsafe-inline'", "img-src 'self'", "media-src 'self'",
+      "connect-src 'self'", "manifest-src 'self'", "worker-src 'self'", "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'"].join('; ');
+  }
+  const r = tekst(APP_HTML, 'text/html; charset=utf-8', 'no-cache');
+  r.headers.set('content-security-policy', csp);
+  r.headers.set('x-frame-options', 'DENY');   // zelfde als frame-ancestors, voor oude browsers
+  return r;
 }
 function tekst(s, type, cache) {
   return new Response(s, { headers: { 'content-type': type, 'cache-control': cache, 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer' } });
