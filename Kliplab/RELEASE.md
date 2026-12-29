@@ -2,7 +2,12 @@
 
 **Installeren:** download `Kliplab-Setup.exe` hieronder en dubbelklik. Geen beheerdersrechten nodig. Een eerdere versie van Kliplab wordt netjes bijgewerkt; je instellingen en koppelingen blijven staan.
 
-**Nieuw in 1.35.1: lange, harde reacties worden niet meer overgeslagen**
+**Nieuw in 1.36.0: de Live-check kijkt ook naar je titel en labels op Twitch**
+- *Steeds dezelfde titel:* staat dezelfde titel ook boven je vorige twee of meer streams, dan zegt de Live-check dat voor je live gaat. Ook als je titel of categorie leeg is.
+- *Labels die kijkers tegenhouden:* staat er een label voor drugs, geweld, seksuele inhoud of gokken aan, dan zie je dat. Twitch zet je dan niet op de voorpagina en nieuwe kijkers krijgen eerst een waarschuwing. Klopt het label, laat het dan staan: de volgende keer is het alleen nog een mededeling.
+- *Kliplab verandert niets op Twitch* en vraagt alleen openbare gegevens op. Je kanaalnaam moet ingevuld zijn bij *Instellingen*. Werkt zonder Claude.
+
+**Ook in 1.35.1: lange, harde reacties worden niet meer overgeslagen**
 - *Ook een lage stem telt:* Kliplab zocht bij lachen en gillen vooral naar hoge stemmen en korte uitschieters. Wie twintig seconden lang hard lacht of schreeuwt met een lage stem, kwam daardoor te laag op de lijst. Nu zoekt Kliplab ook naar het stuk van de stream waar het langst hard gereageerd wordt, en wisselt die af met de korte uitschieters.
 - *Gemeten op je eigen F9-clips:* van vijf momenten die zelf met F9 geknipt waren koos Kliplab er eerst een, nu twee. Per stream verandert een van de tien clips; de rest blijft gelijk. Werkt zonder Claude.
 

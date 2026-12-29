@@ -127,6 +127,11 @@ jobs:
         run: |
           powershell -NoProfile -STA -ExecutionPolicy Bypass -File tests\Kliktest-Account.ps1
           exit $LASTEXITCODE
+      - name: Live-check - titel, categorie en labels van Twitch (tegen een lokale Kliplab-server)
+        shell: powershell
+        run: |
+          powershell -NoProfile -STA -ExecutionPolicy Bypass -File tests\Kliktest-LiveCheck.ps1
+          exit $LASTEXITCODE
       - name: Posten openen met testclips (DrawToBitmap)
         shell: powershell
         run: |

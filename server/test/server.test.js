@@ -145,6 +145,37 @@ test('twitch: niet ingesteld en foute naam', async () => {
   assert.equal(f.calls.length, 0);
 });
 
+test('twitch kanaal: titel, labels en vorige titels, met een nieuwe token na 401', async () => {
+  resetTwitchToken();
+  const antwoord = (url) => {
+    if (url.includes('/oauth2/token')) return { body: { access_token: 'app', expires_in: 3600 } };
+    if (url.includes('/users?')) return { body: { data: [{ id: '77' }] } };
+    if (url.includes('/channels?')) return { body: { data: [{ title: 'kom gezellig zijn', game_name: 'Arma Reforger', content_classification_labels: ['MatureGame', 'ViolentGraphic'] }] } };
+    return { body: { data: [{ title: 'kom gezellig zijn' }, { title: 'Papa solo' }] } };
+  };
+  const calls = []; let eerste = true;
+  const f = async (url) => {
+    calls.push(String(url));
+    if (String(url).includes('/users?') && eerste) { eerste = false; return new Response('{}', { status: 401 }); }
+    const a = antwoord(String(url)); return new Response(JSON.stringify(a.body), { status: 200 });
+  };
+  const r = await route(new Request(base + '/twitch/kanaal?login=@PlayingParentsNL'), twitchEnv, f);
+  const j = await r.json();
+  assert.equal(r.status, 200);
+  assert.deepEqual(j, { gevonden: true, titel: 'kom gezellig zijn', game: 'Arma Reforger', labels: ['MatureGame', 'ViolentGraphic'], vorige: ['kom gezellig zijn', 'Papa solo'] });
+  assert.equal(calls.filter((c) => c.includes('/oauth2/token')).length, 2);
+  assert.ok(calls.some((c) => c === 'https://api.twitch.tv/helix/channels?broadcaster_id=77'));
+});
+test('twitch kanaal: onbekend, fout bij Twitch, niet ingesteld en foute naam', async () => {
+  resetTwitchToken();
+  const tok = { body: { access_token: 'app', expires_in: 3600 } };
+  assert.deepEqual(await (await route(new Request(base + '/twitch/kanaal?login=bestaatniet'), twitchEnv, nepTwitch([tok, { body: { data: [] } }]))).json(), { gevonden: false });
+  assert.equal((await route(new Request(base + '/twitch/kanaal?login=playingparentsnl'), twitchEnv, nepTwitch([{ status: 500, body: {} }]))).status, 502);
+  assert.equal((await route(new Request(base + '/twitch/kanaal?login=playingparentsnl'), env, nepTwitch([]))).status, 503);
+  assert.equal((await route(new Request(base + '/twitch/kanaal?login=x%20y'), twitchEnv, nepTwitch([]))).status, 400);
+  resetTwitchToken();
+});
+
 const twEnv = { ...env, TWITCH_CLIENT_ID: 'tw-id', TWITCH_CLIENT_SECRET: 'tw-geheim' };
 
 test('twitch token: vaste redirect, geheim gaat mee naar Twitch', async () => {
