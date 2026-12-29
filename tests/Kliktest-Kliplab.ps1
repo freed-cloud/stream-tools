@@ -222,6 +222,29 @@ else { $script:klikFouten.Add('Nieuwe versie staat niet (goed) bovenin: "' + $we
 Toon-Update $null
 if ($werk.Text -match 'Bijwerken' -or $script:UpdateRegel) { $script:klikFouten.Add('De regel over een nieuwe versie blijft staan terwijl je bij bent') }
 
+# Loopt het maken van clips vast, dan staat dat op Overzicht (en niet alleen in het logboek). Daarna weer weg.
+New-Item -ItemType Directory -Force -Path $hulp | Out-Null
+Storing-Zet $hulp 'clip:kliktest' 'Van Kliplab 2026-12-26 20-00-00 komt geen staande clip: het bestand is niet te lezen, waarschijnlijk is het beschadigd. De andere clips gaan gewoon door. Speelt het bestand in de map F9-clips niet af, dan mag je het weggooien.'
+Ververs-Start; [System.Windows.Forms.Application]::DoEvents()
+Bewaar-Scherm 'kliplab-storing'
+$scrollDeel = $kStatus.Parent; while ($scrollDeel -and -not ($scrollDeel -is [System.Windows.Forms.ScrollableControl] -and $scrollDeel.VerticalScroll.Visible)) { $scrollDeel = $scrollDeel.Parent }
+if ($scrollDeel) { $scrollDeel.ScrollControlIntoView($kStatus); [System.Windows.Forms.Application]::DoEvents(); Bewaar-Scherm 'kliplab-storing-onderaan'; $scrollDeel.AutoScrollPosition = New-Object System.Drawing.Point(0, 0) }
+if ($lblStatus.Text -match 'Let op: Van Kliplab 2026-12-26' -and $lblStatus.Text -notmatch 'Alles is bij' -and $lblHulp.Text -match 'Let op' -and @($script:StoringRegels).Count -eq 1) { $script:klikRegels.Add('STORING ok op Overzicht: ' + $lblStatus.Text) }
+else { $script:klikFouten.Add('Een storing staat niet op Overzicht: "' + $lblStatus.Text + '"') }
+Storing-Weg $hulp 'clip:kliktest'; Ververs-Start
+if ($lblStatus.Text -match 'Let op: Van' -or $lblHulp.Text -match 'Let op' -or @($script:StoringRegels).Count) { $script:klikFouten.Add('Een opgeloste storing blijft op Overzicht staan') }
+# Geen toestemming voor de weergaven van je Reels: ook dat staat op Overzicht. Daarna weer weg.
+$imHad = Test-Path -LiteralPath $InstaFile
+if (-not $imHad) { Save-Koppeling $InstaFile ([pscustomobject]@{ IgId = '1'; IgNaam = 'test'; Auto = $true }) }
+Save-Json (Get-InstaMeetFile) ([pscustomobject]@{ soort = 'toestemming'; gemeld = '2026-12-28' })
+Ververs-Start; [System.Windows.Forms.Application]::DoEvents()
+if ($lblStatus.Text -match 'Let op: Kliplab ziet de weergaven van je Reels niet' -and $lblHulp.Text -match 'Let op') { $script:klikRegels.Add('INSTAGRAM ok ontbrekende toestemming staat op Overzicht') }
+else { $script:klikFouten.Add('Ontbrekende toestemming voor Instagram staat niet op Overzicht: "' + $lblStatus.Text + '"') }
+Bewaar-Scherm 'kliplab-instagram-toestemming'
+Reset-InstaMeting; if (-not $imHad) { Remove-Item -LiteralPath $InstaFile -Force }
+Ververs-Start
+if ($lblStatus.Text -match 'weergaven van je Reels') { $script:klikFouten.Add('De melding over Instagram blijft staan na opnieuw koppelen') }
+
 # Beste clip voor TikTok: met nagemaakte weergaven en een nep-TikTok. Knop Naar TikTok, Overslaan, en de kaart zonder koppeling.
 try {
     $ttEcht = @{}; foreach ($fn in 'Invoke-TikTokUpload', 'Get-TikTokToken') { $ttEcht[$fn] = (Get-Item ('function:' + $fn)).ScriptBlock }

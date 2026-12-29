@@ -106,7 +106,7 @@ flowchart LR
 - *Juiste kanaal:* gaat een upload naar een ander kanaal, dan telt hij niet als gepost en stopt het automatisch posten.
 - *Nooit dubbel:* de status wordt vlak voor elke upload opnieuw gelezen, en een slot zorgt dat venster en taak nooit tegelijk uploaden.
 - *Veilig opslaan:* eerst naar een tijdelijk bestand, dan in één keer vervangen. Is het statusbestand toch kapot, dan stopt Kliplab in plaats van alles opnieuw te posten.
-- *Fouten zijn zichtbaar:* in het logboek, in het venster en als melding op de telefoon.
+- *Fouten zijn zichtbaar:* in het logboek, in het venster en als melding op de telefoon. Lukt een clip of opname niet, dan gaat de rest door en probeert Kliplab het later opnieuw.
 
 **Testen.** De tests bootsen de echte mappen na, met echte bestandsnamen en teksten. Ze controleren onder andere de volgorde van de wachtrij, dat er nooit dubbel gepost wordt (ook niet als venster en taak tegelijk werken), het gedrag bij een verkeerd kanaal of een kapot statusbestand, en de videobewerking met echte video's. Ze draaien bij elke wijziging automatisch op Windows en Linux.
 
