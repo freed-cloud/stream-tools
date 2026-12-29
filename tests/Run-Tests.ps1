@@ -2504,7 +2504,7 @@ try {
         & $igFf -nostdin -y -v error -f lavfi -i 'testsrc=s=1080x1920:r=60:d=1' -f lavfi -i 'sine=d=1' -c:v libx264 -preset ultrafast -pix_fmt yuv420p -c:a aac $igVid
         $o = IgZ 'ig-zwaar' $igVid $igFf; $s = Up-Stand 'ig-zwaar'
         Check ($o -eq 'OK|1799|https://www.instagram.com/reel/abc/|klein' -and $s.ruploads -eq 3 -and $s.publiceer -eq 1) "Instagram: te zwaar, de kleinere versie wordt geplaatst, een keer ($o)"
-        $igInfo = (& $igFf -nostdin -hide_banner -i (Join-Path $upMap 'ontvangen.mp4') 2>&1 | Out-String)
+        $igInfo = & { $ErrorActionPreference = 'Continue'; & $igFf -nostdin -hide_banner -i (Join-Path $upMap 'ontvangen.mp4') 2>&1 | Out-String }   # Windows PowerShell 5.1 ziet stderr als fout
         Check ($igInfo -match '720x1280' -and $igInfo -match '\b30 fps' -and $igInfo -match 'Audio: aac') 'Instagram: de kleinere versie is 720x1280, 30 beelden per seconde, met geluid'
         $o = IgZ 'ig-nooit' $igVid $igFf; $s = Up-Stand 'ig-nooit'
         Check ($o -like 'FOUT|*ook niet in een kleinere versie*' -and $s.ruploads -eq 3 -and $s.publiceer -eq 0) "Instagram: ook de kleinere versie lukt niet: niets geplaatst ($o)"
