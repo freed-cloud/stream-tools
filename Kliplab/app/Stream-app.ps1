@@ -25,7 +25,7 @@ try {
 } catch { }
 
 # ---------- paden ----------
-$KliplabVersie = '1.35.1'
+$KliplabVersie = '1.37.0'
 $app     = $PSScriptRoot                                           # programmabestanden
 . (Join-Path $app 'onderdelen.ps1')                                # standaardmappen, ffmpeg en Python zoeken
 . (Join-Path $app 'kliplab-namen.ps1')                             # alles heet Kliplab (clips, gegevens, taak)
@@ -2892,7 +2892,7 @@ foreach ($mi in @($miHook, $miRustig, $miTerug)) { $mi.Available = $false }
 $rijClip = Knoppenrij @($knopGoed, $knopAf, $knopAanpassen, $knopAlleen)
 # Wat kan er beter? Gaat mee met de knop die je daarna kiest (Goedkeuren, Afkeuren of iets bij Aanpassen).
 $script:OpmVan = ''
-$script:lOpm = Regel $kClip (Label-Maak 'Wat kan beter? Bijv. korter, ondertitels groter' $fKlein $cZacht)
+$script:lOpm = Regel $kClip (Label-Maak 'Wat kan beter? Bijv. stopt te vroeg, ondertitels groter' $fKlein $cZacht)
 $lOpm.Margin = '0,4,0,0'; $lOpm.Visible = $false
 $script:tbOpm = New-Object System.Windows.Forms.TextBox
 $tbOpm.ForeColor = $cTekst; $tbOpm.Font = $fBasis; Mooi-Invoer $tbOpm

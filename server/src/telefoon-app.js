@@ -364,7 +364,7 @@ function opmerkingVeld(c) {
   const d = document.createElement('div'); d.className = 'opm';
   const l = document.createElement('label'); l.textContent = 'Wat kan beter? (mag leeg)';
   const i = document.createElement('input'); i.type = 'text'; i.maxLength = 200; i.autocomplete = 'off'; i.enterKeyHint = 'done';
-  i.placeholder = 'Bijv. korter, ondertitels groter'; i.value = concept.get(c.naam) || '';
+  i.placeholder = 'Bijv. stopt te vroeg, ondertitels groter'; i.value = concept.get(c.naam) || '';
   i.id = 'opm-' + c.naam; l.htmlFor = i.id;
   i.addEventListener('input', () => { if (i.value.trim()) concept.set(c.naam, i.value); else concept.delete(c.naam); });
   i.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); i.blur(); } });
@@ -401,7 +401,8 @@ function kaart(c) {
   if (i.nakijken) { const p = document.createElement('p'); p.className = 'nakijken'; p.textContent = i.nakijken; b.appendChild(p); }
   if (i.hook) { const p = document.createElement('p'); p.className = 'klein zacht'; p.style.margin = '0 0 12px'; p.textContent = 'Hook: ' + i.hook; b.appendChild(p); }
 
-  if (c.opmerking && c.status !== 'keuren') b.appendChild(opmerkingTekst(c));
+  // Ook bij een nieuwe versie: dan staat eronder wat Kliplab met je opmerking deed.
+  if (c.opmerking) b.appendChild(opmerkingTekst(c));
   if (c.status === 'bezig') {
     const s = document.createElement('div'); s.className = 'status';
     s.textContent = (OPDRACHT[c.opdracht] || 'Nieuwe versie') + ': je pc maakt een nieuwe versie. Die verschijnt vanzelf bij Keuren (staat je pc uit, dan gebeurt het zodra hij aan gaat).';

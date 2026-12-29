@@ -2,7 +2,14 @@
 
 **Installeren:** download `Kliplab-Setup.exe` hieronder en dubbelklik. Geen beheerdersrechten nodig. Een eerdere versie van Kliplab wordt netjes bijgewerkt; je instellingen en koppelingen blijven staan.
 
-**Nieuw in 1.35.1: lange, harde reacties worden niet meer overgeslagen**
+**Nieuw in 1.37.0: Kliplab snapt wat je bij een clip typt, en doet het ook**
+- *Typ zoals je praat:* bij het keuren kun je gewone zinnen typen, ook met typefouten. "Dit filmpje is maar 30 seconden maar dit moment duurde later" betekent nu: maak hem langer. Eerder herkende Kliplab alleen vaste woorden, en dan gebeurde er niets met je tekst.
+- *Seconden tellen mee:* "maak er 45 seconden van", "haal de eerste 3 seconden eraf" of "10 seconden langer" doet Kliplab precies zo, op een seconde of wat na.
+- *Echt langer:* is het stukje video van de clip te kort, dan knipt Kliplab een groter stuk uit de hele opname van die stream. Is de opname weg, dan maakt hij de clip zo lang als kan en zegt hij waarom het niet langer werd.
+- *Je ziet wat er gebeurd is:* bij de nieuwe versie staat jouw opmerking met eronder bijvoorbeeld "Gedaan: van 30 naar 48 seconden". Begrijpt Kliplab iets niet of kan het niet, dan staat dat er eerlijk bij, met een voorbeeld van hoe het wel kan. Op je telefoon zie je dit zodra ook de Kliplab-server is bijgewerkt.
+- Kliplab begrijpt niet elke zin. Werkt zonder Claude.
+
+**Ook in 1.35.1: lange, harde reacties worden niet meer overgeslagen**
 - *Ook een lage stem telt:* Kliplab zocht bij lachen en gillen vooral naar hoge stemmen en korte uitschieters. Wie twintig seconden lang hard lacht of schreeuwt met een lage stem, kwam daardoor te laag op de lijst. Nu zoekt Kliplab ook naar het stuk van de stream waar het langst hard gereageerd wordt, en wisselt die af met de korte uitschieters.
 - *Gemeten op je eigen F9-clips:* van vijf momenten die zelf met F9 geknipt waren koos Kliplab er eerst een, nu twee. Per stream verandert een van de tien clips; de rest blijft gelijk. Werkt zonder Claude.
 

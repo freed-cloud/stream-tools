@@ -335,6 +335,7 @@ function Telefoon-Leer([string]$cfgMap, $t) {
 function Telefoon-VoerUit($t, [string]$naam, [string]$k, [string]$duim, [string]$SocialsMap, [string]$HulpMap, [string]$opmerking = '') {
     $opmerking = Telefoon-Kort (($opmerking -replace '\s+', ' ').Trim()) $script:OpmerkingMax
     if ($k -eq 'terug') { $opmerking = '' }
+    $blijft = $false
     $wensen = @(Lees-Opmerking $opmerking)
     $c = Telefoon-Clip $t $naam
     $info = Telefoon-Info $SocialsMap $naam
@@ -343,21 +344,25 @@ function Telefoon-VoerUit($t, [string]$naam, [string]$k, [string]$duim, [string]
         # (GoedOp: is je privélijst daarna veranderd, dan telt deze goedkeuring niet meer voor een clip waar iets in zit. Gekeurd: volgorde in de telefoonapp.)
         'goed'     { $c.Status = 'goed'; $c | Add-Member -NotePropertyName GoedOp -NotePropertyValue ([string][datetime]::UtcNow.Ticks) -Force; $c | Add-Member -NotePropertyName Gekeurd -NotePropertyValue (Get-Date).ToString('o') -Force; $status = 'goed'; $logRegel = 'goedgekeurd: ' + $naam }
         'afkeuren' { $c.Status = 'afgekeurd'; $c | Add-Member -NotePropertyName Gekeurd -NotePropertyValue (Get-Date).ToString('o') -Force; $status = 'afgekeurd'; $logRegel = 'afgekeurd: ' + $naam }
-        'terug'    { $c.Status = 'keuren'; $status = 'keuren' }
+        # (Alleen een duim bij een clip die nog gekeurd wordt: laten staan wat Kliplab met je opmerking deed.)
+        'terug'    { $blijft = ([string]$c.Status -eq 'keuren'); $c.Status = 'keuren'; $status = 'keuren' }
         default {
             $opnieuwMap = Join-Path $HulpMap 'opnieuw'
             $c.Ronde = [int]$c.Ronde + 1
             New-Item -ItemType Directory -Force -Path $opnieuwMap | Out-Null
             $regels = @('telefoon', ('keuze=' + $(if ($k -eq 'opnieuw' -and $wensen.Count) { 'wens' } else { $k })), ('ronde=' + $c.Ronde))
             $bw = Briefje-Wensen $t.Keuzes $naam $wensen; if ($bw) { $regels += ('wens=' + $bw) }
+            $bt = Briefje-Tijden $opmerking; if ($bt) { $regels += ('tijd=' + $bt) }
             [IO.File]::WriteAllLines((Join-Path $opnieuwMap ($naam + '.txt')), [string[]]$regels, (New-Object System.Text.UTF8Encoding($false)))
             $c.Status = 'bezig'; $c.Sinds = (Get-Date).ToString('o'); $status = 'bezig'
             $logRegel = @{ hook = 'andere hook'; rustig = 'minder effecten'; opnieuw = 'opnieuw maken' }[$k] + ': ' + $naam
         }
     }
     # Altijd zetten, ook leeg: anders blijft de opmerking bij een vorige versie van de clip staan.
-    $c | Add-Member -NotePropertyName Opmerking -NotePropertyValue $opmerking -Force
-    $c | Add-Member -NotePropertyName Uitleg -NotePropertyValue $(if ($opmerking) { [string](Opmerking-Uitleg $opmerking $wensen $k) } else { '' }) -Force
+    if (-not $blijft) {
+        $c | Add-Member -NotePropertyName Opmerking -NotePropertyValue $opmerking -Force
+        $c | Add-Member -NotePropertyName Uitleg -NotePropertyValue $(if ($opmerking) { [string](Opmerking-Uitleg $opmerking $wensen $k) } else { '' }) -Force
+    }
     if ($logRegel -and $opmerking) { $logRegel += ' (opmerking: ' + $(if ($wensen.Count) { Wens-Tekst $wensen } else { 'niet herkend, wel bewaard' }) + ')' }
     $id = [guid]::NewGuid().ToString('N')
     $t.Keuzes = @(@($t.Keuzes) + @([pscustomobject]@{ Id = $id; Tijd = (Get-Date).ToString('yyyy-MM-dd HH:mm'); Naam = $naam; Keuze = $k; Duim = $duim
@@ -398,7 +403,10 @@ function Telefoon-StandTekst($t, [string]$naam) {
         'afgekeurd' { return 'Keuring: afgekeurd (gaat niet vanzelf online)' }
         'bezig' { return 'Keuring: nieuwe versie wordt gemaakt' }
     }
-    return 'Keuring: wacht op je keuze (hier of op je telefoon)'
+    $tekst = 'Keuring: wacht op je keuze (hier of op je telefoon)'
+    # Een nieuwe versie na je opmerking: wat vroeg je, en wat deed Kliplab ermee?
+    if ($c -and [string]$c.Value.Opmerking) { $tekst += "`r`n" + 'Je vroeg: "' + [string]$c.Value.Opmerking + '". ' + [string]$c.Value.Uitleg }
+    return $tekst
 }
 
 # Sleutel van een moment, zoals in gepost-v4.json (zelfde vorm als Get-MomentKey in de Clip-poster).
@@ -448,6 +456,14 @@ function Telefoon-MaakPlaats($t, [string[]]$volgorde, [string]$nieuw, [string]$s
 # Het bericht aan de server dat een keuze is uitgevoerd, met je opmerking en wat Kliplab ervan begreep.
 function Telefoon-KlaarTekst([string]$naam, [int]$nr, [string]$status, $c) {
     return @{ naam = $naam; nr = $nr; status = $status; opmerking = [string]$c.Opmerking; uitleg = [string]$c.Uitleg }
+}
+# Wat er in de nieuwe versie veranderd is (maak-staand schrijft dat in info.json). Niets bekend: wat er al stond.
+function Telefoon-Gedaan([string]$map, [string]$naam, [string]$anders) {
+    try {
+        $j = Get-Content -LiteralPath (Join-Path $map ($naam + ' - info.json')) -Raw -Encoding UTF8 | ConvertFrom-Json
+        if ([string]$j.gedaan) { return [string]$j.gedaan }
+    } catch { }
+    return $anders
 }
 # Keuzes die op de server wachten ophalen en uitvoeren. Elke keuze eerst hier bewaren, dan pas afmelden: valt de pc
 # daarna uit, dan is een afkeuring niet kwijt. Geeft @{ Ok; Status; Fout; Merk }.
@@ -573,7 +589,8 @@ function Telefoon-DoeRonde {
         # niet veranderd. Dan weer gewoon te keuren.
         if ($c.Status -eq 'bezig' -and $c.Versie -eq $v -and -not (Test-Path -LiteralPath (Join-Path $opnieuwMap ($naam + '.txt')))) {
             $c.Status = 'keuren'
-            [void](Telefoon-Api $Server 'POST' '/telefoon/klaar' @{ naam = $naam; nr = [int]$c.Nr; status = 'keuren' } $sessie)
+            if ([string]$c.Opmerking) { $c.Uitleg = 'Een nieuwe versie maken lukte niet. De clip is gebleven zoals hij was.' }
+            [void](Telefoon-Api $Server 'POST' '/telefoon/klaar' (Telefoon-KlaarTekst $naam ([int]$c.Nr) 'keuren' $c) $sessie)
             $log.Add('kon niet opnieuw gemaakt worden (staat weer bij Keuren): ' + $naam)
             continue
         }
@@ -634,6 +651,12 @@ function Telefoon-DoeRonde {
             if ($c.PSObject.Properties.Name -contains 'VanTelefoon') { $c.PSObject.Properties.Remove('VanTelefoon') }
             if (-not $stondEr) { $opServer++ }
             if ($alGekeurd) { [void](Telefoon-Api $Server 'POST' '/telefoon/klaar' (Telefoon-KlaarTekst $naam ([int]$c.Nr) ([string]$c.Status) $c) $sessie) }
+            elseif ([string]$c.Status -eq 'bezig' -and [string]$c.Opmerking) {
+                # De nieuwe versie na je opmerking: laat erbij zien wat je vroeg en wat er veranderd is.
+                $c.Status = 'keuren'
+                $c.Uitleg = Telefoon-Gedaan $SocialsMap $naam ([string]$c.Uitleg)
+                [void](Telefoon-Api $Server 'POST' '/telefoon/klaar' (Telefoon-KlaarTekst $naam ([int]$c.Nr) 'keuren' $c) $sessie)
+            }
             else { $c.Status = 'keuren'; foreach ($x in 'Opmerking', 'Uitleg') { if ($c.PSObject.Properties.Name -contains $x) { $c.PSObject.Properties.Remove($x) } } }
             $log.Add('naar de telefoon gestuurd: ' + $naam)
         } finally { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }

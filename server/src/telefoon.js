@@ -206,7 +206,7 @@ async function keuze(env, g, b) {
   const status = { goed: 'goed', afkeuren: 'afgekeurd', terug: 'keuren' }[k] || 'bezig';
   const d = duim === null ? (rij.duim || '') : duim;
   // Zonder opmerking erbij (alleen een duim) blijft staan wat je eerder typte. Terug naar keuren: weer leeg.
-  const o = k === 'terug' ? '' : b.opmerking === undefined ? (rij.opmerking || '') : schoneOpmerking(b.opmerking);
+  const o = k === 'terug' && rij.status !== 'keuren' ? '' : b.opmerking === undefined ? (rij.opmerking || '') : schoneOpmerking(b.opmerking);
   const uitleg = o && o === rij.opmerking ? (rij.uitleg || '') : '';
   await env.DB.prepare('UPDATE telefoon_clips SET status = ?, opdracht = ?, nr = nr + 1, duim = ?, opmerking = ?, uitleg = ?, bijgewerkt = ? WHERE user_id = ? AND naam = ?')
     .bind(status, k, d, o, uitleg, Date.now(), g.id, naam).run();

@@ -382,6 +382,72 @@ def _zonder_hoogtepunt(interesse, sp, maxf, minf, moment=None):
     return {"start": s, "eind": e, "teaser": None, "piek": None, "begin_moment": None, "keuze": "rustig"}
 
 
+def pas_aan(interesse, sp, basis, piek, voor=0, na=0, doel=0, kant="vrij", door=0, maxf=600, minf=80):
+    """Het stuk van de vorige versie aanpassen aan wat de streamer typte. Alles in stapjes van 0,1 s.
+
+    basis = (begin, eind) van de vorige versie. voor en na: zoveel erbij aan het begin en het eind (negatief = eraf).
+    doel: zo lang moet het stuk daarna zijn (0 = maakt niet uit). kant: waar de rest bij komt, "na" (het moment ging
+    nog door), "voor" (de aanleiding mist) of "vrij" (waar het meeste gebeurt). door: loopt het gesprek op het eind nog
+    door, dan mag er nog zoveel bij, tot een pauze. Geeft (begin, eind)."""
+    n = len(interesse)
+    s, e = max(0, min(n, int(basis[0]))), max(0, min(n, int(basis[1])))
+    anker = piek if piek is not None and s <= piek < e else None
+    if voor:
+        s2 = max(0, min(e - minf, s - voor))
+        s = max(0, min(e - minf, _start_bij_pauze(sp, s2, s2 - 8, s2 + 8)))
+    if na:
+        e2 = min(n, max(s + minf, e + na))
+        e = min(n, max(s + minf, _eind_bij_pauze(sp, e2, e2 - 8, e2 + 8, n)))
+    erbij = (doel - (e - s)) if doel else 0
+    if erbij > 0:
+        k_na = min(erbij, n - e)
+        k_voor = min(erbij, s)
+        if kant == "na":
+            b = k_na
+        elif kant == "voor":
+            b = erbij - k_voor
+        else:
+            # Waar gebeurt het meest? Bij gelijk spel erna: het moment ging meestal nog door.
+            som = [0.0]
+            for k in range(n):
+                som.append(som[-1] + interesse[k] + 0.3 * sp[k])
+            keus = range(max(0, erbij - k_voor), k_na + 1)
+            b = max(keus, key=lambda x: som[e + x] - som[e] + som[s] - som[s - (erbij - x)] + 0.02 * x) if len(keus) else k_na
+        b = max(0, min(b, n - e))
+        a = min(s, erbij - b)
+        b = min(n - e, erbij - a)                   # te weinig ervoor: dan de rest erna
+        if a:
+            s = max(0, _start_bij_pauze(sp, s - a, s - a - 15, s - a + 5))
+        if b:
+            e = min(n, _eind_bij_pauze(sp, e + b, e + b - 5, e + b + 20, n))
+        if door and b:
+            e2 = verhaal_na(interesse, sp, e, e, 0.25, door)
+            e = min(e2, e + door)
+    elif erbij < 0:
+        # Korter: het levendigste stuk van die lengte, met het hoogtepunt erin.
+        lang = max(minf, doel)
+        som = [0.0]
+        for k in range(n):
+            som.append(som[-1] + interesse[k] + 0.3 * sp[k])
+        lo, hi = s, max(s, e - lang)
+        if anker is not None:
+            lo, hi = max(lo, min(hi, anker + 25 - lang)), min(hi, max(lo, anker - 10))
+        hi = max(lo, hi)
+        s2 = max(range(lo, hi + 1), key=lambda x: som[min(n, x + lang)] - som[x])
+        s3 = _start_bij_pauze(sp, s2, max(s, s2 - 10), s2 + 10)
+        if anker is None or s3 <= anker:
+            s2 = s3
+        e = min(e, _eind_bij_pauze(sp, s2 + lang, s2 + lang - 10, s2 + lang + 5, n))
+        s = s2
+    if e - s > maxf:
+        if kant == "na" and na >= 0:
+            s = e - maxf                            # het eind is waar het om gaat
+            if anker is not None and s > anker - 20:
+                s = max(0, anker - 20)
+        e = min(e, s + maxf)
+    return s, e
+
+
 def _lengte(plan):
     t = plan["teaser"]
     return (t[1] - t[0] if t else 0) + plan["eind"] - plan["start"]
@@ -897,6 +963,15 @@ def main():
     ap.add_argument("--nasleep", type=float, default=NASLEEP / 10)
     ap.add_argument("--voor", type=float, default=0.0)
     ap.add_argument("--na", type=float, default=0.0)
+    # Opnieuw maken met een opmerking: het stuk van de vorige versie ("begin,eind") en wat eraan verandert (pas_aan).
+    ap.add_argument("--vorig", default="")
+    ap.add_argument("--erbij-voor", dest="erbij_voor", type=float, default=0.0)
+    ap.add_argument("--erbij-na", dest="erbij_na", type=float, default=0.0)
+    ap.add_argument("--doel", type=float, default=0.0)
+    ap.add_argument("--kant", choices=["na", "voor", "vrij"], default="vrij")
+    ap.add_argument("--door", type=float, default=0.0)
+    ap.add_argument("--piek", default="")               # "tijd,kracht" van het hoogtepunt in de vorige versie
+    ap.add_argument("--precies", action="store_true")   # doel is de lengte zonder de dode stukken die eruit gaan
     ap.add_argument("--ffmpeg", default="ffmpeg")
     a = ap.parse_args()
 
@@ -923,6 +998,45 @@ def main():
             hint = None
     plan = kies_stuk(an["interesse"], an["sp"], hint, a.sterk, int(a.maximum * PER_SEC), int(a.minimum * PER_SEC),
                      int(a.aanloop * PER_SEC), int(a.nasleep * PER_SEC), int(a.voor * PER_SEC), int(a.na * PER_SEC))
+    vorig = None
+    if a.vorig:
+        try:
+            v0, v1 = [float(v) for v in a.vorig.split(",")[:2]]
+            vorig = ((v0 - S) * PER_SEC, (v1 - S) * PER_SEC)
+        except ValueError:
+            vorig = None
+
+    def dood_in(p):
+        d = dode_stukken(an["rust"], an["interesse"], p["start"], p["eind"], p["piek"])
+        return alleen_stil_beeld(d, lambda b0, b1: beeld_beweging(a.ffmpeg, a.video, S + b0 / PER_SEC, (b1 - b0) / PER_SEC))
+
+    if vorig:
+        try:                                            # hetzelfde hoogtepunt als in de vorige versie
+            t, kr = [float(v) for v in a.piek.split(",")[:2]]
+            if 0 <= (t - S) * PER_SEC < len(an["sp"]):
+                plan = dict(plan, piek=int(round((t - S) * PER_SEC)), kracht=kr)
+        except ValueError:
+            pass
+
+        def maak(doel):
+            s, e = pas_aan(an["interesse"], an["sp"], vorig, plan["piek"], int(a.erbij_voor * PER_SEC), int(a.erbij_na * PER_SEC),
+                           int(doel * PER_SEC), a.kant, int(a.door * PER_SEC), int(a.maximum * PER_SEC))
+            p = dict(plan, start=s, eind=e)
+            pk = p["piek"]
+            if pk is None or not s <= pk < e:
+                p.update(piek=None, teaser=None, keuze="rustig")
+            elif pk - s > 50:
+                p.update(teaser=(max(0, pk - 8), min(len(an["sp"]), pk + 12)), keuze="teaser")
+            else:
+                p.update(teaser=None, keuze="direct")
+            if _lengte(p) > int(a.maximum * PER_SEC):
+                p.update(teaser=None, keuze="direct")
+            return p
+        plan = maak(a.doel)
+        if a.precies and a.doel:
+            weg = sum(b1 - b0 for b0, b1 in dood_in(plan)) / PER_SEC - (2.0 if plan["teaser"] else 0.0)
+            if abs(weg) >= 1:
+                plan = maak(max(8.0, a.doel + weg))
     woorden, extra = [], {}
     if a.ondertitels:
         try:
@@ -933,11 +1047,12 @@ def main():
                                      lees_verbeter(a.verbeter))
         except Exception as e:
             extra["ondertitel_fout"] = ("%s: %s" % (type(e).__name__, e))[:300]
-    if woorden and a.sterk:
+    if woorden and a.sterk and vorig:
+        plan = op_zinnen(plan, woorden, int(a.maximum * PER_SEC), len(an["interesse"]))
+    elif woorden and a.sterk:
         n, maxf = len(an["interesse"]), int(a.maximum * PER_SEC)
         plan = op_zinnen(verleng_gesprek(plan, woorden, an["laag"], an["hoog"], maxf, n), woorden, maxf, n)
-    dood = dode_stukken(an["rust"], an["interesse"], plan["start"], plan["eind"], plan["piek"])
-    dood = alleen_stil_beeld(dood, lambda b0, b1: beeld_beweging(a.ffmpeg, a.video, S + b0 / PER_SEC, (b1 - b0) / PER_SEC))
+    dood = dood_in(plan)
     uit = {
         "versie": 1,
         "start": round(S + plan["start"] / PER_SEC, 2),

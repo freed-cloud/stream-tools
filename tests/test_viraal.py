@@ -637,5 +637,52 @@ class LevendigeStukken(unittest.TestCase):
         self.assertEqual(viraal.levendige_stukken([0.1] * 50), [])
 
 
+class StukAanpassen(unittest.TestCase):
+    """Opnieuw maken met een opmerking: het stuk van de vorige versie langer, korter of verschoven (pas_aan)."""
+    def setUp(self):
+        # 100 s: praten van 10 tot 90 s met pauzes, het hoogtepunt op 40 s, na 60 s wordt er nog gelachen.
+        self.sp = [100 <= i < 900 and i % 40 < 34 for i in range(1000)]
+        self.interesse = [1.0 if 390 <= i < 410 or 620 <= i < 640 else (0.1 if s else 0.0) for i, s in enumerate(self.sp)]
+
+    def pas(self, **k):
+        return viraal.pas_aan(self.interesse, self.sp, (300, 550), 400, **k)
+
+    def test_niets_gevraagd_niets_veranderd(self):
+        self.assertEqual(self.pas(), (300, 550))
+
+    def test_langer_gaat_naar_waar_nog_iets_gebeurt(self):
+        s, e = self.pas(doel=370)
+        self.assertGreaterEqual(e, 640)                         # de lach op 62 s zit erin
+        self.assertGreaterEqual(e - s, 355)
+
+    def test_na_en_voor(self):
+        s, e = self.pas(doel=350, kant="na")
+        self.assertEqual(s, 300)
+        self.assertGreaterEqual(e, 640)
+        s, e = self.pas(doel=350, kant="voor")
+        self.assertEqual(e, 550)
+        self.assertLessEqual(s, 215)
+
+    def test_doorlopen_tot_het_gesprek_stopt(self):
+        self.assertGreater(self.pas(doel=350, kant="na", door=80)[1], self.pas(doel=350, kant="na")[1])
+
+    def test_seconden_eraf(self):
+        s, e = self.pas(voor=-40)
+        self.assertTrue(330 <= s <= 350 and e == 550, (s, e))
+        s, e = self.pas(na=-50)
+        self.assertTrue(s == 300 and 490 <= e <= 512, (s, e))
+
+    def test_korter_houdt_het_hoogtepunt(self):
+        s, e = self.pas(doel=150)
+        self.assertTrue(s <= 400 < e and 130 <= e - s <= 160, (s, e))
+
+    def test_niet_buiten_de_opname_en_niet_te_lang(self):
+        s, e = self.pas(doel=950, maxf=580)
+        self.assertLessEqual(e - s, 580)
+        self.assertTrue(0 <= s <= 400 < e <= 1000)
+        s, e = viraal.pas_aan(self.interesse, self.sp, (900, 1000), None, doel=300, kant="na")
+        self.assertTrue(e == 1000 and s <= 705, (s, e))         # erna is er niets meer: dan ervoor
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
