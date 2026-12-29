@@ -3829,7 +3829,9 @@ $rtT = Telefoon-Lees $script:TelefoonMap; $rtT.Aan = $true; Telefoon-Bewaar $scr
 
 "== Een melding per dag"
 $script:PhoneLog = @()
-[void](Invoke-Stilstand $rtNu); [void](Invoke-Stilstand $rtNu.AddMinutes(5))
+# 5 minuten verschil, maar wel op dezelfde dag: vlak voor middernacht is 5 minuten later al de volgende dag.
+$rtZelfde = $(if ($rtNu.AddMinutes(5).Date -eq $rtNu.Date) { $rtNu.AddMinutes(5) } else { $rtNu.AddMinutes(-5) })
+[void](Invoke-Stilstand $rtNu); [void](Invoke-Stilstand $rtZelfde)
 Check (@($script:PhoneLog).Count -eq 1 -and @($script:PhoneLog)[0] -match 'er wordt niets gepost: Er is sinds') "een melding op de telefoon: $(@($script:PhoneLog)[0])"
 [void](Invoke-Stilstand $rtNu.AddDays(1))
 Check (@($script:PhoneLog).Count -eq 2) 'de volgende dag weer een'
@@ -4086,6 +4088,7 @@ else {
     # Zonder foto en zonder clips werkt het ook (effen achtergrond), en zonder meldingen staat het plaatje in de map.
     Remove-Item -LiteralPath $vhEigen -Force; Get-ChildItem -LiteralPath $vhSoc -File | Remove-Item -Force
     Remove-Item -LiteralPath (Verhaal-StandPad $vhCfg) -Force
+    $vs = Verhaal-LeesStand $vhCfg; $vs.vooraf = '2026-12-30 21:00'; Verhaal-BewaarStand $vhCfg $vs      # het verhaal vooraf is geweest
     $r = Verhaal-Ronde -CfgMap $vhCfg -SocialsMap $vhSoc -ClipMappen @($vhAi) -Kanaal 'playingparentsnl' -Ffmpeg $vhFfmpeg -Plaats $null -Stuur { param($j, $t, $x) $false } -IsLive { [pscustomobject]@{ Live = $true; Gestart = 'x' } } -Nu ([datetime]'2026-12-30 21:10') -AppMap $vhApp
     Check ($r -match 'staat klaar in' -and @(Get-ChildItem -LiteralPath $vhKlaar -Filter 'verhaal-live-20261230-2110.jpg').Count -eq 1) "zonder foto, clips en meldingen: plaatje staat klaar in de map ($r)"
     "== Verhaal: niets mislukt stil en niets gaat dubbel online"
@@ -4110,6 +4113,32 @@ else {
     $r = Verhaal-Ronde @vhBasis -Kanaal 'x_y_z' -Plaats { param($m) 'OK|1' } -IsLive { $null } -Nu ([datetime]'2027-01-03 20:10')
     Check ($r -match 'staat op Instagram.*overgeslagen: a-kapot\.jpg\.$') "alleen een kapotte foto: toch een verhaal, met effen achtergrond ($r)"
     Remove-Item -LiteralPath (Join-Path $vhFoto 'a-kapot.jpg') -Force
+    # De clip-hulp stond uit in het uur voor de start: dat zegt Kliplab een keer, en het verdwijnt na het volgende verhaal.
+    $vhPad = Verhaal-CfgPad $vhCfg
+    (Get-Item -LiteralPath $vhPad).LastWriteTime = [datetime]'2027-01-01'; $script:vhSt = @{}
+    $r = Verhaal-Ronde @vhBasis -Kanaal 'x_y_z' -Plaats { throw 'mag niet' } -IsLive { $null } -Nu ([datetime]'2027-01-04 20:56')
+    Check ($r -match 'stream van 04-01 21:00 kwam er geen verhaal' -and $r -match 'tussen 20:00 en 20:55' -and $script:vhSt['verhaal:vooraf'] -eq $r) "clip-hulp stond uit: Kliplab zegt dat het verhaal gemist is ($r)"
+    Check ((Verhaal-LeesStand $vhCfg).vooraf -eq '2027-01-04 21:00' -and (Verhaal-Ronde @vhBasis -Kanaal 'x_y_z' -IsLive { $null } -Nu ([datetime]'2027-01-04 21:03')) -eq '') 'gemist verhaal: een keer gemeld, niet elke minuut'
+    [void](Verhaal-Ronde @vhBasis -Kanaal 'x_y_z' -Plaats { param($m) 'OK|1' } -IsLive { $null } -Nu ([datetime]'2027-01-05 20:10'))
+    Check ($script:vhSt['verhaal:vooraf'] -eq '') 'volgende verhaal lukt: melding over het gemiste verhaal weg'
+    $vc = Verhaal-Lees $vhCfg; $vs = Verhaal-LeesStand $vhCfg; $vd = [datetime]'2027-01-06'; $vEerder = [datetime]'2027-01-01'
+    Check ($null -eq (Verhaal-Gemist $vc $vs $vd.AddHours(20.5) $vEerder) -and $null -eq (Verhaal-Gemist $vc $vs $vd.AddHours(12) $vEerder)) 'tijdvak nog niet voorbij: niets gemist'
+    Check ($null -ne (Verhaal-Gemist $vc $vs $vd.AddHours(23.9) $vEerder) -and $null -eq (Verhaal-Gemist $vc $vs $vd.AddHours(24.1) $vEerder)) 'gemist: melden tot 3 uur na de start, daarna niet meer'
+    Check ($null -eq (Verhaal-Gemist $vc $vs $vd.AddHours(21.5) $vd.AddHours(21.4))) 'verhaal net pas aangezet: niets gemist'
+    $vc.Vooraf = $false; Check ($null -eq (Verhaal-Gemist $vc $vs $vd.AddHours(21.5) $vEerder)) 'verhaal vooraf staat uit: niets gemist'
+    $vc.Vooraf = $true; $vc.Dagen = @(1); Check ($null -eq (Verhaal-Gemist $vc $vs $vd.AddHours(21.5) $vEerder)) 'geen streamdag: niets gemist'
+    # Start na middernacht: het tijdvak ligt dan op de dag ervoor.
+    $vc.Dagen = @(0, 1, 2, 3, 4, 5, 6); $vc.Starttijd = '23:30'
+    Check ((Verhaal-Gemist $vc $vs $vd.AddHours(24.5) $vEerder) -eq $vd.AddHours(23.5)) 'start om 23:30: ook na middernacht nog gemeld'
+    # Zonder ffmpeg of met een onleesbare starttijd kan er geen verhaal komen: zichtbaar in Kliplab, niet elke minuut in het logboek.
+    $vhZonder = $vhBasis.Clone(); $vhZonder.Ffmpeg = ''
+    Check ((Verhaal-Ronde @vhZonder -Kanaal 'x_y_z' -IsLive { $null } -Nu ([datetime]'2027-01-06 12:00')) -eq '' -and $script:vhSt['verhaal:basis'] -match 'ffmpeg ontbreekt') 'ffmpeg ontbreekt: Kliplab zegt het'
+    [void](Vh-Cfg $true 'negen'); [void](Verhaal-Ronde @vhBasis -Kanaal 'x_y_z' -IsLive { $null } -Nu ([datetime]'2027-01-06 12:00'))
+    Check ($script:vhSt['verhaal:basis'] -match 'starttijd klopt niet') 'starttijd niet te lezen: Kliplab zegt het'
+    [void](Vh-Cfg $true); [void](Verhaal-Ronde @vhBasis -Kanaal 'x_y_z' -IsLive { $null } -Nu ([datetime]'2027-01-06 12:00'))
+    Check ($script:vhSt['verhaal:basis'] -eq '') 'weer in orde: melding weg'
+    Remove-Item -LiteralPath (Verhaal-StandPad $vhCfg) -Force
+    $vs = Verhaal-LeesStand $vhCfg; $vs.vooraf = '2027-01-04 21:00'; Verhaal-BewaarStand $vhCfg $vs      # het verhaal vooraf is geweest
     # Kan Kliplab niet zien of je live bent, dan zegt hij dat na een half uur, en het verdwijnt als Twitch weer antwoordt.
     $script:vhSt = @{}; $vnu = [datetime]'2027-01-04 21:00'
     for ($i = 0; $i -lt 14; $i++) { [void](Verhaal-Ronde @vhBasis -Kanaal 'x_y_z' -IsLive { $null } -Nu $vnu.AddMinutes(2 * $i)) }

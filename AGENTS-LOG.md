@@ -555,3 +555,13 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 - Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel).
 - Nagekeken: #96 botst met #84 (`kliplab.yml` en `RELEASE.md`). #89 en #92 botsen met main.
 - Volgende beurt: een agent (IT-scout Venlo is het langst geleden), daarna Kliplab, daarna welkom-terug (27 december).
+
+## 2026-12-29 (run 15:09)
+
+- Project: Kliplab, nieuwe branch `claude/verbeter-20261229-15` (#84 is vandaag samengevoegd).
+- Gevonden: kwam de clip-hulp tussen een uur en 5 minuten voor de start niet aan het verhaal toe (pc uit, slaapstand, of te lang bezig met clips), dan kwam er geen verhaal en stond dat nergens. Ontbrak ffmpeg of was de starttijd niet te lezen, dan stond dat elke minuut in het logboek en niet in Kliplab.
+- Veranderd: beide staan nu op Overzicht en gaan een keer naar de telefoon. Zette je het verhaal pas na het tijdvak aan, dan komt er geen melding. Met nieuwe tests.
+- Main was op 28 december om 23:55 rood door een test die vlak voor middernacht mislukt (5 minuten later was het al de volgende dag). Kliplab zelf was niet stuk. De test is hersteld.
+- Agent: IT-scout Venlo was aan de beurt, niets aangepast. Hij heeft sinds het voorstel van 27 december niet gedraaid (volgende run: zaterdag 2 januari), dus er is niets nieuws. Alle eerdere voorstellen wachten nog op Freddy.
+- Kon niet: PowerShell ophalen in de cloud (geen toegang), dus alleen getest via de GitHub-tests. De mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel).
+- Volgende beurt: welkom-terug (27 december), daarna Kliplab, daarna een agent.

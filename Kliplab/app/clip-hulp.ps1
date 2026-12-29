@@ -411,7 +411,7 @@ function Volg-Telefoon {
 function Volg-Verhaal {
     $cfgMap = Join-Path $env:APPDATA 'Kliplab'
     $storing = { param([string]$sleutel, [string]$tekst) if ($tekst) { Storing-Zet $hulpData $sleutel $tekst } else { Storing-Weg $hulpData $sleutel } }
-    if (-not (Verhaal-Lees $cfgMap).Aan) { & $storing 'verhaal:vooraf' ''; & $storing 'verhaal:live' ''; return }
+    if (-not (Verhaal-Lees $cfgMap).Aan) { foreach ($k in 'vooraf', 'live', 'basis') { & $storing ('verhaal:' + $k) '' }; return }
     $topic = ''
     try { $topic = [string]((Get-Content -LiteralPath (Join-Path (Kliplab-Gegevensmap 'Posten' 'ClipPoster') 'config.json') -Raw -Encoding UTF8 | ConvertFrom-Json).NtfyTopic) } catch { }
     $poster = Join-Path $PSScriptRoot 'ClipPoster.ps1'

@@ -130,7 +130,7 @@ Nagekeken op de pc (21 december, alleen gelezen): 237 staande clips in `Clips vo
 - [x] Verhaal vooraf kon dubbel online komen (clip-hulp start opnieuw tijdens het plaatsen, of Instagram geeft geen antwoord). Nu niet meer.
 - [x] Lukt een verhaal niet, of kan Kliplab niet zien of je live bent, dan staat de reden op Overzicht en een keer op de telefoon.
 - [x] Een eigen foto die niet te lezen is werd steeds opnieuw gekozen. Nu neemt Kliplab de volgende.
-- [ ] Stond de clip-hulp uit tussen een uur en 5 minuten voor de start, dan komt er geen verhaal en zegt Kliplab dat niet.
+- [x] Stond de clip-hulp uit tussen een uur en 5 minuten voor de start (of was hij te lang bezig met clips), dan kwam er geen verhaal en zei Kliplab dat niet. Nu staat het op Overzicht en een keer op de telefoon. Ook een ontbrekende ffmpeg of een starttijd die niet te lezen is staat daar nu, en niet meer elke minuut in het logboek.
 - [ ] Nakijken op de pc: het venster Verhaal op Instagram is niet bekeken (de tests openen het niet). Staan de vinkjes, het tijdvak en de knoppen goed, ook met grotere letters in Windows?
 - [ ] Nakijken met het echte account: plaatsen als verhaal is alleen nagebootst getest. Instagram laat het alleen toe bij een zakelijk account. Welk soort account heeft playingparentsnl?
 - [ ] Nakijken: komt het plaatje als bijlage aan in de ntfy-app op de telefoon, en is delen naar Instagram vandaar makkelijk genoeg?
