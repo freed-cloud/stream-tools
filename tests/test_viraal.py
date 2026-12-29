@@ -513,7 +513,7 @@ class EchtGeluid(unittest.TestCase):
 
 class SpraakModel(unittest.TestCase):
     def test_groot_model_is_de_standaard(self):
-        self.assertEqual(viraal.GROOT_MODEL, "large-v3-turbo")
+        self.assertEqual(viraal.GROOT_MODEL, "large-v3")
 
     def test_lukt_het_grote_model_niet_dan_het_kleine(self):
         gevraagd = []
@@ -538,12 +538,79 @@ class SpraakModel(unittest.TestCase):
         self.assertEqual(viraal.schrijf_uit_veilig("x.wav", "large-v3-turbo", "nl", "", nep), ([], "large-v3-turbo"))
         self.assertEqual(gevraagd, ["large-v3-turbo"])
 
+    def test_eerst_de_turbo_en_dan_pas_het_kleine(self):
+        gevraagd = []
+
+        def nep(x, model, taal, prompt):
+            gevraagd.append(model)
+            if model == "large-v3":
+                raise MemoryError("te weinig geheugen")
+            return []
+
+        self.assertEqual(viraal.schrijf_uit_veilig("x.wav", "large-v3", "nl", "", nep)[1], "large-v3-turbo")
+        self.assertEqual(gevraagd, ["large-v3", "large-v3-turbo"])
+
     def test_het_kleine_model_mislukt_ook(self):
         def nep(x, model, taal, prompt):
             raise RuntimeError("stuk")
 
         with self.assertRaises(RuntimeError):
             viraal.schrijf_uit_veilig("x.wav", "small", "nl", "", nep)
+
+
+def zin(tekst, p=0.9, t0=0.0):
+    return [{"w": w, "s": t0 + i * 0.3, "e": t0 + i * 0.3 + 0.2, "p": p} for i, w in enumerate(tekst.split())]
+
+
+class NamenInOndertitels(unittest.TestCase):
+    def verbeter(self, woorden, namen=(), verbeter=""):
+        if isinstance(woorden, str):
+            woorden = zin(woorden)
+        return " ".join(w["w"] for w in viraal.verbeter_namen(woorden, list(namen), viraal.lees_verbeter(verbeter)))
+
+    def test_naam_die_hetzelfde_klinkt(self):
+        self.assertEqual(self.verbeter("Kom, Tadik! Waar is Annah?", ["Tadek", "Anne"]), "Kom, Tadek! Waar is Anne?")
+
+    def test_schrijfwijze_van_de_lijst(self):
+        self.assertEqual(self.verbeter("Wij zijn PlayingParentsNL.", ["playingparentsnl"]), "Wij zijn playingparentsnl.")
+
+    def test_gewone_woorden_blijven(self):
+        self.assertEqual(self.verbeter("Dadelijk komt de boter en tarwe.", ["Tadek", "Bater", "Tarwo"]),
+                         "Dadelijk komt de boter en tarwe.")
+        self.assertEqual(self.verbeter("Boten varen weg.", ["Botan"]), "Boten varen weg.")
+        self.assertEqual(self.verbeter(zin("Boten varen weg.", 0.3), ["Botan"]), "Botan varen weg.")
+
+    def test_andere_naam_blijft(self):
+        self.assertEqual(self.verbeter("Daar is Tarek.", ["Tadek"]), "Daar is Tarek.")
+
+    def test_fout_is_goed(self):
+        self.assertEqual(self.verbeter("Hoi tarek, waar is nick zo?", [], "Tarek=Tadek;nick zo=Nixo; =x;y="),
+                         "Hoi Tadek, waar is Nixo?")
+        w = viraal.verbeter_namen(zin("is nick zo daar"), [], viraal.lees_verbeter("nick zo=Nixo"))
+        self.assertEqual((w[1]["s"], w[1]["e"], len(w)), (0.3, 0.8, 3))
+
+    def test_zonder_lijst_verandert_er_niets(self):
+        self.assertEqual(self.verbeter("Hoi Tarek. ... Ja!"), "Hoi Tarek. ... Ja!")
+
+
+class ZekereZinnen(unittest.TestCase):
+    def test_slecht_verstane_zin_gaat_eruit(self):
+        w = zin("Kijk uit daar!", 0.9) + zin("Ook wel hoe maar.", 0.3, 5) + zin("Rennen!", 0.8, 9)
+        uit, weg = viraal.zekere_zinnen(w)
+        self.assertEqual((" ".join(x["w"] for x in uit), weg), ("Kijk uit daar! Rennen!", 1))
+
+    def test_een_onzeker_klein_woord_is_geen_reden(self):
+        w = zin("Ik ga gewoon rennen.")
+        w[0]["p"] = 0.2
+        self.assertEqual(viraal.zekere_zinnen(w)[1], 0)
+
+    def test_zonder_zekerheid_blijft_alles(self):
+        self.assertEqual(viraal.zekere_zinnen([{"w": "Hoi.", "s": 0, "e": 1}])[1], 0)
+        self.assertEqual(viraal.zekere_zinnen([]), ([], 0))
+
+    def test_los_streepje_gaat_weg(self):
+        uit, weg = viraal.zekere_zinnen(zin("- Wat doen we daar?"))
+        self.assertEqual((uit[0]["w"], weg), ("Wat", 0))
 
 
 class WensenVanDeStreamer(unittest.TestCase):

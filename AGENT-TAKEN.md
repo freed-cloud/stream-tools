@@ -30,6 +30,9 @@ Nagekeken op de pc (21 december, alleen gelezen): 237 staande clips in `Clips vo
 
 ## 2. Betrouwbaarheid
 
+- [x] 1.30.0 (#88) nagelopen: geen toestemming voor de Instagram-weergaven stond alleen in het logboek, terwijl "Eerst testen op Instagram" en de TikTok-kaart daarop draaien. Staat nu op Overzicht, bij Controle van de wachtrij, op de TikTok-kaart en een keer op de telefoon, tot het meten lukt.
+- [x] Een clip die in de TikTok-inbox bleef liggen verdween voorgoed uit de lijst. Na een week staat hij er weer, met uitleg. TikTok-inbox "vol" wordt voor het versturen opnieuw nagekeken.
+- [ ] Nakijken met een echte koppeling: geeft TikTok na het afmaken echt `PUBLISH_COMPLETE` terug? Hier alleen nagebootst. En vraagt de Instagram-koppeling via de Kliplab-server om `instagram_manage_insights`? Dat staat in de configuratie bij Meta, niet in de code.
 - [x] Clips met label Zwak: Kliplab zegt nu waarom (geen lach, gil of harde roep gehoord, veel menu, laag cijfer van Claude, of start en hoogtepunt niet sterk genoeg). Het tabblad Viraal zei ten onrechte dat ze allemaal onder het minimum van 30 zaten.
 - [x] Freddy wil dat gesprekken diep beoordeeld worden: eigen cijfer (0 tot 10) met conclusie per clip, en een conclusie uit de Instagram-cijfers die de score bijstuurt.
 - [ ] Gesprek-cijfer ijken met echte uitgeschreven clips. De regels zonder Claude zijn nog maar op een echte clip nagekeken.
@@ -98,9 +101,19 @@ Nagekeken op de pc (21 december, alleen gelezen): 237 staande clips in `Clips vo
 - [ ] Nakijken met een echt Instagram-account: het nakijken van een vorige poging is alleen getest met een nep-server.
 - [x] Eerst testen op Instagram (1.28.0): een lege cijferlijst van Instagram telde als 0 weergaven, en na het koppelen van een ander account werd elke geteste clip voorgoed afgekeurd ("de Reel staat niet meer op Instagram"). Nu wacht Kliplab, zegt wat er is, en gaat de clip na 7 dagen gewoon door.
 - [x] Twee clips van hetzelfde moment: haalde de ene de test op Instagram niet, dan telde hij niet meer mee en ging de andere alsnog online, naast de eerste. Nu houdt een clip die op Instagram staat het moment bezet.
-- [ ] Freddy: Kliplab 1.28.0 is op 27 december om 20:25 uitgebracht zonder pull request 83. De eerste uitslagen komen op zijn vroegst op 30 december. Voeg #83 voor die tijd samen en breng een nieuwe versie uit.
+- [ ] Freddy: #83 is op 28 december samengevoegd, maar zit nog niet in een uitgebrachte versie (1.28.0 is van 27 december). De eerste uitslagen komen op zijn vroegst op 30 december. Breng voor die tijd een nieuwe versie uit.
 - [ ] Freddy: keur je een clip goed die de test op Instagram al niet haalde, dan gaat hij toch niet vanzelf naar YouTube (met de hand kan wel). Zo laten, of telt jouw goedkeuring dan zwaarder?
 - [ ] Nakijken na de eerste week testen: oude Reels tellen mee met al hun weergaven, nieuwe met die van 3 dagen. De lat kan in het begin dus te hoog liggen, en dan gaat er weinig naar YouTube. Schuift vanzelf bij na 20 nieuwe Reels.
+- [x] Een kapotte clip (OBS of de pc viel uit) stopte het maken van alle clips voorgoed: na 3 mislukte pogingen pauzeerde Kliplab tot je zelf `staand-mislukt.txt` weggooide. Dat stond alleen in het logboek. Nu gaat de rest door, en een echte storing (3 verschillende clips) wordt elk uur opnieuw geprobeerd.
+- [x] Mislukte het geluid halen, momenten zoeken of knippen bij een opname, dan probeerde de clip-hulp het pas na een herstart opnieuw. Nu na 10 minuten, een uur en daarna elke 6 uur.
+- [x] Waar het op vastloopt staat nu op Overzicht, bij Controle van de wachtrij en een keer op de telefoon (`Hulp\storingen.json`, zie `storingen.ps1`).
+- [ ] Freddy: staat er op de pc nu een `staand-mislukt.txt` met 3 erin (Video's\Kliplab, map Hulp)? Dan maakt Kliplab op dit moment geen clips. Vanuit de cloud niet na te kijken.
+- [x] Mislukt *Opnieuw maken* van een clip, dan staat de reden bij de clip in Kliplab en op de telefoon. Ging het wisselen mis, dan verdween de clip uit de wachtrij; nu komt de oude versie terug (29 december).
+- [ ] Freddy: `wrangler deploy` in de map `server` na het samenvoegen, anders staat die reden alleen in Kliplab en niet op de telefoon.
+- [x] Vanzelf bijwerken (1.31.0): stond het Kliplab-venster of OBS dagen open, dan kwam er nooit een nieuwe versie en stond dat alleen in het logboek. Na een dag staat de reden nu op Overzicht en een keer op de telefoon.
+- [ ] Nakijken op de pc: vanzelf bijwerken is alleen nagespeeld, niet met een echte installatie op de pc van Freddy.
+- [ ] Freddy: de pc draaide op 28 december om 11:08 nog 1.25.0 (staat in `info.json` van de clips van 27 december). Vanzelf bijwerken zit er pas vanaf 1.31.0 in, dus de eerste keer moet met de hand. 1.31.0 en 1.35.0 stonden op 28 december om 23:30 nog niet bij de releases, 1.30.0 was de nieuwste.
+- [ ] In een clip van 27 december (moment 02) staat de webcam half in beeld en niet in een eigen vak: het kader is roze, en 1.25.0 zoekt alleen oranje. 1.35.0 moet dit oplossen. Nakijken met een echte clip.
 
 ## 3. Afwerking
 
@@ -116,3 +129,19 @@ Nagekeken op de pc (21 december, alleen gelezen): 237 staande clips in `Clips vo
 - [x] Na #77 (kijken naar de webcam, drie opmaken) klopten README, het plaatje "Zo ziet een Kliplab-clip eruit" en de releasetekst van 1.26.0 niet meer. In SECURITY.md staat nu dat het zoeken naar gezichten op de pc gebeurt.
 - [ ] Bij Filmisch met opmaak "heel streambeeld" komen er geen zwarte balken (die zouden de webcam afdekken). Freddy: op de eerste echte clips kijken of dat er goed uitziet.
 - [ ] De drie opmaken en de webcam-momenten zijn alleen met testbeelden nagekeken, niet met een echte clip van Freddy en Anne.
+
+## 4. Verhaal op Instagram (1.29.0)
+
+- [x] Een uur voor de starttijd een verhaal vanzelf op Instagram (zonder link, dat laat Instagram een app niet toe), bij live gaan een tweede verhaal als plaatje naar de telefoon om zelf te delen met de linksticker. Eigen foto's en clipbeelden om en om. Aanzetten bij Instellingen > Koppelingen > Verhaal op Instagram.
+- [x] Verhaal vooraf kon dubbel online komen (clip-hulp start opnieuw tijdens het plaatsen, of Instagram geeft geen antwoord). Nu niet meer.
+- [x] Lukt een verhaal niet, of kan Kliplab niet zien of je live bent, dan staat de reden op Overzicht en een keer op de telefoon.
+- [x] Een eigen foto die niet te lezen is werd steeds opnieuw gekozen. Nu neemt Kliplab de volgende.
+- [ ] Stond de clip-hulp uit tussen een uur en 5 minuten voor de start, dan komt er geen verhaal en zegt Kliplab dat niet.
+- [ ] Nakijken op de pc: het venster Verhaal op Instagram is niet bekeken (de tests openen het niet). Staan de vinkjes, het tijdvak en de knoppen goed, ook met grotere letters in Windows?
+- [ ] Nakijken met het echte account: plaatsen als verhaal is alleen nagebootst getest. Instagram laat het alleen toe bij een zakelijk account. Welk soort account heeft playingparentsnl?
+- [ ] Nakijken: komt het plaatje als bijlage aan in de ntfy-app op de telefoon, en is delen naar Instagram vandaar makkelijk genoeg?
+- [ ] Beter: het live-verhaal in de Kliplab-app op de telefoon tonen met een knop Delen (dan hoeft ntfy niet). Vraagt een wijziging aan de server.
+- [ ] De starttijd staat los van de Twitch-planning. Kan Kliplab die bij Twitch ophalen (vraagt een nieuw adres op de server)?
+- [ ] Het verhaal vooraf gaat ook online op een avond dat er niet gestreamd wordt. Freddy: dagen kiezen in het venster, of een knop "vanavond niet"?
+- [ ] Alleen het hoofdkanaal. Extra kanalen hebben een eigen Instagram-koppeling maar krijgen nog geen verhaal.
+- [ ] Het plaatje heeft een vaste stijl. De thema's per kanaal en de feestdagen (events) gebruikt het nog niet.

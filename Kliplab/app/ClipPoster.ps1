@@ -23,13 +23,15 @@
 # Alleen kijken wat er gepost zou worden:              ClipPoster.ps1 -Auto -Proef
 # Voor een extra kanaal:                              ClipPoster.ps1 -Auto -Kanaal <naam>
 # Alleen kijken of het posten stilstaat (clip-hulp):  ClipPoster.ps1 -Bewaak
+# Weergaven bijwerken en de TikTok-inbox nakijken:   ClipPoster.ps1 -Cijfers
+# Een filmpje als verhaal op Instagram zetten:        ClipPoster.ps1 -Verhaal <bestand.mp4>
 
-param([switch]$Auto, [switch]$Bewaak, [switch]$Proef, [switch]$GeenVenster, [switch]$AlsModule, [string]$Kanaal = '')
+param([switch]$Auto, [switch]$Bewaak, [switch]$Cijfers, [switch]$Proef, [switch]$GeenVenster, [switch]$AlsModule, [string]$Kanaal = '', [string]$Verhaal = '')
 
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 } catch { }
-$script:HasGui = -not ($Auto -or $Bewaak -or $GeenVenster)
+$script:HasGui = -not ($Auto -or $Bewaak -or $Cijfers -or $GeenVenster -or $Verhaal)
 # Los geopend (Kliplab.exe /poster of een oude snelkoppeling): het gewone Kliplab-venster openen, daar zit posten in.
 # Het oude losse venster is er alleen nog als Kliplab.exe ontbreekt en voor de tests.
 if ($script:HasGui -and -not $AlsModule -and -not $env:CLIPPOSTER_SCREENSHOT -and -not $env:CLIPPOSTER_TESTROOT) {
@@ -131,6 +133,8 @@ if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'kluis.ps1')) { . (Join-Path
 . (Join-Path $PSScriptRoot 'twitch-clips.ps1')
 # Clips keuren op je telefoon: welke clips zijn goedgekeurd of afgekeurd (telefoon.json in de Kliplab-gegevensmap).
 . (Join-Path $PSScriptRoot 'telefoon.ps1')   # laadt ook prive-controle.ps1 (je privélijst)
+. (Join-Path $PSScriptRoot 'verhaal.ps1')    # verhaal op Instagram als je gaat streamen
+. (Join-Path $PSScriptRoot 'tiktok-beste.ps1')   # de best bekeken clips met een klik naar TikTok
 $script:TelefoonMap = $(if ($env:CLIPPOSTER_TESTROOT) { Join-Path (Join-Path $env:CLIPPOSTER_TESTROOT 'AppData') 'Kliplab' } else { Join-Path $env:APPDATA 'Kliplab' })
 
 function Write-Log([string]$t) {
@@ -828,7 +832,7 @@ function Get-AiTitleIndex {
 function New-Clip {
     return [pscustomobject]@{
         Key = ''; Game = ''; Title = ''; Text = ''; Mp4 = ''; Txt = ''; Bron = ''; Nr = 0
-        Probleem = ''; MuziekNodig = $false; Gepost = $false; TikTok = $false; YouTubeId = ''; Instagram = $false
+        Probleem = ''; MuziekNodig = $false; Gepost = $false; TikTok = $false; TikTokInbox = $false; YouTubeId = ''; Instagram = $false
         Score = -1; Label = ''; Soort = ''; Hook = ''; Zwak = $false; ZwakReden = ''; Conclusie = ''
         # Eerst zelf nakijken (Nakijken = de reden), en of dat door je privélijst komt: 'gevonden' of 'onbekend' (zie prive-controle.ps1).
         Nakijken = ''; Prive = ''
@@ -998,6 +1002,7 @@ function Get-AllClips {
         $c.Gepost = [bool]([string]$s.youtube)
         if ([int]$s.fouten -ge 3 -and -not $c.Probleem -and -not $c.Gepost) { $c.Probleem = 'upload 3 keer mislukt' }
         $c.TikTok = [bool]$s.tiktok
+        $c.TikTokInbox = Test-InTikTokInbox $s   # al gestuurd, nog af te maken in de TikTok-app
         $c.Instagram = [bool]([string]$s.instagram)
         if ($c.Title.Length -gt 100) { $c.Title = $c.Title.Substring(0, 100).Trim() }
         # Viraal-score: zwakke clips gaan niet vanzelf online (wel met de hand).
@@ -1245,23 +1250,24 @@ function Update-TestUitslagen([datetime]$nu = (Get-Date)) {
     Reload-State
     $open = @($script:Done.Keys | Where-Object { $s = $script:Done[$_]; [string]$s.instagram -match '^\d+$' -and $null -eq $s.testViews -and -not $s.testLeeg -and (Get-ReelUren $s $nu) -ge $TestUren } |
         Sort-Object @{ Expression = { [int][bool][string]$script:Done[$_].youtube } }, @{ Expression = { Get-ReelUren $script:Done[$_] $nu } } | Select-Object -First $TestVergelijk)
-    $uit = @{}; $leeg = @(); $mis = 0
+    $uit = @{}; $leeg = @(); $mis = 0; $gelukt = $false
     foreach ($k in $open) {
         $id = [string]$script:Done[$k].instagram
         try {
-            $cijfers = Get-InstaReelCijfers $token $basis $id; $mis = 0
+            $cijfers = Get-InstaReelCijfers $token $basis $id; $mis = 0; $gelukt = $true; Set-InstaMeetFout ''
             if (-not $cijfers.Leeg) { $uit[$k] = [int]$cijfers.Views; continue }
             # Instagram heeft (nog) geen cijfers: dat is iets anders dan 0 weergaven. Later opnieuw, na 7 dagen niet meer.
             Write-Log ('Test op Instagram: nog geen cijfers voor ' + $k + '.')
             if ((Get-ReelUren $script:Done[$k] $nu) -gt 24 * $TestMaxDagen) { $leeg += $k }
         }
         catch {
-            $f = [string]$_.ErrorDetails.Message + ' ' + $_.Exception.Message
+            $f = Get-WebFout $_
             $weg = ($f -match 'does not exist')
             if ($weg -and (Test-ReelWeg $token $basis $id)) { $uit[$k] = -1; $mis = 0; continue }
             $mis++
             $uitleg = $(if ($weg) { ('lukte niet: Instagram kent de Reel van {0} niet bij dit account. Heb je een ander Instagram-account gekoppeld, of mist Kliplab toestemming? Koppel Instagram dan opnieuw (Instellingen > Koppelingen).' -f $k) } else { Get-InstaUitleg $f })
             Write-Log ('Test op Instagram: cijfers ophalen ' + $uitleg)
+            if ($uitleg -like 'nog geen toestemming*' -and -not $gelukt) { Set-InstaMeetFout 'toestemming' }
             if ($mis -ge 3 -or $uitleg -like 'nog geen toestemming*') { break }
         }
     }
@@ -1453,6 +1459,9 @@ function Get-Checks($all) {
     if (-not (Test-Path -LiteralPath $SocialsDir)) { $msgs.Add(('De map met clips bestaat niet: {0}. Kliplab ziet daardoor geen clips. Kies de goede map bij Instellingen > Mappen en programma''s.' -f $SocialsDir)) }
     # Een oudere Kliplab kan verklaren waarom een clip niet doet wat je verwacht (gezet door Stream-app.ps1).
     if ([string]$script:UpdateRegel) { $msgs.Add([string]$script:UpdateRegel) }
+    # Waar de clip-hulp op vastloopt (ook gezet door Stream-app.ps1, zie storingen.ps1).
+    foreach ($r in @($script:StoringRegels | Where-Object { $_ })) { $msgs.Add([string]$r) }
+    $im = Get-InstaMeetTekst; if ($im -and -not $msgs.Contains($im)) { $msgs.Add($im) }
     $stil = Get-Stilstand $all @(Get-Queue $all)
     if ($stil -and $stil.Soort -notin 'keuren', 'nakijken') { $msgs.Add($stil.Tekst) }
     $kw = Get-KeurWacht $all
@@ -1731,7 +1740,8 @@ $TikTokRedirect = 'http://127.0.0.1:53682/tiktok/'
 $InstaRedirect  = 'https://freddydenhaan.com/clip-poster/terug/instagram.html'
 $MetaVersie   = 'v23.0'
 $TikTokScopes = 'user.info.basic,video.publish'
-$InstaScopes  = 'instagram_basic,instagram_content_publish,pages_show_list,pages_read_engagement,business_management'
+# instagram_manage_insights: weergaven van je Reels (eerst testen, en de beste clips voor TikTok).
+$InstaScopes  = 'instagram_basic,instagram_content_publish,instagram_manage_insights,pages_show_list,pages_read_engagement,business_management'
 $TikTokPrivacyNaam = [ordered]@{
     'PUBLIC_TO_EVERYONE'    = 'Iedereen'
     'MUTUAL_FOLLOW_FRIENDS' = 'Vrienden (volgers die jij ook volgt)'
@@ -1743,6 +1753,15 @@ $TikTokPrivacyNaam = [ordered]@{
 function Repair-Utf8([string]$t) {
     if ($t -and ($t.IndexOf([char]0x00C3) -ge 0 -or $t.IndexOf([char]0x00F0) -ge 0)) { return [Text.Encoding]::UTF8.GetString([Text.Encoding]::GetEncoding(28591).GetBytes($t)) }
     return $t
+}
+# Het hele antwoord bij een fout, plus de melding zelf. Windows PowerShell 5.1 laat ErrorDetails vaak leeg: dan zelf
+# uitlezen, anders zie je alleen "(400) Ongeldige opdracht" en niet dat er bijvoorbeeld toestemming ontbreekt.
+function Get-WebFout($err) {
+    $m = ''; try { $m = [string]$err.ErrorDetails.Message } catch { }
+    if (-not $m) {
+        try { $rs = $err.Exception.Response.GetResponseStream(); if ($rs.CanSeek) { $rs.Position = 0 }; $m = (New-Object IO.StreamReader($rs)).ReadToEnd() } catch { }
+    }
+    return ($m + ' ' + $err.Exception.Message).Trim()
 }
 # Foutmelding uit een API-antwoord halen (TikTok: error.code/message, Meta: error.message).
 function Get-ApiFout($err) {
@@ -1888,7 +1907,8 @@ function Connect-TikTok([string]$clientKey, [string]$clientSecret) {
     if ($centraal) {
         $cfg = Get-CentraleConfig
         $clientKey = [string]$cfg.tiktok_client_key
-        $scopes = 'user.info.basic,video.upload' + $(if ($cfg.tiktok_direct_post) { ',video.publish' } else { '' })
+        # Ook video.publish: nodig om je accountnaam op te vragen, en dan hoef je na de Direct Post-audit niet opnieuw te koppelen.
+        $scopes = 'user.info.basic,video.upload,video.publish'
     }
     elseif (-not $clientKey -or -not $clientSecret) { throw 'Vul de Client key en Client secret van je TikTok-app in.' }
     $verifier = New-TikTokVerifier
@@ -2155,6 +2175,7 @@ function Connect-Instagram([string]$appId, [string]$appSecret) {
         Auto = $(if ($oud -and ($oud.PSObject.Properties.Name -contains 'Auto')) { [bool]$oud.Auto } else { $true })
     }
     Save-Koppeling $InstaFile $k
+    Reset-InstaMeting
     Write-Log ('Instagram gekoppeld: @' + $k.IgNaam)
     return $k
 }
@@ -2199,6 +2220,7 @@ function Connect-InstagramCentraal {
         Auto = $(if ($oud -and ($oud.PSObject.Properties.Name -contains 'Auto')) { [bool]$oud.Auto } else { $true })
     }
     Save-Koppeling $InstaFile $k
+    Reset-InstaMeting
     Write-Log ('Instagram gekoppeld (Unified login): @' + $k.IgNaam)
     return $k
 }
@@ -2238,8 +2260,11 @@ function Get-InstaBasis($k) { if ($k -and [string]$k.Soort -eq 'instagram') { re
 # volgers). Wil Instagram dat niet, dan een gewone Reel. Bij een proefreel staat er |proef achter het antwoord.
 # Vlak voor het publiceren komt het nummer van de container in $bezig. Valt de pc dan uit, dan kijkt Kliplab de volgende
 # keer eerst of de Reel er al staat. Complete-Insta haalt het bestand weg als de Reel er staat.
+# Instagram verwerkt de video al tijdens het uploaden en geeft het na ongeveer 32 seconden op (ProcessingFailedError). Een
+# clip van een minuut in 1080p haalt dat niet, ook niet bij een nieuwe poging; dezelfde clip in 720p wel (gemeten 29-12-2026).
+# Daarom: twee keer de gewone clip, en dan met $ffmpeg een kleinere versie. Dan staat er |klein achter het antwoord.
 $InstaJob = {
-    param($token, $igId, $path, $caption, [bool]$feed, $versie, $basis, [int]$tel = 5, [string]$bezig = '', [bool]$proef = $false)   # $tel = seconden tussen twee controles
+    param($token, $igId, $path, $caption, [bool]$feed, $versie, $basis, [int]$tel = 5, [string]$bezig = '', [bool]$proef = $false, [string]$ffmpeg = '')   # $tel = seconden tussen twee controles
     $ProgressPreference = 'SilentlyContinue'
     try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 } catch { }
     Add-Type -AssemblyName System.Net.Http
@@ -2266,7 +2291,7 @@ $InstaJob = {
         return "OK|$nummer|$link"
     }
     $g = $(if ($basis) { $basis } else { 'https://graph.facebook.com' }) + '/' + $versie
-    $hc = $null; $fs = $null
+    $hc = $null; $fs = $null; $klein = ''
     try {
         # Ging de vorige poging mis tijdens het publiceren? Eerst kijken of de Reel er toch staat.
         $v = $null; $vTijd = [DateTime]::MinValue
@@ -2294,41 +2319,61 @@ $InstaJob = {
             } catch { throw ('kon niet nakijken of deze clip al op Instagram staat: ' + (Fout $_)) }
             Remove-Item -LiteralPath $bezig -Force -ErrorAction SilentlyContinue   # staat er zeker niet op: gewoon opnieuw
         }
-        $c = $null
-        if ($proef) {
-            # Meta: trial_params met graduation_strategy MANUAL of SS_PERFORMANCE; share_to_feed hoort daar niet bij.
-            try {
+        $video = $path
+        for ($beurt = 1; ; $beurt++) {
+            $c = $null
+            if ($proef) {
+                # Meta: trial_params met graduation_strategy MANUAL of SS_PERFORMANCE; share_to_feed hoort daar niet bij.
+                try {
+                    $c = Invoke-RestMethod -TimeoutSec 60 -Method Post -Uri ($g + '/' + $igId + '/media') -ContentType 'application/x-www-form-urlencoded; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes(
+                        ('media_type=REELS&upload_type=resumable&trial_params={0}&caption={1}&access_token={2}' -f [Uri]::EscapeDataString('{"graduation_strategy":"SS_PERFORMANCE"}'), [Uri]::EscapeDataString($caption), [Uri]::EscapeDataString($token))))
+                } catch { $c = $null; $proef = $false }
+            }
+            if (-not $c) { try {
                 $c = Invoke-RestMethod -TimeoutSec 60 -Method Post -Uri ($g + '/' + $igId + '/media') -ContentType 'application/x-www-form-urlencoded; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes(
-                    ('media_type=REELS&upload_type=resumable&trial_params={0}&caption={1}&access_token={2}' -f [Uri]::EscapeDataString('{"graduation_strategy":"SS_PERFORMANCE"}'), [Uri]::EscapeDataString($caption), [Uri]::EscapeDataString($token))))
-            } catch { $c = $null; $proef = $false }
+                    ('media_type=REELS&upload_type=resumable&share_to_feed={0}&caption={1}&access_token={2}' -f $(if ($feed) { 'true' } else { 'false' }), [Uri]::EscapeDataString($caption), [Uri]::EscapeDataString($token))))
+            } catch { throw ('container maken: ' + (Fout $_)) } }
+            $id = [string]$c.id
+            $uri = if ($c.uri) { [string]$c.uri } else { 'https://rupload.facebook.com/ig-api-upload/' + $versie + '/' + $id }
+            $mislukt = ''
+            try {
+                $size = (Get-Item -LiteralPath $video).Length
+                $hc = New-Object System.Net.Http.HttpClient
+                $hc.Timeout = [TimeSpan]::FromMinutes(30)
+                $fs = [IO.File]::OpenRead($video)
+                $req = New-Object System.Net.Http.HttpRequestMessage([System.Net.Http.HttpMethod]::Post, $uri)
+                [void]$req.Headers.TryAddWithoutValidation('Authorization', 'OAuth ' + $token)
+                [void]$req.Headers.TryAddWithoutValidation('offset', '0')
+                [void]$req.Headers.TryAddWithoutValidation('file_size', [string]$size)
+                $req.Content = New-Object System.Net.Http.StreamContent($fs)
+                $resp = $hc.SendAsync($req).GetAwaiter().GetResult()
+                if (-not $resp.IsSuccessStatusCode) { throw ('uploaden gaf {0}: {1}' -f [int]$resp.StatusCode, $resp.Content.ReadAsStringAsync().GetAwaiter().GetResult()) }
+                $fs.Dispose(); $fs = $null
+                $eind = (Get-Date).AddMinutes(15); $mis = 0
+                while ($true) {
+                    Start-Sleep -Seconds $tel
+                    try { $st = Invoke-RestMethod -TimeoutSec 30 -Uri ($g + '/' + $id) -Body @{ fields = 'status_code,status'; access_token = $token }; $mis = 0 }
+                    catch { $mis++; if ($mis -ge 5) { throw ('status: ' + (Fout $_)) }; continue }   # een hapering is geen mislukte post
+                    if ($st.status_code -eq 'FINISHED') { break }
+                    if ($st.status_code -in 'ERROR', 'EXPIRED') { throw ('Instagram kon de video niet verwerken: ' + [string]$st.status) }
+                    if ((Get-Date) -gt $eind) { throw 'Instagram is na 15 minuten nog niet klaar met verwerken.' }
+                }
+            } catch {
+                $mislukt = [string]$_.Exception.Message
+                if ($mislukt -notmatch 'ProcessingFailed|retriable"?:\s*true') { throw }
+            } finally { if ($fs) { $fs.Dispose(); $fs = $null }; if ($hc) { $hc.Dispose(); $hc = $null } }
+            if (-not $mislukt) { break }
+            if ($beurt -eq 1) { Start-Sleep -Seconds (6 * $tel); continue }   # vaak lukt het een halve minuut later wel
+            if ($beurt -ge 3) { throw ('Instagram kreeg de video niet verwerkt, ook niet in een kleinere versie. ' + $mislukt) }
+            if (-not $ffmpeg) { throw ('Instagram kreeg de video niet verwerkt, en zonder ffmpeg kan Kliplab geen kleinere versie maken. ' + $mislukt) }
+            $klein = Join-Path ([IO.Path]::GetTempPath()) ('kliplab-insta-' + [guid]::NewGuid().ToString('N') + '.mp4')
+            # -threads 2: je kunt op dit moment aan het streamen zijn.
+            $ErrorActionPreference = 'Continue'
+            & $ffmpeg -nostdin -y -v error -threads 2 -i $path -vf "scale='min(720,iw)':-2,fps=30" -c:v libx264 -threads 2 -preset veryfast -crf 20 -pix_fmt yuv420p -c:a copy -movflags '+faststart' $klein 2>&1 | Out-Null
+            if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $klein)) { throw ('Instagram kreeg de video niet verwerkt, en een kleinere versie maken lukte niet. ' + $mislukt) }
+            $video = $klein
         }
-        if (-not $c) { try {
-            $c = Invoke-RestMethod -TimeoutSec 60 -Method Post -Uri ($g + '/' + $igId + '/media') -ContentType 'application/x-www-form-urlencoded; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes(
-                ('media_type=REELS&upload_type=resumable&share_to_feed={0}&caption={1}&access_token={2}' -f $(if ($feed) { 'true' } else { 'false' }), [Uri]::EscapeDataString($caption), [Uri]::EscapeDataString($token))))
-        } catch { throw ('container maken: ' + (Fout $_)) } }
-        $id = [string]$c.id
-        $uri = if ($c.uri) { [string]$c.uri } else { 'https://rupload.facebook.com/ig-api-upload/' + $versie + '/' + $id }
-        $size = (Get-Item -LiteralPath $path).Length
-        $hc = New-Object System.Net.Http.HttpClient
-        $hc.Timeout = [TimeSpan]::FromMinutes(30)
-        $fs = [IO.File]::OpenRead($path)
-        $req = New-Object System.Net.Http.HttpRequestMessage([System.Net.Http.HttpMethod]::Post, $uri)
-        [void]$req.Headers.TryAddWithoutValidation('Authorization', 'OAuth ' + $token)
-        [void]$req.Headers.TryAddWithoutValidation('offset', '0')
-        [void]$req.Headers.TryAddWithoutValidation('file_size', [string]$size)
-        $req.Content = New-Object System.Net.Http.StreamContent($fs)
-        $resp = $hc.SendAsync($req).GetAwaiter().GetResult()
-        if (-not $resp.IsSuccessStatusCode) { throw ('uploaden gaf {0}: {1}' -f [int]$resp.StatusCode, $resp.Content.ReadAsStringAsync().GetAwaiter().GetResult()) }
-        $fs.Dispose(); $fs = $null
-        $eind = (Get-Date).AddMinutes(15); $mis = 0
-        while ($true) {
-            Start-Sleep -Seconds $tel
-            try { $st = Invoke-RestMethod -TimeoutSec 30 -Uri ($g + '/' + $id) -Body @{ fields = 'status_code,status'; access_token = $token }; $mis = 0 }
-            catch { $mis++; if ($mis -ge 5) { throw ('status: ' + (Fout $_)) }; continue }   # een hapering is geen mislukte post
-            if ($st.status_code -eq 'FINISHED') { break }
-            if ($st.status_code -in 'ERROR', 'EXPIRED') { throw ('Instagram kon de video niet verwerken: ' + [string]$st.status) }
-            if ((Get-Date) -gt $eind) { throw 'Instagram is na 15 minuten nog niet klaar met verwerken.' }
-        }
+        $extra = $(if ($proef) { '|proef' } else { '' }) + $(if ($klein) { '|klein' } else { '' })
         $pub = $null; $sinds = (Get-Date).ToUniversalTime()
         if ($bezig) {
             # Lukt bewaren niet, dan gewoon doorgaan met plaatsen.
@@ -2350,12 +2395,12 @@ $InstaJob = {
             if ($staat -ne 'PUBLISHED') { throw ('publiceren: ' + $pf) }
             # Het nummer van de Reel opzoeken (nodig voor de cijfers).
             $nr = ''; try { $nr = Zoek-Reel $caption $sinds 5 } catch { }
-            return ((Klaar $nr) + $(if ($proef) { '|proef' } else { '' }))
+            return ((Klaar $nr) + $extra)
         }
-        (Klaar ([string]$pub.id)) + $(if ($proef) { '|proef' } else { '' })
+        (Klaar ([string]$pub.id)) + $extra
     } catch {
         "FOUT|$(([string]$_.Exception.Message) -replace '[\r\n|]+', ' ')"
-    } finally { if ($fs) { $fs.Dispose() }; if ($hc) { $hc.Dispose() } }
+    } finally { if ($klein) { Remove-Item -LiteralPath $klein -Force -ErrorAction SilentlyContinue } }
 }
 function Get-InstaBezig([string]$key) { return ((Get-UploadBezig $key) -replace '\.json$', '-insta.json') }
 function Complete-Insta($c, [string]$out, [bool]$test = $false) {
@@ -2366,12 +2411,13 @@ function Complete-Insta($c, [string]$out, [bool]$test = $false) {
     }
     $parts = $out.Split('|')
     Reload-State; $s = Get-State $c.Key; $s.instagram = $parts[1]; Set-Prop $s 'instaDatum' (Get-Date -Format 'yyyy-MM-dd HH:mm')
-    if ($parts.Count -gt 3 -and $parts[3] -eq 'proef') { Set-Prop $s 'proef' $true }
+    if ($parts -contains 'proef') { Set-Prop $s 'proef' $true }
     if ($test) { Add-ClipGegevens $s $c.Key }
     Save-Status
     Remove-Item -LiteralPath (Get-InstaBezig $c.Key) -Force -ErrorAction SilentlyContinue
     $c.Instagram = $true
     $msg = 'Op Instagram gezet: ' + $(if ($parts[2]) { $parts[2] } elseif ($parts[1] -match '^\d+$') { 'Reel ' + $parts[1] } else { 'de link kon Kliplab niet ophalen, kijk op je profiel' })
+    if ($parts -contains 'klein') { $msg += ' (in 720p: de gewone versie kreeg Instagram niet verwerkt)' }
     if ($test) { $msg += $(if ($s.proef) { ' (als proefreel)' } else { '' }) + '. Dit is een test: over 3 dagen kijkt Kliplab of hij ook naar YouTube gaat.' }
     Write-Log $msg; Send-Phone 'Kliplab: op Instagram' ('[{0}] {1}' -f $c.Game, $msg) 'low'
     return $msg
@@ -2385,12 +2431,7 @@ $script:InstaMaxPogingen = 3
 function Send-InstaAuto($c, $ki, [bool]$test = $false) {
     $proef = ($test -and [int](Get-State $c.Key).instaPogingen -eq 0 -and (Test-ProefReels (Get-InstaToken) $ki))
     Reload-State; $s = Get-State $c.Key; Set-Prop $s 'instaPogingen' ([int]$s.instaPogingen + 1); Save-Status
-    $iout = [string](& $InstaJob (Get-InstaToken) ([string]$ki.IgId) $c.Mp4 (Get-InstaCaption $c) $true $MetaVersie (Get-InstaBasis $ki) 5 (Get-InstaBezig $c.Key) $proef | Select-Object -Last 1)
-    # Instagram faalt soms eenmalig bij het verwerken (ProcessingFailedError): dan na een halve minuut nog een keer.
-    if ($iout -like 'FOUT|*' -and $iout -match 'ProcessingFailed|retriable"?:\s*true') {
-        Write-Log 'Instagram: verwerken mislukte, over 30 seconden nog een keer.'; Start-Sleep -Seconds 30
-        $iout = [string](& $InstaJob (Get-InstaToken) ([string]$ki.IgId) $c.Mp4 (Get-InstaCaption $c) $true $MetaVersie (Get-InstaBasis $ki) 5 (Get-InstaBezig $c.Key) $proef | Select-Object -Last 1)
-    }
+    $iout = [string](& $InstaJob (Get-InstaToken) ([string]$ki.IgId) $c.Mp4 (Get-InstaCaption $c) $true $MetaVersie (Get-InstaBasis $ki) 5 (Get-InstaBezig $c.Key) $proef ([string](Find-Ffmpeg)) | Select-Object -Last 1)
     [void](Complete-Insta $c $iout $test)
     if ($test -and $iout -like 'OK|*') { Reload-Cfg; Set-GameBeurt ([string]$c.Game); Save-Cfg }
     if ($iout -notlike 'OK|*') {
@@ -2401,6 +2442,88 @@ function Send-InstaAuto($c, $ki, [bool]$test = $false) {
         } else { Write-Log ('Instagram: bij de volgende posttijd nog een keer (poging {0} van {1}).' -f ($p + 1), $script:InstaMaxPogingen) }
     }
 }
+# ---------------------------------------------------------------- verhaal op Instagram (zie verhaal.ps1)
+# Het bestand naar Instagram sturen (hetzelfde uploadadres als bij een Reel).
+function Send-InstaBestand([string]$uri, [string]$token, [string]$path) {
+    Add-Type -AssemblyName System.Net.Http
+    $hc = New-Object System.Net.Http.HttpClient; $fs = $null
+    try {
+        $hc.Timeout = [TimeSpan]::FromMinutes(10)
+        $fs = [IO.File]::OpenRead($path)
+        $req = New-Object System.Net.Http.HttpRequestMessage([System.Net.Http.HttpMethod]::Post, $uri)
+        [void]$req.Headers.TryAddWithoutValidation('Authorization', 'OAuth ' + $token)
+        [void]$req.Headers.TryAddWithoutValidation('offset', '0')
+        [void]$req.Headers.TryAddWithoutValidation('file_size', [string](Get-Item -LiteralPath $path).Length)
+        $req.Content = New-Object System.Net.Http.StreamContent($fs)
+        $resp = $hc.SendAsync($req).GetAwaiter().GetResult()
+        if (-not $resp.IsSuccessStatusCode) { throw ('uploaden gaf {0}: {1}' -f [int]$resp.StatusCode, $resp.Content.ReadAsStringAsync().GetAwaiter().GetResult()) }
+    } finally { if ($fs) { $fs.Dispose() }; $hc.Dispose() }
+}
+# Instagram laat alleen zakelijke accounts een verhaal plaatsen via een app. De melding van Instagram zegt dat niet altijd
+# duidelijk, daarom staat het erbij als het daarop lijkt.
+function Get-VerhaalUitleg([string]$m) {
+    if ($m.Length -gt 220) { $m = $m.Substring(0, 220) }
+    if ($m -match '(?i)business|not supported|unsupported|\(#10\)|permission|media type') {
+        return ($m.Trim() + '. Instagram laat een app alleen een verhaal plaatsen bij een zakelijk account (niet bij een makersaccount). Kijk in de Instagram-app welk soort account je hebt')
+    }
+    return $m.Trim()
+}
+# Een filmpje als verhaal op Instagram zetten. Geeft 'OK|nummer' of 'FOUT|reden'. $tel = seconden tussen twee controles.
+# Een verhaal heeft geen tekst en geen stickers: die kan Instagram via een app niet plaatsen.
+function Send-InstaVerhaal([string]$mp4, [int]$tel = 5) {
+    if (-not (Test-InstaGekoppeld)) { return 'FOUT|Instagram is niet gekoppeld (Instellingen > Koppelingen > Instagram en TikTok koppelen)' }
+    $token = Get-InstaToken
+    if (-not $token) { return 'FOUT|de koppeling met Instagram is verlopen, koppel Instagram opnieuw' }
+    if (-not (Test-Path -LiteralPath $mp4)) { return 'FOUT|het filmpje bestaat niet meer' }
+    $ki = Get-Koppeling $InstaFile; $igId = [string]$ki.IgId
+    $g = (Get-InstaBasis $ki) + '/' + $MetaVersie
+    try {
+        try {
+            $c = Invoke-RestMethod -TimeoutSec 60 -Method Post -Uri ($g + '/' + $igId + '/media') -ContentType 'application/x-www-form-urlencoded; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes(
+                ('media_type=STORIES&upload_type=resumable&access_token={0}' -f [Uri]::EscapeDataString($token))))
+        } catch { throw ('verhaal aanmaken: ' + (Get-ApiFout $_)) }
+        $id = [string]$c.id
+        if (-not $id) { throw 'verhaal aanmaken: Instagram gaf geen nummer terug' }
+        $uri = $(if ($c.uri) { [string]$c.uri } else { 'https://rupload.facebook.com/ig-api-upload/' + $MetaVersie + '/' + $id })
+        Send-InstaBestand $uri $token $mp4
+        $eind = (Get-Date).AddMinutes(5); $mis = 0
+        while ($true) {
+            Start-Sleep -Seconds $tel
+            try { $st = Invoke-RestMethod -TimeoutSec 30 -Uri ($g + '/' + $id) -Body @{ fields = 'status_code,status'; access_token = $token }; $mis = 0 }
+            catch { $mis++; if ($mis -ge 5) { throw ('status: ' + (Get-ApiFout $_)) }; continue }
+            if ($st.status_code -eq 'FINISHED') { break }
+            if ($st.status_code -in 'ERROR', 'EXPIRED') { throw ('Instagram kon het filmpje niet verwerken: ' + [string]$st.status) }
+            if ((Get-Date) -gt $eind) { throw 'Instagram is na 5 minuten nog niet klaar met verwerken' }
+        }
+        try { $pub = Invoke-RestMethod -TimeoutSec 60 -Method Post -Uri ($g + '/' + $igId + '/media_publish') -Body @{ creation_id = $id; access_token = $token } }
+        catch {
+            # Geen antwoord betekent niet dat het mislukt is: soms staat het verhaal er al. Eerst nakijken, anders vraagt
+            # Kliplab je om het zelf nog een keer te delen.
+            $pf = Get-ApiFout $_; $staat = ''
+            for ($n = 0; $n -lt 6 -and $staat -ne 'PUBLISHED'; $n++) {
+                Start-Sleep -Seconds $tel
+                try { $staat = [string](Invoke-RestMethod -TimeoutSec 30 -Uri ($g + '/' + $id) -Body @{ fields = 'status_code'; access_token = $token }).status_code } catch { }
+            }
+            if ($staat -ne 'PUBLISHED') { throw ('plaatsen: ' + $pf) }
+            return ('OK|' + $id)
+        }
+        return ('OK|' + [string]$pub.id)
+    } catch { return ('FOUT|' + ((Get-VerhaalUitleg ([string]$_.Exception.Message)) -replace '[\r\n|]+', ' ')) }
+}
+# ClipPoster.ps1 -Verhaal <bestand>: plaatsen en de uitslag naast het bestand zetten (de clip-hulp leest die).
+function Invoke-VerhaalPost([string]$mp4) {
+    $uit = [string](Send-InstaVerhaal $mp4 | Select-Object -Last 1)
+    Write-Log ('Verhaal op Instagram: ' + $(if ($uit -like 'OK|*') { 'geplaatst.' } else { 'mislukt: ' + ($uit -replace '^FOUT\|', '') }))
+    try { [IO.File]::WriteAllText(($mp4 + '.uitslag.txt'), $uit) } catch { }
+    return $uit
+}
+function Get-VerhaalTekst {
+    $c = Verhaal-Lees $script:TelefoonMap
+    if (-not $c.Aan) { return 'uit' }
+    $d = @(); if ($c.Vooraf) { $d += 'een uur vooraf vanzelf op Instagram' }; if ($c.Live) { $d += 'bij live gaan naar je telefoon' }
+    return ('aan (start {0}; {1})' -f (Verhaal-TijdTekst ([string]$c.Starttijd)), $(if ($d.Count) { $d -join ', ' } else { 'beide onderdelen staan uit' }))
+}
+
 # Welke clip mag nog een keer naar Instagram? Op YouTube gezet in de afgelopen 3 dagen, Instagram wel geprobeerd
 # maar niet gelukt, minder dan 3 pogingen, en de video is er nog. Oudste eerst. $null = geen.
 function Get-InstaHerkansing($all, [string]$behalve = '', [datetime]$nu = (Get-Date)) {
@@ -2968,6 +3091,8 @@ function Invoke-AutoPost {
             if ($n) { Write-Log ('{0} clips van muziek voorzien.' -f $n) }
         }
     } catch { Write-Log ('Muziek toevoegen mislukt: ' + $_.Exception.Message) }
+    # Clips die je intussen in de TikTok-app hebt afgemaakt vanzelf afvinken.
+    if (-not $Proef) { try { [void](Update-TikTokInbox) } catch { Write-Log ('TikTok-inbox nakijken: ' + $_.Exception.Message) } }
     if (-not $Proef -and (Test-EerstTesten)) { try { Update-TestUitslagen } catch { Write-Log ('Test op Instagram: ' + $_.Exception.Message) } }
     $all = Get-AllClips
     $q = @(Get-Queue $all)
@@ -3017,6 +3142,7 @@ function Invoke-AutoPost {
         Invoke-InstaHerkansing $ki $gedaan
     } finally { Exit-UploadLock }
     Update-CijfersWekelijks
+    try { Update-CijfersDagelijks } catch { Write-Log ('Weergaven bijwerken lukte niet: ' + $_.Exception.Message) }
     # Oudere geposte clips (van voor de kluis) stukje bij beetje in de kluis zetten.
     if (Get-Command Kluis-MapOpbergen -ErrorAction SilentlyContinue) { try { $nk = Kluis-MapOpbergen $GepostDir 10; if ($nk) { Write-Log ('Kluis: {0} geposte clips versleuteld.' -f $nk) } } catch { Write-Log ('Kluis: ' + $_.Exception.Message) } }
 }
@@ -3415,6 +3541,7 @@ function Get-YouTubeStats {
     # Als array doorgeven: @(@(List)) geeft in PowerShell 7 "Argument types do not match", en dan telde Instagram nooit mee.
     $rij = $rows.ToArray()
     try { Add-InstaCijfers $rij } catch { Write-Log ('Instagram-cijfers: ' + $_.Exception.Message) }
+    try { Save-Cijfers $rij } catch { Write-Log ('Weergaven bewaren lukte niet: ' + $_.Exception.Message) }
     return $rij
 }
 
@@ -3427,6 +3554,31 @@ function Get-InstaUitleg([string]$m) {
     if ($m -match '\(#10\)|\(#200\)|permission|instagram_manage_insights') { return 'nog geen toestemming voor kijkcijfers. Klik een keer op "Instagram koppelen" (Instellingen > Koppelingen) en geef toestemming voor statistieken.' }
     if ($m.Length -gt 200) { $m = $m.Substring(0, 200) }
     return ('lukte nu niet (' + $m.Trim() + ').')
+}
+# Kan Kliplab de weergaven van je Reels niet zien, dan vergelijkt 'Eerst testen op Instagram' niets en mist TikTok de beste
+# clips. Dat stond alleen in het logboek. Nu onthoudt Kliplab het (per kanaal), tot het meten weer lukt of je opnieuw
+# koppelt. $soort: 'toestemming' of '' (opgelost). Hooguit een keer per week een melding op je telefoon.
+function Get-InstaMeetFile { return (Join-Path $script:AppDir 'insta-meten.json') }
+function Set-InstaMeetFout([string]$soort, [datetime]$nu = (Get-Date)) {
+    $f = Get-InstaMeetFile; $oud = Load-Json $f $null
+    if ([string]$oud.soort -eq $soort) { return }
+    $grens = $nu.AddDays(-7).ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)
+    $meld = [bool]($soort -and [string]$oud.gemeld -lt $grens)
+    $gemeld = $(if ($meld) { $nu.ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture) } else { [string]$oud.gemeld })
+    try { Save-Json $f ([pscustomobject]@{ soort = $soort; gemeld = $gemeld }) } catch { return }
+    if ($meld -and (Get-InstaMeetTekst)) { Send-Phone ($Merk + ': koppel Instagram opnieuw') (Get-InstaMeetTekst) }
+}
+# De uitleg voor Overzicht, Controle van de wachtrij en je telefoon. '' = meten lukt, of Instagram is niet gekoppeld.
+function Get-InstaMeetTekst {
+    if (-not [string](Load-Json (Get-InstaMeetFile) $null).soort -or -not (Get-Koppeling $InstaFile)) { return '' }
+    return ('Kliplab ziet de weergaven van je Reels niet: Instagram heeft daar geen toestemming voor gekregen.' +
+        $(if (Test-EerstTesten) { ' Daardoor kan "Eerst testen op Instagram" niets meten.' } else { '' }) +
+        ' Koppel Instagram een keer opnieuw (Instellingen > Koppelingen) en geef toestemming voor statistieken.')
+}
+# Net opnieuw gekoppeld: de melding weg, en de weergaven bij de eerstvolgende keer meteen ophalen in plaats van na een dag.
+function Reset-InstaMeting {
+    Set-InstaMeetFout ''
+    try { $c = Load-Json (Get-CijferFile) $null; if ($c) { Set-Prop $c 'datum' ''; Save-Json (Get-CijferFile) $c } } catch { }
 }
 function Get-InstaReelCijfers([string]$token, [string]$basis, [string]$mediaId) {
     $r = Invoke-RestMethod -TimeoutSec 60 -Uri ($basis + '/' + $MetaVersie + '/' + $mediaId + '/insights') -Body @{ metric = 'views,ig_reels_avg_watch_time,shares'; access_token = $token }
@@ -3450,13 +3602,14 @@ function Add-InstaCijfers($rows) {
     $basis = Get-InstaBasis (Get-Koppeling $InstaFile)
     # De nieuwste 100. Een Reel die je zelf van Instagram haalde geeft een fout: die overslaan. Geen toestemming, of
     # 3 fouten achter elkaar: stoppen.
-    $mis = 0
+    $mis = 0; $gelukt = $false
     foreach ($r in ($metInsta | Sort-Object { $d = [string]$script:Done[$_.Key].datum; if (-not $d) { $d = [string]$script:Done[$_.Key].instaDatum }; $d } -Descending | Select-Object -First 100)) {
         $s = $script:Done[$r.Key]
-        try { $c = Get-InstaReelCijfers $token $basis ([string]$s.instagram); $mis = 0 }
+        try { $c = Get-InstaReelCijfers $token $basis ([string]$s.instagram); $mis = 0; $gelukt = $true; Set-InstaMeetFout '' }
         catch {
-            $uitleg = Get-InstaUitleg ([string]$_.ErrorDetails.Message + ' ' + $_.Exception.Message); $mis++
+            $uitleg = Get-InstaUitleg (Get-WebFout $_); $mis++
             Write-Log ('Instagram-cijfers: ' + $uitleg)
+            if ($uitleg -like 'nog geen toestemming*' -and -not $gelukt) { Set-InstaMeetFout 'toestemming' }
             if ($mis -ge 3 -or $uitleg -like 'nog geen toestemming*') { $script:InstaFout = $uitleg; break }
             continue
         }
@@ -4073,6 +4226,12 @@ function Get-NextTikTokSlot {
 
 if ($Auto) { Invoke-AutoPost; return }
 if ($Bewaak) { [void](Invoke-Stilstand); return }
+if ($Cijfers) {
+    try { [void](Update-TikTokInbox) } catch { Write-Log ('TikTok-inbox nakijken: ' + $_.Exception.Message) }
+    try { Update-CijfersDagelijks } catch { Write-Log ('Weergaven bijwerken lukte niet: ' + $_.Exception.Message) }
+    return
+}
+if ($Verhaal) { [void](Invoke-VerhaalPost $Verhaal); return }
 if ($GeenVenster) { return }   # alleen de functies laden (voor testen)
 
 # ---------------------------------------------------------------- venster
@@ -4752,32 +4911,9 @@ function New-Vink($parent, [string]$text, [int]$x, [int]$y) {
 # vers opgehaalde accountgegevens, zichtbaarheid zonder standaardkeuze, interacties standaard uit,
 # bekendmaking van reclame, toestemmingstekst met links, voorbeeld, pas uploaden na de klik op Posten.
 function Send-TikTokInbox($c) {
-    $msg = "Kliplab stuurt de video naar je TikTok-inbox.`n`nDaarna: open TikTok op je telefoon, tik op de melding, plak de tekst (die staat op je klembord), kies wie het mag zien en post.`n`nDoorgaan?"
-    if ([System.Windows.Forms.MessageBox]::Show($msg, 'TikTok', 'OKCancel') -ne 'OK') { return $false }
-    try { $token = Get-TikTokToken } catch { [System.Windows.Forms.MessageBox]::Show($_.Exception.Message, 'TikTok') | Out-Null; return $false }
-    $tt = Get-TikTokTekst $c
-    if ($tt) { Set-Clipboard -Value $tt }
-    Write-Log ('TikTok: naar inbox ' + (Split-Path $c.Mp4 -Leaf))
-    $job = Start-Job -ScriptBlock $TikTokJob -ArgumentList $token, $c.Mp4, '{}', 'inbox'
-    try {
-        while ($job.State -eq 'Running' -or $job.State -eq 'NotStarted') { Start-Sleep -Milliseconds 200; [System.Windows.Forms.Application]::DoEvents() }
-        $out = [string](Receive-Job $job | Select-Object -Last 1)
-    } finally { Remove-Job $job -Force -ErrorAction SilentlyContinue }
-    if ($out -match '^(OK|ONZEKER)\|(.+)$') { Set-TikTokBezig $c.Key $Matches[2] }
-    if ($out -like 'ONZEKER|*') {
-        Write-Log 'TikTok: verstuurd, maar geen antwoord gekregen.'
-        [void][System.Windows.Forms.MessageBox]::Show('De video is verstuurd, maar het antwoord van TikTok kwam niet aan. Kijk in de TikTok-app of de melding er staat. Kliplab kijkt het na voordat je deze clip nog een keer stuurt.', 'TikTok')
-        return $false
-    }
-    if ($out -like 'OK|*') {
-        Write-Log 'TikTok: video staat in de inbox.'
-        [System.Windows.Forms.MessageBox]::Show('De video staat in je TikTok-inbox. Open TikTok op je telefoon en tik op de melding om de post af te maken.', 'TikTok') | Out-Null
-        return $true
-    }
-    $f = $out -replace '^FOUT\|', ''; $u = Get-TikTokUitleg $f
-    Write-Log ('TikTok: inbox mislukt: ' + $f)
-    [System.Windows.Forms.MessageBox]::Show(('Naar TikTok sturen lukte niet.' + "`n`n" + $(if ($u) { $u } else { $f })), 'TikTok') | Out-Null
-    return $false
+    $r = Send-TikTokInboxStil $c { [System.Windows.Forms.Application]::DoEvents() }
+    if ($r.Ok) { Set-Status $r.Tekst } else { [void][System.Windows.Forms.MessageBox]::Show($r.Tekst, 'TikTok') }
+    return [bool]$r.Ok
 }
 function Show-TikTokPost($c) {
     # Is deze clip al eens gestuurd zonder dat het antwoord aankwam? Eerst nakijken, anders staat hij er dubbel op.
@@ -5086,7 +5222,7 @@ function Show-InstaPost($c) {
         $lblVoort.ForeColor = $Kleur.Text
         $script:igStart = Get-Date
         Write-Log ('Instagram: uploaden ' + (Split-Path $c.Mp4 -Leaf))
-        $script:igJob = Start-Job -ScriptBlock $InstaJob -ArgumentList $tok, ([string]$k.IgId), $c.Mp4, $tb.Text.Trim(), ([bool]$chkFeed.Checked), $MetaVersie, (Get-InstaBasis $k), 5, (Get-InstaBezig $c.Key)
+        $script:igJob = Start-Job -ScriptBlock $InstaJob -ArgumentList $tok, ([string]$k.IgId), $c.Mp4, $tb.Text.Trim(), ([bool]$chkFeed.Checked), $MetaVersie, (Get-InstaBasis $k), 5, (Get-InstaBezig $c.Key), $false, ([string](Find-Ffmpeg))
         $igTimer.Start()
     })
     $btnAnn.Add_Click({ $d.Close() })
@@ -5201,8 +5337,11 @@ function Show-Socials {
         $sec = $tbSec.Text
         if (-not $sec) { $sec = Get-Geheim (Get-Koppeling $TikTokFile) 'Secret' }
         if (-not $sec) { $sec = Get-Geheim (Get-HoofdKoppeling 'tiktok.json') 'Secret' }
-        if (-not $chkEigen.Checked) { $sec = '' }
-        $key = $(if ($chkEigen.Checked) { $tbKey.Text } else { '' })
+        # De goedgekeurde Kliplab-app gaat voor een oude eigen app die TikTok niet heeft goedgekeurd (die kan alleen prive
+        # posten). Zelf net een sleutel ingevuld? Dan die.
+        $eigen = $chkEigen.Checked -and ($tbSec.Text -or $chkOk.Checked -or -not (Test-Centraal 'tiktok_client_key'))
+        if (-not $eigen) { $sec = '' }
+        $key = $(if ($eigen) { $tbKey.Text } else { '' })
         try { $lblSt.Text = 'Log in bij TikTok in je browser en geef toestemming...'; [void](Connect-TikTok $key $sec); $lblSt.Text = 'TikTok is gekoppeld.' }
         catch { $lblSt.ForeColor = $Kleur.Amber; $lblSt.Text = $_.Exception.Message }
         & $ververs
@@ -5268,7 +5407,8 @@ function Invoke-PostTikTok {
     if (-not (Vraag-Prive $c)) { return }
     if (Test-TikTokGekoppeld) {
         if (Show-TikTokPost $c) {
-            if ($c.Gepost) { try { Move-ToGepost $c; Set-Status ('Op TikTok gezet. Klaar en verplaatst naar ' + $GepostDir) } catch { Set-Status 'Op TikTok gezet.' } } else { Set-Status 'Op TikTok gezet. Nog niet op YouTube, dus hij blijft in de wachtrij.' }
+            if (-not $c.TikTok) { Set-Status 'Staat in je TikTok-inbox. Maak hem af in de TikTok-app; Kliplab vinkt hem daarna zelf af.' }
+            elseif ($c.Gepost) { try { Move-ToGepost $c; Set-Status ('Op TikTok gezet. Klaar en verplaatst naar ' + $GepostDir) } catch { Set-Status 'Op TikTok gezet.' } } else { Set-Status 'Op TikTok gezet. Nog niet op YouTube, dus hij blijft in de wachtrij.' }
         }
         Refresh-List; return
     }
@@ -5286,13 +5426,13 @@ function Invoke-TikTokKlaar {
 # TikTok-ronde: alle clips die al op YouTube staan maar nog niet op TikTok, een voor een.
 function Invoke-TikTokRonde {
     Refresh-List
-    $todo = @($script:All | Where-Object { $_.Gepost -and -not $_.TikTok -and $_.YouTubeId -ne 'al eerder gepost' } | Sort-Object { Get-SortKey $_ })
+    $todo = @(Get-TikTokBeste $script:All | ForEach-Object { $_.Clip })
     if (-not $todo.Count) { Set-Status 'Er hoeft niets naar TikTok.'; return }
     $i = 0
     foreach ($c in $todo) {
         $i++
         if (Test-TikTokGekoppeld) {
-            if (Show-TikTokPost $c) { try { Move-ToGepost $c } catch { Set-Status ('Verplaatsen mislukt (bestand in gebruik?): ' + $_.Exception.Message) } }
+            if (Show-TikTokPost $c) { if ($c.TikTok) { try { Move-ToGepost $c } catch { Set-Status ('Verplaatsen mislukt (bestand in gebruik?): ' + $_.Exception.Message) } } }
             elseif ($i -lt $todo.Count -and [System.Windows.Forms.MessageBox]::Show('Doorgaan met de volgende clip?', 'TikTok-ronde', 'YesNo') -ne 'Yes') { break }
             continue
         }
@@ -5589,6 +5729,69 @@ function Show-Telefoon {
     }
     else { Set-Status 'Testmelding versturen lukte niet. Is er internet?' }
 }
+# Verhaal op Instagram: aan of uit, je starttijd, en de map met eigen foto's.
+function Show-Verhaal {
+    $c = Verhaal-Lees $script:TelefoonMap
+    $d = New-Object System.Windows.Forms.Form
+    if (Get-Command Kliplab-DonkereTitel -ErrorAction SilentlyContinue) { Kliplab-DonkereTitel $d }
+    $d.Text = 'Verhaal op Instagram - Kliplab'
+    $d.ClientSize = New-Object System.Drawing.Size(620, 460)
+    $d.StartPosition = 'CenterParent'; $d.FormBorderStyle = 'FixedDialog'; $d.MaximizeBox = $false; $d.MinimizeBox = $false
+    $d.BackColor = $Kleur.Bg; $d.ForeColor = $Kleur.Text; $d.Font = $Letter.Body
+    $cd = New-Card $d 16 16 588 360
+    $null = New-Lbl $cd 'Verhaal op Instagram' 20 14 $Letter.Big $Kleur.Text
+    $uitleg = New-Lbl $cd ('Kliplab maakt een verhaal als je gaat streamen, met een eigen foto of een beeld uit je sterkste clip. ' +
+        'Een uur voor je starttijd zet hij er vanzelf een op Instagram. Instagram laat een app geen linksticker plaatsen, dus dat verhaal heeft geen link. ' +
+        'Ga je live, dan krijg je een tweede verhaal als plaatje op je telefoon: dat deel je zelf, met de linksticker naar je kanaal erop.') 20 52 $Letter.Body $Kleur.Muted
+    $uitleg.MaximumSize = New-Object System.Drawing.Size(548, 0); $uitleg.AutoSize = $true
+    $y = $uitleg.Bottom + 14
+    $chkAan = New-Vink $cd 'Verhaal maken als ik ga streamen' 20 $y
+    $y += $chkAan.Height + 10
+    $null = New-Lbl $cd 'Ik start meestal om' 20 ($y + 6) $Letter.Body $Kleur.Text
+    $txtTijd = New-Object System.Windows.Forms.TextBox
+    $txtTijd.Location = New-Object System.Drawing.Point(200, $y); $txtTijd.Size = New-Object System.Drawing.Size(80, 28); $txtTijd.MaxLength = 5
+    $cd.Controls.Add($txtTijd); Set-Input $txtTijd
+    $y += 44
+    $chkVooraf = New-Vink $cd 'Een uur vooraf vanzelf een verhaal op Instagram zetten (zonder link)' 20 $y
+    $y += $chkVooraf.Height + 8
+    $chkLive = New-Vink $cd 'Bij live gaan een verhaal naar mijn telefoon sturen (zelf delen, met link)' 20 $y
+    $y += $chkLive.Height + 14
+    $btnMap = New-Btn $cd "Map met eigen foto's openen" 20 $y 280 40 $Kleur.Input $null
+    $tip = New-Lbl $cd ("Zet hier foto's in (jpg of png). Kliplab wisselt ze af met een beeld uit je clips. Zonder foto's gebruikt hij alleen clipbeelden. " +
+        'Voor het verhaal op je telefoon moeten Meldingen op je telefoon aan staan. Vanzelf plaatsen werkt alleen met een zakelijk Instagram-account.') 20 ($y + 52) $Letter.Small $Kleur.Muted
+    $tip.MaximumSize = New-Object System.Drawing.Size(548, 0); $tip.AutoSize = $true
+    $cd.Height = $tip.Bottom + 20
+    $lblSt = New-Lbl $d '' 16 ($cd.Bottom + 14) $Letter.Small $Kleur.Text
+    $lblSt.AutoSize = $false; $lblSt.Size = New-Object System.Drawing.Size(290, 48)
+    $btnOk = New-Btn $d 'Opslaan' 318 ($cd.Bottom + 18) 140 40 $Kleur.Accent $null
+    $btnKlaar = New-Btn $d 'Sluiten' 464 ($cd.Bottom + 18) 140 40 $Kleur.Card $null
+    $d.ClientSize = New-Object System.Drawing.Size(620, ($cd.Bottom + 76))
+    $chkAan.Checked = [bool]$c.Aan; $chkVooraf.Checked = [bool]$c.Vooraf; $chkLive.Checked = [bool]$c.Live
+    $txtTijd.Text = $(if (Verhaal-TijdTekst ([string]$c.Starttijd)) { Verhaal-TijdTekst ([string]$c.Starttijd) } else { '21:00' })
+    $btnKlaar.Add_Click({ $d.Close() })
+    $btnMap.Add_Click({
+        try {
+            $m = Verhaal-FotoMap (Verhaal-Lees $script:TelefoonMap)
+            if (-not (Test-Path -LiteralPath $m)) { New-Item -ItemType Directory -Force -Path $m | Out-Null }
+            Start-Process explorer.exe -ArgumentList ('"{0}"' -f $m)
+        } catch { $lblSt.ForeColor = $Kleur.Amber; $lblSt.Text = $_.Exception.Message }
+    })
+    $btnOk.Add_Click({
+        if (-not (Verhaal-TijdTekst $txtTijd.Text)) { $lblSt.ForeColor = $Kleur.Amber; $lblSt.Text = 'Vul de starttijd in als 21:00.'; return }
+        $n = Verhaal-Lees $script:TelefoonMap
+        $n.Aan = [bool]$chkAan.Checked; $n.Vooraf = [bool]$chkVooraf.Checked; $n.Live = [bool]$chkLive.Checked; $n.Starttijd = (Verhaal-TijdTekst $txtTijd.Text)
+        try {
+            Verhaal-Bewaar $script:TelefoonMap $n
+            Write-Log ('Verhaal op Instagram: ' + (Get-VerhaalTekst))
+            $lblSt.ForeColor = $Kleur.Text
+            $extra = ''
+            if ($n.Aan -and $n.Vooraf -and -not (Test-InstaGekoppeld)) { $extra = ' Instagram is nog niet gekoppeld.' }
+            elseif ($n.Aan -and $n.Live -and -not $script:Cfg.TelefoonIngesteld) { $extra = ' Meldingen op je telefoon staan nog niet aan.' }
+            $lblSt.Text = 'Opgeslagen.' + $extra
+        } catch { $lblSt.ForeColor = $Kleur.Amber; $lblSt.Text = 'Opslaan lukte niet: ' + $_.Exception.Message }
+    })
+    [void]$d.ShowDialog($form)
+}
 function Show-Controle { [System.Windows.Forms.MessageBox]::Show(((Get-Checks $script:All) -join "`n`n"), 'Controle') | Out-Null }
 function Open-Logboek { if (Test-Path -LiteralPath $LogFile) { Start-Process notepad.exe -ArgumentList ('"{0}"' -f $LogFile) } else { Set-Status 'Het logboek is nog leeg.' } }
 function Open-Clipsmap {
@@ -5875,7 +6078,7 @@ function Refresh-List {
     $sel = $lst.SelectedIndex
     switch ($script:View) {
         0 { $script:Shown = $script:Queue }
-        1 { $script:Shown = @($script:All | Where-Object { $_.Gepost -and -not $_.TikTok -and $_.YouTubeId -ne 'al eerder gepost' } | Sort-Object { Get-SortKey $_ }) }
+        1 { $script:Shown = @(Get-TikTokBeste $script:All | ForEach-Object { $_.Clip }) }
         2 { $script:Shown = @($script:All | Where-Object { -not $_.Gepost -and ($_.MuziekNodig -or $_.Probleem -or $_.Zwak) } | Sort-Object { Get-SortKey $_ }) }
         default { $script:Shown = @($script:All | Sort-Object { Get-SortKey $_ }) }
     }
@@ -5893,7 +6096,7 @@ function Refresh-List {
         }
         $lblEmpty.Visible = $true; $lblEmpty.BringToFront()
     }
-    $tiktok = @($script:All | Where-Object { $_.Gepost -and -not $_.TikTok -and $_.YouTubeId -ne 'al eerder gepost' }).Count
+    $tiktok = @(Get-TikTokBeste $script:All).Count
     $skip = @($script:All | Where-Object { -not $_.Gepost -and ($_.MuziekNodig -or $_.Probleem -or $_.Zwak) }).Count
     $kanaal = if ($script:Cfg.KanaalNaam) { [string]$script:Cfg.KanaalNaam + '   ' } else { '' }
     $lblSub.Text = ('{0}{1} in de wachtrij   {2} nog naar TikTok   {3} overgeslagen' -f $kanaal, $script:Queue.Count, $tiktok, $skip)

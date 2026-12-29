@@ -96,9 +96,16 @@ else { Write-Host 'Opslaan op Instellingen: langste clip (45 seconden) bewaard.'
 # En het vinkje Pro-bewerking aan.
 if ($na.ProBewerking -ne $true) { Write-Host ('FOUT: Opslaan heeft het vinkje Pro-bewerking niet bewaard (ProBewerking=' + $na.ProBewerking + ').'); $ok2 = $false }
 else { Write-Host 'Opslaan op Instellingen: Pro-bewerking (aan) bewaard.' }
+# De namenlijst voor de ondertitels, precies zoals getypt.
+if ([string]$na.OndertitelNamen -ne 'Tadek, Tarek = Tadek') { Write-Host ('FOUT: Opslaan heeft "Namen in ondertitels" niet bewaard (OndertitelNamen=' + $na.OndertitelNamen + ').'); $ok2 = $false }
+else { Write-Host 'Opslaan op Instellingen: namen in ondertitels bewaard.' }
+# Vanzelf bijwerken (1.31.0): het vinkje staat aan, en Opslaan laat het staan (de clip-hulp leest het uit dit bestand).
+if ($na.VanzelfBijwerken -ne $true) { Write-Host ('FOUT: Opslaan heeft "Kliplab vanzelf bijwerken" niet bewaard (VanzelfBijwerken=' + $na.VanzelfBijwerken + ').'); $ok2 = $false }
+else { Write-Host 'Opslaan op Instellingen: vanzelf bijwerken (aan) bewaard.' }
 $verslag = Get-Content (Join-Path $basis 'met-clips.txt') -ErrorAction SilentlyContinue
 if (-not @($verslag | Where-Object { $_ -like 'KLIK *' }).Count) { Write-Host 'FOUT: de kliktest heeft niets aangeklikt.'; $ok2 = $false }
 if (@($verslag | Where-Object { $_ -like 'KLIK FOUT*' }).Count) { $ok2 = $false }
+if (-not @($verslag | Where-Object { $_ -like 'BIJWERKEN vinkje*' }).Count) { Write-Host 'FOUT: het vinkje "Kliplab vanzelf bijwerken" is niet nagekeken.'; $ok2 = $false }
 if (Test-Path (Join-Path $repo 'schermafbeeldingen')) { Copy-Item (Join-Path $basis 'met-clips.txt') (Join-Path $repo 'schermafbeeldingen\kliktest-verslag.txt') }
 # Schermafbeelding van het Live-check-venster dat de knop Check alles opende (om de vormgeving na te kijken).
 if (Test-Path (Join-Path $repo 'schermafbeeldingen')) {

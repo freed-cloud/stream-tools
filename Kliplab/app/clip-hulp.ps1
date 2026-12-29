@@ -12,6 +12,8 @@
 . (Join-Path $PSScriptRoot 'game-tekst.ps1')        # game herkennen aan de tekst in beeld (zonder Claude)
 . (Join-Path $PSScriptRoot 'telefoon.ps1')          # clips keuren op je telefoon (webapp op de Kliplab-server)
 . (Join-Path $PSScriptRoot 'bijwerken.ps1')         # kijken of er een nieuwe Kliplab is
+. (Join-Path $PSScriptRoot 'storingen.ps1')         # waar het op vastloopt: te zien in Kliplab en op je telefoon
+. (Join-Path $PSScriptRoot 'verhaal.ps1')           # verhaal op Instagram als je gaat streamen
 $std = Kliplab-Standaardmappen
 $cfg = $null
 try { $cfg = Get-Content -LiteralPath (Join-Path $env:APPDATA 'Kliplab\instellingen.json') -Raw -Encoding UTF8 | ConvertFrom-Json } catch { }
@@ -43,7 +45,7 @@ $kliplabServer = $(if ($env:KLIPLAB_SERVER) { $env:KLIPLAB_SERVER.TrimEnd('/') }
 $script:python = $null
 $script:pyKlaar = $false
 $script:pyVolgende = Get-Date
-$zoekMislukt = @{}
+$pogingen = @{}      # opnames waarbij iets mislukte: hoe vaak, en wanneer de volgende poging is
 
 # Maar 1 clip-hulp tegelijk. Draait hij al, dan stopt dit venster meteen.
 $script:slot = New-Object System.Threading.Mutex($false, 'Local\Kliplab-ClipHulp')
@@ -64,6 +66,23 @@ if (Test-Path -LiteralPath $kortLijst) {
 }
 
 New-Item -ItemType Directory -Force -Path $geluid, $knippen, $aiMap, $f9Map | Out-Null
+
+# De clip-hulp start (opnieuw): alles wat eerder mislukte krijgt meteen weer een kans, ook als het maken gepauzeerd was.
+foreach ($p in 'staand-mislukt.txt', 'staand-pogingen.json') { Remove-Item -LiteralPath (Join-Path $hulpData $p) -Force -ErrorAction SilentlyContinue }
+
+# Mislukt er iets bij een opname, dan proberen we het later opnieuw (na 10 minuten, een uur, en daarna elke 6 uur).
+# Vanaf de tweede keer staat het in Kliplab en op de telefoon. Een opname van langer dan 14 dagen terug is geen nieuws meer.
+function Mag-Nu([string]$sleutel) { return (-not $pogingen.ContainsKey($sleutel) -or (Get-Date) -ge $pogingen[$sleutel].Volgende) }
+function Meld-Storing([string]$sleutel, [string]$tekst, [string]$pad) {
+    try { if ($pad -and (Get-Item -LiteralPath $pad -ErrorAction Stop).LastWriteTime -lt (Get-Date).AddDays(-14)) { return } } catch { }
+    Storing-Zet $hulpData $sleutel $tekst $pad
+}
+function Zet-Mislukking([string]$sleutel, [string]$tekst, [string]$pad) {
+    $n = 1; if ($pogingen.ContainsKey($sleutel)) { $n = 1 + $pogingen[$sleutel].N }
+    $pogingen[$sleutel] = @{ N = $n; Volgende = (Get-Date).AddMinutes((Poging-Minuten $n)) }
+    if ($n -ge 2) { Meld-Storing $sleutel ($tekst + (Storing-Schijf $root) + ' Kliplab probeert het later opnieuw.') $pad }
+}
+function Zet-Gelukt([string]$sleutel) { if ($pogingen.ContainsKey($sleutel)) { $pogingen.Remove($sleutel) }; Storing-Weg $hulpData $sleutel }
 
 function Find-Tool([string]$name) {
     $local = Join-Path $PSScriptRoot ($name + '.exe')
@@ -147,6 +166,7 @@ function Haal-Geluid {
         if (Test-Path -LiteralPath $doel) { Zoek-Beeld $o; continue }
         # Overgeslagen opnames alleen opnieuw bekijken als het bestand intussen groter is geworden
         if ($overgeslagen.ContainsKey($o.Name) -and $overgeslagen[$o.Name] -eq $o.Length) { continue }
+        if (-not (Mag-Nu ('geluid:' + $o.BaseName))) { continue }
         if ($o.LastWriteTime -gt (Get-Date).AddMinutes(-2)) { continue }   # wordt nog opgenomen
         if (Wordt-Opgenomen $o) { continue }                                # OBS heeft het bestand nog open
         $duur = Get-Duur $o.FullName
@@ -155,6 +175,7 @@ function Haal-Geluid {
                 $gemeld[$o.Name] = $true
                 Zeg ('De lengte van ' + $o.Name + ' is niet te lezen. Melding van ffprobe: ' + $script:laatsteFout)
             }
+            Zet-Mislukking ('geluid:' + $o.BaseName) ('Geen clips uit de opname ' + $o.Name + ': het bestand is niet te lezen, waarschijnlijk is het beschadigd (bijvoorbeeld omdat OBS of de pc uitviel).') $o.FullName
             continue
         }
         if ($duur -lt ($minMinuten * 60)) {
@@ -165,15 +186,17 @@ function Haal-Geluid {
         }
         Zeg ('Geluid halen uit ' + $o.Name + ' (' + [math]::Round($duur / 60) + ' minuten)...')
         $tijdelijk = Join-Path $geluid ($o.BaseName + '.bezig.m4a')
-        & $ffmpeg -hide_banner -loglevel error -y -i $o.FullName -vn -map 0:a:0 -ac 1 -ar 16000 -c:a aac -b:a 32k $tijdelijk
+        $uit = & $ffmpeg -hide_banner -loglevel error -y -i $o.FullName -vn -map 0:a:0 -ac 1 -ar 16000 -c:a aac -b:a 32k $tijdelijk 2>&1
         if ($LASTEXITCODE -eq 0 -and (Test-Path -LiteralPath $tijdelijk)) {
             Zoek-Beeld $o
             Move-Item -LiteralPath $tijdelijk -Destination $doel -Force
+            Zet-Gelukt ('geluid:' + $o.BaseName)
             Zeg ('Klaar. Nu worden de momenten gezocht.')
         } else {
             Remove-Item -LiteralPath $tijdelijk -ErrorAction SilentlyContinue
-            $overgeslagen[$o.Name] = $o.Length
-            Zeg ('Mislukt bij ' + $o.Name + '. Deze opname wordt overgeslagen.')
+            $geenGeluid = ((@($uit) | ForEach-Object { [string]$_ }) -join ' ') -match 'matches no streams'
+            Zeg ('Mislukt bij ' + $o.Name + '. Ik probeer het later opnieuw. ' + $(if ($geenGeluid) { 'Er zit geen geluid in deze opname.' } else { [string](@($uit) | Select-Object -Last 1) }))
+            Zet-Mislukking ('geluid:' + $o.BaseName) ('Geen clips uit de opname ' + $o.Name + ': ' + $(if ($geenGeluid) { 'er zit geen geluid in. Kijk in OBS of het geluid wordt opgenomen.' } else { 'het geluid eruit halen lukt niet.' })) $o.FullName
         }
     }
 }
@@ -182,6 +205,8 @@ function Knip-Momenten {
     $lijsten = Get-ChildItem -LiteralPath $knippen -File -Filter '*.txt' |
         Where-Object { $_.Name -notlike '*.gedaan.txt' }
     foreach ($l in $lijsten) {
+        $sleutel = 'knip:' + $l.BaseName
+        if (-not (Mag-Nu $sleutel)) { continue }
         $opname = Get-ChildItem -LiteralPath $videos -File |
             Where-Object { $_.BaseName -eq $l.BaseName -and $_.Extension -match '^\.(mp4|mkv|mov|flv|ts)$' } |
             Select-Object -First 1
@@ -189,6 +214,7 @@ function Knip-Momenten {
             if (-not $overgeslagen.ContainsKey($l.Name)) {
                 Zeg ('De opname bij ' + $l.Name + ' is niet meer te vinden. Knippen kan niet.')
                 $overgeslagen[$l.Name] = $true
+                Meld-Storing $sleutel ('Geen clips uit de stream ' + $l.BaseName + ': de opname staat niet meer in je opnamemap. Zet hem terug, dan knipt Kliplab hem alsnog.') $l.FullName
             }
             continue
         }
@@ -223,9 +249,10 @@ function Knip-Momenten {
         }
         if ($allesGoed) {
             Move-Item -LiteralPath $l.FullName -Destination (Join-Path $knippen ($l.BaseName + '.gedaan.txt')) -Force
+            Zet-Gelukt $sleutel
             Zeg ('Alle momenten uit ' + $l.BaseName + ' zijn geknipt. Ze staan in de map AI-clips.')
         } else {
-            $overgeslagen[$l.Name] = $true
+            Zet-Mislukking $sleutel ('Niet alle momenten uit de stream ' + $l.BaseName + ' konden geknipt worden.') $l.FullName
         }
     }
 }
@@ -274,7 +301,7 @@ function Python-Klaar {
 function Zoek-Momenten {
     # Zoekt zelf de leukste momenten in nieuwe streams en schrijft de kniplijst. Alles op deze pc.
     $nieuw = @(Get-ChildItem -LiteralPath $geluid -File -Filter '*.m4a' -ErrorAction SilentlyContinue |
-        Where-Object { $_.Name -notlike '*.bezig.m4a' -and -not $zoekMislukt.ContainsKey($_.Name) } |
+        Where-Object { $_.Name -notlike '*.bezig.m4a' -and (Mag-Nu ('zoek:' + $_.BaseName)) } |
         Where-Object { -not (Test-Path -LiteralPath (Join-Path $knippen ($_.BaseName + '.txt'))) -and
                        -not (Test-Path -LiteralPath (Join-Path $knippen ($_.BaseName + '.gedaan.txt'))) } |
         Sort-Object Name)
@@ -304,7 +331,7 @@ function Zoek-Momenten {
             $laatste = ''
             if (Test-Path -LiteralPath $foutF) { $laatste = (Get-Content -LiteralPath $foutF -Tail 1) -join '' }
             Zeg ('Momenten zoeken is mislukt bij ' + $naam + '. ' + $laatste)
-            $zoekMislukt[$g.Name] = $true
+            Zet-Mislukking ('zoek:' + $naam) ('Geen clips uit de stream ' + $naam + ': het zoeken naar leuke momenten lukt niet. Helpt het niet vanzelf, installeer dan de onderdelen opnieuw via Instellingen > Onderhoud.') $g.FullName
             continue
         }
         $regels = @()
@@ -314,7 +341,10 @@ function Zoek-Momenten {
         if ($j.momenten) { $ms = @($j.momenten | Sort-Object { [double]$_.start }) }
         if ($j.fout -or $spraak -lt 3 -or $ms.Count -eq 0) {
             $regels = @('# geen momenten gevonden')
-            Zeg ('Geen momenten gevonden in ' + $naam + '. Bijna geen stemmen: kijk in OBS of je microfoon wordt opgenomen.')
+            # Zonder stemmen is er iets met de microfoon. Zijn er wel stemmen, dan was er gewoon geen moment dat eruit sprong.
+            $waarom = $(if ($j.fout -or $spraak -lt 3) { 'Er zijn bijna geen stemmen te horen. Kijk in OBS of je microfoon wordt opgenomen.' } else { 'Er sprong geen moment uit.' })
+            Zeg ('Geen momenten gevonden in ' + $naam + '. ' + $waarom)
+            Meld-Storing ('leeg:' + $naam) ('Geen clips uit de stream ' + $naam + '. ' + $waarom) $g.FullName
         } else {
             $i = 1
             foreach ($m in $ms) {
@@ -336,6 +366,7 @@ function Zoek-Momenten {
         $tijdelijk = $lijst + '.bezig'
         Set-Content -LiteralPath $tijdelijk -Value $regels -Encoding ASCII
         Move-Item -LiteralPath $tijdelijk -Destination $lijst -Force
+        Zet-Gelukt ('zoek:' + $naam)
     }
 }
 
@@ -374,28 +405,158 @@ function Volg-Telefoon {
     $script:laatsteTelefoon = $s
 }
 
+# Verhaal op Instagram als je gaat streamen (zie verhaal.ps1). Een uur voor je starttijd zet Kliplab er zelf een op
+# Instagram (via ClipPoster.ps1 -Verhaal, daar staat de koppeling); ga je live, dan gaat het plaatje naar je telefoon.
+# Staat uit tot je het aanzet bij Instellingen > Koppelingen > Verhaal op Instagram.
+function Volg-Verhaal {
+    $cfgMap = Join-Path $env:APPDATA 'Kliplab'
+    $storing = { param([string]$sleutel, [string]$tekst) if ($tekst) { Storing-Zet $hulpData $sleutel $tekst } else { Storing-Weg $hulpData $sleutel } }
+    if (-not (Verhaal-Lees $cfgMap).Aan) { & $storing 'verhaal:vooraf' ''; & $storing 'verhaal:live' ''; return }
+    $topic = ''
+    try { $topic = [string]((Get-Content -LiteralPath (Join-Path (Kliplab-Gegevensmap 'Posten' 'ClipPoster') 'config.json') -Raw -Encoding UTF8 | ConvertFrom-Json).NtfyTopic) } catch { }
+    $poster = Join-Path $PSScriptRoot 'ClipPoster.ps1'
+    $plaats = {
+        param([string]$mp4)
+        $uitslag = $mp4 + '.uitslag.txt'
+        Remove-Item -LiteralPath $uitslag -Force -ErrorAction SilentlyContinue
+        $p = Start-Process -FilePath 'powershell.exe' -ArgumentList ('-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "{0}" -Verhaal "{1}"' -f $poster, $mp4) -WindowStyle Hidden -PassThru
+        if (-not $p.WaitForExit(480000)) { try { $p.Kill() } catch { }; return 'FOUT|plaatsen duurde langer dan 8 minuten' }
+        $uit = 'FOUT|het post-onderdeel gaf geen uitslag (kijk in het logboek van Posten)'
+        try { if (Test-Path -LiteralPath $uitslag) { $uit = ([IO.File]::ReadAllText($uitslag)).Trim() } } catch { }
+        Remove-Item -LiteralPath $uitslag -Force -ErrorAction SilentlyContinue
+        return $uit
+    }
+    $stuur = { param([string]$jpg, [string]$titel, [string]$tekst) return (Verhaal-StuurTelefoon $topic $jpg $titel $tekst) }
+    $isLive = { return (Verhaal-IsLive $kliplabServer $twitchKanaal) }
+    $opname = [bool]@(Get-ChildItem -LiteralPath $videos -File -ErrorAction SilentlyContinue |
+        Where-Object { $_.Name -match '^\d{4}-\d{2}-\d{2} \d{2}-\d{2}-\d{2}\.(mp4|mkv|mov|flv|ts)$' -and $_.LastWriteTime -gt (Get-Date).AddMinutes(-3) }).Count
+    $s = Verhaal-Ronde -CfgMap $cfgMap -SocialsMap $socialsMap -ClipMappen @($aiMap, $f9Map) -Kanaal $twitchKanaal -Ffmpeg $ffmpeg -Ffprobe $ffprobe `
+        -Plaats $plaats -Stuur $stuur -IsLive $isLive -Storing $storing -Opname $opname
+    if ($s) { Zeg $s }
+}
+
 # Een nieuwe Kliplab? Het venster vraagt het bij de start, maar vaak draait alleen de clip-hulp (met Windows mee).
-# Dan komt er een melding op je telefoon (als die is ingesteld) en een regel in het logboek. Hij installeert zelf niets.
+# Die werkt Kliplab dan zelf bij, op een moment dat je er geen last van hebt (zie Mag-VanzelfBijwerken in bijwerken.ps1).
+# Staat dat uit, of lukt het 3 keer niet, dan komt er een melding op je telefoon en een regel in het logboek.
 $script:updateLaatst = [datetime]::MinValue; $script:updateMislukt = $false
+$script:updateWacht = $null; $script:updateWachtTijd = [datetime]::MinValue; $script:updateWaarom = ''
+$vanzelfStand = Join-Path (Join-Path $env:APPDATA 'Kliplab') 'update-vanzelf.txt'
+$updateWachtPad = Join-Path (Join-Path $env:APPDATA 'Kliplab') 'update-wacht.txt'
+$script:updateWachtBegin = [datetime]::MinValue
+# Bijwerken moet wachten. Duurt dat langer dan een dag, dan staat het op Overzicht en krijg je een keer een melding.
+function Zet-UpdateWacht([string]$versie, [string]$waarom) {
+    $nu = Get-Date
+    if ($script:updateWachtBegin -eq [datetime]::MinValue) { $script:updateWachtBegin = $nu }
+    $sinds = Lees-WachtSinds $(try { if (Test-Path -LiteralPath $updateWachtPad) { [IO.File]::ReadAllText($updateWachtPad) } else { '' } } catch { '' })
+    if ($sinds -eq [datetime]::MinValue) { try { [IO.File]::WriteAllText($updateWachtPad, $nu.ToString('yyyy-MM-dd HH:mm', $inv)) } catch { }; return }
+    if (Is-WachtTeLang $sinds ($nu - $script:updateWachtBegin).TotalMinutes $nu) { Storing-Zet $hulpData 'bijwerken' (Get-WachtTekst $versie $sinds $waarom) }
+}
+# Bijwerken wacht niet meer: het begint nu, je bent al bij, of het vinkje staat uit.
+function Wis-UpdateWacht {
+    $script:updateWachtBegin = [datetime]::MinValue
+    try { if (Test-Path -LiteralPath $updateWachtPad) { Remove-Item -LiteralPath $updateWachtPad -Force } } catch { }
+    Storing-Weg $hulpData 'bijwerken'
+}
+function Stuur-UpdateMelding([string]$titel, [string]$tekst) {
+    $topic = ''
+    try { $topic = [string]((Get-Content -LiteralPath (Join-Path (Kliplab-Gegevensmap 'Posten' 'ClipPoster') 'config.json') -Raw -Encoding UTF8 | ConvertFrom-Json).NtfyTopic) } catch { }
+    if (-not $topic) { return }
+    Invoke-RestMethod -TimeoutSec 15 -Method Post -Uri ('https://ntfy.sh/' + $topic) -Body ([Text.Encoding]::UTF8.GetBytes($tekst)) `
+        -Headers @{ Title = $titel; Tags = 'arrow_up' } -ContentType 'text/plain; charset=utf-8' | Out-Null
+}
+# Staat vanzelf bijwerken aan? (Instellingen > Deze pc. Elke keer opnieuw gelezen: het vinkje werkt dan meteen.)
+function Vanzelf-Aan {
+    try { $j = Get-Content -LiteralPath (Join-Path $env:APPDATA 'Kliplab\instellingen.json') -Raw -Encoding UTF8 | ConvertFrom-Json; if ($j.PSObject.Properties.Name -contains 'VanzelfBijwerken' -and $j.VanzelfBijwerken -eq $false) { return $false } } catch { }
+    return $true
+}
+# Wat er nu op de pc gebeurt, voor Mag-VanzelfBijwerken.
+function Kliplab-Toestand {
+    $venster = $false; $m = $null
+    try { if ([System.Threading.Mutex]::TryOpenExisting('Local\Kliplab-venster', [ref]$m)) { $m.Dispose(); $venster = $true } } catch { }
+    $obs = [bool]@(Get-Process -Name 'obs64', 'obs32', 'obs' -ErrorAction SilentlyContinue).Count
+    $opname = [bool]@(Get-ChildItem -LiteralPath $videos -File -ErrorAction SilentlyContinue |
+        Where-Object { $_.Extension -match '^\.(mp4|mkv|mov|flv|ts)$' -and $_.LastWriteTime -gt (Get-Date).AddMinutes(-3) }).Count
+    $live = $false
+    if ($twitchKanaal) { try { $l = Verhaal-IsLive $kliplabServer $twitchKanaal; $live = [bool]($l -and $l.Live) } catch { } }
+    $posten = $false; $maken = $false
+    try {
+        $ps = @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe' OR Name='pwsh.exe' OR Name='ffmpeg.exe'" -ErrorAction Stop | Where-Object { $_.ProcessId -ne $PID })
+        $posten = [bool]@($ps | Where-Object { $_.CommandLine -like '*ClipPoster.ps1*' }).Count
+        $maken = [bool]@($ps | Where-Object { $_.CommandLine -like '*maak-staand.ps1*' -or $_.Name -eq 'ffmpeg.exe' }).Count
+    } catch { $posten = $true }      # niet te zien wat er draait: dan liever niet
+    return [pscustomobject]@{ Aan = (Vanzelf-Aan); Venster = $venster; Obs = $obs; Opname = $opname; Live = $live; Posten = $posten; Maken = $maken }
+}
+# Bijwerken zonder dat je iets hoeft te doen. $true = de installatie is gestart (dan stopt deze clip-hulp vanzelf).
+function Werk-VanzelfBij($u, [string]$huidig) {
+    $waarom = Mag-VanzelfBijwerken (Kliplab-Toestand)
+    if ($waarom) {
+        if ($waarom -ne $script:updateWaarom) { Zeg ('Kliplab ' + $u.Versie + ' staat klaar. Bijwerken wacht even: ' + $waarom + '.') }
+        $script:updateWaarom = $waarom
+        Zet-UpdateWacht ([string]$u.Versie) $waarom
+        return $false
+    }
+    $script:updateWaarom = ''
+    $st = Lees-VanzelfStand $(try { [IO.File]::ReadAllText($vanzelfStand) } catch { '' })
+    $poging = 1 + $(if ($st.Versie -eq [string]$u.Versie) { $st.Pogingen } else { 0 })
+    try { [IO.File]::WriteAllText($vanzelfStand, (Maak-VanzelfStand ([string]$u.Versie) $poging)) } catch { }
+    $script:updateWacht = $null
+    Zeg ('Kliplab ' + $u.Versie + ' staat klaar (je hebt nu ' + $huidig + '). Kliplab werkt zichzelf nu bij.')
+    $setup = $null
+    try { $setup = Download-KliplabUpdate $u } catch { Zeg ('Vanzelf bijwerken lukte niet: ' + $_.Exception.Message); return $false }
+    # Het downloaden duurt even: ben je intussen begonnen met streamen, dan niet nu.
+    $waarom = Mag-VanzelfBijwerken (Kliplab-Toestand)
+    if ($waarom) { Zeg ('Bijwerken uitgesteld: ' + $waarom + '.'); $script:updateWacht = $u; Zet-UpdateWacht ([string]$u.Versie) $waarom; try { [IO.File]::WriteAllText($vanzelfStand, (Maak-VanzelfStand ([string]$u.Versie) ($poging - 1) (Get-Date).AddHours(-6))) } catch { }; return $false }
+    Wis-UpdateWacht
+    try { Start-StilleInstallatie $setup } catch { Zeg ('Vanzelf bijwerken lukte niet: ' + $_.Exception.Message); return $false }
+    # De installatie stopt deze clip-hulp en start de nieuwe. Gebeurt dat niet binnen 10 minuten, dan gewoon doorwerken.
+    for ($i = 0; $i -lt 120; $i++) { Start-Sleep -Seconds 5 }
+    Zeg 'Vanzelf bijwerken lukte niet: de installatie was na 10 minuten niet klaar. Kliplab probeert het later nog een keer.'
+    return $false
+}
+# Bij de start: is Kliplab net vanzelf bijgewerkt, dan dat een keer zeggen (logboek en telefoon).
+function Meld-Bijgewerkt {
+    $nu = Lees-KliplabVersie $PSScriptRoot
+    $vorige = ''; try { if (Test-Path -LiteralPath $vanzelfStand) { $vorige = [IO.File]::ReadAllText($vanzelfStand) } } catch { }
+    if (-not (Is-NetBijgewerkt $vorige $nu)) { return }
+    try { [IO.File]::WriteAllText($vanzelfStand, (Maak-VanzelfStand $nu (Lees-VanzelfStand $vorige).Pogingen (Get-Date) $true)) } catch { }
+    $tekst = 'Kliplab is vanzelf bijgewerkt naar ' + $nu + '. Je hoeft niets te doen.'
+    Zeg $tekst
+    Stuur-UpdateMelding 'Kliplab: bijgewerkt' $tekst
+}
 function Volg-Update {
-    if ($env:KLIPLAB_GEEN_UPDATECHECK -or -not (Is-UpdateTijd $script:updateLaatst $script:updateMislukt)) { return }
-    $script:updateLaatst = Get-Date; $script:updateMislukt = $true
+    if ($env:KLIPLAB_GEEN_UPDATECHECK) { return }
     $nu = Lees-KliplabVersie $PSScriptRoot
     if (-not $nu) { return }
+    # Stond er al een nieuwe versie klaar die moest wachten (stream, opname, posten)? Dan elke 10 minuten opnieuw kijken
+    # of het nu kan, zonder GitHub opnieuw te vragen.
+    if ($script:updateWacht -and ((Get-Date) - $script:updateWachtTijd).TotalMinutes -ge 10) {
+        $script:updateWachtTijd = Get-Date
+        if (Vanzelf-Aan) { [void](Werk-VanzelfBij $script:updateWacht $nu) } else { $script:updateWacht = $null; Wis-UpdateWacht }
+    }
+    if (-not (Is-UpdateTijd $script:updateLaatst $script:updateMislukt)) { return }
+    $script:updateLaatst = Get-Date; $script:updateMislukt = $true
     $u = $null
     try { $u = Zoek-KliplabUpdate $nu } catch { return }          # geen internet: over een uur weer
     $script:updateMislukt = $false
+    $script:updateWacht = $null
+    if (-not $u -or -not (Vanzelf-Aan)) { Wis-UpdateWacht }
+    if ($u -and (Vanzelf-Aan)) {
+        $vorigeV = ''; try { if (Test-Path -LiteralPath $vanzelfStand) { $vorigeV = [IO.File]::ReadAllText($vanzelfStand) } } catch { }
+        if (Moet-VanzelfProberen $u $vorigeV) {
+            $script:updateWacht = $u; $script:updateWachtTijd = Get-Date
+            [void](Werk-VanzelfBij $u $nu)
+            return
+        }
+        # Net geprobeerd (minder dan 6 uur geleden) en nog geen 3 keer: nog geen melding, de volgende poging komt vanzelf.
+        if ((Lees-VanzelfStand $vorigeV).Pogingen -lt $VanzelfMaxPogingen) { return }
+    }
     $bestand = Join-Path (Join-Path $env:APPDATA 'Kliplab') 'update-gemeld.txt'
     $vorige = ''; try { if (Test-Path -LiteralPath $bestand) { $vorige = [IO.File]::ReadAllText($bestand) } } catch { }
     if (-not (Moet-UpdateMelden $u $vorige)) { return }
     $tekst = 'Kliplab ' + $u.Versie + ' staat klaar (je hebt nu ' + $nu + '). Open Kliplab op je pc om bij te werken.'
     Zeg $tekst
     try { [IO.File]::WriteAllText($bestand, ([string]$u.Versie + ';' + (Get-Date).ToString('yyyy-MM-dd', $inv))) } catch { }
-    $topic = ''
-    try { $topic = [string]((Get-Content -LiteralPath (Join-Path (Kliplab-Gegevensmap 'Posten' 'ClipPoster') 'config.json') -Raw -Encoding UTF8 | ConvertFrom-Json).NtfyTopic) } catch { }
-    if (-not $topic) { return }
-    Invoke-RestMethod -TimeoutSec 15 -Method Post -Uri ('https://ntfy.sh/' + $topic) -Body ([Text.Encoding]::UTF8.GetBytes($tekst)) `
-        -Headers @{ Title = 'Kliplab: nieuwe versie'; Tags = 'arrow_up' } -ContentType 'text/plain; charset=utf-8' | Out-Null
+    Stuur-UpdateMelding 'Kliplab: nieuwe versie' $tekst
 }
 
 # Staat het posten stil? ClipPoster.ps1 -Bewaak kijkt dat na en stuurt hooguit een keer per dag een melding. De clip-hulp
@@ -418,6 +579,22 @@ function Volg-Stilstand {
         if ($k) { $a += ' -Kanaal "' + $k + '"' }
         Start-Process -FilePath 'powershell.exe' -ArgumentList $a -WindowStyle Hidden
     }
+}
+
+# Loopt er iets vast (zie storingen.ps1)? Een keer een melding op je telefoon, als die is ingesteld.
+$script:storingVolgende = Get-Date
+function Volg-Storingen {
+    Storing-Opruimen $hulpData
+    if ((Get-Date) -lt $script:storingVolgende) { return }
+    $st = @(Storing-Nu $hulpData); $tekst = Storing-Melding $st
+    if (-not $tekst) { return }
+    $script:storingVolgende = (Get-Date).AddMinutes(10)       # geen internet: over 10 minuten weer
+    $topic = ''
+    try { $topic = [string]((Get-Content -LiteralPath (Join-Path (Kliplab-Gegevensmap 'Posten' 'ClipPoster') 'config.json') -Raw -Encoding UTF8 | ConvertFrom-Json).NtfyTopic) } catch { }
+    if (-not $topic) { return }
+    Invoke-RestMethod -TimeoutSec 15 -Method Post -Uri ('https://ntfy.sh/' + $topic) -Body ([Text.Encoding]::UTF8.GetBytes($tekst)) `
+        -Headers @{ Title = 'Kliplab: er lukt iets niet'; Tags = 'warning' } -ContentType 'text/plain; charset=utf-8' | Out-Null
+    Storing-Gemeld $hulpData $st
 }
 
 function Herken-Games {
@@ -488,6 +665,7 @@ Write-Host 'Clip-hulp draait. Laat dit venster open staan (je mag het klein make
 Write-Host 'Stoppen: sluit dit venster.'
 Write-Host ''
 Zeg ('Gestart. ffmpeg: ' + $ffmpeg + ' - map met opnames: ' + $videos)
+try { Meld-Bijgewerkt } catch { Zeg ('Fout bij de melding over bijwerken: ' + $_.Exception.Message) }
 while ($true) {
     try { Haal-Geluid; Zoek-Momenten; Knip-Momenten; Sorteer-Clips; Toon-Status } catch { Zeg ('Fout: ' + $_.Exception.Message) }
     try {
@@ -499,8 +677,10 @@ while ($true) {
     } catch { Zeg ('Fout bij staande clips: ' + $_.Exception.Message) }
     try { Volg-Twitch } catch { Zeg ('Fout bij Twitch: ' + $_.Exception.Message) }
     try { Volg-Telefoon } catch { Zeg ('Fout bij clips keuren op je telefoon: ' + $_.Exception.Message) }
+    try { Volg-Verhaal } catch { Zeg ('Fout bij het verhaal op Instagram: ' + $_.Exception.Message) }
     try { Volg-Update } catch { Zeg ('Fout bij zoeken naar een nieuwe versie: ' + $_.Exception.Message) }
     try { Volg-Stilstand } catch { Zeg ('Fout bij kijken of het posten stilstaat: ' + $_.Exception.Message) }
+    try { Volg-Storingen } catch { Zeg ('Fout bij melden dat er iets vastloopt: ' + $_.Exception.Message) }
     try { Herken-Games } catch { Zeg ('Fout bij game herkennen: ' + $_.Exception.Message) }
     Start-Sleep -Seconds 60
 }

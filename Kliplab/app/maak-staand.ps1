@@ -11,7 +11,7 @@
 #  4. Sterke start (viraal.py): de clip begint bij de actie. Komt het hoogtepunt pas laat, dan eerst
 #     2 seconden van het hoogtepunt (teaser) en daarna het verhaal. Loopt het gesprek rond
 #     het moment door, dan wordt de clip langer (instelbaar, hoogstens 60 seconden); anders blijft hij kort.
-#  5. Zoekt zelf de webcam (het oranje kader) en kijkt wat er in beeld gebeurt (beeld.py, zonder Claude): komen jullie
+#  5. Zoekt zelf de webcam (elk kader, zie webcam.py) en kijkt wat er in beeld gebeurt (beeld.py, zonder Claude): komen jullie
 #     bij elkaar, is er een grote reactie, is het spel druk? Daar hoort een opmaak bij (webcam boven en spel eronder,
 #     het hele streambeeld, of de webcam groot), en op zo'n moment neemt de webcam even het beeld over.
 #     Zie beeld-opmaak.ps1.
@@ -53,6 +53,7 @@ try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::
 . (Join-Path $PSScriptRoot 'prive-controle.ps1')    # je privélijst: wat er in de clip gezegd wordt bewaren
 . (Join-Path $PSScriptRoot 'beeld-opmaak.ps1')      # kijken wat er op de webcam gebeurt, en de opmaak kiezen
 . (Join-Path $PSScriptRoot 'opmerking.ps1')         # wat je bij het keuren typte (wensen)
+. (Join-Path $PSScriptRoot 'storingen.ps1')         # waar het op vastloopt: te zien in Kliplab en op je telefoon
 # (KLIPLAB_TESTROOT is alleen voor testen: dan staan alle mappen daaronder.)
 if ($env:KLIPLAB_TESTROOT) {
     $v = Join-Path $env:KLIPLAB_TESTROOT 'Videos'
@@ -99,12 +100,15 @@ $langsteClip = 60
 try { if ($cfg -and [int]$cfg.LangsteClip -gt 0) { $langsteClip = [Math]::Max(15, [Math]::Min(60, [int]$cfg.LangsteClip)) } } catch { }
 $maxSeconden = $langsteClip - 2     # ruimte voor slow motion of een freeze: die maken de clip iets langer
 $basisMaxSeconden = $maxSeconden; $minSeconden = 10     # (per clip aangepast als je bij het keuren "te lang" of "te kort" typte)
-# Spraakmodel voor de ondertitels. Standaard het grote (verstaat Nederlands met spelgeluid erdoor veel beter).
+# Spraakmodel voor de ondertitels. Standaard het beste (large-v3). De turbo daarvan is sneller, maar verstond echte
+# clips van 27 december op meer plekken verkeerd. Lukt het grote niet, dan pakt viraal.py
+# vanzelf een kleiner model.
 # 'small' stond tot 1.22 vast in de instellingen zonder dat iemand het koos: dat telt als "standaard".
-# Wie echt het kleine, snelle model wil, zet OndertitelModel op 'snel'.
+# Wie een sneller model wil, zet OndertitelModel op 'turbo' of 'snel' (het kleinste).
 function Kies-SpraakModel([string]$inst) {
     $m = ([string]$inst).Trim().ToLower()
-    if (-not $m -or $m -eq 'small' -or $m -eq 'nauwkeurig') { return 'large-v3-turbo' }
+    if (-not $m -or $m -eq 'small' -or $m -eq 'nauwkeurig') { return 'large-v3' }
+    if ($m -eq 'turbo') { return 'large-v3-turbo' }
     if ($m -eq 'snel') { return 'small' }
     return $m
 }
@@ -208,10 +212,46 @@ function Start-Tool([string]$exe, [string[]]$argumenten, [string]$map = '', [int
     $pr.WaitForExit()
     return [pscustomobject]@{ Code = $pr.ExitCode; Uit = $uit.Result; Fout = $fout.Result }
 }
-# Gaat het maken steeds mis (bijvoorbeeld door een andere ffmpeg-versie)? Dan na 3 keer pauzeren,
-# zodat er niet ongemerkt clips op de lijst komen. Weer starten: verwijder staand-mislukt.txt in Hele streams\Hulp.
+# Gaat het bij 3 verschillende clips achter elkaar mis (bijvoorbeeld door een volle schijf of een andere ffmpeg)? Dan
+# ligt het niet aan de clip: pauzeren, en elk uur een clip proberen. Lukt die, dan gaat alles weer door. Eerder bleef
+# Kliplab voorgoed stilstaan, ook als er maar een kapotte clip tussen zat.
+$pauzeMinuten = 60
 function Lees-Mislukt { try { if (Test-Path -LiteralPath $misluktPad) { return [int]([IO.File]::ReadAllText($misluktPad).Trim()) } } catch { }; return 0 }
 function Zet-Mislukt([int]$x) { if ($Proef) { return }; try { [IO.File]::WriteAllText($misluktPad, [string]$x) } catch { } }
+function In-Pauze([datetime]$nu = (Get-Date)) {
+    if ((Lees-Mislukt) -lt 3) { return $false }
+    try { $m = ($nu - (Get-Item -LiteralPath $misluktPad).LastWriteTime).TotalMinutes } catch { return $false }
+    return ($m -ge 0 -and $m -lt $pauzeMinuten)
+}
+# Deze clip lukte niet. Dezelfde clip telt een keer mee voor de pauze.
+function Clip-Mislukt($clip, [string]$wat, [string]$fout = '') {
+    if ($Proef) { return }
+    $p = Poging-Lees $hulp; $was = Poging-Aantal $p $clip.Naam
+    $p[$clip.Naam] = @{ N = $was + 1; Laatst = (Get-Date).ToString('yyyy-MM-dd HH:mm', $inv) }
+    Poging-Bewaar $hulp $p
+    # Een clip die al klaarstond en opnieuw gemaakt moest worden: na 3 keer blijft de oude versie staan, met de reden erbij.
+    # (Ligt het niet aan de clip, dan blijft het briefje liggen: zie de pauze hieronder.)
+    if ($clip.Opnieuw -and $was + 1 -ge $PogingMax -and (Lees-Mislukt) -lt 3) {
+        $p.Remove($clip.Naam); Poging-Bewaar $hulp $p       # vraag je het nog een keer, dan begint hij meteen
+        Opnieuw-LuktNiet $clip.Naam $(if (Storing-Schijf $socials) { 'de schijf is bijna vol' } else { $wat }); return
+    }
+    $tot = Lees-Mislukt
+    if ($was -eq 0 -or $tot -ge 3) { $tot++; Zet-Mislukt $tot }     # (in de pauze ook: dan telt het uur opnieuw)
+    $schijf = Storing-Schijf $socials
+    if ($tot -ge 3) {
+        Storing-Zet $hulp 'staand' ('Kliplab kan nu geen staande clips maken: het ging bij 3 clips achter elkaar mis.' + $(if ($schijf) { $schijf } elseif ($fout) { ' Melding: ' + $fout.TrimEnd('.') + '.' } else { '' }) + ' Kliplab probeert het elk uur opnieuw.')
+    } elseif ($was + 1 -ge $PogingMax) {
+        Storing-Zet $hulp ('clip:' + $clip.Naam) ('Van ' + $clip.Naam + ' komt geen staande clip: ' + $wat + '.' + $schijf + ' De andere clips gaan gewoon door. Speelt het bestand in de map ' + (Split-Path -Leaf (Split-Path -Parent $clip.Pad)) + ' niet af, dan mag je het weggooien.') $clip.Pad
+    }
+}
+# Deze clip lukte: dan ligt het niet aan Kliplab of de pc. Na een pauze krijgen ook de andere clips meteen weer een kans.
+function Clip-Gelukt([string]$naam) {
+    if ($Proef) { return }
+    $p = Poging-Lees $hulp
+    if ((Lees-Mislukt) -ge 3) { $p = @{}; Poging-Bewaar $hulp $p } elseif ($p.ContainsKey($naam)) { $p.Remove($naam); Poging-Bewaar $hulp $p }
+    Zet-Mislukt 0
+    Storing-Weg $hulp 'staand'; Storing-Weg $hulp ('clip:' + $naam)
+}
 function Getal([string]$t) { $d = 0.0; [void][double]::TryParse($t, [System.Globalization.NumberStyles]::Float, $inv, [ref]$d); return $d }
 function T([double]$d) { return $d.ToString('0.###', $inv) }
 
@@ -284,6 +324,30 @@ function Zoek-Webcam([string]$pad, [double[]]$tijden) {
         }
     }
     return $null
+}
+
+# Geen oranje kader: dan zoekt webcam.py een gezicht dat steeds op dezelfde plek zit, en de rand eromheen. Zo werkt het
+# bij elke streamoverlay. De plek wordt per stream onthouden (Hulp\webcam-stand.json): kijkt er in een clip niemand naar
+# de camera, dan helpt de plek uit een andere clip van dezelfde stream.
+function Zoek-WebcamGezicht([string]$pad, [double]$duur, [string]$naam) {
+    $script = Join-Path $PSScriptRoot 'webcam.py'
+    if (-not $script:py -or -not (Test-Path -LiteralPath $script)) { return $null }
+    $arg = @('-E', '-P', $script, $pad, '--duur', (T $duur), '--ffmpeg', $Ffmpeg)
+    $stand = Join-Path $hulp 'webcam-stand.json'
+    $stream = GameHerkenning-Stream $naam
+    $oud = $null
+    try { $oud = Get-Content -LiteralPath $stand -Raw -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json } catch { }
+    if ($stream -and $oud -and [string]$oud.stream -eq $stream -and @($oud.cam).Count -eq 4) { $arg += @('--hint', (@($oud.cam | ForEach-Object { [int]$_ }) -join ',')) }
+    $env:PYTHONIOENCODING = 'utf-8'
+    $r = Start-Tool $script:py $arg '' 600
+    $j = $null
+    try { $m = [regex]::Match([string]$r.Uit, '\{[\s\S]*\}'); if ($m.Success) { $j = $m.Value | ConvertFrom-Json } } catch { $j = $null }
+    if ($j -and $j.fout) { Zeg ('  Webcam zoeken op gezicht lukte niet (' + [string]$j.fout + ').') }
+    if (-not $j -or @($j.cam | Where-Object { $null -ne $_ }).Count -ne 4) { return $null }
+    if ($stream -and [string]$j.bron -eq 'gezicht') {
+        try { [IO.File]::WriteAllText($stand, (([pscustomobject]@{ stream = $stream; cam = @($j.cam) }) | ConvertTo-Json -Compress), (New-Object System.Text.UTF8Encoding($false))) } catch { }
+    }
+    return [pscustomobject]@{ X = [int]$j.cam[0]; Y = [int]$j.cam[1]; W = [int]$j.cam[2]; H = [int]$j.cam[3] }
 }
 
 # ---------- clip bekijken: geluid, zwart beeld, stilstaand beeld, beschadigd ----------
@@ -498,6 +562,8 @@ function Zoom-Bij([string]$naam) {
 #  Zooms glijden in en uit (geen sprong, geen schok); alleen een echte knip mag een harde wissel zijn.
 #  filmisch : tactisch/milsim (Arma). Rustig: zwarte balken, meer contrast, kleine ondertitels zonder kleur,
 #             een zachte dreun op het hoogtepunt, geen zoom.
+#             De kleur en de donkere hoeken staan alleen op het spel (SpelKleur, SpelRand): je gezicht op de webcam
+#             blijft zoals het is. Is het spel donker (nacht, bos), dan wordt het lichter (Ophelderen).
 $clipStijlCfg = (Uit-Cfg 'ClipStijl' 'automatisch').Trim().ToLower()
 $ClipStijlen = [ordered]@{
     reactie  = [pscustomobject]@{ Naam = 'reactie'; Kern = '4040FF'; Grootte = 88; Rand = 9; Schaduw = 2; RandKleur = '&H00000000'; Licht = '00FFFF'; Woorden = 2; Tekens = 14; Pop = $true; Gloed = ''
@@ -505,7 +571,7 @@ $ClipStijlen = [ordered]@{
     chaos    = [pscustomobject]@{ Naam = 'chaos'; Kern = '8C3CFF'; Grootte = 80; Rand = 5; Schaduw = 0; RandKleur = '&H00000000'; Licht = '60F5C8'; Woorden = 3; Tekens = 16; Pop = $true; Gloed = 'F0E138'
         Hook = 'blok'; Zoom = 1.3; CamZoom = $true; Schok = 0; Slowmo = 1.0; Bas = 0.8; Woesj = 0.6; Balken = $false; Kleur = 'eq=contrast=1.06:saturation=1.15'; Loop = $true; Eerder = $true }
     filmisch = [pscustomobject]@{ Naam = 'filmisch'; Kern = 'A0DCFF'; Grootte = 58; Rand = 2; Schaduw = 3; RandKleur = '&H00000000'; Licht = ''; Woorden = 5; Tekens = 26; Pop = $false; Gloed = ''
-        Hook = 'dun'; Zoom = 0.0; CamZoom = $false; Schok = 0; Slowmo = 0.0; Bas = 0.5; Woesj = 0.35; Balken = $true; Kleur = 'eq=contrast=1.1:saturation=0.82:brightness=-0.02,vignette=angle=PI/5'; Loop = $false; Eerder = $false }
+        Hook = 'dun'; Zoom = 0.0; CamZoom = $false; Schok = 0; Slowmo = 0.0; Bas = 0.5; Woesj = 0.35; Balken = $true; Kleur = ''; SpelKleur = 'eq=contrast=1.08:saturation=0.85'; SpelRand = 'vignette=angle=PI/7'; Ophelderen = $true; Loop = $false; Eerder = $false }
     klassiek = [pscustomobject]@{ Naam = 'klassiek'; Kern = ''; Grootte = 76; Rand = 7; Schaduw = 3; RandKleur = '&H00000000'; Licht = '60F5C8'; Woorden = 3; Tekens = 16; Pop = $false; Gloed = ''
         Hook = 'blok'; Zoom = 1.25; CamZoom = $false; Schok = 0; Slowmo = 0.0; Bas = 0.0; Woesj = 0.0; Balken = $false; Kleur = ''; Loop = $false; Eerder = $false }
 }
@@ -859,12 +925,21 @@ Antwoord ALLEEN met JSON, zonder uitleg eromheen:
 # ---------- indeling van het staande beeld (1080x1920) ----------
 # Webcam boven, spel eronder. HookY = waar de hooktekst komt (op de naad tussen webcam en spel),
 # OnderY = waar de ondertitels komen (in het spelbeeld, boven de knoppen van TikTok en YouTube).
-# $opmaak: gesplitst (standaard), heel (het hele streambeeld) of webcam (webcam groot; $u = Webcam-Uitsnede).
+# $opmaak: gesplitst (standaard), heel (het hele streambeeld), webcam (webcam groot; $u = Webcam-Uitsnede) of
+# spel (alleen het spel, als er niemand achter de webcam zit; $u = de plek van de webcam in de stream).
 function Bepaal-Layout($cam, [string]$opmaak = 'gesplitst', $u = $null) {
     if ($opmaak -eq 'heel') {
         $gameH = 608; $gameY = 656
         return [pscustomobject]@{ Opmaak = 'heel'; U = $null; Cam = [bool]$cam; Gx = 0; Gw = 1920; CamY = 0; CamH = 0; GameY = $gameY; GameH = $gameH
             HookY = [int]($gameY - 150); OnderY = [int]($gameY + $gameH + 110) }
+    }
+    if ($opmaak -eq 'spel' -and $u) {
+        # Niemand achter de webcam ($u = waar de webcam in de stream staat): dezelfde uitsnede van het spel als anders
+        # (de webcam valt er dus buiten), maar in het midden, zonder webcamvak erboven.
+        $basis = Bepaal-Layout $u
+        $gameY = [int]((1920 - $basis.GameH) / 2)
+        return [pscustomobject]@{ Opmaak = 'spel'; U = $null; Cam = $false; Gx = $basis.Gx; Gw = $basis.Gw; CamY = 0; CamH = 0; GameY = $gameY; GameH = $basis.GameH
+            HookY = [int]($gameY - 150); OnderY = [int][Math]::Min(1400, $gameY + $basis.GameH * 0.68) }
     }
     if ($opmaak -eq 'webcam' -and $cam -and $u) {
         $basis = Bepaal-Layout $cam
@@ -892,6 +967,7 @@ function Bepaal-Layout($cam, [string]$opmaak = 'gesplitst', $u = $null) {
 function Plan-Layout($plan, $cam, [bool]$hookBlijft = $false) {
     $op = 'gesplitst'; $u = $null; $mo = @()
     if ($plan.PSObject.Properties.Name -contains 'Opmaak' -and $plan.Opmaak) { $op = [string]$plan.Opmaak; $u = $plan.WebcamU }
+    if ($op -eq 'spel') { $u = $(if ($plan.PSObject.Properties.Name -contains 'LegeCam') { $plan.LegeCam } else { $null }) }
     if ($plan.PSObject.Properties.Name -contains 'Webcam') { $mo = @(@($plan.Webcam) | Where-Object { $_ }) }
     $lay = Bepaal-Layout $cam $op $u
     $lay | Add-Member -NotePropertyName BalkY -NotePropertyValue ([int][Math]::Min(1908, [int]$lay.GameY + [int]$lay.GameH)) -Force
@@ -1121,6 +1197,37 @@ function Spel-Filter([int]$gx, [int]$gw, $zoom, [double]$factor = 1.25, [int]$sc
     if (-not $st.Count) { return "[c]$($gewoon)[game]" }
     return "[c]$($gewoon),$(Zoom-Filter (Zoom-Expr $st))[game]"
 }
+# Hoe licht is het spelbeeld van deze clip? Gemiddelde helderheid (0 tot 255) van drie beeldjes, alleen het stuk met
+# het spel. -1 = niet te meten.
+function Meet-SpelLicht([string]$pad, $plan, [int]$gx, [int]$gw) {
+    $som = 0.0; $n = 0
+    foreach ($deel in 0.2, 0.5, 0.8) {
+        $t = [double]$plan.Start + ([double]$plan.Eind - [double]$plan.Start) * $deel
+        $r = Start-Tool $Ffmpeg @('-hide_banner', '-nostats', '-nostdin', '-v', 'error', '-ss', (T $t), '-i', $pad, '-frames:v', '1',
+            '-vf', "scale=1920:1080,crop=$($gw):1080:$($gx):0,scale=160:-2,signalstats,metadata=print:key=lavfi.signalstats.YAVG:file=-", '-f', 'null', '-')
+        $m = [regex]::Match([string]$r.Uit, 'YAVG=([\d.]+)')
+        if ($m.Success) { $som += (Getal $m.Groups[1].Value); $n++ }
+    }
+    if (-not $n) { return -1.0 }
+    return [Math]::Round($som / $n, 1)
+}
+# Hoeveel lichter moet een donker spelbeeld? 1 = niets doen. Onder de 80 trekt Kliplab het naar ongeveer 88, hoogstens
+# 1,3 (meer geeft ruis en grijs zwart). Bijna zwart (laadscherm, onder de 12) blijft zoals het is.
+function Licht-Gamma([double]$licht) {
+    if ($licht -lt 12 -or $licht -ge 80) { return 1.0 }
+    $g = [Math]::Log($licht / 255.0) / [Math]::Log(88.0 / 255.0)
+    return [Math]::Round([Math]::Max(1.0, [Math]::Min(1.3, $g)), 2)
+}
+# De kleur van de stijl voor het spelbeeld ('' = geen). $heel: het hele streambeeld, met de webcam erin: dan geen
+# donkere hoeken en niet lichter maken (dat zou ook over je gezicht gaan).
+function Spel-Kleur($stijl, [bool]$heel, [double]$gamma = 1.0) {
+    $d = @()
+    $k = ''; if ($stijl.PSObject.Properties['SpelKleur']) { $k = [string]$stijl.SpelKleur }
+    if ($k -and -not $heel -and $gamma -gt 1.0) { $k += ':gamma=' + (T $gamma) } elseif (-not $heel -and $gamma -gt 1.0) { $k = 'eq=gamma=' + (T $gamma) }
+    if ($k) { $d += $k }
+    if (-not $heel -and $stijl.PSObject.Properties['SpelRand'] -and [string]$stijl.SpelRand) { $d += [string]$stijl.SpelRand }
+    return ($d -join ',')
+}
 # Bas-dreun (zelf gemaakt, geen geluid van anderen): een lage toon die snel zakt en wegsterft, op tijd $t.
 function Bas-Bron([double]$t, [double]$sterkte, [string]$naam) {
     $e = "$(T $sterkte)*sin(2*PI*(64-36*t)*t)*exp(-4.5*t)"
@@ -1287,6 +1394,10 @@ function Maak-Video([string]$pad, $plan, $cam, [string]$doel, [string]$assNaam =
     $punch = $null; if ($plan.PSObject.Properties.Name -contains 'Punch') { $punch = $plan.Punch }
     $spel = Spel-Filter $lay.Gx $lay.Gw $spelZoom $stijl.Zoom 0 $zacht $punch
     if (-not $cam) { $spel = Spel-Filter $lay.Gx $lay.Gw $plan.Zoom $stijl.Zoom 0 $zacht $punch }
+    # De kleur van de stijl alleen op het spel: zo wordt je gezicht op de webcam er niet donkerder van.
+    $gamma = 1.0; if ($plan.PSObject.Properties.Name -contains 'Gamma' -and $plan.Gamma) { $gamma = [double]$plan.Gamma }
+    $spelKleur = Spel-Kleur $stijl ($lay.Opmaak -eq 'heel') $gamma
+    if ($spelKleur) { $spel = ($spel -replace '\[game\]$', '') + ',' + $spelKleur + '[game]' }
     # Zwarte balken (filmisch) horen bij het spelbeeld en schuiven dus mee. Bij het hele streambeeld niet: daar is al
     # ruimte boven en onder, en ze zouden de webcam afdekken.
     if ($stijl.Balken -and $lay.Opmaak -ne 'heel') {
@@ -1305,7 +1416,10 @@ function Maak-Video([string]$pad, $plan, $cam, [string]$doel, [string]$assNaam =
             $cz = Zoom-Expr @($plan.Zoom | ForEach-Object { , @([double]$_[0], [double]$_[1], $zd, 0.18, 0.45) })
             $cf = Zoom-Filter $cz 0.5 0.4
         }
-        $fc = "$($vin)$($vast)scale=1920:1080,setsar=1,split=3[a][b][c];$bg;$(Opmaak-Filter $lay $cam $spel $cf $mo)"
+        $of = Opmaak-Filter $lay $cam $spel $cf $mo
+        # (Heel streambeeld met een webcam-moment: het losse spel dat dan omhoog schuift krijgt dezelfde kleur.)
+        if ($spelKleur) { $of = $of.Replace(',setsar=1[los]', ',setsar=1,' + $spelKleur + '[los]') }
+        $fc = "$($vin)$($vast)scale=1920:1080,setsar=1,split=3[a][b][c];$bg;$of"
     } else {
         $fc = "$($vin)$($vast)scale=1920:1080,setsar=1,split=2[a][c];$bg;$spel;[bg][game]overlay=0:$($lay.GameY)[t2]"
     }
@@ -1394,6 +1508,44 @@ function Kort-Stuk([double]$start, [double]$eind, $mi, [double]$max) {
     $s = [Math]::Max($start, [Math]::Min($eind - $max, $s))
     return @($s, ($s + $max))
 }
+# De lijst "Namen in ondertitels" (Instellingen): namen en woorden zoals je ze schrijft, met een komma ertussen.
+# "Tarek = Tadek" betekent: verstaat Kliplab Tarek, schrijf dan Tadek. "Jullie namen" ("Sam & Lisa") tellen mee.
+function Ondertitel-Namen([string]$lijst, [string]$jullie) {
+    $namen = New-Object System.Collections.ArrayList; $verbeter = New-Object System.Collections.ArrayList
+    $delen = @($lijst -split '[,;\r\n]+') + @($jullie -split '[,;&+/]+|\s+(?:en|and)\s+')
+    foreach ($d in $delen) {
+        $d = ($d -replace '["\s]+', ' ').Trim(); if (-not $d) { continue }
+        $goed = $d
+        if ($d.Contains('=')) {
+            $fout, $goed = $d -split '=', 2
+            $fout = $fout.Trim(); $goed = ($goed -replace '=', ' ').Trim()
+            if (-not $goed) { continue }
+            if ($fout) { [void]$verbeter.Add($fout + '=' + $goed) }
+        }
+        if (-not ($namen -contains $goed)) { [void]$namen.Add($goed) }
+    }
+    return [pscustomobject]@{ Namen = @($namen.ToArray()); Verbeter = @($verbeter.ToArray()) }
+}
+# Woorden uit een game die anders als een gewoon Nederlands woord in beeld komen ("onze baas" is "onze base").
+$script:GameWoorden = [ordered]@{
+    'arma' = 'base, supplies, spawnen, enemies, mortier'
+    'gta'  = 'Vice City, Leonida, Jason, Lucia'
+}
+# De tekst die Whisper vooraf krijgt. De namen vooraan: is het te lang, dan valt het eind eraf.
+function Whisper-Woorden($lijst, [string]$kanaal, $games) {
+    $w = @(@($lijst.Namen) + @($kanaal) + @($games) | Where-Object { $_ })
+    foreach ($k in $script:GameWoorden.Keys) { if (@($games | Where-Object { [string]$_ -match $k }).Count) { $w += $script:GameWoorden[$k] } }
+    if (-not $w.Count) { return '' }
+    return (($w -join ', ') + '.')
+}
+# Welke woorden met een hoofdletter mogen in een titel uit de clip? Een onbekende naam is vaak verkeerd verstaan.
+function Titel-Bekend($lijst, [string]$kanaal, $games) {
+    $h = @{}
+    foreach ($t in @(@($lijst.Namen) + @($kanaal) + @($games) + @($script:GameWoorden.Values))) {
+        foreach ($w in ([string]$t -split '[\s,]+')) { $v = ClipTitel-Vorm $w; if ($v) { $h[$v] = $true } }
+    }
+    return $h
+}
 # Vraagt viraal.py om het beste stuk (sterke start) en de woorden met tijden. $null = lukt niet (dan zoals vroeger).
 function Vraag-Viraal([string]$pad, [double]$start, [double]$eind, $mi, [string]$prompt) {
     if (-not $script:py -or -not (Test-Path -LiteralPath $viraalScript)) { return $null }
@@ -1402,9 +1554,11 @@ function Vraag-Viraal([string]$pad, [double]$start, [double]$eind, $mi, [string]
     if ($ondertitelsAan) {
         $arg += @('--ondertitels', '--model', $whisperModel, '--taal', 'nl')
         if ($prompt) { $arg += @('--prompt', $prompt) }
+        if ($namenLijst.Namen.Count) { $arg += @('--namen', ($namenLijst.Namen -join ';')) }
+        if ($namenLijst.Verbeter.Count) { $arg += @('--verbeter', ($namenLijst.Verbeter -join ';')) }
     }
     if ($mi -and $mi.Tot -gt $mi.Van) { $arg += @('--moment', ((T $mi.Van) + ',' + (T $mi.Tot))) }
-    # Eenmalig: faster-whisper haalt het taalmodel op (ongeveer 1,6 GB). Daarom ruim de tijd.
+    # Eenmalig: faster-whisper haalt het taalmodel op (ongeveer 3 GB). Daarom ruim de tijd.
     $env:HF_HUB_DISABLE_SYMLINKS_WARNING = '1'; $env:HF_HUB_DISABLE_TELEMETRY = '1'; $env:PYTHONIOENCODING = 'utf-8'
     $r = Start-Tool $script:py $arg '' 3600
     $j = $null
@@ -1415,7 +1569,8 @@ function Vraag-Viraal([string]$pad, [double]$start, [double]$eind, $mi, [string]
         Zeg ('  Sterke start en ondertitels lukten niet (' + $waarom + '). Ik maak de clip zoals vroeger.')
         return $null
     }
-    if ($j.ondertitel_model -and [string]$j.ondertitel_model -ne $whisperModel) { Zeg ('  Het grote spraakmodel lukte niet; de ondertitels zijn gemaakt met het kleine (' + [string]$j.ondertitel_model + ').') }
+    if ($j.ondertitel_model -and [string]$j.ondertitel_model -ne $whisperModel) { Zeg ('  Het grote spraakmodel lukte niet; de ondertitels zijn gemaakt met een kleiner (' + [string]$j.ondertitel_model + ').') }
+    if ([int]$j.onzeker -gt 0) { Zeg ('  ' + [int]$j.onzeker + ' zin(nen) niet goed te verstaan: die staan niet in de ondertitels.') }
     if ($j.ondertitel_fout) { Zeg ('  Ondertitels lukten niet: ' + [string]$j.ondertitel_fout + ' (de clip komt er zonder ondertitels).') }
     return $j
 }
@@ -1423,7 +1578,9 @@ function Vraag-Viraal([string]$pad, [double]$start, [double]$eind, $mi, [string]
 function Luister-Clip([string]$pad) {
     if (-not $script:py -or -not (Test-Path -LiteralPath $viraalScript)) { return $null }
     $env:HF_HUB_DISABLE_SYMLINKS_WARNING = '1'; $env:HF_HUB_DISABLE_TELEMETRY = '1'; $env:PYTHONIOENCODING = 'utf-8'
-    $arg = @('-E', '-P', $viraalScript, $pad, '--luister', '--ffmpeg', $Ffmpeg, '--model', $whisperModel, '--taal', 'nl')
+    # Dit gaat over veel clips tegelijk en komt niet in beeld: daarvoor is de snellere turbo goed genoeg.
+    $lm = $(if ($whisperModel -eq 'large-v3') { 'large-v3-turbo' } else { $whisperModel })
+    $arg = @('-E', '-P', $viraalScript, $pad, '--luister', '--ffmpeg', $Ffmpeg, '--model', $lm, '--taal', 'nl')
     if ($whisperPrompt) { $arg += @('--prompt', $whisperPrompt) }
     $r = Start-Tool $script:py $arg '' 3600
     $j = $null
@@ -1528,7 +1685,14 @@ function Lees-Briefje([string]$pad) {
     if ($t -match '(?m)^\s*wens\s*=\s*([a-z0-9:,-]+)\s*$') { foreach ($x in ($Matches[1] -split ',')) { if ($x -match '^([a-z]+):(-?\d)$') { $w[$Matches[1]] = [int]$Matches[2] } } }
     return [pscustomobject]@{ Pro = [bool]($t -match '(?m)^\s*pro\s*$'); Keuze = $k; Ronde = $r; Wensen = $w }
 }
-function Klaar-Opnieuw([string]$naam) { Remove-Item -LiteralPath (Join-Path $opnieuwMap ($naam + '.txt')) -Force -ErrorAction SilentlyContinue }
+function Klaar-Opnieuw([string]$naam) { if ($Proef) { return }; Remove-Item -LiteralPath (Join-Path $opnieuwMap ($naam + '.txt')) -Force -ErrorAction SilentlyContinue }
+# Er komt geen nieuwe versie: het briefje gaat weg en de reden staat bij de clip, in Kliplab en op je telefoon.
+function Opnieuw-LuktNiet([string]$naam, [string]$waarom) {
+    Zeg ('  Opnieuw maken: ' + $naam + ' blijft zoals hij was (' + $waarom + ').')
+    if ($Proef) { return }
+    OpnieuwFout-Zet $hulp $naam $waarom
+    Klaar-Opnieuw $naam
+}
 # Muziekversies van deze clip in "Vandaag posten" (de .txt heeft dan een regel "Origineel: <naam>").
 function Zoek-Vandaagversies([string]$naam) {
     $uit = @()
@@ -1550,6 +1714,7 @@ function In-Gebruik([string]$pad) {
     try { $fs = [IO.File]::Open($pad, [IO.FileMode]::Open, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None); $fs.Close(); return $false } catch { return $true }
 }
 # Een oude versie naar "_Oude versies" (nooit weggooien; bestaat de naam daar al, dan met datum en tijd erachter).
+# Geeft waar hij nu staat, zodat Terugzetten hem weer in de wachtrij kan zetten als de nieuwe versie er niet komt.
 function Wegzetten([string]$pad) {
     if (-not (Test-Path -LiteralPath $pad)) { return }
     New-Item -ItemType Directory -Force -Path $oudMap | Out-Null
@@ -1559,6 +1724,12 @@ function Wegzetten([string]$pad) {
         $doelPad = Join-Path $oudMap ([IO.Path]::GetFileNameWithoutExtension($naam) + ' (' + (Get-Date).ToString('yyyyMMdd-HHmmss', $inv) + ')' + [IO.Path]::GetExtension($naam))
     }
     Move-Item -LiteralPath $pad -Destination $doelPad -ErrorAction Stop
+    return $doelPad
+}
+function Terugzetten($verplaatst) {
+    foreach ($v in @($verplaatst)) {
+        try { Move-Item -LiteralPath $v.Naar -Destination $v.Van -Force -ErrorAction Stop } catch { Zeg ('  Terugzetten lukte niet: ' + $v.Van + ' (' + $_.Exception.Message + '). Hij staat in ' + $oudMap) }
+    }
 }
 
 # Of de video goed gemaakt is (ffmpeg zonder fout en een video van meer dan 1 seconde).
@@ -1567,6 +1738,8 @@ function Test-Gemaakt($r, [string]$pad) {
     $check = Start-Tool $Ffprobe @('-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', $pad)
     return ((Getal (([string]$check.Uit).Trim())) -gt 1)
 }
+# De laatste regel van de foutmelding (bij ffmpeg staat daar wat er misging), kort genoeg voor een melding.
+function Laatste-Fout($r) { $f = [string](@(([string]$r.Fout) -split "`r?`n" | Where-Object { $_.Trim() }) | Select-Object -Last 1); $f = $f.Trim(); if ($f.Length -gt 120) { $f = $f.Substring(0, 120) }; return $f }
 function Korte-Fout($r) { $f = ([string]$r.Fout).Trim(); if ($f.Length -gt 300) { $f = $f.Substring(0, 300) }; return $f }
 
 if ($AlleenFuncties) { return }   # alleen de functies laden (voor de tests)
@@ -1598,14 +1771,17 @@ if (-not $Proef) {
 # =====================================================================================
 # Start
 # =====================================================================================
-if ((Lees-Mislukt) -ge 3) {
-    Zeg-Eenmalig ('Staande clips: gepauzeerd, het maken ging 3 keer achter elkaar mis (zie de regels hierboven). Verwijder ' + $misluktPad + ' om het opnieuw te proberen.')
+if (In-Pauze) {
+    Zeg-Eenmalig 'Staande clips: gepauzeerd, het maken ging bij 3 clips achter elkaar mis (zie de regels hierboven). Ik probeer het elk uur opnieuw.'
     return
 }
+if ((Lees-Mislukt) -ge 3) { $Max = 1 }      # een uur voorbij: een clip als proef
 if (-not (Test-Path -LiteralPath $socials) -or -not (Test-Path -LiteralPath $lijstPad)) {
     Zeg-Eenmalig ('Staande clips: map "' + $socials + '" of verwerkt.txt niet gevonden. Ik maak niets tot die er weer is.')
+    if (-not $Proef) { Storing-Zet $hulp 'map' ('Kliplab maakt geen staande clips: ' + $(if (Test-Path -LiteralPath $socials) { 'het bestand verwerkt.txt staat niet meer in je clipsmap' } else { 'je clipsmap is niet te vinden' }) + ' (' + (Split-Path -Leaf $socials) + '). Zet dat terug, of kies de goede map bij Instellingen > Mappen en programma''s.') }
     return
 }
+if (-not $Proef) { Storing-Weg $hulp 'map' }
 
 # Niet tijdens het streamen/opnemen: dan krijgt OBS alle rekenkracht.
 $opname = Get-ChildItem -LiteralPath $opnameMap -File -ErrorAction SilentlyContinue |
@@ -1660,19 +1836,24 @@ foreach ($m in @($f9Map, $aiMap, (Join-Path $aiMap '_Originelen'), $opnameMap)) 
 }
 # Briefjes van clips waarvan het origineel nergens meer staat: weghalen, anders blijven ze hangen.
 foreach ($n in @($opnieuw.Keys)) {
-    if (-not $gezien.ContainsKey($n)) { Zeg ('Opnieuw maken kan niet: het origineel van ' + $n + ' is niet gevonden. De clip blijft zoals hij was.'); Klaar-Opnieuw $n }
+    if (-not $gezien.ContainsKey($n)) { Opnieuw-LuktNiet $n 'het origineel van deze clip staat niet meer op je pc' }
 }
 # Een paar woorden die Whisper helpen de juiste namen te schrijven.
-$whisperPrompt = ''
 $gameNamen = @(); try { $gameNamen = @($cfg.Games | Where-Object { $_ } | ForEach-Object { [string]$_ }) } catch { }
-if ($kanaal -or $gameNamen.Count) {
-    $whisperPrompt = 'Gamestream'
-    if ($kanaal) { $whisperPrompt += ' van ' + $kanaal }
-    if ($gameNamen.Count) { $whisperPrompt += '. ' + ($gameNamen -join ', ') }
-    $whisperPrompt += '.'
+$namenLijst = Ondertitel-Namen (Uit-Cfg 'OndertitelNamen' '') (Uit-Cfg 'Namen' '')
+$whisperPrompt = Whisper-Woorden $namenLijst $kanaal $gameNamen
+$script:TitelBekend = Titel-Bekend $namenLijst $kanaal $gameNamen
+# Clips die 3 keer mislukten wachten 6 uur. Clips die er niet meer zijn (of klaar zijn) tellen niet meer mee.
+$pogingen = Poging-Lees $hulp
+if (-not $Proef) {
+    $namen = @($nieuw | ForEach-Object { $_.Naam }); $weg = @($pogingen.Keys | Where-Object { $namen -notcontains $_ })
+    if ($weg.Count) { foreach ($n in $weg) { $pogingen.Remove($n); Storing-Weg $hulp ('clip:' + $n) }; Poging-Bewaar $hulp $pogingen }
 }
+$aantalAlle = $nieuw.Count
+$nieuw = @($nieuw | Where-Object { Poging-MagNu $pogingen $_.Naam })
+$wachtLater = $aantalAlle - $nieuw.Count
 if ($nieuw.Count -eq 0) {
-    Zeg-Eenmalig 'Staande clips: alles is bij.'
+    Zeg-Eenmalig $(if ($wachtLater) { 'Staande clips: ' + $wachtLater + ' clip(s) lukten 3 keer niet, die probeer ik later opnieuw. De rest is bij.' } else { 'Staande clips: alles is bij.' })
     # Niets te maken: clips die al klaarstaan een keer nakijken op menu, wachtrij en landkaart (een paar per ronde).
     if (-not $Proef) {
         New-Item -ItemType Directory -Force -Path $werk | Out-Null
@@ -1714,8 +1895,8 @@ if (-not $script:py) { Zeg '  Sterke start en ondertitels: Python met de momente
 # Zoals ingesteld; een Pro-clip zet alles tijdelijk aan (per clip, hieronder).
 $basisViraal = @{ SterkeStart = $sterkeStart; Hook = $hookAan; Onder = $ondertitelsAan; Zoom = $autoZoom; Stiltes = $stiltesKnippen }
 
-# Nieuwe clips eerst, daarna pas de clips die opnieuw gemaakt worden.
-foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $Max)) {
+# Nieuwe clips eerst, daarna pas de clips die opnieuw gemaakt worden. Een clip die net mislukte gaat achteraan.
+foreach ($clip in @($nieuw | Sort-Object @{ Expression = { Poging-Aantal $pogingen $_.Naam } }, Opnieuw, Naam | Select-Object -First $Max)) {
     $n = $clip.Naam
     $pro = [bool]$clip.Pro
     # Vanaf de telefoon (Clips keuren): wat had de vorige versie? Hook wisselen houdt de stijl, Effecten minder zet
@@ -1752,20 +1933,20 @@ foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $M
     if ($a.Duur -le 0) {
         # ffprobe kon de clip niet lezen: niet op de lijst zetten (kan ook aan ffmpeg liggen), later opnieuw.
         Zeg ('  Kon ' + $n + ' niet lezen. Ik probeer het later opnieuw.')
-        Zet-Mislukt ((Lees-Mislukt) + 1); break
+        Clip-Mislukt $clip 'het bestand is niet te lezen, waarschijnlijk is het beschadigd'; break
     }
     if ($a.Fouten -gt 30) {
-        if ($clip.Opnieuw) { Klaar-Opnieuw $n; Zeg ('  Origineel beschadigd, ' + $n + ' blijft zoals hij was.'); continue }
+        if ($clip.Opnieuw) { Opnieuw-LuktNiet $n 'het origineel is beschadigd'; continue }
         Op-Lijst ($n + ' (bestand beschadigd, niet te openen - haal deze regel weg om opnieuw te proberen)')
         Zeg ('  Beschadigd bestand, overgeslagen: ' + $n); continue
     }
     if ($a.Code -ne 0 -or ($a.Audio -and -not $a.Gemeten)) {
         # De meting zelf ging mis: niets op de lijst zetten, later opnieuw.
         Zeg ('  Meten lukte niet bij ' + $n + '. Ik probeer het later opnieuw.')
-        Zet-Mislukt ((Lees-Mislukt) + 1); break
+        Clip-Mislukt $clip 'het beeld of geluid is niet te lezen, waarschijnlijk is het bestand beschadigd'; break
     }
     if (-not $a.Audio) {
-        if ($clip.Opnieuw) { Klaar-Opnieuw $n; Zeg ('  Geen geluid, ' + $n + ' blijft zoals hij was.'); continue }
+        if ($clip.Opnieuw) { Opnieuw-LuktNiet $n 'er zit geen geluid in het origineel'; continue }
         Op-Lijst ($n + ' (saai, overgeslagen: geen geluid)'); Zeg ('  Saai (geen geluid): ' + $n); continue
     }
     $reden = ''
@@ -1855,8 +2036,7 @@ foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $M
         $reden = ($reden -replace '[\(\)\r\n]', ' ').Trim()
         if ($clip.Opnieuw) {
             # De clip stond al klaar: niet zomaar uit de wachtrij halen. De oude versie blijft staan.
-            Klaar-Opnieuw $n
-            Zeg ('  Opnieuw maken: ' + $n + ' blijft zoals hij was (' + $reden + ').'); continue
+            Opnieuw-LuktNiet $n $reden; continue
         }
         Op-Lijst ($n + ' (saai, overgeslagen: ' + $reden + ')')
         Zeg ('  Saai, overgeslagen: ' + $n + ' (' + $reden + ')'); continue
@@ -1898,6 +2078,7 @@ foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $M
     # Webcam zoeken en de staande video maken
     $midden = $plan.Start + ($plan.Eind - $plan.Start) / 2
     $cam = Zoek-Webcam $clip.Pad @($midden, ($plan.Start + ($plan.Eind - $plan.Start) * 0.25), ($plan.Start + ($plan.Eind - $plan.Start) * 0.75))
+    if (-not $cam) { $cam = Zoek-WebcamGezicht $clip.Pad ([double]$plan.Eind) $n }
     if ($cam) { $camTekst = 'webcam op x=' + $cam.X + ', y=' + $cam.Y + ' (' + $cam.W + 'x' + $cam.H + ')' } else { $camTekst = 'geen webcam gevonden, alleen spelbeeld' }
 
     # Kijken wat er in beeld gebeurt (het verhaal en de teaser), en daar de opmaak bij kiezen.
@@ -1911,6 +2092,14 @@ foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $M
     $oudeOpmaak = $(if ($oudInfo) { [string]$oudInfo.opmaak } else { '' })
     if ($telKeuze -and $telKeuze -ne 'opnieuw' -and -not $script:clipWensen.ContainsKey('webcam') -and $Opmaken -contains $oudeOpmaak -and ($oudeOpmaak -ne 'webcam' -or ($cam -and $beeld))) { $opmaak = $oudeOpmaak }   # hook of rustig: zelfde opmaak
     else { $opmaak = Kies-Opmaak $n $momentSoort ([bool]$cam) ($beeld -and [double]$beeld.clip.gezicht -ge 0.3) $(if ($telKeuze -eq 'opnieuw') { $(if ($oudeOpmaak) { $oudeOpmaak } else { 'gesplitst' }) } else { '' }) }
+    # Niemand achter de webcam: geen webcamvak met een lege stoel, het spel krijgt de ruimte. Vanaf hier telt de clip als
+    # een clip zonder webcam (de zoom gaat dus naar het spel).
+    $plan | Add-Member -NotePropertyName LegeCam -NotePropertyValue $null -Force
+    if (Is-LegeWebcam $beeld $cam) {
+        $opmaak = 'spel'; $plan.LegeCam = $cam; $cam = $null
+        $camTekst += ', maar er zit niemand achter: alleen het spel in beeld'
+        Zeg '  Er zit niemand achter de webcam: deze clip krijgt alleen het spel in beeld.'
+    }
     $plan | Add-Member -NotePropertyName Opmaak -NotePropertyValue $opmaak -Force
     $plan | Add-Member -NotePropertyName WebcamU -NotePropertyValue $null -Force
     $plan | Add-Member -NotePropertyName Webcam -NotePropertyValue @() -Force
@@ -1930,6 +2119,15 @@ foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $M
     $stijl = $ClipStijlen[$stijlNaam]
     $stijl = Wens-Stijl $stijl
     if ($rustig) { $stijl = Rustige-Stijl $stijl }
+    # Donker spelbeeld (nacht, bos) lichter maken, bij de stijlen die dat vragen. Niet bij het hele streambeeld.
+    $plan | Add-Member -NotePropertyName Gamma -NotePropertyValue 1.0 -Force
+    $spelLicht = -1.0
+    if ($stijl.PSObject.Properties['Ophelderen'] -and $stijl.Ophelderen -and $opmaak -ne 'heel') {
+        $ll = Plan-Layout $plan $cam
+        $spelLicht = Meet-SpelLicht $clip.Pad $plan $ll.Gx $ll.Gw
+        $plan.Gamma = Licht-Gamma $spelLicht
+        if ($plan.Gamma -gt 1.0) { Zeg ('  Het spelbeeld is donker (' + (T $spelLicht) + ' van 255): Kliplab maakt het lichter.') }
+    }
     if ($andereHookNodig) {
         $momSoort = ClipTitel-Soort $(if ($mi) { [string]$mi.Soort } else { '' }) $(if ($vi) { [string]$vi.keuze } else { '' })
         $ah = Andere-Hook $woorden (@(Kies-Kern $oordeel $woorden)) $game $momSoort $n $oudeHook $telRonde
@@ -2062,8 +2260,7 @@ foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $M
     if (-not $ok) {
         Zeg ('  Maken mislukt: ' + $n + ' ' + (Korte-Fout $r))
         if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -ErrorAction SilentlyContinue }
-        if ($clip.Opnieuw) { Klaar-Opnieuw $n; Zeg ('  ' + $n + ' blijft zoals hij was.') }
-        Zet-Mislukt ((Lees-Mislukt) + 1); break
+        Clip-Mislukt $clip 'het maken van de video lukt niet' (Laatste-Fout $r); break
     }
     if ($clip.Opnieuw) {
         # Pas wisselen als de oude versie niet net gepost wordt; anders de volgende keer opnieuw proberen.
@@ -2072,18 +2269,19 @@ foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $M
             Zeg ('  Opnieuw maken van ' + $n + ' wacht: de oude versie is nu in gebruik (wordt misschien net gepost). Ik probeer het straks opnieuw.')
             Remove-Item -LiteralPath $tmp -ErrorAction SilentlyContinue; continue
         }
-        $weg = 0
+        $weg = @()
         $oudeN = $n -replace '^Kliplab ', 'Replay '   # oude versie met de oude naam gaat ook weg
         $oudeNaam = @((Join-Path $socials ($oudeN + ' - staand.mp4')), (Join-Path $socials ($oudeN + ' - tekst.txt')), (Join-Path $socials ($oudeN + ' - info.json')))
         foreach ($p in @($doel, $txt, $infoPad) + $oudeNaam + @(Zoek-Vandaagversies $n)) {
             if (-not (Test-Path -LiteralPath $p)) { continue }
-            try { Wegzetten $p; $weg++ } catch { Zeg ('  Wegzetten lukte niet: ' + $p + ' (' + $_.Exception.Message + ')') }
+            try { $weg += [pscustomobject]@{ Van = $p; Naar = (Wegzetten $p) } } catch { Zeg ('  Wegzetten lukte niet: ' + $p + ' (' + $_.Exception.Message + ')') }
         }
         if (Test-Path -LiteralPath $doel) {
+            Terugzetten $weg      # de tekst en de score horen bij de versie die blijft staan
             Zeg ('  Opnieuw maken van ' + $n + ' wacht: de oude versie kon niet weg. Ik probeer het straks opnieuw.')
             Remove-Item -LiteralPath $tmp -ErrorAction SilentlyContinue; continue
         }
-        if ($weg) { Zeg ('  ' + $weg + ' oude bestand(en) van ' + $n + ' staan nu in ' + $oudMap) }
+        if ($weg.Count) { Zeg ('  ' + $weg.Count + ' oude bestand(en) van ' + $n + ' staan nu in ' + $oudMap) }
     }
     # Wat er in de clip gezegd wordt, voor je privélijst (alleen op deze pc). Niet uitgeschreven: de clip-hulp luistert later.
     try { Prive-BewaarGesproken $cfgMap $doel (Prive-Gezegd $vi $(if ($plan.Teaser) { [Math]::Min($plan.Start, $plan.Teaser[0]) } else { $plan.Start }) $(if ($plan.Teaser) { [Math]::Max($plan.Eind, $plan.Teaser[1]) } else { $plan.Eind })) } catch { Zeg ('  Gesproken tekst bewaren lukte niet: ' + $_.Exception.Message) }
@@ -2104,6 +2302,7 @@ foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $M
     if (@($plan.Woesj | Where-Object { $null -ne $_ }).Count) { $edits += 'woesj' }
     if ($loopEinde) { $edits += 'loop-einde' }
     if ($stijl -and $stijl.Balken) { $edits += 'balken' }
+    if ([double]$plan.Gamma -gt 1.0) { $edits += 'lichter' }
     if ($eerder -and $assNaam) { $edits += 'eerder' }
     if ($geknipt -gt 0) { $edits += 'stiltes geknipt' }
     if ($mp -and $mp.Weg -gt 0) { $edits += 'menu eraf' }
@@ -2164,14 +2363,16 @@ foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $M
     catch {
         Zeg ('  Klaarzetten lukte niet: ' + $n + ' (' + $_.Exception.Message + '). Ik probeer het later opnieuw.')
         Remove-Item -LiteralPath $tmp -ErrorAction SilentlyContinue
-        Zet-Mislukt ((Lees-Mislukt) + 1); break
+        # De oude versie was al weggezet: terug in de wachtrij, anders is de clip weg tot het maken een keer lukt.
+        if ($clip.Opnieuw) { Remove-Item -LiteralPath $doel -Force -ErrorAction SilentlyContinue; Terugzetten $weg }
+        Clip-Mislukt $clip 'de video kan niet in je clipsmap gezet worden' $_.Exception.Message; break
     }
     if ($clip.Opnieuw) {
         # De clip stond al in de wachtrij: meteen klaar om te posten (de Clip-poster wacht anders 3 minuten).
         try { $oudTijd = (Get-Date).AddMinutes(-10); $fi = Get-Item -LiteralPath $doel; $fi.CreationTime = $oudTijd; $fi.LastWriteTime = $oudTijd } catch { }
-        Klaar-Opnieuw $n
+        Klaar-Opnieuw $n; OpnieuwFout-Zet $hulp $n ''
     }
-    Zet-Mislukt 0
+    Clip-Gelukt $n
 
     $extra = @()
     if ($clip.Opnieuw) { $extra += 'opnieuw gemaakt' }

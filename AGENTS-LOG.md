@@ -493,3 +493,86 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 - Kliplab: niet aan de code gewerkt. #83 staat nog open en zit niet in 1.28.0.
 - Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel). Niet nodig voor deze run. De Factcheckbot is niet getest met een echte sleutel of een echt WhatsApp-bericht.
 - Volgende beurt: Kliplab, daarna ict-portfolio (26 december), daarna een agent (Vacature-agent is het langst geleden).
+
+## 2026-12-28 (run 11:06)
+
+- Project: Kliplab, nieuwe branch `claude/verbeter-20261228-11`. #83 is vanochtend samengevoegd.
+- Gevonden en nagespeeld: een kapotte clip stopte het maken van alle clips voorgoed, alleen zichtbaar in het logboek. Een opname waarbij iets mislukte werd pas na een herstart opnieuw geprobeerd.
+- Veranderd: de rest gaat door, Kliplab probeert het vanzelf opnieuw, en de reden staat op Overzicht, bij Controle van de wachtrij en een keer op de telefoon. Met nieuwe tests.
+- Agents: niets aangepast.
+- Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel). Dus niet nagekeken of dit op de pc van Freddy nu speelt.
+- Volgende beurt: ict-portfolio (26 december), daarna Kliplab, daarna een agent (Vacature-agent is het langst geleden).
+
+## 2026-12-28 (run 13:09)
+
+- Project: ict-portfolio, zelfde branch en pull request (1 in die repo). De pagina over Kliplab ging nog over 1.25.0 en is gelijkgetrokken met 1.28.0. Aantal tests van de Factcheckbot, tijdlijn en contactregel bijgewerkt.
+- Kliplab: geen code veranderd. #84, #85 en #86 los getest waren goed, maar nog niet samen. Nu samengevoegd in een proefkopie: geen conflicten, en alle tests slagen (PowerShell 7 op Linux, server en Python).
+- Agents: niets aangepast. De eerdere voorstellen wachten nog op Freddy.
+- Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel) en de live websites openen (toestemming nodig).
+- Volgende beurt: Kliplab, daarna een agent (Vacature-agent is het langst geleden), daarna privacytool of freed-cloud.github.io (27 december).
+
+## 2026-12-28 (run 15:22)
+
+- Project: Kliplab, zelfde branch en pull request (#84). Er staan al 3 pull requests open, dus geen nieuwe.
+- #84 botste met main sinds #87 (verhaal op Instagram) erin zit. Opgelost: main zit nu in de branch.
+- Gevonden bij het nalopen van #87 (1.29.0, nog niet uitgebracht): het verhaal kon twee keer online komen als de clip-hulp tijdens het plaatsen opnieuw startte. Gaf Instagram geen antwoord, dan kreeg je de vraag het zelf te delen terwijl het er al stond. Een foto die niet te lezen is werd elke keer opnieuw gekozen. Mislukte er iets, dan stond dat alleen in het logboek.
+- Veranderd: alle vier opgelost. De reden staat nu op Overzicht en een keer op de telefoon. Nieuwe tests, waarvan er 11 mislukken op de vorige versie.
+- Agents: niets aangepast. De eerdere voorstellen wachten nog op Freddy.
+- Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel). Niet getest met het echte Instagram.
+- Volgende beurt: een agent (Vacature-agent is het langst geleden), daarna Kliplab, daarna privacytool of freed-cloud.github.io (27 december).
+
+## 2026-12-28 (run 19:09)
+
+- Project: Kliplab, zelfde branch en pull request (#84). Er staan nog 3 pull requests open, dus geen nieuwe.
+- #84 botste weer met main sinds #88 (1.30.0, beste clips naar TikTok). Opgelost: main zit in de branch.
+- Gevonden bij het nalopen van #88:
+  - Mist Kliplab toestemming voor de weergaven van je Reels, dan stond dat alleen in het logboek. "Eerst testen op Instagram" en de TikTok-kaart werken daar niet goed zonder.
+  - Een clip die in de TikTok-inbox bleef liggen verdween voorgoed uit de lijst.
+  - "Er staan al 5 video's in je inbox" kon een uur blijven staan nadat je ze had afgemaakt.
+  - Wisselde je van kanaal tijdens het versturen, dan werd de clip bij het verkeerde kanaal afgevinkt.
+- Veranderd: alle vier opgelost, met nieuwe tests.
+- Agents: opdrachten bekeken, niets aangepast. De eerdere voorstellen wachten nog op Freddy.
+- Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel). Niet getest met het echte TikTok of Instagram.
+- Volgende beurt: privacytool of freed-cloud.github.io (27 december), daarna Kliplab, daarna een agent (IT-scout Venlo is het langst geleden).
+
+## 2026-12-28 (run 21:09)
+
+- Project: privacytool (Vergeet Mij), zelfde branch en pull request (1 in die repo).
+  - Gevonden: een telefoonnummer als 0612345678 werd bij Bing, DuckDuckGo en de personenzoekers niet gezocht (alleen de +31-vorm), en een buitenlands nummer werd "undefined". Een meisjesnaam met tussenvoegsel werd zonder voornaam gezocht. De termijn stond te vroeg op verlopen als hij in het weekend eindigt of verlengd is. Een verzoek kon dubbel in het overzicht komen.
+  - Veranderd: alle vier opgelost, met 7 nieuwe tests die op de vorige versie mislukken (38 in totaal, allemaal geslaagd). De tests draaien nu ook op GitHub.
+- Kliplab: niet aan de code gewerkt. Nagekeken of de open pull requests samengaan: #84 botst met #89 en met #90, en #89 botst met #90. #89 en #90 heten allebei 1.31.0.
+- Agents: opdrachten bekeken, niets aangepast. De eerdere voorstellen wachten nog op Freddy.
+- Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel). Niet nodig voor deze run.
+- Volgende beurt: Kliplab, daarna een agent (IT-scout Venlo is het langst geleden), daarna freed-cloud.github.io (27 december).
+
+## 2026-12-28 (run 23:09)
+
+- Project: Kliplab, zelfde branch en pull request (#84). Er staan nog 3 pull requests open, dus geen nieuwe.
+- #84 botste weer met main sinds #90 en #93 (1.31.0 en 1.35.0). Opgelost: main zit in de branch.
+- Gevonden bij het nalopen van 1.31.0: vanzelf bijwerken wacht zolang het Kliplab-venster of OBS open staat. Staan die altijd open, dan kwam er nooit een nieuwe versie en stond dat alleen in het logboek. Begon je te streamen tijdens het downloaden, dan duurde het 6 uur tot de volgende poging.
+- Veranderd: na een dag wachten staat de reden op Overzicht en een keer op de telefoon. Na uitstel tijdens het downloaden probeert Kliplab het elke 10 minuten opnieuw. Met 6 nieuwe tests.
+- Op de pc gelezen (alleen de map met clips, op verzoek gekoppeld): de clips van 27 december zijn op 28 december om 11:00 nog gemaakt met 1.25.0. In moment 02 staat de webcam half in beeld.
+- Nagekeken of de open pull requests samengaan: #85 en #86 gaan samen met main en met #84. #91 gaat samen met main, maar botst in `maak-staand.ps1` met #84. #89 (1.32.0) en #92 (1.34.0) botsen met main, en hun versienummer is lager dan 1.35.0.
+- Agents: opdrachten deels bekeken, niets aangepast. De eerdere voorstellen wachten nog op Freddy.
+- Kon niet: git of Kliplab draaien op de pc (geen opdrachtregel).
+- Volgende beurt: een agent (IT-scout Venlo is het langst geleden), daarna Kliplab, daarna freed-cloud.github.io (27 december).
+
+## 2026-12-29 (run 12:03)
+
+- Project: freed-cloud.github.io, zelfde branch en pull request (21 in die repo).
+  - Gevonden: de site ging nog over Kliplab 1.26, terwijl 1.30.0 uit is. Het privacybeleid zei dat Kliplab niets over volgers leest. Sinds 1.28.0 leest Kliplab het aantal volgers op Instagram, en soms de lijst van de laatste posts.
+  - Veranderd: Kliplab-pagina, handleiding, privacybeleid (versie 11, Nederlands en Engels) en 13 afbeeldingen. De beelden zijn gemaakt met precies de code van 1.30.0, via een tijdelijke branch in stream-tools.
+- Kliplab: #84 botste weer met main sinds #91 en #94 (1.33.0 en 1.35.1). Opgelost: main zit in de branch. Verder geen code veranderd.
+- Agents: opdrachten bekeken, niets aangepast. De eerdere voorstellen wachten nog op Freddy.
+- Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel).
+- Volgende beurt: Kliplab, daarna een agent (IT-scout Venlo is het langst geleden), daarna welkom-terug (27 december).
+
+## 2026-12-29 (run 13:09)
+
+- Project: Kliplab, zelfde branch en pull request (#84). Er staan al 3 pull requests open, dus geen nieuwe.
+- Gevonden en nagespeeld: lukte Hook wisselen, Effecten minder of Opnieuw maken niet, dan stond de reden alleen in het logboek. Ging het wisselen op het laatste moment mis, dan was de oude versie al weg en verdween de clip uit de wachtrij. Was de server even niet bereikbaar, dan bleef de clip op de telefoon in de maak staan.
+- Veranderd: de reden staat bij de clip in Kliplab en op de telefoon, Kliplab probeert het 3 keer, en de oude versie komt terug met eigen titel en tekst. Met nieuwe tests.
+- Agents: opdrachten bekeken, niets aangepast. De eerdere voorstellen wachten nog op Freddy.
+- Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel).
+- Nagekeken: #96 botst met #84 (`kliplab.yml` en `RELEASE.md`). #89 en #92 botsen met main.
+- Volgende beurt: een agent (IT-scout Venlo is het langst geleden), daarna Kliplab, daarna welkom-terug (27 december).

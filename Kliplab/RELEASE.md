@@ -2,7 +2,74 @@
 
 **Installeren:** download `Kliplab-Setup.exe` hieronder en dubbelklik. Geen beheerdersrechten nodig. Een eerdere versie van Kliplab wordt netjes bijgewerkt; je instellingen en koppelingen blijven staan.
 
-**Nieuw na 1.28.0: de test op Instagram keurt geen goede clips meer af**
+**Nieuw in 1.35.2: TikTok-lijst en Instagram-weergaven**
+- *Geen toestemming voor je Instagram-weergaven?* Dat stond alleen in het logboek. Nu staat het op *Overzicht*, bij *Controle van de wachtrij*, op de TikTok-kaart en een keer op je telefoon, met wat je moet doen.
+- *Niet afgemaakt in TikTok:* een clip die je naar je TikTok-inbox stuurde en niet afmaakte, verdween uit de lijst. Na een week staat hij er weer, met uitleg. Staat hij toch al op TikTok, dan stuurt Kliplab hem niet nog een keer.
+- *Inbox vol?* Heb je clips net afgemaakt in de TikTok-app, dan ziet Kliplab dat nu meteen. Eerst kon dat een uur duren.
+- *Wisselen van kanaal* kan niet meer tijdens het versturen naar TikTok. De clip werd anders bij het verkeerde kanaal afgevinkt.
+- *Verhaal op Instagram:* lukt plaatsen niet, dan staat de reden ook op Overzicht. Is een eigen foto niet te lezen, dan neemt Kliplab de volgende.
+
+**Ook nieuw in 1.35.2: lange clips komen weer op Instagram**
+- *Clips van rond een minuut:* Instagram geeft het verwerken na ongeveer een halve minuut op en weigerde zo'n clip elke keer. Lukt het twee keer niet, dan stuurt Kliplab nu een kleinere versie (720p, 30 beelden per seconde). Clips die gewoon lukken blijven in volle kwaliteit.
+- *Ook als je zelf post:* bij *Posten naar Instagram* probeert Kliplab het nu op dezelfde manier opnieuw.
+
+**Ook nieuw in 1.35.2: je hoort het als bijwerken niet kan**
+- *Staat het Kliplab-venster of OBS altijd open?* Dan werkte Kliplab zichzelf nooit bij en zag je dat nergens. Kan het na een dag nog steeds niet, dan staat de reden op *Overzicht* en krijg je een keer een melding op je telefoon.
+- *Begon je net te streamen tijdens het downloaden?* Dan probeert Kliplab het daarna elke 10 minuten opnieuw, in plaats van pas na 6 uur.
+
+**Ook nieuw in 1.35.2: een kapotte clip houdt de rest niet meer tegen**
+- *Een beschadigde clip* (bijvoorbeeld omdat OBS of de pc uitviel) stopte het maken van alle clips, voorgoed. Nu gaan de andere clips gewoon door en probeert Kliplab de kapotte later nog eens.
+- *Volle schijf of iets anders mis?* Dan probeert Kliplab het vanzelf opnieuw, ook bij hele opnames. Eerst gaf hij na een mislukte poging op tot je hem opnieuw startte.
+- *Je ziet wat er misgaat:* op Overzicht bij *Waar staat het systeem?*, bij *Controle van de wachtrij* en een keer op je telefoon (als meldingen aan staan). Ook als er uit een stream geen clips komen omdat je microfoon niet te horen was.
+
+**Ook nieuw in 1.35.2: je ziet waarom een nieuwe versie er niet komt**
+- *Hook wisselen, Effecten minder of Opnieuw maken lukt niet?* Dan staat de reden bij de clip, in Kliplab en op je telefoon. Eerst stond de clip gewoon weer bij *Te keuren*, zonder uitleg. Kliplab probeert het nu 3 keer.
+- *Je clip blijft in de wachtrij:* ging het wisselen op het laatste moment mis (bijvoorbeeld door een volle schijf), dan was de oude versie al weg. Nu zet Kliplab die terug, met je eigen titel en tekst.
+
+**Ook in 1.35.1: lange, harde reacties worden niet meer overgeslagen**
+- *Ook een lage stem telt:* Kliplab zocht bij lachen en gillen vooral naar hoge stemmen en korte uitschieters. Wie twintig seconden lang hard lacht of schreeuwt met een lage stem, kwam daardoor te laag op de lijst. Nu zoekt Kliplab ook naar het stuk van de stream waar het langst hard gereageerd wordt, en wisselt die af met de korte uitschieters.
+- *Gemeten op je eigen F9-clips:* van vijf momenten die zelf met F9 geknipt waren koos Kliplab er eerst een, nu twee. Per stream verandert een van de tien clips; de rest blijft gelijk. Werkt zonder Claude.
+
+**Ook in 1.35.0: je webcam wordt gevonden bij elke streamoverlay**
+- *Je gezicht weer in beeld:* Kliplab zocht de webcam aan het oranje kader. Met een andere overlay vond hij hem niet, en dan kreeg de clip alleen het spel, zonder jou. Nu zoekt Kliplab een gezicht dat steeds op dezelfde plek zit en de rand eromheen. De kleur, de vorm en de plek van het kader maken niet meer uit, ook niet als de webcam strak in een hoek staat.
+- *Geen vergissingen met het spel:* een personage dat rondloopt of een plaatje in een menu telt niet als webcam. Een echt mens beweegt altijd een beetje, een plaatje niet.
+- *Ook als je even wegkijkt:* de plek wordt per stream onthouden. Zit je in een clip niet recht voor de camera, dan gebruikt Kliplab de plek uit een andere clip van dezelfde stream.
+- *Clips die al gemaakt zijn* veranderen niet vanzelf. Klik bij zo'n clip op *Opnieuw maken* om hem met je gezicht erbij te krijgen. Werkt zonder Claude.
+
+**Ook in 1.33.0: ondertitels en namen die kloppen**
+- *Je eigen namenlijst:* bij *Instellingen > Namen in ondertitels* typ je medespelers, kijkers en bijnamen, met een komma ertussen. Kliplab schrijft ze zoals jij ze typt. Verstaat het iets steeds verkeerd, zet dan "fout = goed" in de lijst, zoals "Tarek = Tadek".
+- *Beter verstaan:* Kliplab gebruikt nu het grootste spraakmodel. Dat verstaat Nederlands met spelgeluid erdoor beter. Clips maken duurt daardoor langer, en de eerste keer haalt Kliplab eenmalig ongeveer 3 GB op. Lukt dat niet op je pc, dan gebruikt het vanzelf het vorige model.
+- *Namen ook na 30 seconden:* Kliplab gaf je kanaal en games alleen mee voor de eerste 30 seconden geluid. Nu voor het hele stuk.
+- *Liever niets dan onzin:* een zin die Kliplab zelf niet goed verstond, komt niet meer in beeld. In het logboek staat hoeveel zinnen dat waren.
+- *Titels:* een zin met een naam die Kliplab niet kent, wordt geen titel meer. Werkt zonder Claude.
+
+**Ook in 1.31.0: geen lege stoel meer, lichtere clips en Kliplab werkt zichzelf bij**
+- *Geen lege stoel:* zit er in een clip niemand achter de webcam, dan krijgt de clip geen apart webcamvak meer. Je ziet alleen het spel, met de tekst erboven. Kliplab kijkt daarvoor naar het hele stuk; ben je maar even weg, dan blijft de webcam gewoon staan.
+- *Filmisch maakt je gezicht niet meer donker:* de stijl Filmisch (Arma Reforger en andere rustige games) legde zijn kleur en donkere hoeken over het hele beeld, ook over de webcam. Dat gebeurt nu alleen nog op het spel, en zachter.
+- *Donker spel wordt lichter:* is het spelbeeld in een Filmisch-clip donker (nacht, binnen), dan maakt Kliplab het lichter zodat je op een telefoon ziet wat er gebeurt. In het logboek staat dan dat het gedaan is.
+- *Kliplab werkt zichzelf bij:* staat er een nieuwe versie klaar, dan installeert Kliplab die zelf, zonder vensters. Nooit terwijl je live bent, er een opname loopt of OBS open staat, nooit terwijl er gepost of een clip gemaakt wordt, en niet als het Kliplab-venster open staat (dan vraagt het venster het, zoals altijd). Daarna krijg je een melding op je telefoon dat het gelukt is.
+- *Uitzetten kan:* *Instellingen > Deze pc > Kliplab vanzelf bijwerken*. Lukt het 3 keer niet, dan krijg je de gewone melding dat er een nieuwe versie klaarstaat.
+- *Deze ene keer nog zelf:* vanzelf bijwerken werkt vanaf 1.31. Deze versie installeer je dus nog met de hand. Werkt zonder Claude.
+
+**Ook in 1.30.0: je best bekeken clips met één klik naar TikTok**
+- *Beste clip voor TikTok:* op *Overzicht* staat de clip die het op Instagram of YouTube het best doet en nog niet op TikTok staat, met de weergaven erbij. Klik op *Naar TikTok* en Kliplab stuurt de video naar je TikTok-inbox. Daarna staat de volgende clip klaar. Past een clip niet, dan klik je op *Overslaan*.
+- *Afmaken in de TikTok-app:* je krijgt een melding van TikTok. Tik erop, plak de tekst en post. Die laatste stap in de TikTok-app moet van TikTok. Staan *Meldingen op je telefoon* aan, dan stuurt Kliplab de tekst mee; op Android zit er een knop *Tekst kopiëren* bij.
+- *Vanzelf afgevinkt:* heb je de clip in TikTok gepost, dan ziet Kliplab dat en vinkt hij hem af.
+- *Hoogstens 5 tegelijk:* TikTok staat 5 video's per 24 uur toe die nog niet afgemaakt zijn. Zit je daaraan, dan zegt Kliplab dat.
+- *Koppel TikTok één keer opnieuw.* TikTok heeft de Kliplab-app goedgekeurd, dus je hebt geen eigen TikTok-app meer nodig en je clips zijn niet meer alleen voor jezelf zichtbaar.
+- *Koppel Instagram ook één keer opnieuw.* Kliplab vroeg nooit toestemming voor de weergaven van je Reels, dus die ontbraken. Daardoor kon *Eerst testen op Instagram* ook niets meten.
+- *Verse weergaven:* Kliplab haalt ze nu elke dag op in plaats van elke week. Werkt zonder Claude.
+
+**Ook in 1.29.0: een verhaal op Instagram als je gaat streamen**
+- *Een uur voor je starttijd* maakt Kliplab een verhaal ("Vanavond live" met de tijd) en zet het zelf op Instagram. Instagram laat een app geen linksticker of aftelsticker plaatsen, dus dit verhaal heeft geen link: er staat "Link in bio" op.
+- *Ga je live,* dan krijg je een tweede verhaal ("Nu live") als plaatje op je telefoon. Dat deel je zelf op Instagram en dan plak je de linksticker naar je kanaal erop. Het adres staat in de melding.
+- *De foto:* zet eigen foto's in de map *Kliplab verhaal > Eigen foto's* bij je Afbeeldingen. Kliplab wisselt ze af met een stilstaand beeld uit de sterkste clip van je laatste stream. Heb je geen van beide, dan krijgt het verhaal een effen achtergrond.
+- *Niet elk beeld:* uit een clip die je hebt afgekeurd, die Zwak is, die je nog moet nakijken of waar iets van je privélijst in zit, haalt Kliplab geen beeld.
+- *Aanzetten:* *Instellingen > Koppelingen > Verhaal op Instagram*. Daar vul je in hoe laat je meestal start. Het staat uit tot je het aanzet.
+- *Lukt vanzelf plaatsen niet* (bijvoorbeeld omdat je geen zakelijk Instagram-account hebt), dan gaat ook dat plaatje naar je telefoon en staat de reden in het logboek.
+- Voor het plaatje op je telefoon moeten *Meldingen op je telefoon* aan staan; het plaatje gaat via ntfy en is daar 3 uur op te halen. De gemaakte verhalen staan ook in *Kliplab verhaal > Gemaakt* en gaan na 7 dagen weg. Werkt zonder Claude, voor het hoofdkanaal.
+
+**Ook in 1.29.0: de test op Instagram keurt geen goede clips meer af**
 - *Geen cijfers is geen 0 weergaven:* heeft Instagram nog geen cijfers, dan wacht Kliplab en gaat de clip na 7 dagen gewoon door. Eerst werd hij afgekeurd.
 - *Ander Instagram-account gekoppeld?* Dan keurt Kliplab de geteste clips niet meer af, maar zegt hij in het logboek dat je Instagram opnieuw moet koppelen.
 - *Twee clips van hetzelfde moment:* haalt de ene de test niet, dan zet Kliplab de andere niet alsnog online. Hij staat bij *Overgeslagen* met de reden; zelf goedkeuren kan altijd.

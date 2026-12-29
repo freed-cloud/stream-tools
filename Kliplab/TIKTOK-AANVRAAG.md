@@ -1,5 +1,7 @@
 # TikTok-aanvraag (productie-app Kliplab)
 
+**Stand 28 december 2026:** ronde 1 is klaar. De app staat sinds 25 december 2026 live in productie. Naar de TikTok-inbox sturen kan daarmee voor iedereen, ook openbaar posten vanuit de TikTok-app. Nog te doen: `TIKTOK_CLIENT_KEY` en `TIKTOK_CLIENT_SECRET` op de Kliplab-server zetten (zie `server/README.md`). Ronde 2, de Direct Post-audit, is nog niet aangevraagd; die is alleen nodig om de laatste stap in de TikTok-app over te slaan.
+
 ## Zo werkt het: twee rondes bij TikTok
 
 1. **App review** (app live zetten). Zonder goedkeuring werkt alleen de sandbox. Duurt volgens TikTok een paar dagen tot twee weken.

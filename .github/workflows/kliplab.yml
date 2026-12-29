@@ -79,11 +79,27 @@ jobs:
           $setup = Get-ChildItem dist\Kliplab-Setup-*.exe | Select-Object -First 1
           Start-Process $setup.FullName -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/LOG=installatie.log' -Wait
           $map = Join-Path $env:LOCALAPPDATA 'Programs\Kliplab'
-          $nodig = 'Kliplab.exe', 'app\Stream-app.ps1', 'app\ClipPoster.ps1', 'app\StreamCheck.ps1', 'app\clip-hulp.ps1', 'app\maak-staand.ps1', 'app\viraal.py', 'app\zoek_momenten.py', 'app\beeld.py', 'app\beeld-opmaak.ps1', 'app\gezicht.onnx', 'app\gezicht-licentie.txt', 'app\obs-koppeling.ps1', 'app\stream-bestemmingen.ps1', 'app\kliplab-map.ps1', 'app\Kliplab.ico', 'app\kliplab-taakbalk.ps1', 'unins000.exe'
+          $nodig = 'Kliplab.exe', 'app\Stream-app.ps1', 'app\ClipPoster.ps1', 'app\StreamCheck.ps1', 'app\clip-hulp.ps1', 'app\maak-staand.ps1', 'app\storingen.ps1', 'app\viraal.py', 'app\zoek_momenten.py', 'app\beeld.py', 'app\webcam.py', 'app\beeld-opmaak.ps1', 'app\gezicht.onnx', 'app\gezicht-licentie.txt', 'app\obs-koppeling.ps1', 'app\stream-bestemmingen.ps1', 'app\tiktok-beste.ps1', 'app\kliplab-map.ps1', 'app\Kliplab.ico', 'app\kliplab-taakbalk.ps1', 'unins000.exe'
           $mist = @($nodig | Where-Object { -not (Test-Path (Join-Path $map $_)) })
           if ($mist) { Get-Content installatie.log -Tail 40; throw ('Ontbreekt na installatie: ' + ($mist -join ', ')) }
           if (-not (Test-Path (Join-Path ([Environment]::GetFolderPath('Programs')) 'Kliplab.lnk'))) { throw 'Snelkoppeling in het Startmenu ontbreekt' }
           Write-Host 'Installatie in orde.'
+          # Vanzelf bijwerken (1.31.0): de clip-hulp installeert een nieuwe versie over de oude heen, zonder vensters, met
+          # precies deze opties (bijwerken.ps1). Dat moet lukken terwijl de clip-hulp van de vorige installatie nog draait.
+          . Kliplab\app\bijwerken.ps1
+          $hulpVoor = @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -like '*clip-hulp.ps1*' } | ForEach-Object { $_.ProcessId })
+          Remove-Item (Join-Path $map 'app\beeld-opmaak.ps1') -Force
+          $p2 = Start-Process $setup.FullName -ArgumentList ($StilleInstallatie + '/LOG=bijwerken.log') -PassThru
+          $null = $p2.Handle
+          if (-not $p2.WaitForExit(600000)) { $p2.Kill(); throw 'Stil bijwerken was na 10 minuten niet klaar (wacht het op een klik?)' }
+          if ($p2.ExitCode -ne 0) { Get-Content bijwerken.log -Tail 40; throw ('Stil bijwerken gaf code ' + $p2.ExitCode) }
+          $mist = @($nodig | Where-Object { -not (Test-Path (Join-Path $map $_)) })
+          if ($mist) { Get-Content bijwerken.log -Tail 40; throw ('Ontbreekt na stil bijwerken: ' + ($mist -join ', ')) }
+          Start-Sleep -Seconds 5
+          $hulpNa = @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -like '*clip-hulp.ps1*' } | ForEach-Object { $_.ProcessId })
+          $bleef = @($hulpVoor | Where-Object { $hulpNa -contains $_ })
+          if ($bleef) { throw ('De oude clip-hulp draait nog na stil bijwerken: ' + ($bleef -join ', ')) }
+          Write-Host ('Stil bijwerken in orde (clip-hulp voor: ' + $hulpVoor.Count + ', na: ' + $hulpNa.Count + ').')
           # Taakbalk: Startmenu-snelkoppeling en vensters met het app-ID van Kliplab (niet als Windows PowerShell).
           powershell -NoProfile -STA -ExecutionPolicy Bypass -File tests\Taakbalk-Test.ps1 -Exe (Join-Path $map 'Kliplab.exe') -Schermafbeelding taakbalk\taakbalk-geinstalleerd.png
           if ($LASTEXITCODE) { throw 'Taakbalk-test na installeren mislukt' }

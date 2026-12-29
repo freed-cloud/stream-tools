@@ -144,6 +144,8 @@ $nietKlikken = @{
     'Onderdelen opnieuw installeren (ongeveer 300 MB)' = 'downloadt ongeveer 300 MB'
     'Opslaan'              = 'sluit Kliplab; wordt als allerlaatste aangeklikt'
     'Uitloggen'            = 'sluit Kliplab'
+    'Naar TikTok'          = 'zou echt naar TikTok uploaden; wordt hieronder apart getest met een nep-TikTok'
+    'TikTok koppelen'      = 'opent de inlogpagina van TikTok in de browser'
 }
 
 function Test-Pagina([string]$pagina) {
@@ -219,6 +221,68 @@ if ($werk.Visible -and $werk.Text -match 'Bijwerken naar 99\.0\.0' -and $werk.Ri
 else { $script:klikFouten.Add('Nieuwe versie staat niet (goed) bovenin: "' + $werk.Text + '", zichtbaar ' + $werk.Visible) }
 Toon-Update $null
 if ($werk.Text -match 'Bijwerken' -or $script:UpdateRegel) { $script:klikFouten.Add('De regel over een nieuwe versie blijft staan terwijl je bij bent') }
+
+# Loopt het maken van clips vast, dan staat dat op Overzicht (en niet alleen in het logboek). Daarna weer weg.
+New-Item -ItemType Directory -Force -Path $hulp | Out-Null
+Storing-Zet $hulp 'clip:kliktest' 'Van Kliplab 2026-12-26 20-00-00 komt geen staande clip: het bestand is niet te lezen, waarschijnlijk is het beschadigd. De andere clips gaan gewoon door. Speelt het bestand in de map F9-clips niet af, dan mag je het weggooien.'
+Ververs-Start; [System.Windows.Forms.Application]::DoEvents()
+Bewaar-Scherm 'kliplab-storing'
+$scrollDeel = $kStatus.Parent; while ($scrollDeel -and -not ($scrollDeel -is [System.Windows.Forms.ScrollableControl] -and $scrollDeel.VerticalScroll.Visible)) { $scrollDeel = $scrollDeel.Parent }
+if ($scrollDeel) { $scrollDeel.ScrollControlIntoView($kStatus); [System.Windows.Forms.Application]::DoEvents(); Bewaar-Scherm 'kliplab-storing-onderaan'; $scrollDeel.AutoScrollPosition = New-Object System.Drawing.Point(0, 0) }
+if ($lblStatus.Text -match 'Let op: Van Kliplab 2026-12-26' -and $lblStatus.Text -notmatch 'Alles is bij' -and $lblHulp.Text -match 'Let op' -and @($script:StoringRegels).Count -eq 1) { $script:klikRegels.Add('STORING ok op Overzicht: ' + $lblStatus.Text) }
+else { $script:klikFouten.Add('Een storing staat niet op Overzicht: "' + $lblStatus.Text + '"') }
+Storing-Weg $hulp 'clip:kliktest'; Ververs-Start
+if ($lblStatus.Text -match 'Let op: Van' -or $lblHulp.Text -match 'Let op' -or @($script:StoringRegels).Count) { $script:klikFouten.Add('Een opgeloste storing blijft op Overzicht staan') }
+# Geen toestemming voor de weergaven van je Reels: ook dat staat op Overzicht. Daarna weer weg.
+$imHad = Test-Path -LiteralPath $InstaFile
+if (-not $imHad) { Save-Koppeling $InstaFile ([pscustomobject]@{ IgId = '1'; IgNaam = 'test'; Auto = $true }) }
+Save-Json (Get-InstaMeetFile) ([pscustomobject]@{ soort = 'toestemming'; gemeld = '2026-12-28' })
+Ververs-Start; [System.Windows.Forms.Application]::DoEvents()
+if ($lblStatus.Text -match 'Let op: Kliplab ziet de weergaven van je Reels niet' -and $lblHulp.Text -match 'Let op') { $script:klikRegels.Add('INSTAGRAM ok ontbrekende toestemming staat op Overzicht') }
+else { $script:klikFouten.Add('Ontbrekende toestemming voor Instagram staat niet op Overzicht: "' + $lblStatus.Text + '"') }
+Bewaar-Scherm 'kliplab-instagram-toestemming'
+Reset-InstaMeting; if (-not $imHad) { Remove-Item -LiteralPath $InstaFile -Force }
+Ververs-Start
+if ($lblStatus.Text -match 'weergaven van je Reels') { $script:klikFouten.Add('De melding over Instagram blijft staan na opnieuw koppelen') }
+
+# Beste clip voor TikTok: met nagemaakte weergaven en een nep-TikTok. Knop Naar TikTok, Overslaan, en de kaart zonder koppeling.
+try {
+    $ttEcht = @{}; foreach ($fn in 'Invoke-TikTokUpload', 'Get-TikTokToken') { $ttEcht[$fn] = (Get-Item ('function:' + $fn)).ScriptBlock }
+    $ttBewaard = Get-Content -LiteralPath $StatusFile -Raw -ErrorAction SilentlyContinue
+    $ttClips = @(Get-AllClips | Where-Object { $_.Mp4 -and $_.Key -notlike 'onbekend:*' -and -not $_.Gepost } | Select-Object -First 3)
+    if ($ttClips.Count -lt 3) { throw 'te weinig testclips' }
+    Reload-State; $n = 0
+    foreach ($c in $ttClips) { $n++; $s = Get-State $c.Key; $s.youtube = 'nep' + $n; $s.tiktok = $false; $s.datum = '2026-12-20 12:07' }
+    Save-Status
+    Save-Cijfers @(@($ttClips[0], 80, 90), @($ttClips[1], 236, 1240), @($ttClips[2], 150, 60) | ForEach-Object { [pscustomobject]@{ Key = $_[0].Key; Views = $_[1]; IgViews = $_[2] } })
+    Toon-Pagina 'Overzicht'; Ververs-Wachtrij -Nu; [System.Windows.Forms.Application]::DoEvents()
+    if (-not $kTikTok.Visible -or $lTtTitel.Text -ne [string]$ttClips[1].Title) { throw ('de best bekeken clip staat er niet: "' + $lTtTitel.Text + '"') }
+    if ($knopTt.Text.Trim() -ne 'TikTok koppelen') { throw ('zonder koppeling hoort er TikTok koppelen te staan: ' + $knopTt.Text) }
+    Bewaar-Scherm 'kliplab-tiktok-koppelen'
+    Save-Koppeling $TikTokFile ([pscustomobject]@{ ClientKey = 'aw'; Centraal = $true; Naam = 'test'; Scope = 'video.upload'; Refresh = (Protect-Text 'r') })
+    function script:Get-TikTokToken { return 'nep' }
+    $script:ttVerstuurd = @(); function script:Invoke-TikTokUpload([string]$token, [string]$mp4, $w) { $script:ttVerstuurd += $mp4; return 'OK|nep1' }
+    Ververs-Wachtrij -Nu; [System.Windows.Forms.Application]::DoEvents()
+    if ($knopTt.Text.Trim() -ne 'Naar TikTok') { throw 'met koppeling hoort er Naar TikTok te staan' }
+    if ($lTtInfo.Text -notmatch '1240 keer bekeken op Instagram') { throw ('weergaven staan er niet: ' + $lTtInfo.Text) }
+    Bewaar-Scherm 'kliplab-tiktok'
+    $voor = $script:klikGezien.Count
+    $knopTt.PerformClick(); [System.Windows.Forms.Application]::DoEvents()
+    if ($script:ttVerstuurd.Count -ne 1 -or $script:ttVerstuurd[0] -ne [string]$ttClips[1].Mp4) { throw 'Naar TikTok stuurde niet precies de beste clip' }
+    if ($script:klikGezien.Count -ne $voor) { throw 'er kwam nog een venster tussen: het hoort een klik te zijn' }
+    if ($lTtTitel.Text -ne [string]$ttClips[2].Title -and $lTtTitel.Text -ne [string]$ttClips[0].Title) { throw ('de volgende clip staat niet klaar: ' + $lTtTitel.Text) }
+    if ($lTtInfo.Text -notmatch 'TikTok-inbox') { throw ('geen bevestiging: ' + $lTtInfo.Text) }
+    Bewaar-Scherm 'kliplab-tiktok-verstuurd'
+    $t1 = $lTtTitel.Text; $knopTtNee.PerformClick(); [System.Windows.Forms.Application]::DoEvents()
+    if ($lTtTitel.Text -eq $t1) { throw 'Overslaan toont niet de volgende clip' }
+    $script:klikRegels.Add('TIKTOK ok  beste clip bovenaan, een klik verstuurt zonder extra venster, volgende clip staat klaar, Overslaan werkt')
+} catch { $script:klikFouten.Add('TikTok-kaart: ' + $_.Exception.Message + ' (regel ' + $_.InvocationInfo.ScriptLineNumber + ')') }
+finally {
+    foreach ($fn in $ttEcht.Keys) { Set-Item ('function:script:' + $fn) $ttEcht[$fn] }
+    Remove-Item -LiteralPath $TikTokFile, (Get-CijferFile) -Force -ErrorAction SilentlyContinue
+    if ($ttBewaard) { [IO.File]::WriteAllText($StatusFile, $ttBewaard) } else { Remove-Item -LiteralPath $StatusFile, ($StatusFile + '.bak') -Force -ErrorAction SilentlyContinue }
+    $script:TtMelding = ''; Reload-State; Ververs-Wachtrij -Nu
+}
 
 # Clips: eerst een clip kiezen, dan doen de knoppen echt iets.
 $volgorde = @('Overzicht', 'Clips', 'Posten', 'Viraal', 'Instellingen', 'Opslag', 'Logboek', 'Aan de slag')
@@ -876,6 +940,7 @@ try {
     if (-not $proGelezen -or -not $proTerug) { $script:klikFouten.Add('Instellingen: het vinkje Pro-bewerking volgt de instellingen niet') }
     else { $script:klikRegels.Add('INSTELLING het vinkje Pro-bewerking volgt de instellingen') }
     $cmbStijl.SelectedIndex = [array]::IndexOf($stijlSleutels, 'chaos'); $chkStiltes.Checked = $false; $chkPro.Checked = $true; $cmbLengte.SelectedIndex = 1
+    $velden['OndertitelNamen'].Text = 'Tadek, Tarek = Tadek'
     [System.Windows.Forms.Application]::DoEvents()
     $rolInst = @(Scroll-Panelen $paginas['Viraal']) | Select-Object -First 1
     if ($rolInst) {
