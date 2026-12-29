@@ -597,3 +597,14 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 - Agents: opdrachten bekeken, niets aangepast. De eerdere voorstellen wachten nog op Freddy.
 - Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel). De Factcheckbot is niet getest met een echte sleutel of een echt WhatsApp-bericht.
 - Volgende beurt: Kliplab, daarna een agent, daarna ict-portfolio of privacytool (28 december).
+
+## 2026-12-29 (run 23:09)
+
+- Project: Kliplab, branch `claude/verbeter-20261228-11-clips` en pull request #85 (main 1.35.2 zit er nu in).
+- De mappen op de pc waren weer niet vanzelf gekoppeld, maar zijn op verzoek gekoppeld (alleen lezen). Bekeken: de 10 clips van vanavond, en 74 clips gemeten op beweging.
+- Gevonden: moment 03 van 29 december toont alleen het kerstscherm "Starting soon", met score 100 en label Top. De tekstlezer mist de sierletters, dus #85 zou hem ook doorlaten. In 4 van de 10 clips staat de webcam half in beeld, want de pc draait nog 1.30.0.
+- Veranderd: bij nieuwe clips kijkt Kliplab ook of het beeld stilstaat terwijl er niemand te zien is. Zo'n clip wordt Zwak, met de reden erbij. Klaarstaande clips worden hier niet op nagekeken: dat gaf te veel kans op een vergissing.
+- Nagekeken: 1.35.2 vindt het nieuwe roze webcamkader wel.
+- Agents: niets aangepast. De eerdere voorstellen wachten nog op Freddy.
+- Kon niet: git of Kliplab draaien op de pc (geen opdrachtregel). Het pauzescherm is getest met tesseract, niet met de tekstlezer van Windows.
+- Volgende beurt: een agent, daarna Kliplab, daarna ict-portfolio of privacytool (28 december).
