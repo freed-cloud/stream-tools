@@ -24,7 +24,7 @@ $script:WensNamen = [ordered]@{
     'webcam:-1'   = 'vaker het hele spelbeeld';    'webcam:1'   = 'webcam vaker groot'
 }
 $script:OpmerkingMax = 200      # zoveel tekens (ook in de telefoonapp en op de server)
-$script:OpmerkingVoorbeeld = 'langer, stopt te vroeg, maak er 45 seconden van, sneller beginnen, minder zoom, ondertitels groter, webcam groter, andere hook'
+$script:OpmerkingVoorbeeld = 'langer, stopt te vroeg, ondertitels groter of maak er 45 seconden van'
 
 # Onderwerpen, in deze volgorde. Wat een onderwerp herkent telt niet meer mee voor het volgende ("geluidseffecten" is
 # geen "effecten").
