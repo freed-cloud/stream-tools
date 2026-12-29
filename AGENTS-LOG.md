@@ -535,3 +535,13 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 - Agents: opdrachten deels bekeken, niets aangepast. De eerdere voorstellen wachten nog op Freddy.
 - Kon niet: git of Kliplab draaien op de pc (geen opdrachtregel).
 - Volgende beurt: een agent (IT-scout Venlo is het langst geleden), daarna Kliplab, daarna freed-cloud.github.io (27 december).
+
+## 2026-12-29 (run 12:03)
+
+- Project: freed-cloud.github.io, zelfde branch en pull request (21 in die repo).
+  - Gevonden: de site ging nog over Kliplab 1.26, terwijl 1.30.0 uit is. Het privacybeleid zei dat Kliplab niets over volgers leest. Sinds 1.28.0 leest Kliplab het aantal volgers op Instagram, en soms de lijst van de laatste posts.
+  - Veranderd: Kliplab-pagina, handleiding, privacybeleid (versie 11, Nederlands en Engels) en 13 afbeeldingen. De beelden zijn gemaakt met precies de code van 1.30.0, via een tijdelijke branch in stream-tools.
+- Kliplab: #84 botste weer met main sinds #91 en #94 (1.33.0 en 1.35.1). Opgelost: main zit in de branch. Verder geen code veranderd.
+- Agents: opdrachten bekeken, niets aangepast. De eerdere voorstellen wachten nog op Freddy.
+- Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel).
+- Volgende beurt: Kliplab, daarna een agent (IT-scout Venlo is het langst geleden), daarna welkom-terug (27 december).

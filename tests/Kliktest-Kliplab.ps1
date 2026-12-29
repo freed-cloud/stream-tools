@@ -940,6 +940,7 @@ try {
     if (-not $proGelezen -or -not $proTerug) { $script:klikFouten.Add('Instellingen: het vinkje Pro-bewerking volgt de instellingen niet') }
     else { $script:klikRegels.Add('INSTELLING het vinkje Pro-bewerking volgt de instellingen') }
     $cmbStijl.SelectedIndex = [array]::IndexOf($stijlSleutels, 'chaos'); $chkStiltes.Checked = $false; $chkPro.Checked = $true; $cmbLengte.SelectedIndex = 1
+    $velden['OndertitelNamen'].Text = 'Tadek, Tarek = Tadek'
     [System.Windows.Forms.Application]::DoEvents()
     $rolInst = @(Scroll-Panelen $paginas['Viraal']) | Select-Object -First 1
     if ($rolInst) {

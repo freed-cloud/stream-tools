@@ -3,7 +3,7 @@
 
 Gebruik:
   python -E -P viraal.py clip.mp4 --start S --eind E [--moment A,B] [--sterk] [--ondertitels]
-                         [--model large-v3-turbo] [--taal nl] [--prompt "..."] [--max 60] [--min 10] [--ffmpeg pad]
+                         [--model large-v3] [--taal nl] [--prompt "..."] [--namen "Anne;Tadek"] [--verbeter "fout=goed;..."] [--max 60] [--min 10] [--ffmpeg pad]
 
 Wat het doet (alles op deze pc):
   1. Zoekt in het geluid het hoogtepunt: lachen, gillen, hard roepen (zelfde kenmerken als zoek_momenten.py).
@@ -15,7 +15,8 @@ Wat het doet (alles op deze pc):
        - nooit langer dan --max seconden, nooit korter dan --min seconden.
      Met ondertitels begint en eindigt de clip niet midden in een zin, en krijgt een vraag aan het eind zijn antwoord.
   3. Schrijft uit wat er gezegd wordt, met de tijd van elk woord (met --ondertitels, via faster-whisper).
-     Bekende verzinsels van Whisper bij stilte of muziek worden weggelaten en scheldwoorden worden afgeplakt.
+     Bekende verzinsels van Whisper bij stilte of muziek worden weggelaten en scheldwoorden worden afgeplakt. Namen uit --namen
+     krijgen de goede schrijfwijze, en zinnen die niet goed te verstaan waren blijven weg.
 
 Uitvoer: JSON op stdout, met tijden in seconden vanaf het begin van het bestand.
 Alleen het videobestand wordt gelezen (via ffmpeg); er wordt niets weggeschreven.
@@ -26,6 +27,7 @@ import os
 import re
 import subprocess
 import sys
+import unicodedata
 
 SR = 16000
 N, H = 512, 320           # venster 32 ms, stap 20 ms (50 per seconde)
@@ -674,33 +676,38 @@ def nakijken(tekst):
 # Wat er echt gezegd is, met de tijd: voor nakijken() en de privélijst. Gaat nooit naar buiten, ook niet naar info.json.
 ECHT_GEZEGD = []
 
-# Het model voor de ondertitels. Het grote verstaat Nederlands met spelgeluid erdoor veel beter dan het kleine;
-# het kleine is sneller en blijft de terugval.
-GROOT_MODEL = "large-v3-turbo"
+# De modellen voor de ondertitels, het beste eerst. Op echte clips (27 december) verstond large-v3 Nederlands met
+# spelgeluid erdoor beter dan de snellere turbo ("aan het brengen" in plaats van "aanbrengen", en een plaatsnaam in
+# plaats van een onzinwoord). Lukt een model niet, dan het volgende.
+GROOT_MODEL = "large-v3"
+SNEL_GROOT_MODEL = "large-v3-turbo"
 KLEIN_MODEL = "small"
+MODELLEN = (GROOT_MODEL, SNEL_GROOT_MODEL, KLEIN_MODEL)
 
 
 def schrijf_uit(x, model, taal, prompt):
-    """Woorden met tijden (in seconden vanaf het begin van x)."""
+    """Woorden met tijden (in seconden vanaf het begin van x). prompt: namen en woorden die kunnen vallen.
+    Als hotwords, niet als initial_prompt: die laatste telt alleen voor de eerste 30 seconden."""
     from faster_whisper import WhisperModel
     draden = max(2, (os.cpu_count() or 4) // 2)
     wm = WhisperModel(model, device="cpu", compute_type="int8", cpu_threads=draden)
     segmenten, _ = wm.transcribe(x, language=taal or None, word_timestamps=True, vad_filter=True,
                                  vad_parameters={"min_silence_duration_ms": 300},
-                                 initial_prompt=prompt or None, condition_on_previous_text=False, beam_size=5)
+                                 hotwords=prompt or None, condition_on_previous_text=False, beam_size=5)
     return woorden_uit(segmenten)
 
 
 def schrijf_uit_veilig(x, model, taal, prompt, uitschrijven=None):
-    """Zoals schrijf_uit, maar lukt het grote model niet (ophalen mislukt, te weinig geheugen), dan het kleine.
+    """Zoals schrijf_uit, maar lukt een model niet (ophalen mislukt, te weinig geheugen), dan het volgende kleinere.
     Geeft (woorden, het model dat gebruikt is)."""
     uitschrijven = uitschrijven or schrijf_uit
-    try:
-        return uitschrijven(x, model, taal, prompt), model
-    except Exception:
-        if model == KLEIN_MODEL:
-            raise
-        return uitschrijven(x, KLEIN_MODEL, taal, prompt), KLEIN_MODEL
+    rest = MODELLEN[MODELLEN.index(model) + 1:] if model in MODELLEN else (KLEIN_MODEL,)
+    for m in (model,) + tuple(rest):
+        try:
+            return uitschrijven(x, m, taal, prompt), m
+        except Exception as e:
+            fout = e
+    raise fout
 
 
 class HeelWoord:
@@ -746,6 +753,106 @@ def woorden_uit(segmenten):
     return woorden
 
 
+# ----------------------------------------------------------------------------- namen en zekerheid
+def _kaal(tekst):
+    t = unicodedata.normalize("NFD", (tekst or "").lower())
+    return "".join(c for c in t if c.isalnum())
+
+
+def _klank(tekst):
+    """Hoe een naam ongeveer klinkt: "Tadik", "Tadek" en "Taddeck" geven hetzelfde. De eerste klinker telt mee,
+    de klinkers daarna niet (die zijn in het Nederlands vaak onduidelijk)."""
+    t = _kaal(tekst)
+    for a, b in (("sch", "sg"), ("ch", "g"), ("ph", "f"), ("th", "t"), ("ck", "k"), ("qu", "kw"), ("x", "ks"),
+                 ("c", "k"), ("q", "k"), ("z", "s"), ("v", "f"), ("ij", "y"), ("ei", "y"), ("ie", "i"), ("oe", "u"),
+                 ("ou", "au"), ("dt", "t")):
+        t = t.replace(a, b)
+    t = re.sub(r"h$", "", t)
+    t = re.sub(r"d$", "t", re.sub(r"(.)\1+", r"\1", t))
+    uit, klinker = "", False
+    for c in t:
+        if c in "aeiouy":
+            uit += "-" if klinker else c
+            klinker = True
+        else:
+            uit += c
+    return re.sub(r"-+", "-", uit).rstrip("-")
+
+
+def lees_verbeter(tekst):
+    """"Tarek=dadelijk;nick zo=Nixo" wordt [(["tarek"], "dadelijk"), (["nick", "zo"], "Nixo")]."""
+    uit = []
+    for deel in (tekst or "").split(";"):
+        fout, is_, goed = deel.partition("=")
+        fout = [_kaal(w) for w in fout.split() if _kaal(w)]
+        if is_ and fout and goed.strip():
+            uit.append((fout, goed.strip()))
+    return uit
+
+
+def _om(eerste, laatste, nieuw):
+    """Het nieuwe woord met de leestekens die ervoor en erachter stonden."""
+    return re.match(r"^\W*", eerste).group(0) + nieuw + re.search(r"\W*$", laatste).group(0)
+
+
+def verbeter_namen(woorden, namen, verbeter):
+    """Schrijft namen zoals de streamer ze zelf invulde.
+    verbeter: altijd vervangen. namen: een woord dat net zo klinkt als een naam uit de lijst en zelf met een hoofdletter
+    staat, krijgt de goede schrijfwijze. Aan het begin van een zin heeft elk woord een hoofdletter: daar alleen als
+    het spraakmodel zelf twijfelde."""
+    uit, i = [], 0
+    vormen = [_kaal(w["w"]) for w in woorden]
+    while i < len(woorden):
+        for fout, goed in verbeter:
+            n = len(fout)
+            if vormen[i:i + n] == fout:
+                stuk = woorden[i:i + n]
+                uit.append(dict(stuk[0], w=_om(stuk[0]["w"], stuk[-1]["w"], goed), e=stuk[-1]["e"]))
+                i += n
+                break
+        else:
+            uit.append(dict(woorden[i]))
+            i += 1
+    goed = {_kaal(n): n for n in namen}
+    klank = {}
+    for n in namen:
+        if len(_kaal(n)) >= 4 and " " not in n:
+            klank.setdefault(_klank(n), n)
+    for i, w in enumerate(uit):
+        v = _kaal(w["w"])
+        if not re.sub(r"^\W+", "", w["w"])[:1].isupper():
+            continue                                    # klein geschreven: een gewoon woord ("roos"), geen naam
+        naam = goed.get(v)
+        if not naam and len(v) >= 4:
+            begin = i == 0 or uit[i - 1]["w"].rstrip()[-1:] in ".!?\u2026"
+            if not begin or w.get("p", 1.0) < 0.5:
+                naam = klank.get(_klank(v))
+        if naam:
+            w["w"] = _om(w["w"], w["w"], naam)
+    return uit
+
+
+# Zinnen waar het spraakmodel zelf aan twijfelt, komen niet in beeld: liever even geen tekst dan een foute zin.
+ZEKER_ZIN = 0.45
+
+
+def zekere_zinnen(woorden):
+    """Laat de zinnen weg die niet goed te verstaan waren. Geeft (woorden, aantal weggelaten zinnen)."""
+    uit, weg = [], 0
+    for z in zinnen(woorden):
+        z = [w for w in z if _kaal(w["w"])]             # een los streepje is geen ondertitel
+        if not z:
+            continue
+        # Lange woorden wegen zwaarder: "de" en "het" zijn makkelijk, het woord waar het om gaat niet.
+        gewicht = [max(1, len(_kaal(w["w"]))) for w in z]
+        p = sum(g * w.get("p", 1.0) for g, w in zip(gewicht, z)) / sum(gewicht)
+        if p < ZEKER_ZIN:
+            weg += 1
+        else:
+            uit.extend(z)
+    return uit, weg
+
+
 def schrijf_uit_of_test(x, a):
     """De woorden met tijden en het gebruikte model. Vult ook ECHT_GEZEGD."""
     test = os.environ.get("KLIPLAB_TEST_WOORDEN")       # alleen voor de tests: woorden uit een bestand
@@ -781,6 +888,8 @@ def main():
     ap.add_argument("--model", default=GROOT_MODEL)
     ap.add_argument("--taal", default="nl")
     ap.add_argument("--prompt", default="")
+    ap.add_argument("--namen", default="")              # "Anne;Tadek": zo moeten deze namen geschreven worden
+    ap.add_argument("--verbeter", default="")           # "Tarek=dadelijk;nick zo=Nixo": altijd vervangen
     ap.add_argument("--max", dest="maximum", type=float, default=60.0)
     ap.add_argument("--min", dest="minimum", type=float, default=10.0)
     # Wensen van de streamer (seconden), zie kies_stuk en opmerking.ps1.
@@ -820,6 +929,8 @@ def main():
             woorden, model = schrijf_uit_of_test(x, a)
             if model:
                 extra["ondertitel_model"] = model
+            woorden = verbeter_namen(woorden, [n.strip() for n in a.namen.split(";") if n.strip()],
+                                     lees_verbeter(a.verbeter))
         except Exception as e:
             extra["ondertitel_fout"] = ("%s: %s" % (type(e).__name__, e))[:300]
     if woorden and a.sterk:
@@ -853,7 +964,8 @@ def main():
             # Alles wat er gezegd is, voor de privélijst. maak-staand bewaart het alleen op deze pc (prive-controle.ps1).
             uit["gezegd"] = [{"s": round(S + s, 2), "w": t} for s, t in ECHT_GEZEGD]
             uit["nakijken"] = nakijken(" ".join(t for s, t in ECHT_GEZEGD if p0 / PER_SEC - 1 <= s <= p1 / PER_SEC + 1))
-            uit["woorden"] = [dict(w, s=round(S + w["s"], 2), e=round(S + w["e"], 2)) for w in woorden]
+            zeker, uit["onzeker"] = zekere_zinnen(woorden)
+            uit["woorden"] = [dict(w, s=round(S + w["s"], 2), e=round(S + w["e"], 2)) for w in zeker]
         except Exception as e:
             uit["ondertitel_fout"] = ("%s: %s" % (type(e).__name__, e))[:300]
     print(json.dumps(uit))

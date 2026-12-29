@@ -34,7 +34,7 @@
 ## Wat je nodig hebt
 - Windows 10 of 11
 - OBS Studio, dat je streams opneemt
-- Internet tijdens het installeren (Kliplab downloadt eenmalig ffmpeg en de momenten-zoeker, samen ongeveer 300 MB, en voor ondertitels nog ongeveer 1,6 GB)
+- Internet tijdens het installeren (Kliplab downloadt eenmalig ffmpeg en de momenten-zoeker, samen ongeveer 300 MB, en voor ondertitels nog ongeveer 3 GB)
 - Een YouTube-kanaal. Instagram (professioneel account) en TikTok zijn optioneel.
 
 ## Installeren

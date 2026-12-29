@@ -2,27 +2,38 @@
 
 **Installeren:** download `Kliplab-Setup.exe` hieronder en dubbelklik. Geen beheerdersrechten nodig. Een eerdere versie van Kliplab wordt netjes bijgewerkt; je instellingen en koppelingen blijven staan.
 
-**Nieuw na 1.35.0: TikTok-lijst en Instagram-weergaven**
+**Nieuw na 1.35.1: TikTok-lijst en Instagram-weergaven**
 - *Geen toestemming voor je Instagram-weergaven?* Dat stond alleen in het logboek. Nu staat het op *Overzicht*, bij *Controle van de wachtrij*, op de TikTok-kaart en een keer op je telefoon, met wat je moet doen.
 - *Niet afgemaakt in TikTok:* een clip die je naar je TikTok-inbox stuurde en niet afmaakte, verdween uit de lijst. Na een week staat hij er weer, met uitleg. Staat hij toch al op TikTok, dan stuurt Kliplab hem niet nog een keer.
 - *Inbox vol?* Heb je clips net afgemaakt in de TikTok-app, dan ziet Kliplab dat nu meteen. Eerst kon dat een uur duren.
 - *Wisselen van kanaal* kan niet meer tijdens het versturen naar TikTok. De clip werd anders bij het verkeerde kanaal afgevinkt.
 - *Verhaal op Instagram:* lukt plaatsen niet, dan staat de reden ook op Overzicht. Is een eigen foto niet te lezen, dan neemt Kliplab de volgende.
 
-**Ook nieuw na 1.35.0: je hoort het als bijwerken niet kan**
+**Ook nieuw na 1.35.1: je hoort het als bijwerken niet kan**
 - *Staat het Kliplab-venster of OBS altijd open?* Dan werkte Kliplab zichzelf nooit bij en zag je dat nergens. Kan het na een dag nog steeds niet, dan staat de reden op *Overzicht* en krijg je een keer een melding op je telefoon.
 - *Begon je net te streamen tijdens het downloaden?* Dan probeert Kliplab het daarna elke 10 minuten opnieuw, in plaats van pas na 6 uur.
 
-**Ook nieuw na 1.35.0: een kapotte clip houdt de rest niet meer tegen**
+**Ook nieuw na 1.35.1: een kapotte clip houdt de rest niet meer tegen**
 - *Een beschadigde clip* (bijvoorbeeld omdat OBS of de pc uitviel) stopte het maken van alle clips, voorgoed. Nu gaan de andere clips gewoon door en probeert Kliplab de kapotte later nog eens.
 - *Volle schijf of iets anders mis?* Dan probeert Kliplab het vanzelf opnieuw, ook bij hele opnames. Eerst gaf hij na een mislukte poging op tot je hem opnieuw startte.
 - *Je ziet wat er misgaat:* op Overzicht bij *Waar staat het systeem?*, bij *Controle van de wachtrij* en een keer op je telefoon (als meldingen aan staan). Ook als er uit een stream geen clips komen omdat je microfoon niet te horen was.
 
-**Nieuw in 1.35.0: je webcam wordt gevonden bij elke streamoverlay**
+**Nieuw in 1.35.1: lange, harde reacties worden niet meer overgeslagen**
+- *Ook een lage stem telt:* Kliplab zocht bij lachen en gillen vooral naar hoge stemmen en korte uitschieters. Wie twintig seconden lang hard lacht of schreeuwt met een lage stem, kwam daardoor te laag op de lijst. Nu zoekt Kliplab ook naar het stuk van de stream waar het langst hard gereageerd wordt, en wisselt die af met de korte uitschieters.
+- *Gemeten op je eigen F9-clips:* van vijf momenten die zelf met F9 geknipt waren koos Kliplab er eerst een, nu twee. Per stream verandert een van de tien clips; de rest blijft gelijk. Werkt zonder Claude.
+
+**Ook in 1.35.0: je webcam wordt gevonden bij elke streamoverlay**
 - *Je gezicht weer in beeld:* Kliplab zocht de webcam aan het oranje kader. Met een andere overlay vond hij hem niet, en dan kreeg de clip alleen het spel, zonder jou. Nu zoekt Kliplab een gezicht dat steeds op dezelfde plek zit en de rand eromheen. De kleur, de vorm en de plek van het kader maken niet meer uit, ook niet als de webcam strak in een hoek staat.
 - *Geen vergissingen met het spel:* een personage dat rondloopt of een plaatje in een menu telt niet als webcam. Een echt mens beweegt altijd een beetje, een plaatje niet.
 - *Ook als je even wegkijkt:* de plek wordt per stream onthouden. Zit je in een clip niet recht voor de camera, dan gebruikt Kliplab de plek uit een andere clip van dezelfde stream.
 - *Clips die al gemaakt zijn* veranderen niet vanzelf. Klik bij zo'n clip op *Opnieuw maken* om hem met je gezicht erbij te krijgen. Werkt zonder Claude.
+
+**Ook in 1.33.0: ondertitels en namen die kloppen**
+- *Je eigen namenlijst:* bij *Instellingen > Namen in ondertitels* typ je medespelers, kijkers en bijnamen, met een komma ertussen. Kliplab schrijft ze zoals jij ze typt. Verstaat het iets steeds verkeerd, zet dan "fout = goed" in de lijst, zoals "Tarek = Tadek".
+- *Beter verstaan:* Kliplab gebruikt nu het grootste spraakmodel. Dat verstaat Nederlands met spelgeluid erdoor beter. Clips maken duurt daardoor langer, en de eerste keer haalt Kliplab eenmalig ongeveer 3 GB op. Lukt dat niet op je pc, dan gebruikt het vanzelf het vorige model.
+- *Namen ook na 30 seconden:* Kliplab gaf je kanaal en games alleen mee voor de eerste 30 seconden geluid. Nu voor het hele stuk.
+- *Liever niets dan onzin:* een zin die Kliplab zelf niet goed verstond, komt niet meer in beeld. In het logboek staat hoeveel zinnen dat waren.
+- *Titels:* een zin met een naam die Kliplab niet kent, wordt geen titel meer. Werkt zonder Claude.
 
 **Ook in 1.31.0: geen lege stoel meer, lichtere clips en Kliplab werkt zichzelf bij**
 - *Geen lege stoel:* zit er in een clip niemand achter de webcam, dan krijgt de clip geen apart webcamvak meer. Je ziet alleen het spel, met de tekst erboven. Kliplab kijkt daarvoor naar het hele stuk; ben je maar even weg, dan blijft de webcam gewoon staan.
