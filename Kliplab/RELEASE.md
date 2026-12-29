@@ -18,6 +18,10 @@
 - *Volle schijf of iets anders mis?* Dan probeert Kliplab het vanzelf opnieuw, ook bij hele opnames. Eerst gaf hij na een mislukte poging op tot je hem opnieuw startte.
 - *Je ziet wat er misgaat:* op Overzicht bij *Waar staat het systeem?*, bij *Controle van de wachtrij* en een keer op je telefoon (als meldingen aan staan). Ook als er uit een stream geen clips komen omdat je microfoon niet te horen was.
 
+**Ook nieuw na 1.35.1: je ziet waarom een nieuwe versie er niet komt**
+- *Hook wisselen, Effecten minder of Opnieuw maken lukt niet?* Dan staat de reden bij de clip, in Kliplab en op je telefoon. Eerst stond de clip gewoon weer bij *Te keuren*, zonder uitleg. Kliplab probeert het nu 3 keer.
+- *Je clip blijft in de wachtrij:* ging het wisselen op het laatste moment mis (bijvoorbeeld door een volle schijf), dan was de oude versie al weg. Nu zet Kliplab die terug, met je eigen titel en tekst.
+
 **Nieuw in 1.35.1: lange, harde reacties worden niet meer overgeslagen**
 - *Ook een lage stem telt:* Kliplab zocht bij lachen en gillen vooral naar hoge stemmen en korte uitschieters. Wie twintig seconden lang hard lacht of schreeuwt met een lage stem, kwam daardoor te laag op de lijst. Nu zoekt Kliplab ook naar het stuk van de stream waar het langst hard gereageerd wordt, en wisselt die af met de korte uitschieters.
 - *Gemeten op je eigen F9-clips:* van vijf momenten die zelf met F9 geknipt waren koos Kliplab er eerst een, nu twee. Per stream verandert een van de tien clips; de rest blijft gelijk. Werkt zonder Claude.

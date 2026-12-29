@@ -1524,7 +1524,7 @@ if (-not $ffmpegCmd -or -not $ffprobeCmd -or -not $pyNumpy) {
     Check ((Test-Path -LiteralPath (Join-Path $oudeMap ($b02 + ' - staand.mp4'))) -and (Test-Path -LiteralPath (Join-Path $oudeMap ($b02 + ' - tekst.txt'))) -and (Test-Path -LiteralPath (Join-Path $oudeMap ($b02 + ' - info.json')))) 'oude clip, tekst en info staan in _Oude versies'
     Check ((Test-Path -LiteralPath (Join-Path $oudeMap '07 - Oude titel - GTA 6.mp4')) -and (Test-Path -LiteralPath (Join-Path $oudeMap '07 - Oude titel - GTA 6.txt')) -and -not (Test-Path -LiteralPath $muziekMp4)) 'oude muziekversie uit Vandaag posten naar _Oude versies'
     Check (-not (Test-Path -LiteralPath (Join-Path $kOpn ($b02 + '.txt')))) 'briefje weg na opnieuw maken'
-    Check ((-not (Test-Path -LiteralPath (Join-Path $kOpn 'Replay 2026-12-01 20-00-00 moment 77.txt'))) -and (-not (Test-Path -LiteralPath (Join-Path $kOpn 'Kliplab 2026-12-01 20-00-00 moment 77.txt'))) -and ($uit3 -match 'origineel van Kliplab 2026-12-01 20-00-00 moment 77 is niet gevonden')) 'briefje (oude naam) zonder origineel weg, met melding'
+    Check ((-not (Test-Path -LiteralPath (Join-Path $kOpn 'Replay 2026-12-01 20-00-00 moment 77.txt'))) -and (-not (Test-Path -LiteralPath (Join-Path $kOpn 'Kliplab 2026-12-01 20-00-00 moment 77.txt'))) -and ($uit3 -match 'moment 77 blijft zoals hij was \(het origineel van deze clip staat niet meer op je pc')) 'briefje (oude naam) zonder origineel weg, met melding'
     Check ((Get-Content -LiteralPath (Join-Path $kSoc 'verwerkt.txt') -Raw) -match 'moment 02 \(opnieuw gemaakt, ') 'verwerkt.txt: opnieuw gemaakt'
     $nieuw02 = Get-Item -LiteralPath (Join-Path $kSoc ($b02 + ' - staand.mp4'))
     Check ($nieuw02.LastWriteTime -lt (Get-Date).AddMinutes(-5)) 'nieuwe versie meteen klaar om te posten (tijd teruggezet)'
@@ -1943,6 +1943,27 @@ if ($ffmpegCmd -and $ffprobeCmd) {
     $soU1 = Staand-Ronde; $soWas = Test-Path -LiteralPath (Join-Path $soSoc 'Kliplab 2026-12-27 20-00-00 - staand.mp4')
     (Get-Item -LiteralPath $soMis).LastWriteTime = (Get-Date).AddMinutes(-61); $null = Staand-Ronde
     Check ($soU1 -match 'gepauzeerd' -and -not $soWas -and (Test-Path -LiteralPath (Join-Path $soSoc 'Kliplab 2026-12-27 20-00-00 - staand.mp4')) -and [IO.File]::ReadAllText($soMis) -eq '0' -and @(Storing-Lees $soHulp).Count -eq 0) 'pauze na 3 mislukte clips gaat na een uur vanzelf over'
+    # Opnieuw maken lukt niet: de oude versie blijft staan, en de reden staat bij de clip. Eerst bleef dat stil.
+    $soN = 'Kliplab 2026-12-27 20-00-00'; $soOpn = Join-Path $soHulp 'opnieuw'; New-Item -ItemType Directory -Force $soOpn | Out-Null
+    $soBr = Join-Path $soOpn ($soN + '.txt'); $soMp = Join-Path $soSoc ($soN + ' - staand.mp4'); $soTx = Join-Path $soSoc ($soN + ' - tekst.txt')
+    $soBytes = (Get-FileHash -LiteralPath $soMp).Hash; [IO.File]::WriteAllText($soTx, 'Mijn eigen titel'); $soOrig = [IO.File]::ReadAllBytes($soGoed)
+    [IO.File]::WriteAllText($soGoed, 'kapot'); (Get-Item -LiteralPath $soGoed).LastWriteTime = (Get-Date).AddMinutes(-10); [IO.File]::WriteAllText($soBr, 'telefoon')
+    $null = Staand-Ronde; $soR1 = (Test-Path -LiteralPath $soBr) -and (OpnieuwFout-Tekst $soHulp $soN) -eq ''
+    $null = Staand-Ronde; $null = Staand-Ronde; $soR3 = OpnieuwFout-Tekst $soHulp $soN
+    Check ($soR1 -and -not (Test-Path -LiteralPath $soBr) -and $soR3 -match 'niet te lezen.*vorige versie' -and (Get-FileHash -LiteralPath $soMp).Hash -eq $soBytes -and (Poging-Lees $soHulp).Count -eq 0 -and @(Storing-Nu $soHulp | Where-Object { $_.Sleutel -like 'clip:*' }).Count -eq 0) "opnieuw maken: 3 keer proberen, dan de reden bij de clip ($soR3)"
+    # Het origineel is weg. En vraag je het daarna weer, dan staat er geen oude reden meer bij.
+    Remove-Item -LiteralPath $soGoed -Force; [IO.File]::WriteAllText($soBr, 'telefoon'); $soR4 = OpnieuwFout-Tekst $soHulp $soN; $null = Staand-Ronde
+    Check ($soR4 -eq '' -and (OpnieuwFout-Tekst $soHulp $soN) -match 'origineel van deze clip staat niet meer') 'opnieuw maken: origineel weg, dat staat bij de clip'
+    [IO.File]::WriteAllBytes($soGoed, $soOrig); (Get-Item -LiteralPath $soGoed).LastWriteTime = (Get-Date).AddMinutes(-10)
+    if ([Environment]::OSVersion.Platform -ne 'Win32NT') {
+        # De nieuwe video kan op het laatste moment niet in de clipsmap (hier: hij verdwijnt net na de controle).
+        $soNep = Join-Path $soRoot 'nep-ffprobe'
+        [IO.File]::WriteAllText($soNep, "#!/bin/sh`n'$soFp' `"`$@`"`nfor x; do :; done`ncase `"`$x`" in *' - staand.mp4') rm -f `"`$x`";; esac`n"); & chmod +x $soNep
+        $soEcht = $soFp; $soFp = $soNep; [IO.File]::WriteAllText($soBr, 'telefoon'); $soU = Staand-Ronde; $soFp = $soEcht
+        Check ($soU -match 'Klaarzetten lukte niet' -and (Test-Path -LiteralPath $soMp) -and (Get-FileHash -LiteralPath $soMp).Hash -eq $soBytes -and [IO.File]::ReadAllText($soTx) -eq 'Mijn eigen titel' -and (Test-Path -LiteralPath $soBr)) 'opnieuw maken: lukt het wisselen niet, dan staat de oude versie weer in de wachtrij, met zijn eigen titel'
+    }
+    [IO.File]::WriteAllText($soBr, 'telefoon'); $null = Staand-Ronde
+    Check (-not (Test-Path -LiteralPath $soBr) -and (Test-Path -LiteralPath $soMp) -and [IO.File]::ReadAllText($soTx) -ne 'Mijn eigen titel' -and @(OpnieuwFout-Lees $soHulp).Count -eq 0) 'lukt opnieuw maken daarna wel, dan is de reden weg'
     # Drie verschillende kapotte clips: dan pauzeert Kliplab wel, met een melding.
     foreach ($i in 1..3) { $p = Join-Path $soF9 ('Replay 2026-12-28 20-00-0' + $i + '.mp4'); [IO.File]::WriteAllText($p, 'kapot'); (Get-Item -LiteralPath $p).LastWriteTime = (Get-Date).AddMinutes(-10) }
     foreach ($i in 1..3) { $null = Staand-Ronde }
@@ -3452,9 +3473,20 @@ if (-not $nodeOk -or -not $ffT) {
         [void](Telefoon-Sync -CfgMap $tCfg -SocialsMap $tSoc -HulpMap $tHulp -Server $srv -Ffmpeg $ffT)
         Check ((Test-Path -LiteralPath $brief) -and [IO.File]::ReadAllText($brief) -match 'ronde=2') 'Opnieuw maken: ronde 2 (elke keer een andere versie)'
         Remove-Item -LiteralPath $brief
+        OpnieuwFout-Zet $tHulp $namenT[1] 'het origineel van deze clip staat niet meer op je pc'
         $s6 = Telefoon-Sync -CfgMap $tCfg -SocialsMap $tSoc -HulpMap $tHulp -Server $srv -Ffmpeg $ffT
         $lijst = (Invoke-RestMethod -Uri "$srv/telefoon/clips" -Headers @{ Authorization = "Bearer $sessieT" })
         Check (@($lijst.clips | ? { $_.naam -eq $namenT[1] })[0].status -eq 'keuren' -and $s6 -match 'kon niet opnieuw gemaakt') 'opnieuw maken mislukt (origineel weg): clip staat weer bij Keuren, niet eeuwig in de maak'
+        Check (@($lijst.clips | ? { $_.naam -eq $namenT[1] })[0].uitleg -match 'lukte niet: het origineel.*vorige versie') 'en op je telefoon staat waarom'
+        # Geen internet op dat moment: de volgende ronde hoort de telefoon het alsnog.
+        & $kies $namenT[1] 'opnieuw' ''; [void](Telefoon-Sync -CfgMap $tCfg -SocialsMap $tSoc -HulpMap $tHulp -Server $srv -Ffmpeg $ffT); Remove-Item -LiteralPath $brief
+        $apiOud = ${function:Telefoon-Api}
+        try {
+            ${function:Telefoon-Api} = { param($server, $methode, $pad, $body, $sessie, $bestand, $kop) if ($pad -eq '/telefoon/klaar') { return @{ Ok = $false; Status = 0; Data = $null } }; return (& $apiOud $server $methode $pad $body $sessie $bestand $kop) }
+            [void](Telefoon-Sync -CfgMap $tCfg -SocialsMap $tSoc -HulpMap $tHulp -Server $srv -Ffmpeg $ffT)
+        } finally { ${function:Telefoon-Api} = $apiOud }
+        [void](Telefoon-Sync -CfgMap $tCfg -SocialsMap $tSoc -HulpMap $tHulp -Server $srv -Ffmpeg $ffT)
+        Check (@((Invoke-RestMethod -Uri "$srv/telefoon/clips" -Headers @{ Authorization = "Bearer $sessieT" }).clips | ? { $_.naam -eq $namenT[1] })[0].status -eq 'keuren') 'telefoon even niet bereikbaar: de clip blijft daar niet in de maak staan'
         # Keuren op de pc (Posten > Keuren): zelfde keuzes, de telefoon ziet ze bij de volgende beurt
         $kz = @(Telefoon-Lees $tCfg).Keuzes.Count
         $pk1 = Telefoon-PcKeuze $tCfg $tSoc $tHulp $namenT[1] 'goed'

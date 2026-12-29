@@ -545,3 +545,13 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 - Agents: opdrachten bekeken, niets aangepast. De eerdere voorstellen wachten nog op Freddy.
 - Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel).
 - Volgende beurt: Kliplab, daarna een agent (IT-scout Venlo is het langst geleden), daarna welkom-terug (27 december).
+
+## 2026-12-29 (run 13:09)
+
+- Project: Kliplab, zelfde branch en pull request (#84). Er staan al 3 pull requests open, dus geen nieuwe.
+- Gevonden en nagespeeld: lukte Hook wisselen, Effecten minder of Opnieuw maken niet, dan stond de reden alleen in het logboek. Ging het wisselen op het laatste moment mis, dan was de oude versie al weg en verdween de clip uit de wachtrij. Was de server even niet bereikbaar, dan bleef de clip op de telefoon in de maak staan.
+- Veranderd: de reden staat bij de clip in Kliplab en op de telefoon, Kliplab probeert het 3 keer, en de oude versie komt terug met eigen titel en tekst. Met nieuwe tests.
+- Agents: opdrachten bekeken, niets aangepast. De eerdere voorstellen wachten nog op Freddy.
+- Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel).
+- Nagekeken: #96 botst met #84 (`kliplab.yml` en `RELEASE.md`). #89 en #92 botsen met main.
+- Volgende beurt: een agent (IT-scout Venlo is het langst geleden), daarna Kliplab, daarna welkom-terug (27 december).

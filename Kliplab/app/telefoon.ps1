@@ -573,7 +573,13 @@ function Telefoon-DoeRonde {
         # niet veranderd. Dan weer gewoon te keuren.
         if ($c.Status -eq 'bezig' -and $c.Versie -eq $v -and -not (Test-Path -LiteralPath (Join-Path $opnieuwMap ($naam + '.txt')))) {
             $c.Status = 'keuren'
-            [void](Telefoon-Api $Server 'POST' '/telefoon/klaar' @{ naam = $naam; nr = [int]$c.Nr; status = 'keuren' } $sessie)
+            # Waarom het niet lukte staat er op je telefoon bij (zie storingen.ps1).
+            $waarom = ''; if (Get-Command OpnieuwFout-Tekst -ErrorAction SilentlyContinue) { $waarom = OpnieuwFout-Tekst $HulpMap $naam }
+            $c | Add-Member -NotePropertyName Opmerking -NotePropertyValue '' -Force
+            $c | Add-Member -NotePropertyName Uitleg -NotePropertyValue $waarom -Force
+            $d = Telefoon-Api $Server 'POST' '/telefoon/klaar' (Telefoon-KlaarTekst $naam ([int]$c.Nr) 'keuren' $c) $sessie
+            # Geen internet: de volgende ronde weer (anders blijft de clip op je telefoon voor altijd in de maak).
+            if (-not $d.Ok -and $d.Status -ne 404) { $c | Add-Member -NotePropertyName Doorgeven -NotePropertyValue 'keuren' -Force }
             $log.Add('kon niet opnieuw gemaakt worden (staat weer bij Keuren): ' + $naam)
             continue
         }

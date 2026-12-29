@@ -3075,6 +3075,7 @@ $lvPost.Add_SelectedIndexChanged({
     $ps = Pro-Stand $c; if ($ps) { $vi += $ps + "`r`n" }
     if ($c.Prive -and -not $c.Gepost) { $vi += 'Privélijst: ' + $(if ($c.Nakijken) { $c.Nakijken } else { [string]$c.Probleem }) + "`r`n" }
     if ($script:KeurStand) { $vi += $script:KeurStand + "`r`n" }
+    $of = ''; if (-not $c.Gepost) { try { $of = OpnieuwFout-Tekst $hulp (Get-OriginalName $c.Key) } catch { } }; if ($of) { $vi += $of + "`r`n" }
     if ($c.Gepost -and $c.YouTubeId -ne 'al eerder gepost') { Set-Status ($vi + 'Al op YouTube: https://youtube.com/shorts/' + $c.YouTubeId) }
     elseif (-not ($script:posterGeladen -and $script:Cfg.AutoGepauzeerd)) { Set-Status ($vi + 'Bestand: ' + (Split-Path -Leaf ([string]$c.Mp4))) }
 })

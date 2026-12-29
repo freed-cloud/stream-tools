@@ -99,5 +99,36 @@ function Poging-MagNu($pogingen, [string]$naam, [datetime]$nu = (Get-Date)) {
     $uren = ($nu - (Storing-Tijd $pogingen[$naam].Laatst)).TotalHours
     return ($uren -ge $PogingWachtUren -or $uren -lt 0)
 }
+# ---------- opnieuw maken lukte niet (Hulp\opnieuw-mislukt.json) ----------
+# Vroeg je om een nieuwe versie en kwam die er niet, dan bleef de oude staan zonder dat je zag waarom. Nu staat de reden
+# bij de clip (Clips) en op je telefoon. Maak-staand schrijft dit, de rest leest het. Na 14 dagen verdwijnt een reden.
+function OpnieuwFout-Pad([string]$hulp) { return (Join-Path $hulp 'opnieuw-mislukt.json') }
+function OpnieuwFout-Lees([string]$hulp) {
+    try {
+        $p = OpnieuwFout-Pad $hulp
+        if (-not (Test-Path -LiteralPath $p)) { return @() }
+        return @(([IO.File]::ReadAllText($p) | ConvertFrom-Json).Clips | Where-Object { $_ -and [string]$_.Naam -and [string]$_.Reden })
+    } catch { return @() }
+}
+# $reden leeg = weghalen (de nieuwe versie is er).
+function OpnieuwFout-Zet([string]$hulp, [string]$naam, [string]$reden, [datetime]$nu = (Get-Date)) {
+    $alle = @(OpnieuwFout-Lees $hulp)
+    if (-not $reden -and -not @($alle | Where-Object { [string]$_.Naam -eq $naam }).Count) { return }
+    $l = @($alle | Where-Object { [string]$_.Naam -ne $naam -and ($nu - (Storing-Tijd ([string]$_.Tijd))).TotalDays -lt 14 })
+    if ($reden) { $l += [pscustomobject]@{ Naam = $naam; Reden = $reden; Tijd = $nu.ToString('yyyy-MM-dd HH:mm', [Globalization.CultureInfo]::InvariantCulture) } }
+    $p = OpnieuwFout-Pad $hulp; $t = $p + '.bezig'
+    try {
+        [IO.File]::WriteAllText($t, (@{ Clips = @($l) } | ConvertTo-Json -Depth 4), (New-Object Text.UTF8Encoding($false)))
+        Move-Item -LiteralPath $t -Destination $p -Force -ErrorAction Stop
+    } catch { }
+}
+# De zin voor bij de clip ('' = niets mis, of er loopt al een nieuwe poging).
+function OpnieuwFout-Tekst([string]$hulp, [string]$naam, [datetime]$nu = (Get-Date)) {
+    if (Test-Path -LiteralPath (Join-Path (Join-Path $hulp 'opnieuw') ($naam + '.txt'))) { return '' }
+    $x = @(OpnieuwFout-Lees $hulp | Where-Object { [string]$_.Naam -eq $naam }) | Select-Object -Last 1
+    if (-not $x -or ($nu - (Storing-Tijd ([string]$x.Tijd))).TotalDays -ge 14) { return '' }
+    return ('Een nieuwe versie maken lukte niet: ' + [string]$x.Reden + '. Je ziet nog de vorige versie.')
+}
+
 # Wachttijd in minuten na de zoveelste mislukte poging bij een hele opname (geluid halen, momenten zoeken, knippen).
 function Poging-Minuten([int]$n) { if ($n -le 1) { return 10 } elseif ($n -eq 2) { return 60 } else { return 60 * $PogingWachtUren } }
