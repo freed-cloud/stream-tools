@@ -2410,6 +2410,10 @@ Check ((Get-InstaHerkansing $ihClips '' $ihNu).Key -eq 'kans2') 'opgegeven clip 
 $InstaJob = { 'OK|1799|https://www.instagram.com/reel/abc/' }
 Send-InstaAuto ($ihClips | ? Key -eq 'kans2') ([pscustomobject]@{ IgId = '1' })
 Check ([string]$script:Done['kans2'].instagram -eq '1799' -and $null -eq (Get-InstaHerkansing $ihClips '' $ihNu)) 'gelukt: Instagram-id bewaard, niets meer te herkansen'
+$script:Done['kans2'].instagram = ''
+$InstaJob = { 'OK|1800|https://www.instagram.com/reel/def/|proef|klein' }
+Send-InstaAuto ($ihClips | ? Key -eq 'kans2') ([pscustomobject]@{ IgId = '1' })
+Check ([string]$script:Done['kans2'].instagram -eq '1800' -and $script:Done['kans2'].proef -and @($ihMeld | ? { $_ -match 'reel/def' -and $_ -match '720p' }).Count -eq 1) 'kleinere versie als proefreel: onthouden, en de melding zegt dat hij in 720p staat'
 $InstaJob = $ihJob; $script:Done = $ihDone
 Remove-Item function:Save-Status, function:Reload-State, function:Get-InstaToken, function:Send-Phone -ErrorAction SilentlyContinue
 Remove-Item -Recurse -Force $ihMap -ErrorAction SilentlyContinue
@@ -2488,6 +2492,24 @@ try {
     $o = Ig 'ig-toch-zonder'; Check ($o -eq 'OK|geplaatst|') "Instagram: Reel staat er, nummer niet gevonden ($o)"
     $o = Ig 'ig-nee'; Check ($o -like 'FOUT|publiceren:*' -and (Up-Stand 'ig-nee').online -eq 0) "Instagram: echt niet geplaatst: mislukt ($o)"
     function IgP([string]$scenario) { return [string](& $InstaJob 'token' '77' $upVid 'Lachen!' $true 'v25.0' ($upUrl + '/' + $scenario) 0 '' $true | Select-Object -Last 1) }
+    # Te zwaar voor Instagram: eerst nog een keer hetzelfde, daarna een kleinere versie (720p, 30 beelden per seconde).
+    function IgZ([string]$scenario, [string]$video = $upVid, [string]$ff = '') { return [string](& $InstaJob 'token' '77' $video 'Lachen!' $true 'v25.0' ($upUrl + '/' + $scenario) 0 '' $false $ff | Select-Object -Last 1) }
+    $o = IgZ 'ig-even'; $s = Up-Stand 'ig-even'
+    Check ($o -eq 'OK|1799|https://www.instagram.com/reel/abc/' -and $s.ruploads -eq 2 -and $s.publiceer -eq 1) "Instagram: verwerken mislukt een keer, daarna gewoon in volle kwaliteit ($o)"
+    $o = IgZ 'ig-kapot'; Check ($o -like 'FOUT|uploaden gaf 400*unauthorized*' -and (Up-Stand 'ig-kapot').ruploads -eq 1) "Instagram: een andere fout wordt niet herhaald ($o)"
+    $o = IgZ 'ig-zonder'; Check ($o -like 'FOUT|*zonder ffmpeg*' -and (Up-Stand 'ig-zonder').publiceer -eq 0) "Instagram: te zwaar en geen ffmpeg: duidelijke melding ($o)"
+    $igFf = [string](Find-Ffmpeg)
+    if ($igFf) {
+        $igVid = Join-Path $upMap "zware clip 'test'.mp4"; $igTmp = [IO.Path]::GetTempPath()
+        & $igFf -nostdin -y -v error -f lavfi -i 'testsrc=s=1080x1920:r=60:d=1' -f lavfi -i 'sine=d=1' -c:v libx264 -preset ultrafast -pix_fmt yuv420p -c:a aac $igVid
+        $o = IgZ 'ig-zwaar' $igVid $igFf; $s = Up-Stand 'ig-zwaar'
+        Check ($o -eq 'OK|1799|https://www.instagram.com/reel/abc/|klein' -and $s.ruploads -eq 3 -and $s.publiceer -eq 1) "Instagram: te zwaar, de kleinere versie wordt geplaatst, een keer ($o)"
+        $igInfo = (& $igFf -nostdin -hide_banner -i (Join-Path $upMap 'ontvangen.mp4') 2>&1 | Out-String)
+        Check ($igInfo -match '720x1280' -and $igInfo -match '\b30 fps' -and $igInfo -match 'Audio: aac') 'Instagram: de kleinere versie is 720x1280, 30 beelden per seconde, met geluid'
+        $o = IgZ 'ig-nooit' $igVid $igFf; $s = Up-Stand 'ig-nooit'
+        Check ($o -like 'FOUT|*ook niet in een kleinere versie*' -and $s.ruploads -eq 3 -and $s.publiceer -eq 0) "Instagram: ook de kleinere versie lukt niet: niets geplaatst ($o)"
+        Check (-not @(Get-ChildItem -LiteralPath $igTmp -Filter 'kliplab-insta-*.mp4').Count) 'Instagram: de tijdelijke kleinere versie is opgeruimd'
+    } else { '  (geen ffmpeg: kleinere versie voor Instagram niet getest)' }
     $o = IgP 'ig-proef'; $s = Up-Stand 'ig-proef'
     Check ($o -eq 'OK|1799|https://www.instagram.com/reel/abc/|proef' -and ($s.proef | ConvertFrom-Json).graduation_strategy -eq 'SS_PERFORMANCE' -and -not $s.feed) "Instagram: als proefreel ($o)"
     $o = IgP 'ig-geenproef'; $s = Up-Stand 'ig-geenproef'

@@ -74,6 +74,15 @@ class H(BaseHTTPRequestHandler):
                 return self.fout(400, 'Invalid parameter')
             return self.antwoord(200, {'id': '55', 'uri': 'http://%s/%s/rupload' % (self.headers['Host'], n)})
         if self.path.endswith('/rupload'):
+            s['ruploads'] = s.get('ruploads', 0) + 1
+            # Zoals Instagram: een clip die te zwaar is om te verwerken geeft 400, en de container blijft op IN_PROGRESS.
+            if n == 'ig-nooit' or (n in ('ig-zwaar', 'ig-zonder') and s['ruploads'] <= 2) or (n == 'ig-even' and s['ruploads'] == 1):
+                return self.antwoord(400, {'debug_info': {'retriable': False, 'type': 'ProcessingFailedError', 'message': 'Request processing failed'}})
+            if n == 'ig-kapot':
+                return self.antwoord(400, {'debug_info': {'retriable': False, 'type': 'NotAuthorizedError', 'message': 'unauthorized user request'}})
+            if n == 'ig-zwaar':
+                with open(os.path.join(os.path.dirname(sys.argv[1]), 'ontvangen.mp4'), 'wb') as f:
+                    f.write(body)
             return self.antwoord(200, {'success': True})
         if self.path.endswith('/media_publish'):
             s['publiceer'] += 1
