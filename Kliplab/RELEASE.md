@@ -9,6 +9,10 @@
 - *Wisselen van kanaal* kan niet meer tijdens het versturen naar TikTok. De clip werd anders bij het verkeerde kanaal afgevinkt.
 - *Verhaal op Instagram:* lukt plaatsen niet, dan staat de reden ook op Overzicht. Is een eigen foto niet te lezen, dan neemt Kliplab de volgende.
 
+**Ook nieuw na 1.35.1: lange clips komen weer op Instagram**
+- *Clips van rond een minuut:* Instagram geeft het verwerken na ongeveer een halve minuut op en weigerde zo'n clip elke keer. Lukt het twee keer niet, dan stuurt Kliplab nu een kleinere versie (720p, 30 beelden per seconde). Clips die gewoon lukken blijven in volle kwaliteit.
+- *Ook als je zelf post:* bij *Posten naar Instagram* probeert Kliplab het nu op dezelfde manier opnieuw.
+
 **Ook nieuw na 1.35.1: je hoort het als bijwerken niet kan**
 - *Staat het Kliplab-venster of OBS altijd open?* Dan werkte Kliplab zichzelf nooit bij en zag je dat nergens. Kan het na een dag nog steeds niet, dan staat de reden op *Overzicht* en krijg je een keer een melding op je telefoon.
 - *Begon je net te streamen tijdens het downloaden?* Dan probeert Kliplab het daarna elke 10 minuten opnieuw, in plaats van pas na 6 uur.
