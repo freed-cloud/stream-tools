@@ -30,6 +30,7 @@ $app     = $PSScriptRoot                                           # programmabe
 . (Join-Path $app 'onderdelen.ps1')                                # standaardmappen, ffmpeg en Python zoeken
 . (Join-Path $app 'kliplab-namen.ps1')                             # alles heet Kliplab (clips, gegevens, taak)
 . (Join-Path $app 'bijwerken.ps1')                                 # nieuwe versie zoeken en veilig installeren
+. (Join-Path $app 'storingen.ps1')                                 # waar de clip-hulp op vastloopt
 . (Join-Path $app 'game-herkenning.ps1')                           # game per stream (clips zonder game)
 
 # ---------- instellingen (per gebruiker, in %APPDATA%\Kliplab) ----------
@@ -361,17 +362,23 @@ $script:zoekerBezig = $false
 
 function Status-Tekst {
     $regels = @()
+    # Waar de clip-hulp op vastloopt. Ook voor Controle van de wachtrij (Get-Checks in ClipPoster.ps1).
+    $st = @(Storing-Nu $hulp); $script:StoringRegels = @($st | ForEach-Object { [string]$_.Tekst })
+    if ($script:posterGeladen) { try { $im = Get-InstaMeetTekst; if ($im) { $script:StoringRegels += $im } } catch { } }
+    $vast = @($st | ForEach-Object { [string]$_.Sleutel })
     $wacht = @(Get-ChildItem -LiteralPath $geluid -File -Filter '*.m4a' -ErrorAction SilentlyContinue |
-        Where-Object { $_.Name -notlike '*.bezig.m4a' } |
+        Where-Object { $_.Name -notlike '*.bezig.m4a' -and $vast -notcontains ('zoek:' + $_.BaseName) } |
         Where-Object { -not (Test-Path -LiteralPath (Join-Path $knippen ($_.BaseName + '.txt'))) -and
                        -not (Test-Path -LiteralPath (Join-Path $knippen ($_.BaseName + '.gedaan.txt'))) })
     $teKnippen = @(Get-ChildItem -LiteralPath $knippen -File -Filter '*.txt' -ErrorAction SilentlyContinue |
-        Where-Object { $_.Name -notlike '*.gedaan.txt' })
+        Where-Object { $_.Name -notlike '*.gedaan.txt' -and $vast -notcontains ('knip:' + $_.BaseName) })
     $bezig = @(Get-ChildItem -LiteralPath $geluid -File -Filter '*.bezig.*' -ErrorAction SilentlyContinue)
     if ($bezig.Count -gt 0) { $regels += 'Bezig: geluid en beeld uit een nieuwe opname halen.' }
     if ($wacht.Count -gt 0) { $regels += ('Momenten zoeken voor: ' + (($wacht | ForEach-Object { $_.BaseName }) -join ', ')) }
     if ($teKnippen.Count -gt 0) { $regels += ('Kniplijst klaar, wordt nu geknipt: ' + (($teKnippen | ForEach-Object { $_.BaseName }) -join ', ')) }
-    if ($regels.Count -eq 0) { $regels += 'Alles is bij. Kliplab wacht op je volgende stream.' }
+    if ($regels.Count -eq 0) { $regels += $(if ($script:StoringRegels.Count) { 'Kliplab wacht op je volgende stream, maar niet alles lukt.' } else { 'Alles is bij. Kliplab wacht op je volgende stream.' }) }
+    $regels += @($script:StoringRegels | Select-Object -First 4 | ForEach-Object { 'Let op: ' + $_ })
+    if ($script:StoringRegels.Count -gt 4) { $regels += ('En nog {0}. Zie Clips > Hele wachtrij > Controle van de wachtrij.' -f ($script:StoringRegels.Count - 4)) }
     if (-not (Zoeker-Klaar)) { $regels += 'Let op: de onderdelen (ffmpeg en de momenten-zoeker) zijn nog niet geïnstalleerd. Ga naar Aan de slag en klik bij Onderdelen op Installeren.' }
     return ($regels -join "`r`n")
 }
@@ -1800,6 +1807,7 @@ function Doe-TikTok {
         elseif ((Get-TikTokModus) -eq 'inbox') {
             $lTtInfo.Text = 'Versturen naar je TikTok-inbox...'
             $r = Send-TikTokInboxStil $c { [System.Windows.Forms.Application]::DoEvents() }
+            if ($c.TikTok) { try { Move-ToGepost $c } catch { } }   # stond er al op
             $script:TtMelding = $(if ($r.Ok) { '"' + [string]$c.Title + '": ' + $r.Tekst } else { $r.Tekst })
         }
         else {
@@ -2375,6 +2383,9 @@ function Ververs-Start {
     }
     $status = Status-Tekst
     $lblStatus.Text = $status
+    $lblStatus.ForeColor = $(if (@($script:StoringRegels).Count) { Kleur '#F5B942' } else { $cTekst })
+    # De status staat onderaan (pas na scrollen in beeld): daarom ook bovenaan zeggen dat er iets is.
+    if (@($script:StoringRegels).Count) { $lblHulp.Text += '. Let op, zie onderaan'; $lblHulp.ForeColor = (Kleur '#F5B942') }
     if ($draait) { $zijTekst.Text = ($status -split "`r`n")[0] }
 
     $ls = Laatste-Stream
@@ -2713,6 +2724,9 @@ function Kies-Soort {
 }
 function Wissel-Kanaal([string]$slug) {
     $ErrorActionPreference = 'Stop'
+    # Tijdens het versturen niet wisselen: de clip zou dan bij het verkeerde kanaal worden afgevinkt.
+    if ($script:TtBezig) { Vul-Kanalen; Meld 'Er gaat nu een clip naar TikTok. Wissel van kanaal als die klaar is.'; return }
+    $script:TtMelding = ''; $script:TtCijfersStart = [datetime]::MinValue
     try { Use-Kanaal $slug } catch { Meld ('Wisselen van kanaal lukte niet: ' + $_.Exception.Message) }
     Vul-Kanalen
     $cmbPriv.SelectedIndex = [math]::Max(0, [array]::IndexOf(@('public', 'unlisted', 'private'), [string]$script:Cfg.Privacy))
@@ -3061,6 +3075,7 @@ $lvPost.Add_SelectedIndexChanged({
     $ps = Pro-Stand $c; if ($ps) { $vi += $ps + "`r`n" }
     if ($c.Prive -and -not $c.Gepost) { $vi += 'Privélijst: ' + $(if ($c.Nakijken) { $c.Nakijken } else { [string]$c.Probleem }) + "`r`n" }
     if ($script:KeurStand) { $vi += $script:KeurStand + "`r`n" }
+    $of = ''; if (-not $c.Gepost) { try { $of = OpnieuwFout-Tekst $hulp (Get-OriginalName $c.Key) } catch { } }; if ($of) { $vi += $of + "`r`n" }
     if ($c.Gepost -and $c.YouTubeId -ne 'al eerder gepost') { Set-Status ($vi + 'Al op YouTube: https://youtube.com/shorts/' + $c.YouTubeId) }
     elseif (-not ($script:posterGeladen -and $script:Cfg.AutoGepauzeerd)) { Set-Status ($vi + 'Bestand: ' + (Split-Path -Leaf ([string]$c.Mp4))) }
 })

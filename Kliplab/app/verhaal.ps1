@@ -52,14 +52,14 @@ function Verhaal-Bewaar([string]$CfgMap, $cfg) {
 # Wat Kliplab onthoudt: voor welke dag het verhaal vooraf al gedaan is, bij welke stream het live-verhaal gestuurd is,
 # en welke foto's en clips al gebruikt zijn (zodat hij afwisselt).
 function Verhaal-LeesStand([string]$CfgMap) {
-    $s = [ordered]@{ vooraf = ''; voorafPogingen = 0; liveStart = ''; liveTijd = ''; laatsteBron = ''; fotos = @(); clips = @(); liveGekeken = ''; gemeld = '' }
+    $s = [ordered]@{ vooraf = ''; voorafPogingen = 0; liveStart = ''; liveTijd = ''; laatsteBron = ''; fotos = @(); clips = @(); liveGekeken = ''; liveMis = 0; gemeld = '' }
     $j = $null
     try { $p = Verhaal-StandPad $CfgMap; if (Test-Path -LiteralPath $p) { $j = [IO.File]::ReadAllText($p, [Text.Encoding]::UTF8) | ConvertFrom-Json } } catch { $j = $null }
     if ($j) {
         foreach ($n in @($s.Keys)) {
             if (-not ($j.PSObject.Properties.Name -contains $n) -or $null -eq $j.$n) { continue }
             if ($n -in 'fotos', 'clips') { $s[$n] = @(@($j.$n) | ForEach-Object { [string]$_ } | Where-Object { $_ }) }
-            elseif ($n -eq 'voorafPogingen') { $s[$n] = [int]$j.$n }
+            elseif ($n -in 'voorafPogingen', 'liveMis') { $s[$n] = [int]$j.$n }
             else { $s[$n] = [string]$j.$n }
         }
     }
@@ -345,11 +345,33 @@ function Verhaal-Maak {
         return [pscustomobject]@{ Jpg = $jpg; Mp4 = $mp4; MetFoto = $metFoto }
     } finally { Remove-Item -LiteralPath $werk -Recurse -Force -ErrorAction SilentlyContinue }
 }
+# Een bron kiezen en het verhaal maken. Een foto die niet te lezen is (kapot, of een HEIC van een iPhone die .jpg heet)
+# telt als gebruikt en Kliplab neemt de volgende. Anders koos hij elke keer dezelfde en bleef de achtergrond voorgoed effen.
+# Geeft Jpg, Mp4, MetFoto en Overgeslagen (de namen die niet te lezen waren) terug.
+function Verhaal-KiesEnMaak {
+    param($Cfg, $Stand, [string]$SocialsMap, [string[]]$ClipMappen, [datetime]$Nu, [string]$CfgMap, [hashtable]$Maak)
+    $over = @(); $v = $null
+    for ($n = 0; $n -lt 5; $n++) {
+        $bron = Verhaal-KiesBron $Cfg $Stand $SocialsMap $ClipMappen $Nu $CfgMap
+        if ($over -contains $bron.Naam) { break }                       # alles is geweest: dan maar zonder foto
+        $v = Verhaal-Maak -Bron $bron @Maak
+        Verhaal-Onthoud $Stand $bron
+        if ($v.MetFoto -or $bron.Soort -eq 'geen') { break }
+        $over += $bron.Naam
+    }
+    return [pscustomobject]@{ Jpg = $v.Jpg; Mp4 = $v.Mp4; MetFoto = $v.MetFoto; Overgeslagen = @($over) }
+}
 # Oude gemaakte verhalen opruimen: alleen bestanden die Kliplab zelf maakte (verhaal-*.jpg en .mp4), ouder dan 7 dagen.
 function Verhaal-Opruimen([string]$KlaarMap, [datetime]$nu) {
     foreach ($f in @(Get-ChildItem -LiteralPath $KlaarMap -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^verhaal-(vooraf|live)-\d{8}-\d{4}\.(jpg|mp4)$' -and $_.LastWriteTime -lt $nu.AddDays(-7) })) {
         Remove-Item -LiteralPath $f.FullName -Force -ErrorAction SilentlyContinue
     }
+}
+
+function Verhaal-OverTekst($namen) {
+    $n = @($namen | Where-Object { $_ })
+    if (-not $n.Count) { return '' }
+    return (' Niet te lezen en overgeslagen: ' + ($n -join ', ') + '.')
 }
 
 # ------------------------------------------------------------------------------------------- naar de telefoon
@@ -370,10 +392,15 @@ function Verhaal-StuurTelefoon([string]$Topic, [string]$Jpg, [string]$Titel, [st
 #   $Plaats  : { param($mp4) } zet het filmpje als verhaal op Instagram; geeft 'OK|...' of 'FOUT|reden'.
 #   $Stuur   : { param($jpg, $titel, $tekst) } stuurt het plaatje naar de telefoon; geeft $true of $false.
 #   $IsLive  : { } geeft Live en Gestart, of $null.
+#   $Storing : { param($sleutel, $tekst) } laat in Kliplab zien dat er iets niet lukt ('' = opgelost). Zie storingen.ps1.
 function Verhaal-Ronde {
     param([string]$CfgMap, [string]$SocialsMap, [string[]]$ClipMappen, [string]$Kanaal, [string]$Ffmpeg, [string]$Ffprobe = '',
-        [scriptblock]$Plaats, [scriptblock]$Stuur, [scriptblock]$IsLive, [bool]$Opname = $false, [datetime]$Nu = (Get-Date), [string]$AppMap = $PSScriptRoot)
+        [scriptblock]$Plaats, [scriptblock]$Stuur, [scriptblock]$IsLive, [scriptblock]$Storing, [bool]$Opname = $false, [datetime]$Nu = (Get-Date), [string]$AppMap = $PSScriptRoot)
     $cfg = Verhaal-Lees $CfgMap
+    $meld = { param([string]$sleutel, [string]$tekst) if ($Storing) { try { [void](& $Storing $sleutel $tekst) } catch { } } }
+    # Staat het (deels) uit, dan hoort er ook geen melding over te blijven staan.
+    if (-not $cfg.Aan -or -not $cfg.Vooraf) { & $meld 'verhaal:vooraf' '' }
+    if (-not $cfg.Aan -or -not $cfg.Live) { & $meld 'verhaal:live' '' }
     if (-not $cfg.Aan) { return '' }
     if ($null -eq (Verhaal-Tijd ([string]$cfg.Starttijd))) { return 'Verhaal: de starttijd klopt niet (Instellingen > Koppelingen > Verhaal op Instagram).' }
     if (-not $Ffmpeg) { return 'Verhaal: ffmpeg ontbreekt, er kan geen verhaal gemaakt worden.' }
@@ -385,24 +412,32 @@ function Verhaal-Ronde {
     $start = Verhaal-MoetVooraf $cfg $stand $Nu
     if ($null -ne $start) {
         $sleutel = $start.ToString('yyyy-MM-dd HH:mm', $VerhaalInv)
-        $bron = Verhaal-KiesBron $cfg $stand $SocialsMap $ClipMappen $Nu $CfgMap
-        try { $v = Verhaal-Maak -Soort 'vooraf' -Bron $bron -Starttijd ([string]$cfg.Starttijd) -Kanaal $Kanaal -Ffmpeg $Ffmpeg -Ffprobe $Ffprobe -UitMap $klaar -Naam ('verhaal-vooraf-' + $start.ToString('yyyyMMdd-HHmm', $VerhaalInv)) -MetVideo -AppMap $AppMap }
-        catch { $stand.vooraf = $sleutel; Verhaal-BewaarStand $CfgMap $stand; return ('Verhaal vooraf: ' + $_.Exception.Message) }
+        $maak = @{ Soort = 'vooraf'; Starttijd = [string]$cfg.Starttijd; Kanaal = $Kanaal; Ffmpeg = $Ffmpeg; Ffprobe = $Ffprobe; UitMap = $klaar; Naam = ('verhaal-vooraf-' + $start.ToString('yyyyMMdd-HHmm', $VerhaalInv)); MetVideo = $true; AppMap = $AppMap }
+        try { $v = Verhaal-KiesEnMaak -Cfg $cfg -Stand $stand -SocialsMap $SocialsMap -ClipMappen $ClipMappen -Nu $Nu -CfgMap $CfgMap -Maak $maak }
+        catch {
+            $stand.vooraf = $sleutel; Verhaal-BewaarStand $CfgMap $stand
+            & $meld 'verhaal:vooraf' ('Verhaal op Instagram: er kwam geen verhaal vooraf, ' + $_.Exception.Message)
+            return ('Verhaal vooraf: ' + $_.Exception.Message)
+        }
+        # Eerst onthouden, dan pas plaatsen (dat duurt soms minuten). Valt de pc uit of start de clip-hulp opnieuw, dan
+        # komt hetzelfde verhaal niet twee keer online.
+        $stand.vooraf = $sleutel
+        Verhaal-BewaarStand $CfgMap $stand
         $uit = 'FOUT|Instagram is niet ingesteld'
         if ($Plaats) { try { $uit = [string](& $Plaats $v.Mp4 | Select-Object -Last 1) } catch { $uit = 'FOUT|' + $_.Exception.Message } }
-        $stand.vooraf = $sleutel
-        if ($v.MetFoto) { Verhaal-Onthoud $stand $bron }
         Verhaal-Opruimen $klaar $Nu
+        $foto = Verhaal-OverTekst $v.Overgeslagen
         if ($uit -like 'OK|*') {
-            Verhaal-BewaarStand $CfgMap $stand
-            return ('Verhaal vooraf staat op Instagram (live om {0}, zonder link: die kan Instagram via een app niet plaatsen).' -f (Verhaal-TijdTekst ([string]$cfg.Starttijd)))
+            & $meld 'verhaal:vooraf' ''
+            return ('Verhaal vooraf staat op Instagram (live om {0}, zonder link: die kan Instagram via een app niet plaatsen).{1}' -f (Verhaal-TijdTekst ([string]$cfg.Starttijd)), $foto)
         }
         # Lukt plaatsen niet, dan gaat het plaatje naar de telefoon, zodat je het zelf kunt delen.
         $reden = ($uit -replace '^FOUT\|', '')
         $gestuurd = $false
         if ($Stuur) { try { $gestuurd = [bool](& $Stuur $v.Jpg 'Kliplab: deel dit verhaal zelf' ('Vanzelf op Instagram zetten lukte niet. Deel dit plaatje als verhaal: live om ' + (Verhaal-TijdTekst ([string]$cfg.Starttijd)) + '.')) } catch { } }
-        Verhaal-BewaarStand $CfgMap $stand
-        return ('Verhaal vooraf op Instagram zetten lukte niet: {0}. {1}' -f $reden, $(if ($gestuurd) { 'Het plaatje is naar je telefoon gestuurd.' } else { 'Het plaatje staat in ' + $klaar + '.' }))
+        $waar = $(if ($gestuurd) { 'Het plaatje is naar je telefoon gestuurd.' } else { 'Het plaatje staat in ' + $klaar + '.' })
+        & $meld 'verhaal:vooraf' ('Verhaal op Instagram zetten lukte niet: {0}. {1}' -f $reden, $waar)
+        return ('Verhaal vooraf op Instagram zetten lukte niet: {0}. {1}{2}' -f $reden, $waar, $foto)
     }
 
     # 2. Ga je live: het live-verhaal naar je telefoon. Hooguit om de 2 minuten kijken.
@@ -411,16 +446,35 @@ function Verhaal-Ronde {
     if ([string]$stand.liveGekeken) { try { $gekeken = [datetime]::ParseExact([string]$stand.liveGekeken, 'yyyy-MM-dd HH:mm:ss', $VerhaalInv) } catch { } }
     if (($Nu - $gekeken).TotalSeconds -lt 110 -and $gekeken -le $Nu) { return '' }
     $stand.liveGekeken = $Nu.ToString('yyyy-MM-dd HH:mm:ss', $VerhaalInv)
+    if (-not (Verhaal-Kanaalnaam $Kanaal)) {
+        $stand.liveMis = 15        # zodat de melding weggaat zodra het wel lukt
+        Verhaal-BewaarStand $CfgMap $stand
+        & $meld 'verhaal:live' 'Verhaal bij live gaan: Kliplab weet je Twitch-kanaal niet. Vul je kanaalnaam in bij Instellingen.'
+        return ''
+    }
     $l = $null; try { $l = & $IsLive } catch { $l = $null }
+    # Geen antwoord (geen internet, of Twitch doet het niet): na een half uur staat het in Kliplab.
+    if ($l) {
+        if ($stand.liveMis -ge 15) { & $meld 'verhaal:live' '' }
+        $stand.liveMis = 0
+    } else {
+        $stand.liveMis++
+        if ($stand.liveMis -eq 15) { & $meld 'verhaal:live' 'Verhaal bij live gaan: Kliplab kan al een half uur niet zien of je live bent (geen antwoord van Twitch of de Kliplab-server). Ben je live, deel dan zelf een verhaal.' }
+    }
     if (-not $l -or -not $l.Live -or -not (Verhaal-MoetLive $stand ([string]$l.Gestart) $Nu)) { Verhaal-BewaarStand $CfgMap $stand; return '' }
-    $bron = Verhaal-KiesBron $cfg $stand $SocialsMap $ClipMappen $Nu $CfgMap
     $stand.liveStart = [string]$l.Gestart; $stand.liveTijd = $Nu.ToString('yyyy-MM-dd HH:mm', $VerhaalInv)
-    try { $v = Verhaal-Maak -Soort 'live' -Bron $bron -Starttijd ([string]$cfg.Starttijd) -Kanaal $Kanaal -Ffmpeg $Ffmpeg -Ffprobe $Ffprobe -UitMap $klaar -Naam ('verhaal-live-' + $Nu.ToString('yyyyMMdd-HHmm', $VerhaalInv)) -AppMap $AppMap }
-    catch { Verhaal-BewaarStand $CfgMap $stand; return ('Verhaal bij live gaan: ' + $_.Exception.Message) }
-    if ($v.MetFoto) { Verhaal-Onthoud $stand $bron }
+    $maak = @{ Soort = 'live'; Starttijd = [string]$cfg.Starttijd; Kanaal = $Kanaal; Ffmpeg = $Ffmpeg; Ffprobe = $Ffprobe; UitMap = $klaar; Naam = ('verhaal-live-' + $Nu.ToString('yyyyMMdd-HHmm', $VerhaalInv)); AppMap = $AppMap }
+    try { $v = Verhaal-KiesEnMaak -Cfg $cfg -Stand $stand -SocialsMap $SocialsMap -ClipMappen $ClipMappen -Nu $Nu -CfgMap $CfgMap -Maak $maak }
+    catch {
+        Verhaal-BewaarStand $CfgMap $stand
+        & $meld 'verhaal:live' ('Verhaal bij live gaan: er kwam geen verhaal, ' + $_.Exception.Message)
+        return ('Verhaal bij live gaan: ' + $_.Exception.Message)
+    }
+    $foto = Verhaal-OverTekst $v.Overgeslagen
     $gestuurd = $false
     if ($Stuur) { try { $gestuurd = [bool](& $Stuur $v.Jpg 'Kliplab: je bent live, deel dit verhaal' ('Deel dit plaatje als verhaal op Instagram en plak er de linksticker op: ' + $adres)) } catch { } }
     Verhaal-BewaarStand $CfgMap $stand
-    if ($gestuurd) { return ('Je bent live: het verhaal is naar je telefoon gestuurd. Deel het op Instagram met de linksticker naar ' + $adres + '.') }
+    if ($gestuurd) { & $meld 'verhaal:live' ''; return ('Je bent live: het verhaal is naar je telefoon gestuurd. Deel het op Instagram met de linksticker naar ' + $adres + '.' + $foto) }
+    & $meld 'verhaal:live' ('Verhaal bij live gaan: naar je telefoon sturen lukte niet. Het staat klaar in ' + $klaar + '. Staan meldingen aan (Instellingen > Koppelingen > Meldingen op je telefoon) en is er internet?')
     return ('Je bent live: het verhaal staat klaar in ' + $klaar + '. Naar je telefoon sturen lukte niet: staan meldingen aan (Instellingen > Koppelingen > Meldingen op je telefoon) en is er internet?')
 }

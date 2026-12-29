@@ -403,6 +403,8 @@ function kaart(c) {
 
   // Ook bij een nieuwe versie: dan staat eronder wat Kliplab met je opmerking deed.
   if (c.opmerking) b.appendChild(opmerkingTekst(c));
+  // Weer te keuren met uitleg erbij: een nieuwe versie maken lukte niet, en waarom.
+  else if (c.status === 'keuren' && c.uitleg) { const m = document.createElement('div'); m.className = 'opmerking'; m.textContent = c.uitleg; b.appendChild(m); }
   if (c.status === 'bezig') {
     const s = document.createElement('div'); s.className = 'status';
     s.textContent = (OPDRACHT[c.opdracht] || 'Nieuwe versie') + ': je pc maakt een nieuwe versie. Die verschijnt vanzelf bij Keuren (staat je pc uit, dan gebeurt het zodra hij aan gaat).';

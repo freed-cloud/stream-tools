@@ -93,6 +93,21 @@ function Moet-VanzelfProberen($update, [string]$vorige, [datetime]$nu = (Get-Dat
     if ($st.Pogingen -ge $VanzelfMaxPogingen) { return $false }
     return (($nu - $st.Wanneer).TotalHours -ge 6)
 }
+# Wacht het bijwerken al te lang? Het venster vraagt alleen bij de start of je wilt bijwerken. Laat je Kliplab of OBS dagen
+# open staan, dan kwam er nooit een nieuwe versie en zag je dat nergens. $tekst = update-wacht.txt: sinds wanneer er een
+# versie wacht. Pas na een dag, en pas als het ook na $minuten minuten in deze sessie nog steeds niet kan.
+function Lees-WachtSinds([string]$tekst) {
+    $d = [datetime]::MinValue
+    [void][datetime]::TryParseExact(([string]$tekst).Trim(), 'yyyy-MM-dd HH:mm', [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::None, [ref]$d)
+    return $d
+}
+function Is-WachtTeLang([datetime]$sinds, [double]$minuten, [datetime]$nu = (Get-Date)) {
+    return ($sinds -gt [datetime]::MinValue -and ($nu - $sinds).TotalHours -ge 24 -and $minuten -ge 60)
+}
+function Get-WachtTekst([string]$versie, [datetime]$sinds, [string]$waarom) {
+    $dag = $sinds.ToString('d MMMM', [Globalization.CultureInfo]::GetCultureInfo('nl-NL'))
+    return ('Er staat al sinds {0} een nieuwe Kliplab klaar (nu {1}), maar bijwerken lukt steeds niet: {2}. Sluit Kliplab en OBS als je klaar bent met streamen, dan gaat het vanzelf. Zelf doen kan ook: Instellingen > Onderhoud > Nieuwe versie zoeken.' -f $dag, $versie, $waarom)
+}
 # Is dit de eerste start na vanzelf bijwerken? Dan mag de melding "bijgewerkt naar ..." een keer uit.
 function Is-NetBijgewerkt([string]$vorige, [string]$huidig) {
     $st = Lees-VanzelfStand $vorige
