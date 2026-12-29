@@ -45,6 +45,8 @@ function Standaard-Instellingen {
         Kanaal     = ''
         Omschrijving = ''
         Hashtags   = ''
+        Doelgroep  = ''           # voor wie de clips zijn (maak-staand.ps1 geeft dit mee aan de AI)
+        Zoekwoorden = ''          # woorden waarop die kijkers zoeken, met komma's
         Watermerk  = $true
         OpnameMap  = $m.OpnameMap
         DataMap    = $m.DataMap
@@ -3417,6 +3419,8 @@ Veld $kInstKanaal 'OndertitelNamen' 'Namen in ondertitels' 'Medespelers, kijkers
 Veld $kInstKanaal 'Kanaal' 'Kanaalnaam' 'Je Twitch-naam, zonder @. Komt als @naam en #naam bij je clips.' $false
 Veld $kInstKanaal 'Omschrijving' 'Over jullie stream' 'Een zin voor de AI die de teksten schrijft, bijvoorbeeld "een gezellige gamestream met vrienden".' $false
 Veld $kInstKanaal 'Hashtags' 'Vaste hashtags' 'Komen onder elke clip als de AI geen tekst maakt, bijvoorbeeld #gaming #twitch.' $false
+Veld $kInstKanaal 'Doelgroep' 'Voor wie zijn je clips?' 'Wie moet stoppen met scrollen? Bijvoorbeeld "Nederlandse gamers die Arma Reforger spelen". De AI schrijft de tekst dan zo dat die kijker ziet dat de clip voor hem is.' $false
+Veld $kInstKanaal 'Zoekwoorden' 'Woorden waarop je kijkers zoeken' 'Met een komma ertussen, bijvoorbeeld "arma reforger nederlands, grappige game momenten". De AI gebruikt ze alleen als ze bij de clip passen.' $false
 Veld $kInstKanaal 'Games' 'Games die je speelt' 'Gescheiden door komma. Hiermee sorteer je clips per game.' $false
 $script:chkWatermerk = Nieuw-Vinkje 'Kanaalnaam in beeld zetten (@kanaal onderin elke staande clip)' $cTekst
 [void](Regel $kInstKanaal $chkWatermerk)

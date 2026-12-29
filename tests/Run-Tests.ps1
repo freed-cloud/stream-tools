@@ -1160,6 +1160,23 @@ $env:KLIPLAB_TESTROOT = $kroot
     [IO.File]::WriteAllLines($krPad, [string[]]@('# uitleg', '@jan.123 ik ging stuk https://x.nl/a'))
     $kd = Kijkers-Deel
     Check ($kd -match '- "ik ging stuk"' -and $kd -notmatch 'jan|https') 'namen en links gaan niet mee naar Claude'
+    # Voor wie de clips zijn en waar die kijkers op zoeken (twee vakken bij Instellingen)
+    $doelgroep = ''; $zoekwoorden = ''
+    Check ((Publiek-Deel) -eq '') 'geen doelgroep en geen zoekwoorden: niets extra naar Claude'
+    $doelgroep = 'Nederlandse gamers die "Arma Reforger" spelen'; $zoekwoorden = ''
+    $pd = Publiek-Deel
+    Check ($pd -match "bedoeld voor: Nederlandse gamers die 'Arma Reforger' spelen\." -and $pd -match 'los citaat' -and $pd -notmatch 'Op deze woorden' -and $pd -notmatch '"') 'doelgroep gaat mee, zonder dubbele aanhalingstekens'
+    $doelgroep = ''; $zoekwoorden = "#arma reforger nederlands, grappige game momenten;  ,arma reforger nederlands`r`ngta 6 fails," + ('x' * 41)
+    $pw = @(Publiek-Woorden)
+    Check (($pw -join '|') -eq 'arma reforger nederlands|grappige game momenten|gta 6 fails') "zoekwoorden: zonder #, zonder dubbele, lege en te lange ($($pw -join '|'))"
+    $pd = Publiek-Deel
+    Check ($pd -match 'zoeken die kijkers: arma reforger nederlands, grappige game momenten, gta 6 fails\.' -and $pd -match 'Past er geen' -and $pd -notmatch 'bedoeld voor') 'alleen zoekwoorden: die gaan mee, alleen als ze passen'
+    $zoekwoorden = (1..20 | % { "woord $_" }) -join ','; $doelgroep = 'a' * 300
+    Check (@(Publiek-Woorden).Count -eq 12 -and (Publiek-Deel) -match ('bedoeld voor: ' + ('a' * 200) + '\.')) 'hooguit 12 zoekwoorden en 200 tekens doelgroep'
+    $doelgroep = ''; $zoekwoorden = ''
+    Check ([IO.File]::ReadAllText($staand) -match [regex]::Escape('$(Kijkers-Deel)$(Publiek-Deel)')) 'doelgroep en zoekwoorden staan in de vraag aan Claude'
+    $saTekst = [IO.File]::ReadAllText((Join-Path $repo 'Kliplab/app/Stream-app.ps1'))
+    Check ($saTekst -match "Veld \`$kInstKanaal 'Doelgroep'" -and $saTekst -match "Veld \`$kInstKanaal 'Zoekwoorden'" -and $saTekst -match "Doelgroep\s+= ''" -and $saTekst -match "Zoekwoorden = ''") 'Instellingen: vakken Doelgroep en Zoekwoorden, standaard leeg'
     Check ((Schone-Hook 'Hij vertrouwde de verkeerde') -and -not (Schone-Hook 'Kijk') -and -not (Schone-Hook 'een twee drie vier vijf zes zeven acht negen') -and -not (Schone-Hook 'Kijk dit #gta') -and -not (Schone-Hook $null)) 'alleen een korte, schone hooktekst is bruikbaar'
     $o = '{"hook":"Wacht op het einde","hooks":["Wacht op het einde","Mama liet hem gewoon staan","x"],"gebeurt":"Mama rijdt weg zonder papa","waarom":"grappig"}' | ConvertFrom-Json
     Check ((@(Hook-Kandidaten $o) -join '|') -eq 'Wacht op het einde|Mama liet hem gewoon staan') 'kandidaten: geen dubbele en geen onbruikbare'
