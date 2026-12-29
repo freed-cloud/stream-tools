@@ -565,3 +565,13 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 - Agent: IT-scout Venlo was aan de beurt, niets aangepast. Hij heeft sinds het voorstel van 27 december niet gedraaid (volgende run: zaterdag 2 januari), dus er is niets nieuws. Alle eerdere voorstellen wachten nog op Freddy.
 - Kon niet: PowerShell ophalen in de cloud (geen toegang), dus alleen getest via de GitHub-tests. De mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel).
 - Volgende beurt: welkom-terug (27 december), daarna Kliplab, daarna een agent.
+
+## 2026-12-29 (run 17:09)
+
+- Project: welkom-terug, zelfde branch en pull request (1 in die repo).
+  - Gevonden en nagespeeld: kwam de tablet uit slaapstand, dan stond de vorige gast (of het beheer) nog open. Een openstaande vraag "Weet je zeker" hield de automatische uitlog tegen. Mijn gegevens zei "alles", maar toonde alleen het aantal bestellingen. Een verkeerde tik op Afgehandeld was niet terug te draaien.
+  - Veranderd: alle vier opgelost, teksten beter leesbaar, 3 schermafbeeldingen vernieuwd. 8 nieuwe tests, 46 in totaal, allemaal geslaagd.
+- Kliplab: geen code veranderd. Dit logboek staat in #99; die gaat nog samen met main (1.35.2).
+- Agents: niets aangepast. De eerdere voorstellen wachten nog op Freddy.
+- Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel).
+- Volgende beurt: Kliplab, daarna een agent, daarna factcheckbot (27 december).
