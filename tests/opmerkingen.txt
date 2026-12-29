@@ -144,12 +144,12 @@ verzin een betere hook|hookanders:1
 bovenste tekst te groot|hook:-1
 doe maar een hele andere versie|stijlanders:1
 maak er iets anders van|stijlanders:1
-geen idee gewoon beter|
+geen idee gewoon beter|denkna:1
 wat een geweldige clip|
 deze is echt super grappig|
 lekker kort|
-niet mijn beste moment|
-saai moment|
+niet mijn beste moment|denkna:1
+saai moment|denkna:1
 ik hoor mezelf niet|
 muziekje erbij|
 ondertitels kloppen voor geen meter|
@@ -211,7 +211,7 @@ hook in het begin is te klein|hook:1
 andere bewerking graag|stijlanders:1
 super leuk gedaan|
 haha deze is goud|
-dit is geen leuke clip|
+dit is geen leuke clip|denkna:1
 wie is dat op de achtergrond|
 prima laat maar zo|
 ik vind het wel goed zo|
@@ -256,11 +256,24 @@ doe eens een andere stijl of zo|stijlanders:1
 deze mag online|
 hahaha|
 wij klinken zacht|
-te saai|
+te saai|denkna:1
 was een mooie avond|
 dit stuk is echt goed gelukt|
 einde is top|
 ze lacht zo leuk hier|
-kan beter|
 niet te snel posten|
 de lengte klopt precies|
+saai filmpje|denkna:1
+dit is echt een saai filmpje|denkna:1
+niet zo leuk deze|denkna:1
+kan beter|denkna:1
+maak hem gewoon beter|denkna:1
+hier is niks aan|denkna:1
+boeit niet|denkna:1
+flauwe clip|denkna:1
+slechte clip|denkna:1
+klopt niks van|denkna:1
+niet saai|
+kan niet beter|
+niks aan te merken|
+leuk filmpje|

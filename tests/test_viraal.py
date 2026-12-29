@@ -684,5 +684,79 @@ class StukAanpassen(unittest.TestCase):
         self.assertTrue(e == 1000 and s <= 705, (s, e))         # erna is er niets meer: dan ervoor
 
 
+@unittest.skipUnless(HEEFT_NUMPY, "numpy ontbreekt")
+class OnderwerpInDeClip(unittest.TestCase):
+    """Langer en nieuwe clips volgen het onderwerp van het gesprek; bij "saai filmpje" denkt Kliplab zelf na."""
+    REGELS = ["Pak je wapen, de vijand komt eraan.", "Mijn munitie is op.", "Schiet dan met het andere wapen.",
+              "De kerstboom is omgevallen.", "Wie heeft de kerstboom omgegooid?", "De kat zat bovenin de boom.",
+              "Alle ballen van de kerstboom zijn kapot.", "Moeten we dan een nieuwe kerstboom kopen?", "Ja, een boom zonder kat.",
+              "De vijand schiet weer met granaten!", "Ren naar de helikopter!", "De soldaat heeft een zwaar wapen."]
+
+    def setUp(self):
+        self.ow, self.k = viraal.onderwerp_kennis()
+        self.assertIsNotNone(self.k)
+        self.w, self.z, t = [], [], 5.0
+        for i, r in enumerate(self.REGELS):
+            t += 1.5 if i in (3, 9) else 0.5
+            a = t
+            for x in r.split():
+                self.w.append({"w": x, "s": round(t, 2), "e": round(t + 0.35, 2), "p": 0.9})
+                t += 0.4
+            self.z.append((int(a * 10), int(t * 10)))
+        self.n = int(t * 10) + 50
+
+    def an(self, *lach):
+        it = [0.0] * self.n
+        for a, b in lach:
+            it[a:b] = [0.8] * (b - a)
+        sp = gepraat(self.n, *self.z)
+        return {"interesse": it, "sp": sp, "laag": [0.0] * self.n, "hoog": [0.0] * self.n}
+
+    def test_heel_onderwerp(self):
+        kern = (self.z[5][0], self.z[6][1])
+        r = viraal.heel_onderwerp(self.ow, self.k, self.w, kern, "vrij", 600, self.n)
+        self.assertIn(r["start"], (self.z[3][0] - 2, self.z[3][0], self.z[4][0] - 2))      # hoogstens een zin ernaast
+        self.assertAlmostEqual(r["eind"], self.z[8][1], delta=6)
+        self.assertTrue(r["af"])
+        self.assertIn("kerstboom", r["over"])
+        na = viraal.heel_onderwerp(self.ow, self.k, self.w, kern, "na", 600, self.n)
+        self.assertEqual((na["start"], na["eind"]), (kern[0], r["eind"]))
+        krap = viraal.heel_onderwerp(self.ow, self.k, self.w, kern, "vrij", kern[1] - kern[0] + 30, self.n)
+        self.assertFalse(krap["af"])
+        self.assertLessEqual(krap["eind"] - krap["start"], kern[1] - kern[0] + 30)
+
+    def test_nieuwe_clip_stopt_als_het_onderwerp_klaar_is(self):
+        an = self.an((self.z[5][0], self.z[5][0] + 10))
+        plan = {"start": self.z[4][0], "eind": self.z[7][0], "teaser": None, "piek": self.z[5][0] + 5, "keuze": "direct", "kracht": 0.8}
+        p = viraal.rond_af(self.ow, self.k, plan, self.w, an["interesse"], 600)
+        self.assertEqual(p["start"], plan["start"])                 # begint al vlak voor het hoogtepunt
+        self.assertAlmostEqual(p["eind"], self.z[8][1], delta=6)
+        self.assertEqual(viraal.rond_af(self.ow, self.k, plan, self.w, an["interesse"], 600, 0, 0)["eind"], plan["eind"])
+        self.assertLessEqual(viraal._lengte(viraal.rond_af(self.ow, self.k, plan, self.w, an["interesse"], 100)), 100)
+
+    def test_saai_begin_gaat_eraf(self):
+        an = self.an((self.z[8][0], self.z[9][0]))
+        oud = (self.z[1][0], self.z[8][1] + 4)
+        s, e, red = viraal.denk_na(an, self.w, oud, 600)
+        self.assertGreater(s, oud[0] + 15, red)
+        self.assertTrue(any(r.startswith("begin:") for r in red), red)
+
+    def test_niets_beters_dan_blijft_het_stuk(self):
+        an = self.an((self.z[3][0], self.z[8][1] + 4))
+        oud = (self.z[3][0], self.z[8][1] + 4)
+        self.assertEqual(viraal.denk_na(an, self.w, oud, 600), (oud[0], oud[1], []))
+
+    def test_sterker_stuk_vlakbij(self):
+        an = self.an((self.z[10][0], self.z[11][1]))
+        s, e, red = viraal.denk_na(an, self.w, (self.z[3][0], self.z[8][1]), 600)
+        self.assertTrue(s < self.z[11][0] and e > self.z[10][1], (s, e, red))
+        self.assertEqual(red, ["ander"])
+
+    def test_zonder_woorden(self):
+        an = self.an()
+        self.assertEqual(viraal.denk_na(an, [], (50, 200), 600)[2], [])
+        self.assertIsNone(viraal.heel_onderwerp(self.ow, self.k, [], (50, 200), "vrij", 600, self.n))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

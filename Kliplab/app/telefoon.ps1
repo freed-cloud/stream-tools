@@ -350,8 +350,11 @@ function Telefoon-VoerUit($t, [string]$naam, [string]$k, [string]$duim, [string]
             $opnieuwMap = Join-Path $HulpMap 'opnieuw'
             $c.Ronde = [int]$c.Ronde + 1
             New-Item -ItemType Directory -Force -Path $opnieuwMap | Out-Null
-            $regels = @('telefoon', ('keuze=' + $(if ($k -eq 'opnieuw' -and $wensen.Count) { 'wens' } else { $k })), ('ronde=' + $c.Ronde))
-            $bw = Briefje-Wensen $t.Keuzes $naam $wensen; if ($bw) { $regels += ('wens=' + $bw) }
+            # Zeg je niet wat er anders moet, of begrijpt Kliplab het niet: dan denkt hij er zelf over na, met een andere stijl en hook.
+            $nuW = @($wensen); if ($k -eq 'opnieuw' -and $opmerking -and -not $nuW.Count -and -not (Opmerking-KanNiet $opmerking)) { $nuW = @('denkna:1') }
+            $denk = $nuW -contains 'denkna:1'; if ($k -ne 'opnieuw') { $nuW = @($nuW | Where-Object { $_ -ne 'denkna:1' }) }
+            $regels = @('telefoon', ('keuze=' + $(if ($k -eq 'opnieuw' -and $nuW.Count -and -not $denk) { 'wens' } else { $k })), ('ronde=' + $c.Ronde))
+            $bw = Briefje-Wensen $t.Keuzes $naam $nuW; if ($bw) { $regels += ('wens=' + $bw) }
             $bt = Briefje-Tijden $opmerking; if ($bt) { $regels += ('tijd=' + $bt) }
             [IO.File]::WriteAllLines((Join-Path $opnieuwMap ($naam + '.txt')), [string[]]$regels, (New-Object System.Text.UTF8Encoding($false)))
             $c.Status = 'bezig'; $c.Sinds = (Get-Date).ToString('o'); $status = 'bezig'

@@ -22,6 +22,7 @@ $script:WensNamen = [ordered]@{
     'hookanders:1' = 'deze hooktekst niet meer'
     'ondertitels:-1' = 'geen ondertitels';         'stijlanders:1' = 'een andere stijl'
     'webcam:-1'   = 'vaker het hele spelbeeld';    'webcam:1'   = 'webcam vaker groot'
+    'denkna:1'    = 'zelf bedenken wat er beter kan'
 }
 $script:OpmerkingMax = 200      # zoveel tekens (ook in de telefoonapp en op de server)
 $script:OpmerkingVoorbeeld = 'langer, stopt te vroeg, ondertitels groter of maak er 45 seconden van'
@@ -279,6 +280,15 @@ function Opmerking-KanNiet([string]$tekst) {
     return ''
 }
 
+# "Saai filmpje", "kan beter": je vindt de clip niets, maar zegt niet waarom. Dan denkt Kliplab er zelf over na (denkna).
+$script:WensVaag = '\b(?:saai\w*|suf\w*|flauw\w*|slap|slecht\w*|stom\w*|waardeloos|vreselijk|verschrikkelijk|bagger|ruk|boeit|tegenvallend|valt tegen|langweilig|boring)\b|\b(?:niet|nooit) (?:\w+ ){0,2}(?:leuk\w*|grappig\w*|goed|spannend|boeiend\w*|interessant|bijzonder|beste|mooi\w*|top|sterk|geslaagd|gelukt)\b|\bgeen (?:\w+ )?(?:leuk\w*|goede?|grappig\w*|sterke?|mooie?|topper|succes)\b|\b(?:niks|niets) (?:aan|bijzonders|mee|van)\b|\bklopt (?:\w+ )?(?:niet|niks|niets)\b|\b(?:kan|kon|moet|mag|gewoon|veel) (?:\w+ )?beter\b|\bmaak\w*\b.*\bbeter\b|\bbedenk\b.*\b(?:iets|zelf|wat)\b'
+function Opmerking-Vaag([string]$tekst) {
+    $s = Opmerking-Normaal $tekst
+    if ($s -match $script:WensTevreden -or (Opmerking-KanNiet $tekst)) { return $false }
+    $s = $s -replace '\b(?:niet|nooit) (?:\w+ )?(?:saai\w*|slecht\w*|stom\w*|flauw\w*|verkeerd|beter)\b', ' ' -replace '\b(?:niks|niets) (?:op )?aan (?:te )?(?:doen|veranderen|merken)\b', ' '
+    return ($s -match $script:WensVaag)
+}
+
 function Wens-Schoon([string]$tekst) {
     $s = Opmerking-Normaal $tekst
     $s = $s -replace '\b(?:ook|iets|wat|nog|heel|echt|gewoon|veel(?= te\b)|een beetje|beetje)\b', ' '
@@ -346,6 +356,7 @@ function Lees-Opmerking([string]$tekst) {
     if ($uit.Contains('ondertitels')) { $uit.Remove('tekst') }
     if ($uit.Contains('hookanders')) { $uit.Remove('hook') }
     if (-not $uit.Count) { foreach ($w in @(Lijkt-Op $tekst)) { $uit[($w -split ':')[0]] = $w } }
+    if (-not $uit.Count -and (Opmerking-Vaag $tekst)) { $uit['denkna'] = 'denkna:1' }
     return @($uit.Values | Where-Object { $script:WensNamen.Contains($_) })
 }
 function Deel-Wensen([string]$tekst) {
@@ -429,10 +440,14 @@ function Opmerking-Uitleg([string]$tekst, $wensen, [string]$keuze) {
     if (-not ([string]$tekst).Trim()) { return '' }
     $opnieuw = 'hook', 'rustig', 'opnieuw' -contains $keuze
     $w = $(if ($opnieuw) { Wens-Uitgelegd $wensen (Lees-Tijden $tekst) } else { Wens-Tekst $wensen })
+    if (@($wensen) -contains 'denkna:1') {
+        if ($opnieuw) { return 'Je zegt niet wat er anders moet, dus Kliplab denkt er zelf over na en komt met een andere versie.' }
+        return 'Je opmerking is bewaard. Wil je een betere versie van deze clip, kies dan Opnieuw maken: dan denkt Kliplab zelf na over wat er beter kan.'
+    }
     if (-not $w) {
         $kan = Opmerking-KanNiet $tekst
         if ($kan) { return $kan }
-        return ('Dit begreep Kliplab niet. Je opmerking is wel bewaard' + $(if ($opnieuw) { ', en je krijgt een andere versie' } else { '' }) + '. Zeg het eens anders, bijvoorbeeld: ' + $script:OpmerkingVoorbeeld + '.')
+        return ('Dit begreep Kliplab niet. Je opmerking is wel bewaard' + $(if ($opnieuw) { ', en Kliplab bedenkt nu zelf een andere versie' } else { '' }) + '. Zeg het eens anders, bijvoorbeeld: ' + $script:OpmerkingVoorbeeld + '.')
     }
     if ($opnieuw) { return ('Begrepen: ' + $w + '. In de nieuwe versie, en Kliplab let er voortaan op.') }
     return ('Begrepen: ' + $w + '. Kliplab let daarop bij nieuwe clips.')
@@ -459,7 +474,7 @@ function Leer-Wensen($keuzes) {
         foreach ($w in @($k.Wensen | Where-Object { $_ -and $script:WensNamen.Contains([string]$_) })) {
             $d = ([string]$w) -split ':'
             if ($d[0] -eq 'hookanders') { if ([string]$k.Hook) { $hooks[[string]$k.Hook] = $true }; continue }
-            if ($d[0] -eq 'stijlanders') { continue }                  # gaat alleen over die ene clip
+            if ($d[0] -in 'stijlanders', 'denkna') { continue }                  # gaat alleen over die ene clip
             $per[$d[0] + '|' + [string]$k.Naam] = @{ As = $d[0]; R = [int]$d[1]; Duur = [double]$(if ($k.Duur) { $k.Duur } else { 0 }) }
         }
     }
@@ -487,12 +502,28 @@ function Briefje-Wensen($keuzes, [string]$naam, $nu) {
     $w = [ordered]@{}
     foreach ($k in @($keuzes)) {
         if (-not $k -or [string]$k.Naam -ne $naam -or -not ($k.PSObject.Properties.Name -contains 'Wensen')) { continue }
-        foreach ($x in @($k.Wensen | Where-Object { $_ })) { $d = ([string]$x) -split ':'; if ($d[0] -notin 'hookanders', 'stijlanders') { $w[$d[0]] = [int]$d[1] } }
+        foreach ($x in @($k.Wensen | Where-Object { $_ })) { $d = ([string]$x) -split ':'; if ($d[0] -notin 'hookanders', 'stijlanders', 'denkna') { $w[$d[0]] = [int]$d[1] } }
     }
     foreach ($x in @($nu | Where-Object { $_ })) { $d = ([string]$x) -split ':'; $w[$d[0]] = 2 * [int]$d[1] }
     return (@($w.Keys | ForEach-Object { $_ + ':' + $w[$_] }) -join ',')
 }
 # ---------- wat er met je opmerking gebeurde ----------
+# Zelf nagedacht (denkna): wat viraal.py aan het stuk veranderde ("begin:6", "staart:8", "af", "ander"), in gewone taal.
+function Denk-Tekst($redenen, [double]$oudDuur, [double]$nieuwDuur) {
+    $u = @()
+    foreach ($r in @($redenen | Where-Object { $_ })) {
+        $d = ([string]$r) -split ':'; $sec = $(if ($d.Count -gt 1) { $d[1] + ' seconden' } else { '' })
+        switch ($d[0]) {
+            'begin' { $u += 'in de eerste ' + $sec + ' gebeurde weinig, die zijn eraf' }
+            'staart' { $u += 'de laatste ' + $sec + ' voegden weinig toe, die zijn eraf' }
+            'af' { $u += 'het gesprek was nog niet klaar, dat staat er nu helemaal op' }
+            'ander' { $u += 'vlakbij zat een sterker stuk, dat staat er nu op' }
+        }
+    }
+    if (-not $u.Count) { return 'Nagedacht: een beter stuk zat er niet in, dus het moment is hetzelfde. Wel een andere stijl en hooktekst.' }
+    $van = $(if ($oudDuur -gt 0 -and $nieuwDuur -gt 0) { ' (van ' + [Math]::Round($oudDuur) + ' naar ' + [Math]::Round($nieuwDuur) + ' seconden)' } else { '' })
+    return ('Nagedacht: ' + ($u -join '; ') + $van + '. Ook een andere stijl en hooktekst.')
+}
 # Na het opnieuw maken: wat is er echt veranderd? $oud en $nieuw = info.json van de vorige en de nieuwe versie,
 # $wensen = "lengte:2" enz. uit het briefje. Geeft gewone taal, ook als iets niet lukte ($reden).
 function Wens-Gedaan($wensen, [double]$oudDuur, [double]$nieuwDuur, [string]$reden = '') {

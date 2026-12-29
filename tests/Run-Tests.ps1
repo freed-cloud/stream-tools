@@ -1437,6 +1437,9 @@ if (-not $ffmpegCmd -or -not $ffprobeCmd -or -not $pyNumpy) {
     $pyR = Invoke-Native $pyNumpy @((Join-Path $PSScriptRoot 'test_viraal.py'))
     ($pyR.Out -split "`n") | Where-Object { $_ -match '^(Ran |OK|FAILED|ERROR|FAIL:|AssertionError)' } | % { "     $_" }
     Check ($pyR.Code -eq 0) 'Python-tests van viraal.py'
+    $pyO = Invoke-Native $pyNumpy @((Join-Path $PSScriptRoot 'test_onderwerp.py'))
+    ($pyO.Err + "`n" + $pyO.Out) -split "`n" | Where-Object { $_ -match '^(Ran |OK|FAILED|ERROR|FAIL:|AssertionError|   onderwerp)' } | % { "     $_" }
+    Check ($pyO.Code -eq 0) 'Python-tests van onderwerp.py'
     $pyB = Invoke-Native $pyNumpy @((Join-Path $PSScriptRoot 'test_beeld.py'))
     ($pyB.Err + "`n" + $pyB.Out) -split "`n" | Where-Object { $_ -match '^(Ran |OK|FAILED|ERROR|FAIL:|AssertionError)' } | % { "     $_" }
     Check ($pyB.Code -eq 0) 'Python-tests van beeld.py'
@@ -1743,8 +1746,8 @@ if (-not $ffmpegCmd -or -not $ffprobeCmd -or -not $pyNumpy) {
     [IO.File]::WriteAllText((Join-Path $lKnip ($lStream + '.gedaan.txt')), ('30.0;45.0;' + $lNaam + '.mp4;lachen of gillen;22.0;27.0;0.5' + "`r`n"))
     [IO.File]::WriteAllText((Join-Path $lSoc ($lNaam + ' - info.json')), '{"duur":15.5,"stijl":"chaos","hook":"Dit is de hook","hooksoort":"schok","opmaak":"heel","score":89,"teaser":true,"pro":false}')
     $lProef = {
-        param([string[]]$regels)
-        [IO.File]::WriteAllLines((Join-Path $lOpn ($lNaam + '.txt')), [string[]](@('telefoon', 'keuze=wens', 'ronde=1') + $regels))
+        param([string[]]$regels, [string]$keuze = 'wens')
+        [IO.File]::WriteAllLines((Join-Path $lOpn ($lNaam + '.txt')), [string[]](@('telefoon', ('keuze=' + $keuze), 'ronde=1') + $regels))
         $env:KLIPLAB_TESTROOT = $lroot
         try { $u = (Invoke-Native $shell @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $staand, '-Ffmpeg', $ff, '-Ffprobe', $fp, '-Python', $pyNumpy, '-Proef')).Out } finally { $env:KLIPLAB_TESTROOT = $kroot }
         # "(eerst het hoogtepunt (24.8 tot 26.8 s), dan 15 tot 38 s, 25 s, webcam..."
@@ -1755,6 +1758,23 @@ if (-not $ffmpegCmd -or -not $ffprobeCmd -or -not $pyNumpy) {
     $l1 = & $lProef @('wens=lengte:2')
     Check ($l1.Duur -ge 22 -and $l1.Duur -le 40 -and (Test-Path -LiteralPath $lBron) -and $l1.Uit -match 'Groter stuk uit de hele opname' -and $l1.Uit -match 'stijl chaos' -and $l1.Uit -match 'Dit is de hook') "langer: van 16 naar $($l1.Duur) s, uit de hele opname, zelfde stijl en hook"
     if ($l1.Duur -lt 22) { ($l1.Uit -split "`n") | % { "     $_" } }
+    # Nu met wat er gezegd wordt: van 46 tot 79 s gaat het over de kerstboom, ervoor en erna over het spel. "Langer" volgt dat gesprek.
+    $lInv = [Globalization.CultureInfo]::InvariantCulture
+    $lVanaf = [double]::Parse((([IO.File]::ReadAllText(($lBron -replace '\.mp4$', '.txt'))) -split ';')[0], $lInv)
+    $lZinnen = @(@(36, 'Pak je wapen, de vijand komt eraan.'), @(39, 'Mijn munitie is op.'), @(42, 'Schiet dan met het andere wapen.'), @(46.5, 'De kerstboom is omgevallen.'), @(50, 'Wie heeft de kerstboom omgegooid?'), @(56.5, 'De kat zat bovenin de boom.'),
+        @(60, 'Alle ballen van de kerstboom zijn kapot.'), @(65, 'Moeten we dan een nieuwe kerstboom kopen?'), @(70, 'Ja, een boom zonder kat.'), @(75, 'Dus volgend jaar geen kerstboom meer.'), @(84, 'De vijand schiet weer met granaten!'), @(88, 'Ren naar de helikopter!'), @(92, 'De soldaat heeft een zwaar wapen.'))
+    $lW = @(foreach ($z in $lZinnen) { $i = 0; foreach ($w in ($z[1] -split ' ')) { $s0 = $z[0] - $lVanaf + 0.45 * $i; [ordered]@{ w = $w; s = [Math]::Round($s0, 2); e = [Math]::Round($s0 + 0.4, 2); p = 0.9 }; $i++ } })
+    $lWoorden = Join-Path $lroot 'woorden.json'
+    [IO.File]::WriteAllText($lWoorden, (ConvertTo-Json @($lW | ForEach-Object { [pscustomobject]$_ })))
+    $env:KLIPLAB_TEST_WOORDEN = $lWoorden
+    try {
+        $l5 = & $lProef @('wens=lengte:2')
+        Check ($l5.Lang -ge 28 -and $l5.Lang -le 36 -and $l5.Uit -match 'over: [^)]*kerstboom[^)]*\) staat er nu van begin tot eind op') "langer volgt het gesprek: het stuk is nu $($l5.Lang) s, van de eerste tot de laatste zin over de kerstboom"
+        if ($l5.Lang -lt 28 -or $l5.Lang -gt 36) { ($l5.Uit -split "`n") | % { "     $_" } }
+        $l6 = & $lProef @('wens=denkna:2') 'opnieuw'
+        Check ($l6.Uit -match 'Nagedacht: ' -and $l6.Uit -notmatch 'stijl chaos' -and $l6.Lang -ge 8) "saai filmpje: zelf nagedacht en een andere stijl (het stuk is nu $($l6.Lang) s)"
+        if ($l6.Uit -notmatch 'Nagedacht: ' -or $l6.Uit -match 'stijl chaos') { ($l6.Uit -split "`n") | % { "     $_" } }
+    } finally { $env:KLIPLAB_TEST_WOORDEN = $null }
     $l2 = & $lProef @('wens=lengte:2', 'tijd=duur:50')
     Check ($l2.Duur -ge 46 -and $l2.Duur -le 54) "50 seconden gevraagd: $($l2.Duur) s (langer dan de AI-clip van 45 s)"
     $l3 = & $lProef @('wens=begin:-2', 'tijd=voor:-3')
@@ -3201,7 +3221,7 @@ $opZinnen = [ordered]@{
     'begint te laat'='begin:1';'begin duurt te lang'='begin:-1';'sneller beginnen'='begin:-1';'begin is saai'='begin:-1';'stopt te vroeg'='einde:1';'einde afgekapt'='einde:1';'eind te lang'='einde:-1';'abrupt einde'='einde:1'
     'te lang, ondertitels groter en minder zoom'='lengte:-1 tekst:1 zoom:-1';'zoom en geluidseffecten minder'='geluid:-1 zoom:-1';'minder zoom en slow motion'='zoom:-1 slowmo:-1';'minder zoom, leuke hook'='zoom:-1';'geen slowmotion'='slowmo:-1'
     'slowmo weg'='slowmo:-1';'snellere start'='begin:-1';'eerste 5 seconden weg'='begin:-1';'eerste stuk mag eraf'='begin:-1';'laatste stuk mag weg'='einde:-1';'laatste seconden zijn saai'='einde:-1';'eerste seconden te veel zoom'='zoom:-1';'webcam is weg'='';'geluid valt weg'='';'het begin valt weg'=''
-    'saai'='';'top!'='';'muziek eronder'='';'laat Anne niet zien'='';''='';'Goed zo, maar iets korter graag'='lengte:-1';'niet te lang maken'='lengte:-1';'te lang. nee toch te kort'='lengte:1'
+    'saai'='denkna:1';'top!'='';'muziek eronder'='';'laat Anne niet zien'='';''='';'Goed zo, maar iets korter graag'='lengte:-1';'niet te lang maken'='lengte:-1';'te lang. nee toch te kort'='lengte:1'
     'het duurt te lang voor er iets gebeurt'='begin:-1';'ze praat te zacht'='';'je hoort ons niet door het spel'='';'geluid te hard'='';'ondertitels en hook groter'='hook:1 tekst:1';'grotere ondertitels'='tekst:1';'kortere clip'='lengte:-1';'langere clips graag'='lengte:1';'de clip mag wat langer doorlopen op het einde'='einde:1'
 }
 $opFout = @(foreach ($z in $opZinnen.Keys) { $r = @(Lees-Opmerking $z) -join ' '; if ($r -ne $opZinnen[$z]) { "'$z' -> '$r' (verwacht '$($opZinnen[$z])')" } })
@@ -3222,6 +3242,10 @@ Check ($opFout.Count -eq 0) "tijden in een opmerking ($($opTijd.Count) zinnen)$(
 $opEcht = 'ik zie dat dit filmpje maar 30 seconden maar dit moment duurde later'
 Check ((Opmerking-Uitleg $opEcht @(Lees-Opmerking $opEcht) 'opnieuw') -match '^Begrepen: langere clips' -and (Opmerking-Uitleg 'maak er 45 seconden van' @('lengte:1') 'opnieuw') -match 'ongeveer 45 seconden lang') 'uitleg: wat hij begreep, met de tijd die je noemde'
 Check ((Opmerking-Uitleg 'zet er muziek onder' @() 'opnieuw') -match '^Muziek' -and (Opmerking-Uitleg 'je hoort ons niet' @() 'goed') -match 'OBS' -and (Opmerking-Uitleg 'blabla' @() 'opnieuw') -match 'begreep Kliplab niet.*andere versie' -and (Opmerking-Uitleg 'blabla' @() 'goed') -notmatch 'andere versie') 'uitleg: wat hij niet kan, en wat hij niet begreep, zegt hij eerlijk'
+Check ((Opmerking-Uitleg 'saai filmpje' @(Lees-Opmerking 'saai filmpje') 'opnieuw') -match 'denkt er zelf over na.*andere versie' -and (Opmerking-Uitleg 'saai filmpje' @('denkna:1') 'goed') -match 'kies dan Opnieuw maken') 'saai filmpje: Kliplab denkt er zelf over na'
+Check ((Denk-Tekst @('begin:6', 'staart:4') 30 20) -eq 'Nagedacht: in de eerste 6 seconden gebeurde weinig, die zijn eraf; de laatste 4 seconden voegden weinig toe, die zijn eraf (van 30 naar 20 seconden). Ook een andere stijl en hooktekst.' -and (Denk-Tekst @() 30 30) -match 'een beter stuk zat er niet in') 'nagedacht: wat er veranderde, of eerlijk dat er niets beters in zat'
+$dw = Leer-Wensen @([pscustomobject]@{ Naam = 'a'; Keuze = 'opnieuw'; Wensen = @('denkna:1'); Hook = ''; Duur = 30 })
+Check (@($dw.Wensen.PSObject.Properties).Count -eq 0 -and (Briefje-Wensen @([pscustomobject]@{ Naam = 'a'; Keuze = 'opnieuw'; Wensen = @('denkna:1') }) 'a' @('zoom:-1')) -eq 'zoom:-2') 'zelf nadenken geldt voor een keer: niet geleerd en niet onthouden'
 Check ((Wens-Gedaan @('lengte:1', 'tekst:1') 30.1 47.6) -eq 'Gedaan: van 30 naar 48 seconden, grotere ondertitels.' -and (Wens-Gedaan @('lengte:1') 30 30 'De opname is weg.') -eq 'Gedaan: de clip is even lang gebleven (30 seconden). De opname is weg.' -and (Wens-Gedaan @('zoom:-1') 30 29) -eq 'Gedaan: minder zoom.') 'na het opnieuw maken: wat er echt veranderde'
 $opK = { param($naam, $keuze, $wensen, $hook = '', $duur = 40) [pscustomobject]@{ Naam = $naam; Keuze = $keuze; Wensen = @($wensen); Hook = $hook; Duur = $duur } }
 $lw = Leer-Wensen @((& $opK 'a' 'goed' @('lengte:-1', 'tekst:1') '' 40), (& $opK 'b' 'afkeuren' @('lengte:-1', 'hookanders:1') 'Dit ging mis' 30), (& $opK 'b' 'afkeuren' @('lengte:-1') '' 30), (& $opK 'c' 'goed' @('zoom:-1')), (& $opK 'd' 'goed' @('zoom:1')))
@@ -3376,7 +3400,9 @@ if (-not $nodeOk -or -not $ffT) {
         Check ((Telefoon-PcKeuze $tCfg $tSoc $tHulp $namenT[2] 'afkeuren' 'saai filmpje') -eq 'afgekeurd') 'opmerking op de pc: de keuze werkt gewoon'
         & $doeO
         $o2 = @($clO | ? { $_.naam -eq $namenT[2] })[0]
-        Check ($o2.opmerking -eq 'saai filmpje' -and $o2.uitleg -match 'begreep Kliplab niet' -and [string]$tcO.Clips.($namenT[2]).Uitleg -eq $o2.uitleg) 'niet begrepen: dat zegt hij eerlijk, ook op de telefoon; de tekst blijft bewaard'
+        Check ($o2.opmerking -eq 'saai filmpje' -and $o2.uitleg -match 'kies dan Opnieuw maken' -and [string]$tcO.Clips.($namenT[2]).Uitleg -eq $o2.uitleg) 'saai filmpje bij afkeuren: de tekst blijft bewaard, met wat je kunt doen, ook op de telefoon'
+        [void](Telefoon-PcKeuze $tCfg $tSoc $tHulp $namenT[2] 'afkeuren' 'blauwe banaan')
+        Check ([string](Telefoon-Lees $tCfg).Clips.($namenT[2]).Uitleg -match 'begreep Kliplab niet') 'niet begrepen: dat zegt hij eerlijk'
         [void](Telefoon-PcKeuze $tCfg $tSoc $tHulp $namenT[0] 'terug')
         & $doeO
         $lgO = Get-Content -LiteralPath (Join-Path $tCfg 'telefoon-geleerd.json') -Raw -Encoding UTF8 | ConvertFrom-Json
@@ -3385,7 +3411,7 @@ if (-not $nodeOk -or -not $ffT) {
         $bO = Join-Path (Join-Path $tHulp 'opnieuw') ($namenT[0] + '.txt')
         Check ([IO.File]::ReadAllText($bO) -match 'keuze=wens' -and [IO.File]::ReadAllText($bO) -match 'wens=[a-z0-9:,-]*zoom:-2') 'opnieuw maken met een opmerking: het briefje vraagt alleen die verandering'
         [void](Telefoon-PcKeuze $tCfg $tSoc $tHulp $namenT[0] 'opnieuw' 'doe maar iets leuks')
-        Check ([IO.File]::ReadAllText($bO) -match 'keuze=opnieuw') 'opnieuw maken met iets wat hij niet begrijpt: gewoon een andere versie'
+        Check ([IO.File]::ReadAllText($bO) -match 'keuze=opnieuw' -and [IO.File]::ReadAllText($bO) -match 'wens=[a-z0-9:,-]*denkna:2') 'opnieuw maken met iets wat hij niet begrijpt: hij denkt zelf na over een andere versie'
         # De nieuwe versie is klaar: op de telefoon en de pc staat wat je vroeg en wat er veranderde.
         [void](Telefoon-PcKeuze $tCfg $tSoc $tHulp $namenT[0] 'opnieuw' $opEcht)
         Check ([IO.File]::ReadAllText($bO) -match 'keuze=wens' -and [IO.File]::ReadAllText($bO) -match 'wens=[a-z0-9:,-]*lengte:2') 'zijn echte zin: het briefje vraagt om een langere clip'

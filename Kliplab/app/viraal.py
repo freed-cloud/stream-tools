@@ -13,6 +13,7 @@ Wat het doet (alles op deze pc):
        - loopt het gesprek voor of na het moment gewoon door, dan gaat dat mee (de aanleiding en de reactie). Is
          het daarna stil, dan blijft de clip kort. Zo wordt een clip alleen langer als het moment dat nodig heeft;
        - nooit langer dan --max seconden, nooit korter dan --min seconden.
+       - het begin en het eind volgen het onderwerp van het gesprek (onderwerp.py), als dat er vlakbij ligt.
      Met ondertitels begint en eindigt de clip niet midden in een zin, en krijgt een vraag aan het eind zijn antwoord.
   3. Schrijft uit wat er gezegd wordt, met de tijd van elk woord (met --ondertitels, via faster-whisper).
      Bekende verzinsels van Whisper bij stilte of muziek worden weggelaten en scheldwoorden worden afgeplakt. Namen uit --namen
@@ -507,6 +508,155 @@ def verleng_gesprek(plan, woorden, laag, hoog, maxf, n):
     return uit
 
 
+# ----------------------------------------------------------------------------- het onderwerp van het gesprek
+def onderwerp_kennis():
+    """(onderwerp.py, de woordkennis), of (None, None) als dat er niet is: dan werkt alles zoals zonder onderwerpen.
+    Via het pad, want Kliplab start Python zonder de programmamap in het zoekpad (-P)."""
+    try:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location(
+            "kliplab_onderwerp", os.path.join(os.path.dirname(os.path.abspath(__file__)), "onderwerp.py"))
+        ow = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(ow)
+        k = ow.laad()
+        return (ow, k) if k else (None, None)
+    except Exception:
+        return None, None
+
+
+def zinnen_met_tijd(woorden):
+    return [(" ".join(w["w"] for w in z), z[0]["s"], z[-1]["e"]) for z in zinnen(woorden)]
+
+
+def zet_stuk(plan, s, e, n, maxf):
+    """Hetzelfde plan met een ander begin en eind. Komt het hoogtepunt pas na 5 s, dan eerst een teaser."""
+    p = dict(plan, start=s, eind=e)
+    pk = p["piek"]
+    if pk is None or not s <= pk < e:
+        p.update(piek=None, teaser=None, keuze="rustig")
+    elif pk - s > 50:
+        p.update(teaser=(max(0, pk - 8), min(n, pk + 12)), keuze="teaser")
+    else:
+        p.update(teaser=None, keuze="direct")
+    if _lengte(p) > maxf:
+        p.update(teaser=None, keuze="direct" if p["piek"] is not None else "rustig")
+    return p
+
+
+def heel_onderwerp(ow, k, woorden, kern, kant, maxf, n):
+    """Van waar tot waar gaat het gesprek rond de kern (begin, eind in stapjes) over hetzelfde? Eerst het eind (de
+    conclusie en de reactie), dan met wat er over is het begin. Alleen hele zinnen, samen hoogstens maxf.
+    Geeft None (er wordt niets gezegd) of start, eind, af (het eind van het onderwerp zit erin) en over (woorden)."""
+    Z = zinnen_met_tijd(woorden)
+    t0, t1 = kern[0] / PER_SEC, kern[1] / PER_SEC
+    raak = [i for i, z in enumerate(Z) if min(z[2], t1) - max(z[1], t0) > 0.3 * min(z[2] - z[1], t1 - t0)]
+    if not raak:
+        return None
+    a, b = raak[0], raak[-1]
+    va, vb = ow.stuk(ow.grenzen(k, Z), a, b)
+    s, e = kern
+    ib, ia = b, a
+    if kant != "voor":
+        for i in range(b, vb + 1):
+            e2 = min(n, int(Z[i][2] * PER_SEC + 0.999) + 4)
+            if i + 1 < len(Z):
+                e2 = min(e2, max(int(Z[i][2] * PER_SEC + 0.999), int(Z[i + 1][1] * PER_SEC) - 1))
+            if max(e, e2) - s > maxf:
+                break
+            e, ib = max(e, e2), i
+    if kant != "na":
+        for i in range(a, va - 1, -1):
+            s2 = max(0, int(Z[i][1] * PER_SEC) - 2)
+            if e - min(s, s2) > maxf:
+                break
+            s, ia = min(s, s2), i
+    return {"start": s, "eind": e, "af": ib >= vb, "begin_af": ia <= va, "over": ow.woorden_over(k, Z[ia:ib + 1])}
+
+
+def rond_af(ow, k, plan, woorden, interesse, maxf, eind_mag=120, begin_mag=80):
+    """Een nieuwe clip laten stoppen waar het onderwerp klaar is: hoogstens 12 s erbij aan het eind en 8 s aan het begin,
+    en alleen als het onderwerp daarmee ook echt af is. Begint er na het moment duidelijk iets anders, dan gaat dat eraf."""
+    n = len(interesse)
+    Z = zinnen_met_tijd(woorden)
+    if len(Z) < 3:
+        return plan
+    g = ow.grenzen(k, Z)
+    # Een nieuw onderwerp aan het eind: alleen bij een heel duidelijke grens (in de proef klopte die in 95%), en niet als er
+    # daarna nog gelachen of geroepen wordt.
+    for i in range(len(Z) - 1):
+        t, volgende = int(Z[i][2] * PER_SEC + 0.999), int(Z[i + 1][1] * PER_SEC)
+        if g[i] < 3 or volgende >= plan["eind"] or t + 4 - plan["start"] < 100:
+            continue
+        if plan["piek"] is not None and volgende <= plan["piek"] + 15:
+            continue
+        if max(interesse[volgende:plan["eind"]] or [0.0]) < 0.25:
+            return zet_stuk(plan, plan["start"], min(volgende, t + 4), n, maxf)
+    r = heel_onderwerp(ow, k, woorden, (plan["start"], plan["eind"]), "vrij", 10 ** 9, n)
+    if not r:
+        return plan
+    s, e = plan["start"], plan["eind"]
+    if eind_mag and 0 < r["eind"] - e <= eind_mag and _lengte(dict(plan, eind=r["eind"])) <= maxf:
+        e = r["eind"]
+    # Begint de clip al vlak voor het hoogtepunt, dan blijft dat zo: de eerste seconden zijn het belangrijkst.
+    if begin_mag and plan["keuze"] != "direct" and 0 < s - r["start"] <= begin_mag and _lengte(dict(plan, start=r["start"], eind=e)) <= maxf:
+        s = r["start"]
+    return plan if (s, e) == (plan["start"], plan["eind"]) else zet_stuk(plan, s, e, n, maxf)
+
+
+def stuk_cijfer(an, woorden, s, e):
+    """Hoe goed is dit stuk als clip (0 tot 1)? Hoeveel er te beleven valt, het begin, het eind en het gesprek."""
+    it = an["interesse"]
+    druk = sum(1 for v in it[s:e] if v >= 0.25) / max(1, e - s)
+    c = gesprek_cijfer(woorden, an["laag"], an["hoog"], s / PER_SEC, e / PER_SEC, max(it[max(s, e - 40):e] or [0.0]) >= 0.25)
+    begin = min(1.0, max(it[s:s + 30] or [0.0]) / 0.5)
+    eind = min(1.0, max(it[max(s, e - 40):e] or [0.0]) / 0.5)
+    if "pakkend begin" in c["goed"]:
+        begin = max(begin, 0.7)
+    if "sterk einde" in c["goed"]:
+        eind = max(eind, 0.7)
+    return 0.4 * min(1.0, druk / 0.4) + 0.2 * begin + 0.2 * eind + 0.2 * (c["cijfer"] if c["cijfer"] is not None else 4) / 10.0
+
+
+def denk_na(an, woorden, oud, maxf, minf=100, ow=None, k=None, winst=0.05):
+    """De streamer vond de clip niets, zonder te zeggen waarom. Kliplab vergelijkt het stuk van de vorige versie met andere
+    keuzes: saai begin eraf, staart eraf, het onderwerp afmaken, of een beter stuk vlakbij (tot 20 s ervoor of erna).
+    Alleen iets dat duidelijk beter scoort wint. Geeft (begin, eind, redenen); redenen is leeg als het stuk al het beste was."""
+    it, sp = an["interesse"], an["sp"]
+    n = len(it)
+    s0, e0 = max(0, int(oud[0])), min(n, int(oud[1]))
+    basis = [(s0, e0, [])]
+    if ow:
+        r = heel_onderwerp(ow, k, woorden, (s0, e0), "vrij", maxf, n)
+        if r and r["af"] and (s0 - r["start"]) + (r["eind"] - e0) >= 20:
+            basis.append((r["start"], r["eind"], ["af"]))
+    lang = e0 - s0
+    zin = [(int(z[1] * PER_SEC), int(z[2] * PER_SEC + 0.999)) for z in zinnen_met_tijd(woorden)]
+    # Beginnen bij een zin of vlak voor een lach, eindigen na een zin of vlak na een lach.
+    levend = levendige_stukken(it)
+    begin = {max(s0, a - 2) for a, _ in zin} | {max(s0, _start_bij_pauze(sp, max(0, a - 20), max(0, a - 40), max(0, a - 5))) for a, _ in levend}
+    eind = {min(n, b + 4) for _, b in zin} | {_eind_bij_pauze(sp, min(n, b + 10), b + 5, min(n, b + 25), n) for _, b in levend}
+    keus = list(basis)
+    for s, e, red in basis:
+        # (Een halve zin aan het begin of eind telt niet: de kandidaten liggen op zinsgrenzen.)
+        kort = [(s, None)] + [(x, "begin") for x in begin if s + 15 <= x <= s + 0.6 * lang]
+        eraf = [(e, None)] + [(x, "staart") for x in eind if e - 0.5 * lang <= x <= e - 15]
+        for x, rx in kort:
+            for y, ry in eraf:
+                if (rx or ry) and y - x >= minf:
+                    keus.append((x, y, red + (["begin:%d" % round((x - s) / PER_SEC)] if rx else []) +
+                                 (["staart:%d" % round((e - y) / PER_SEC)] if ry else [])))
+    beste = max(range(max(0, s0 - 200), min(n, e0 + 200)), key=lambda x: it[x], default=None)
+    if beste is not None and not s0 <= beste < e0 and it[beste] >= 0.25:
+        p = kies_stuk(it, sp, (beste - 10, beste + 10), True, maxf, minf)
+        keus.append((p["start"], p["eind"], ["ander"]))
+    basiscijfer = stuk_cijfer(an, woorden, s0, e0)
+    # Bij bijna gelijk: de kleinste verandering.
+    top = max(keus, key=lambda c: stuk_cijfer(an, woorden, c[0], c[1]) - 0.02 * len(c[2]))
+    if stuk_cijfer(an, woorden, top[0], top[1]) < basiscijfer + winst:
+        return s0, e0, []
+    return top
+
+
 def levendige_stukken(interesse, drempel=0.25, gat=10):
     """Stukken (begin, eind in stapjes van 0,1 s) waarin gelachen, gegild of geroepen wordt. beeld.py gebruikt ze:
     beweging op de webcam met geluid erbij is een reactie, zonder geluid meestal niet."""
@@ -971,6 +1121,8 @@ def main():
     ap.add_argument("--kant", choices=["na", "voor", "vrij"], default="vrij")
     ap.add_argument("--door", type=float, default=0.0)
     ap.add_argument("--piek", default="")               # "tijd,kracht" van het hoogtepunt in de vorige versie
+    ap.add_argument("--verhaal", action="store_true")   # langer: zo lang als het onderwerp van het gesprek duurt
+    ap.add_argument("--denk", action="store_true")      # "saai filmpje": zelf bedenken welk stuk beter is
     ap.add_argument("--precies", action="store_true")   # doel is de lengte zonder de dode stukken die eruit gaan
     ap.add_argument("--ffmpeg", default="ffmpeg")
     a = ap.parse_args()
@@ -1021,24 +1173,14 @@ def main():
         def maak(doel):
             s, e = pas_aan(an["interesse"], an["sp"], vorig, plan["piek"], int(a.erbij_voor * PER_SEC), int(a.erbij_na * PER_SEC),
                            int(doel * PER_SEC), a.kant, int(a.door * PER_SEC), int(a.maximum * PER_SEC))
-            p = dict(plan, start=s, eind=e)
-            pk = p["piek"]
-            if pk is None or not s <= pk < e:
-                p.update(piek=None, teaser=None, keuze="rustig")
-            elif pk - s > 50:
-                p.update(teaser=(max(0, pk - 8), min(len(an["sp"]), pk + 12)), keuze="teaser")
-            else:
-                p.update(teaser=None, keuze="direct")
-            if _lengte(p) > int(a.maximum * PER_SEC):
-                p.update(teaser=None, keuze="direct")
-            return p
+            return zet_stuk(plan, s, e, len(an["sp"]), int(a.maximum * PER_SEC))
         plan = maak(a.doel)
         if a.precies and a.doel:
             weg = sum(b1 - b0 for b0, b1 in dood_in(plan)) / PER_SEC - (2.0 if plan["teaser"] else 0.0)
             if abs(weg) >= 1:
                 plan = maak(max(8.0, a.doel + weg))
     woorden, extra = [], {}
-    if a.ondertitels:
+    if a.ondertitels or (vorig and (a.verhaal or a.denk)):
         try:
             woorden, model = schrijf_uit_of_test(x, a)
             if model:
@@ -1047,11 +1189,31 @@ def main():
                                      lees_verbeter(a.verbeter))
         except Exception as e:
             extra["ondertitel_fout"] = ("%s: %s" % (type(e).__name__, e))[:300]
+    n, maxf = len(an["interesse"]), int(a.maximum * PER_SEC)
+    ow, kennis = onderwerp_kennis() if woorden else (None, None)
+    if vorig and a.denk:
+        s, e, redenen = denk_na(an, woorden, vorig, maxf, ow=ow, k=kennis)
+        if "ander" in redenen:
+            it = an["interesse"]
+            p = max(range(s, e), key=lambda x: it[x])
+            plan = dict(plan, piek=p, kracht=round(it[p] - sorted(it)[n // 2], 3))
+        plan = zet_stuk(plan, s, e, n, maxf)
+        extra["denk"] = {"redenen": redenen}
+    elif vorig and a.verhaal and ow:
+        v = [max(0, min(n, int(t))) for t in vorig]
+        r = heel_onderwerp(ow, kennis, woorden, v, a.kant, maxf, n)
+        # Loopt het onderwerp nauwelijks door, dan geldt de gewone stap langer: je vroeg erom.
+        if r and (r["eind"] - r["start"]) - (v[1] - v[0]) >= 40:
+            plan = zet_stuk(plan, r["start"], r["eind"], n, maxf)
+            extra["verhaal"] = {"af": r["af"] and (r["begin_af"] or a.kant == "na"), "over": r["over"]}
     if woorden and a.sterk and vorig:
-        plan = op_zinnen(plan, woorden, int(a.maximum * PER_SEC), len(an["interesse"]))
+        plan = op_zinnen(plan, woorden, maxf, n)
     elif woorden and a.sterk:
-        n, maxf = len(an["interesse"]), int(a.maximum * PER_SEC)
-        plan = op_zinnen(verleng_gesprek(plan, woorden, an["laag"], an["hoog"], maxf, n), woorden, maxf, n)
+        plan = verleng_gesprek(plan, woorden, an["laag"], an["hoog"], maxf, n)
+        if ow:
+            # Vroeg je om korter, sneller beginnen of eerder stoppen, dan komt er aan die kant niets bij.
+            plan = rond_af(ow, kennis, plan, woorden, an["interesse"], maxf, 0 if a.nasleep < NASLEEP / 10 else 120, 0 if a.aanloop else 80)
+        plan = op_zinnen(plan, woorden, maxf, n)
     dood = dood_in(plan)
     uit = {
         "versie": 1,

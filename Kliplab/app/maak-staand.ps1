@@ -532,7 +532,10 @@ function Maak-Rek($clip, $mi, $oudInfo) {
     if ($stuk -and [bool]$stuk.opname -ne $ai) { $stuk = $null; $vast = $false }
     $w = $script:clipWensen; $t = $clip.Tijden
     $groei = (@($w.Keys | Where-Object { $_ -in 'lengte', 'begin', 'einde' -and [int]$w[$_] -ge 2 }).Count -gt 0) -or ($t -and $t.Count)
-    if (-not $groei -and -not $vast) { return $null }            # korter zonder een tijd: viraal.py kiest zelf opnieuw
+    # Zelf nadenken (saai filmpje), of langer zonder een tijd: dan volgt het stuk het onderwerp van het gesprek (onderwerp.py).
+    $denk = $w.ContainsKey('denkna') -and -not $groei
+    $verhaal = $groei -and -not ($t -and $t.Count) -and -not @($w.Keys | Where-Object { $_ -in 'lengte', 'begin', 'einde' -and [int]$w[$_] -le -2 }).Count
+    if (-not $groei -and -not $vast -and -not $denk) { return $null }            # korter zonder een tijd: viraal.py kiest zelf opnieuw
     $af = $(if ($ai) { [double]$mi.Start } else { 0.0 })
     $piek = $null; $kracht = 0.0
     if ($stuk) { $van = [double]$stuk.van; $tot = [double]$stuk.tot; if ($null -ne $stuk.piek) { $piek = [double]$stuk.piek; $kracht = [double]$stuk.kracht } }
@@ -544,15 +547,20 @@ function Maak-Rek($clip, $mi, $oudInfo) {
     }
     $oudDuur = $(if ($oudInfo -and $oudInfo.duur) { [double]$oudInfo.duur } else { 0.0 })
     $s = Reken-Stuk $w $t ($tot - $van) $oudDuur
-    if (-not $s) { if (-not $vast) { return $null }; $s = @{ Voor = 0.0; Na = 0.0; Doel = 0.0; Kant = 'vrij'; Door = 0.0; Precies = $false; Wil = 0.0 } }
+    if (-not $s) { if (-not $vast -and -not $denk) { return $null }; $s = @{ Voor = 0.0; Na = 0.0; Doel = 0.0; Kant = 'vrij'; Door = 0.0; Precies = $false; Wil = 0.0 } }
     $erbij = [Math]::Min(60.0, [Math]::Max(0.0, $s.Doel - ($tot - $van)))
     $nVan = $van - [Math]::Max(0.0, $s.Voor) - $(if ($s.Kant -ne 'na') { $erbij } else { 0 }) - 5
     $nTot = $tot + [Math]::Max(0.0, $s.Na) + $(if ($s.Kant -ne 'voor') { $erbij } else { 0 }) + $s.Door + 8
+    # Om te horen waar het onderwerp begint en klaar is, luistert Kliplab ruimer dan er in de clip komt.
+    $lVan = $nVan; $lTot = $nTot
+    if ($verhaal -and $s.Kant -ne 'na') { $lVan = [Math]::Min($nVan, $van - 45) }
+    if ($verhaal -and $s.Kant -ne 'voor') { $lTot = [Math]::Max($nTot, $tot + 60) }
+    if ($denk) { $lVan = $van - 40; $lTot = $tot + 40 }
     $pad = $clip.Pad; $mi2 = $mi; $beperkt = ''
     $clipTot = $(if ($ai) { $af + [double]$mi.Duur } else { 0.0 })
-    if ($ai -and (($erbij -gt 0 -or $s.Voor -gt 0 -or $s.Na -gt 0) -and ($nVan -lt $af -or $nTot -gt $clipTot) -or $van -lt $af - 0.5 -or $tot -gt $clipTot + 0.5)) {
+    if ($ai -and (($erbij -gt 0 -or $s.Voor -gt 0 -or $s.Na -gt 0 -or $verhaal -or $denk) -and ($lVan -lt $af -or $lTot -gt $clipTot) -or $van -lt $af - 0.5 -or $tot -gt $clipTot + 0.5)) {
         # Ruim nemen, dan hoeft het bij een volgende keer niet nog eens.
-        $l = Haal-Langer $clip.Naam ([Math]::Min($af, $nVan)) ([Math]::Max($clipTot, $nTot))
+        $l = Haal-Langer $clip.Naam ([Math]::Min($af, $lVan)) ([Math]::Max($clipTot, $lTot))
         if ($l) {
             $pad = $l.Pad; $mi2 = $mi.PSObject.Copy()
             $mi2.Van = [double]$mi.Van + $af - $l.Start; $mi2.Tot = [double]$mi.Tot + $af - $l.Start; $mi2.Start = $l.Start; $af = $l.Start
@@ -562,11 +570,18 @@ function Maak-Rek($clip, $mi, $oudInfo) {
     $a = @('--vorig', ((T ([Math]::Max(0.0, $van - $af))) + ',' + (T ([Math]::Max(1.0, $tot - $af)))), '--kant', $s.Kant)
     foreach ($x in @(@('--erbij-voor', $s.Voor), @('--erbij-na', $s.Na), @('--doel', [Math]::Min($basisMaxSeconden, $s.Doel)), @('--door', $s.Door))) { if ($x[1]) { $a += ($x[0] + '=' + (T $x[1])) } }
     if ($s.Precies) { $a += '--precies' }
+    if ($verhaal) { $a += '--verhaal' }
+    if ($denk) { $a += '--denk' }
     if ($null -ne $piek -and $piek -ge $af) { $a += @('--piek', ((T ($piek - $af)) + ',' + (T $kracht))) }
     return @{ Pad = $pad; Mi = $mi2; Arg = $a; Wil = $s.Wil; Beperkt = $beperkt; Start = [Math]::Max(0.0, $van - $af - $s.Voor); Eind = [Math]::Max(1.0, $tot - $af + $s.Na + $erbij) }
 }
 # Werd de clip duidelijk korter dan je vroeg, dan waarom.
-function Rek-Reden($rek, [double]$duur) {
+function Rek-Reden($rek, [double]$duur, $vi = $null) {
+    # Volgde de clip het onderwerp van het gesprek? Dan waar het over gaat, zodat je ziet of Kliplab het goed begreep.
+    if ($vi -and $vi.PSObject.Properties['verhaal'] -and $vi.verhaal) {
+        $over = @($vi.verhaal.over | Where-Object { $_ }) -join ', '
+        return ('Het gesprek' + $(if ($over) { ' (over: ' + $over + ')' } else { '' }) + $(if ($vi.verhaal.af) { ' staat er nu van begin tot eind op.' } else { ' duurt langer dan in een clip past, dus een stuk mist nog.' }))
+    }
     if (-not $rek -or -not $rek.Wil -or $duur -ge $rek.Wil - 4) { return '' }
     if ($rek.Wil -gt $basisMaxSeconden) {
         if ($langsteClip -lt 60) { return ('Langer kan niet: je langste clip staat op ' + $langsteClip + ' seconden (Viraal > Clip-recept).') }
@@ -2021,6 +2036,8 @@ foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $M
     # Sterke start en ondertitels: welk stuk komt erin, en wat wordt er gezegd?
     $vi = $null
     if (-not $reden) { $vi = Vraag-Viraal $clip.Pad $start $eind $mi $whisperPrompt }
+    if ($vi -and $vi.PSObject.Properties['verhaal']) { Zeg ('  ' + (Rek-Reden $rek 0 $vi)) }
+    if ($vi -and $vi.PSObject.Properties['denk']) { Zeg ('  ' + (Denk-Tekst $vi.denk.redenen 0 0)) }
     $heel = Kort-Stuk $(if ($rek) { [Math]::Max($start, $rek.Start) } else { $start }) $(if ($rek) { [Math]::Min($eind, $rek.Eind) } else { $eind }) $mi $maxSeconden
     $plan = [pscustomobject]@{ Start = $heel[0]; Eind = $heel[1]; Teaser = $null; Zoom = @() }
     if ($vi) {
@@ -2384,7 +2401,7 @@ foreach ($clip in @($nieuw | Sort-Object Opnieuw, Naam | Select-Object -First $M
         twitch = $twitch
         # Welk stuk zit erin, en wat deed Kliplab met je opmerking (telefoon.ps1 laat dat bij de clip zien)?
         stuk = $(if ($clip.Soort -ne 'AI-clip' -or ($mi -and [double]$mi.Start -ge 0)) { $nul = $(if ($clip.Soort -eq 'AI-clip') { [double]$mi.Start } else { 0.0 }); [ordered]@{ van = [Math]::Round($nul + $plan.Start, 2); tot = [Math]::Round($nul + $plan.Eind, 2); opname = ($clip.Soort -eq 'AI-clip'); vast = [bool]$rek; piek = $(if ($null -ne $piekOrig) { [Math]::Round($nul + $piekOrig, 2) } else { $null }); kracht = $(if ($vi -and $null -ne $vi.piekkracht) { [double]$vi.piekkracht } else { $null }) } })
-        gedaan = $(if ($telKeuze) { $gw = @($script:clipWensen.Keys | Where-Object { [Math]::Abs([int]$script:clipWensen[$_]) -ge 2 } | ForEach-Object { $_ + ':' + [Math]::Sign([int]$script:clipWensen[$_]) }); if ($gw.Count) { Wens-Gedaan $gw $(if ($oudInfo -and $oudInfo.duur) { [double]$oudInfo.duur } else { 0 }) $nieuweDuur (Rek-Reden $rek $nieuweDuur) } else { '' } } else { '' })
+        gedaan = $(if ($telKeuze -and $script:clipWensen.ContainsKey('denkna') -and $vi -and $vi.PSObject.Properties['denk']) { Denk-Tekst $vi.denk.redenen $(if ($oudInfo -and $oudInfo.duur) { [double]$oudInfo.duur } else { 0 }) $nieuweDuur } elseif ($telKeuze) { $gw = @($script:clipWensen.Keys | Where-Object { $_ -ne 'denkna' -and [Math]::Abs([int]$script:clipWensen[$_]) -ge 2 } | ForEach-Object { $_ + ':' + [Math]::Sign([int]$script:clipWensen[$_]) }); if ($gw.Count) { Wens-Gedaan $gw $(if ($oudInfo -and $oudInfo.duur) { [double]$oudInfo.duur } else { 0 }) $nieuweDuur (Rek-Reden $rek $nieuweDuur $vi) } else { '' } } else { '' })
         rustig = [bool]$rustig; telefoon = $telKeuze; ronde = $telRonde
         opmaak = $opmaak; moment = $momentSoort; wensen = $wt
         beeld = @(@($(if ($beeld) { $beeld.momenten })) | Where-Object { $_ } | ForEach-Object { [ordered]@{ soort = [string]$_.soort; van = [double]$_.van; tot = [double]$_.tot } })
