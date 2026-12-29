@@ -77,6 +77,24 @@ class Vinden(unittest.TestCase):
         self.assertEqual(webcam.zoek(stream(cam, (90, 10, 60)), niemand, cam), (cam, "hint"))
         self.assertEqual(webcam.zoek(stream(), niemand, cam), (None, ""))      # daar staat nu geen webcam
 
+    def test_startscherm_staat_stil(self):
+        # Een vast plaatje met een paar knipperende sterretjes en een tellertje: stil.
+        rng = np.random.default_rng(3)
+        vast = np.repeat(np.repeat(rng.integers(0, 90, (27, 48, 3)), 40, 0), 40, 1).astype(np.uint8)
+        rij = []
+        for i in range(8):
+            b = vast.copy()
+            for y, x in rng.integers(0, 1000, (12, 2)):
+                b[y:y + 12, x:x + 12] = 255
+            b[900:960, 1500:1500 + 20 * i] = 200
+            rij.append(b)
+        self.assertEqual(webcam.stilstand(rij), 1.0)
+
+    def test_spelbeeld_staat_niet_stil(self):
+        self.assertEqual(webcam.stilstand(stream()), 0.0)
+        self.assertEqual(webcam.stilstand(stream()[:4] + stream()[3:4] * 4), 0.57)   # 3 van de 7 overgangen bewegen
+        self.assertEqual(webcam.stilstand([]), 0.0)
+
     def test_mislukt_netjes(self):
         r = subprocess.run([sys.executable, PAD, "bestaat-niet.mp4", "--duur", "5"], capture_output=True, text=True)
         self.assertIsNone(json.loads(r.stdout)["cam"])

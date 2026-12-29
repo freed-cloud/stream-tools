@@ -853,6 +853,8 @@ function Get-ZwakReden($info) {
     if ($menu -ge 0.25) { return 'veel menu, laadscherm, wachtrij of pauzescherm in beeld' }
     $kaart = 0.0; try { if ($null -ne $info.kaart -and [string]$info.kaart -ne '') { $kaart = [double]$info.kaart } } catch { }
     if ($kaart -ge 0.6) { return 'bijna alleen de landkaart in beeld' }
+    $stil = 0.0; try { if ($null -ne $info.stil -and [string]$info.stil -ne '') { $stil = [double]$info.stil } } catch { }
+    if ($stil -ge 0.8) { return 'het beeld staat stil en jullie zijn niet te zien, waarschijnlijk je start- of pauzescherm' }
     if ([string]$info.gesprek -match '^\d+$') { return ('gesprek niet sterk genoeg, {0} van 10' -f [string]$info.gesprek) }
     if ([string]$info.keuze -eq 'rustig') { return 'geen lach, gil of harde roep gehoord' }
     if ([string]$info.claude -match '^[1-4]([.,]\d+)?$') { return ('Claude gaf een {0} van 10' -f [string]$info.claude) }

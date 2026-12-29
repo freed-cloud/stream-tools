@@ -329,7 +329,9 @@ function Zoek-Webcam([string]$pad, [double[]]$tijden) {
 # Geen oranje kader: dan zoekt webcam.py een gezicht dat steeds op dezelfde plek zit, en de rand eromheen. Zo werkt het
 # bij elke streamoverlay. De plek wordt per stream onthouden (Hulp\webcam-stand.json): kijkt er in een clip niemand naar
 # de camera, dan helpt de plek uit een andere clip van dezelfde stream.
+# Is er geen webcam, dan staat in $script:stilScherm welk deel van de clip het beeld stilstaat terwijl er niemand te zien is.
 function Zoek-WebcamGezicht([string]$pad, [double]$duur, [string]$naam) {
+    $script:stilScherm = 0.0
     $script = Join-Path $PSScriptRoot 'webcam.py'
     if (-not $script:py -or -not (Test-Path -LiteralPath $script)) { return $null }
     $arg = @('-E', '-P', $script, $pad, '--duur', (T $duur), '--ffmpeg', $Ffmpeg)
@@ -343,6 +345,7 @@ function Zoek-WebcamGezicht([string]$pad, [double]$duur, [string]$naam) {
     $j = $null
     try { $m = [regex]::Match([string]$r.Uit, '\{[\s\S]*\}'); if ($m.Success) { $j = $m.Value | ConvertFrom-Json } } catch { $j = $null }
     if ($j -and $j.fout) { Zeg ('  Webcam zoeken op gezicht lukte niet (' + [string]$j.fout + ').') }
+    elseif ($j -and $j.PSObject.Properties.Name -contains 'niemand' -and [bool]$j.niemand) { $script:stilScherm = [double]$j.stil }
     if (-not $j -or @($j.cam | Where-Object { $null -ne $_ }).Count -ne 4) { return $null }
     if ($stream -and [string]$j.bron -eq 'gezicht') {
         try { [IO.File]::WriteAllText($stand, (([pscustomobject]@{ stream = $stream; cam = @($j.cam) }) | ConvertTo-Json -Compress), (New-Object System.Text.UTF8Encoding($false))) } catch { }
@@ -2077,8 +2080,17 @@ foreach ($clip in @($nieuw | Sort-Object @{ Expression = { Poging-Aantal $poging
 
     # Webcam zoeken en de staande video maken
     $midden = $plan.Start + ($plan.Eind - $plan.Start) / 2
+    $script:stilScherm = 0.0
     $cam = Zoek-Webcam $clip.Pad @($midden, ($plan.Start + ($plan.Eind - $plan.Start) * 0.25), ($plan.Start + ($plan.Eind - $plan.Start) * 0.75))
     if (-not $cam) { $cam = Zoek-WebcamGezicht $clip.Pad ([double]$plan.Eind) $n }
+    # Start- of pauzescherm: het beeld staat stil en er is niemand te zien. De tekstlezer mist dat bij sierletters
+    # ("Starting soon"). Niet bij F9-clips: dat moment koos je bewust. Alleen Zwak, dus zelf goedkeuren kan altijd.
+    $stilDeel = $(if ($clip.Soort -eq 'F9-clip') { 0.0 } else { $script:stilScherm })
+    if ($stilDeel -ge $script:StilGrens) {
+        Zeg '  Het beeld staat stil en er is niemand te zien (start- of pauzescherm?): lage viraal-score.'
+        if ($score -gt 40) { $score = 40 }
+        $label = Score-Label $score
+    }
     if ($cam) { $camTekst = 'webcam op x=' + $cam.X + ', y=' + $cam.Y + ' (' + $cam.W + 'x' + $cam.H + ')' } else { $camTekst = 'geen webcam gevonden, alleen spelbeeld' }
 
     # Kijken wat er in beeld gebeurt (het verhaal en de teaser), en daar de opmaak bij kiezen.
@@ -2334,7 +2346,7 @@ foreach ($clip in @($nieuw | Sort-Object @{ Expression = { Poging-Aantal $poging
         opmaak = $opmaak; moment = $momentSoort; wensen = $wt
         beeld = @(@($(if ($beeld) { $beeld.momenten })) | Where-Object { $_ } | ForEach-Object { [ordered]@{ soort = [string]$_.soort; van = [double]$_.van; tot = [double]$_.tot } })
         menu = $menuDeel; menuWeg = $(if ($mp) { [double]$mp.Weg } else { 0.0 })
-        kaart = $kaartDeel; menuCheck = $script:MenuCheckVersie
+        kaart = $kaartDeel; stil = $stilDeel; menuCheck = $script:MenuCheckVersie
     }
     try { [IO.File]::WriteAllText($infoPad, (([pscustomobject]$info) | ConvertTo-Json -Depth 3), (New-Object System.Text.UTF8Encoding($false))) } catch { Zeg ('  Score bewaren lukte niet: ' + $_.Exception.Message) }
 

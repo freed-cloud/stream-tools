@@ -3077,6 +3077,20 @@ Check ($mcF.score -eq 87 -and $mcF.menuCheck -eq $script:MenuCheckVersie -and $m
 Check ($mcB.score -eq 40 -and (Get-ZwakReden $mcB) -match 'landkaart') 'kaartclip is Zwak met de reden'
 Check ((Mc-Info 'Kliplab 2026-12-20 20-06-50 moment 02').score -eq 94 -and (Mc-Info 'Kliplab 2026-12-20 20-06-50 moment 09').score -eq 35 -and (Mc-Info 'Kliplab 2026-12-24 01-00-00').score -eq 88) 'al gepost, al zwak of niet te lezen: score blijft'
 Remove-Item -Recurse -Force $mcMap -ErrorAction SilentlyContinue
+# Startscherm in sierletters (niet te lezen): herkend doordat het beeld stilstaat en er niemand te zien is.
+& {
+    . (Join-Path $repo 'Kliplab/app/maak-staand.ps1') -AlleenFuncties -Ffmpeg 'ffmpeg' -Ffprobe 'ffprobe'
+    $script:py = 'python'; $hulp = Join-Path ([IO.Path]::GetTempPath()) 'kliplab-bestaat-niet'
+    function Zeg([string]$t) { }
+    function Start-Tool { return [pscustomobject]@{ Code = 0; Uit = $script:SsUit; Fout = '' } }
+    function Ss-Meet([string]$json) { $script:SsUit = $json; $script:SsCam = Zoek-WebcamGezicht 'x.mp4' 30 'Kliplab 2026-12-29 16-49-02 moment 03'; return $script:stilScherm }
+    Check ((Ss-Meet '{"cam": null, "bron": "", "niemand": true, "stil": 0.97}') -eq 0.97 -and $null -eq $script:SsCam) 'startscherm: beeld staat stil en er is niemand te zien'
+    Check ((Ss-Meet '{"cam": null, "bron": "", "niemand": false, "stil": 0.97}') -eq 0) 'stil beeld met iemand voor de camera: geen startscherm'
+    Check ((Ss-Meet '{"cam": [1300, 608, 612, 342], "bron": "gezicht"}') -eq 0 -and $script:SsCam.X -eq 1300) 'webcam gevonden: geen startscherm'
+    Check ((Ss-Meet '{"cam": null, "fout": "ImportError"}') -eq 0 -and (Ss-Meet '') -eq 0) 'kijken lukte niet: geen startscherm'
+}
+Check ($msLos -match '\$stilDeel -ge \$script:StilGrens' -and $msLos -match 'stilDeel = \$\(if \(\$clip\.Soort -eq ''F9-clip''\) \{ 0\.0 \}' -and $msLos -match 'stil = \$stilDeel') 'maak-staand: startscherm wordt Zwak, zelf geknipte F9-clips niet'
+Check ((Get-ZwakReden ([pscustomobject]@{ menu = 0; kaart = 0; stil = 0.97; gesprek = '9' })) -match 'start- of pauzescherm' -and (Get-ZwakReden ([pscustomobject]@{ menu = 0; kaart = 0; stil = 0; gesprek = '3' })) -match 'gesprek') 'startscherm: Kliplab zegt waarom de clip niet online gaat'
 $mp1 = Menu-Plan ([bool[]]@($true, $true, $true, $false, $false, $false, $false, $false, $false, $false)) 100 110 105.0
 Check ($mp1.Start -eq 103 -and $mp1.Weg -eq 3 -and $mp1.Deel -eq 0) "menu aan het begin: 3 s eraf ($($mp1.Start), $($mp1.Deel))"
 $mp2 = Menu-Plan ([bool[]]@($true, $true, $true, $false, $false, $false, $false, $false, $false, $false)) 100 110 101.0

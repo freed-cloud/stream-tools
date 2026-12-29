@@ -84,6 +84,8 @@ Nagekeken op de pc (21 december, alleen gelezen): 237 staande clips in `Clips vo
 - [ ] Tot een klaarstaande clip beluisterd is, kan hij nog online gaan (met opzet, anders staat de wachtrij na het bijwerken uren stil). Freddy: liever wachten tot alles beluisterd is?
 - [x] Lukte het beluisteren 3 keer niet, dan ging de clip zonder controle online en zei Kliplab niets. Nu noemt Controle van de wachtrij die clips. Ze worden niet tegengehouden: dat hoort bij de keuze hierboven.
 - [x] Clips van alleen het pauze- of startscherm van de stream ("Be right back", "Stream starting soon"). Op 26 december 3 stuks, waarvan een met score 100. Ze worden niet meer gemaakt, en klaarstaande worden Zwak.
+- [x] Een startscherm in sierletters (kerstscherm "Starting soon", clip van 29 december moment 03, score 100) leest de tekstlezer niet. Bij nieuwe clips kijkt Kliplab nu ook of het beeld stilstaat terwijl er niemand te zien is. Zo'n clip wordt Zwak.
+- [ ] Klaarstaande clips worden daar niet op nagekeken: in een klare clip staat de webcam soms half in beeld, en dan zou een stil gesprek ten onrechte Zwak worden (gemeten op 74 echte clips). Freddy: keur 29 december moment 03 zelf af.
 - [ ] Nakijken op de pc of de tekstlezer van Windows het pauzescherm ook leest (hier getest met tesseract).
 - [ ] Het is een woordenlijst: hij mist wat de spraakherkenning verkeerd verstaat en begrijpt geen context.
 

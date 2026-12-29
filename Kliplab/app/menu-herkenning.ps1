@@ -10,6 +10,8 @@
 #    5 zulke clips klaar met score 93 tot 100, want er wordt gepraat en gelachen tijdens het wachten.
 #  - Ook het pauze- en startscherm van de stream ("Be right back", "Stream starting soon"): op 28 december stond er zo'n
 #    clip klaar met score 100, want er klonk muziek en gelach terwijl er niets te zien was.
+#    Staat de tekst er in sierletters (kerstscherm "Starting soon", 29 december, score 100), dan leest de tekstlezer hem
+#    niet. Daarom kijkt webcam.py ook of het beeld stilstaat terwijl er niemand te zien is (StilGrens).
 #  - De landkaart van Arma Reforger is geen menu (even kijken hoort bij het spel). Is er bijna de hele clip alleen
 #    de kaart te zien, dan wordt de clip Zwak: hij gaat niet vanzelf online, zelf goedkeuren kan altijd.
 #    Niet bij clips die je zelf knipte met F9: dat moment koos je bewust.
@@ -35,6 +37,7 @@ $script:KaartPlaatsen = @('montignac', 'provins', 'entre deux', 'chotain', 'lame
 $script:KaartMinPlaatsen = 4
 $script:KaartMinReeks = 3            # zoveel keer twee opvolgende kaartcoordinaten (034 035 036 037)
 $script:KaartGrens = 0.6             # zoveel van de clip alleen kaart: Zwak
+$script:StilGrens = 0.8              # zoveel van de clip stilstaand beeld zonder iemand erbij: Zwak
 $script:MenuCheckVersie = 2          # ophogen als de herkenning verandert: dan worden klaarstaande clips opnieuw nagekeken
 $script:MenuMaxBeelden = 60          # hoogstens zoveel seconden bekijken (langere clips: alleen het begin)
 
