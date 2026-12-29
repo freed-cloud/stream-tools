@@ -14,6 +14,8 @@ Hoe het werkt (alles op deze pc):
 
 Uitvoer: JSON op stdout: {"cam": [x, y, breed, hoog] of null, "bron": "gezicht" of "hint"}. De maten gelden voor een
 beeld van 1920x1080. Er wordt niets weggeschreven.
+Zonder webcam komen erbij: "niemand" (true: er zit ook nergens een echt gezicht op een vaste plek) en "stil" (0 tot 1:
+in welk deel van de clip het beeld stilstaat). Allebei hoog = het start- of pauzescherm van de stream.
 """
 import argparse
 import json
@@ -25,6 +27,8 @@ BEELDEN = 12                # zoveel beelden uit de clip
 W, H = 960, 540             # hierop zoeken we de randen (de helft van 1920x1080)
 VERHOUDING = (1.0, 2.6)     # breedte gedeeld door hoogte van een webcam
 MIN_RAND = 0.70             # zoveel van elke zijde moet een vaste lijn zijn
+STIL_PUNT = 12              # zoveel moet een punt veranderen (0-255) om mee te tellen als beweging
+STIL_DEEL = 0.06            # verandert er minder dan dit deel van het beeld, dan staat het stil (sterretjes mogen knipperen)
 
 
 def lees_beelden(ffmpeg, pad, duur, aantal=BEELDEN):
@@ -84,6 +88,15 @@ def leeft(beelden, plek):
     s = [f[y0:y1:2, x0:x1:2].astype(np.int16) for f in beelden]
     v = sorted(float(np.abs(a - c).mean()) for a, c in zip(s, s[1:]))
     return bool(v) and v[len(v) // 2] >= 4.0
+
+
+def stilstand(beelden):
+    """In welk deel van de clip staat het beeld stil (0 tot 1)? Vergelijkt steeds twee opeenvolgende beelden, sterk
+    verkleind: knipperende lampjes of een teller op een startscherm maken dan niet uit."""
+    import numpy as np
+    k = [b[:1080, :1920].reshape(36, 30, 64, 30, 3).mean(axis=(1, 3, 4)) for b in beelden]
+    v = [float((np.abs(a - c) > STIL_PUNT).mean()) for a, c in zip(k, k[1:])]
+    return round(sum(1 for x in v if x <= STIL_DEEL) / len(v), 2) if v else 0.0
 
 
 def vaste_lijnen(beelden):
@@ -226,8 +239,13 @@ def main():
             print(json.dumps({"cam": None, "fout": "te weinig beelden"})); return
         zoeker = Gezichten(a.model)
         hint = [int(v) for v in a.hint.split(",")] if a.hint else None
-        cam, bron = zoek(beelden, [gezichten_in(b, zoeker) for b in beelden], hint)
-        print(json.dumps({"cam": cam, "bron": bron}))
+        gez = [gezichten_in(b, zoeker) for b in beelden]
+        cam, bron = zoek(beelden, gez, hint)
+        uit = {"cam": cam, "bron": bron}
+        if not cam:
+            uit["niemand"] = not any(leeft(beelden, p) for p in vaste_plekken(gez))
+            uit["stil"] = stilstand(beelden)
+        print(json.dumps(uit))
     except Exception as e:
         print(json.dumps({"cam": None, "fout": ("%s: %s" % (type(e).__name__, e))[:300]}))
 

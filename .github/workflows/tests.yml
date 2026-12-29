@@ -14,7 +14,7 @@ jobs:
   windows-powershell-5:
     name: Windows PowerShell 5.1 (zoals op de stream-pc)
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
 
@@ -76,7 +76,7 @@ jobs:
       matrix:
         os: [windows-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
       - name: ffmpeg installeren (Linux)

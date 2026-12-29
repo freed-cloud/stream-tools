@@ -850,9 +850,11 @@ function New-Clip {
 function Get-ZwakReden($info) {
     if (-not $info) { return '' }
     $menu = 0.0; try { if ($null -ne $info.menu -and [string]$info.menu -ne '') { $menu = [double]$info.menu } } catch { }
-    if ($menu -ge 0.25) { return 'veel menu, laadscherm of wachtrij in beeld' }
+    if ($menu -ge 0.25) { return 'veel menu, laadscherm, wachtrij of pauzescherm in beeld' }
     $kaart = 0.0; try { if ($null -ne $info.kaart -and [string]$info.kaart -ne '') { $kaart = [double]$info.kaart } } catch { }
     if ($kaart -ge 0.6) { return 'bijna alleen de landkaart in beeld' }
+    $stil = 0.0; try { if ($null -ne $info.stil -and [string]$info.stil -ne '') { $stil = [double]$info.stil } } catch { }
+    if ($stil -ge 0.8) { return 'het beeld staat stil en jullie zijn niet te zien, waarschijnlijk je start- of pauzescherm' }
     if ([string]$info.gesprek -match '^\d+$') { return ('gesprek niet sterk genoeg, {0} van 10' -f [string]$info.gesprek) }
     if ([string]$info.keuze -eq 'rustig') { return 'geen lach, gil of harde roep gehoord' }
     if ([string]$info.claude -match '^[1-4]([.,]\d+)?$') { return ('Claude gaf een {0} van 10' -f [string]$info.claude) }
@@ -1467,6 +1469,11 @@ function Get-Checks($all) {
     $kw = Get-KeurWacht $all
     if ($kw) { $msgs.Add((Get-KeurWachtTekst $kw)) }
     $nt = (Get-NakijkTekst $all).Trim(); if ($nt) { $msgs.Add($nt) }
+    # Beluisteren lukte niet: zo'n clip kan online gaan zonder controle op uitspraken. Dat moet je dan wel weten.
+    $nb = @(Get-Queue $all | Where-Object { $_.Bron -eq 'Socials' -and -not $_.Goed -and (Uitspraak-NietBeluisterd $script:TelefoonMap $_.Mp4) })
+    if ($nb.Count) {
+        $msgs.Add(('{0} clip(s) in de wachtrij zijn niet gecontroleerd op uitspraken, want beluisteren lukte {1} keer niet. Ze kunnen wel vanzelf online gaan, dus luister ze eerst zelf (Clips > Hele wachtrij): {2}{3}.' -f $nb.Count, $script:PriveMaxPogingen, (@($nb | Select-Object -First 5 | ForEach-Object { (Split-Path $_.Mp4 -Leaf) -replace '\s*-\s*staand\.mp4$', '' }) -join ', '), $(if ($nb.Count -gt 5) { ' en nog ' + ($nb.Count - 5) } else { '' })))
+    }
     # Volgorde in Vandaag posten: oplopende nummers moeten ook oud-naar-nieuw zijn.
     $v = @($all | Where-Object { $_.Bron -eq 'Vandaag posten' -and $_.Nr -gt 0 } | Sort-Object Nr)
     for ($i = 1; $i -lt $v.Count; $i++) {

@@ -764,8 +764,55 @@ Check ($pvH -and $pvH.Key -eq $pvC.Key) 'zonder privélijst wel'
 Reload-State; $script:Done.Remove($pvC.Key); Save-Status
 Check (@(Get-Queue @(Get-AllClips)).Count -eq $pvQ0) 'lijst leeggemaakt: alles zoals het was'
 Remove-Item -Recurse -Force (Join-Path $script:TelefoonMap 'gesproken'), (Prive-Pad $script:TelefoonMap), (Telefoon-Pad $script:TelefoonMap) -ErrorAction SilentlyContinue
+# Beluisteren lukte 3 keer niet: de clip blijft in de wachtrij, maar Kliplab zegt dat hij niet gecontroleerd is.
+$nbP = Prive-GesprokenPad $script:TelefoonMap $pvC.Mp4; New-Item -ItemType Directory -Force (Split-Path $nbP -Parent) | Out-Null
+[IO.File]::WriteAllText(($nbP + '.fout'), '2'); $nb2 = @((Get-Checks @(Get-AllClips)) -match 'niet gecontroleerd op uitspraken').Count
+[IO.File]::WriteAllText(($nbP + '.fout'), '3'); $nbA = @(Get-AllClips); $nb3 = @((Get-Checks $nbA) -match 'niet gecontroleerd op uitspraken')
+Check ($nb2 -eq 0 -and $nb3.Count -eq 1 -and $nb3[0] -match [regex]::Escape($pvN) -and @(Get-Queue $nbA).Key -contains $pvC.Key) 'beluisteren opgegeven: Controle van de wachtrij noemt de clip'
+Prive-BewaarGesproken $script:TelefoonMap $pvC.Mp4 'gewoon een potje'
+Check (@((Get-Checks @(Get-AllClips)) -match 'niet gecontroleerd op uitspraken').Count -eq 0) 'alsnog beluisterd: de melding is weg'
+Remove-Item -Recurse -Force (Join-Path $script:TelefoonMap 'gesproken')
 $pvMs = [IO.File]::ReadAllText((Join-Path $repo 'Kliplab/app/maak-staand.ps1'))
 Check ($pvMs -match 'Prive-BewaarGesproken \$cfgMap \$doel' -and $pvMs -match 'Prive-LuisterKlaar -CfgMap \$cfgMap') 'maak-staand bewaart wat er gezegd wordt en beluistert clips die klaarstaan'
+
+# Uitspraken in clips die al klaarstonden voordat Kliplab daarop controleerde.
+$usMap = Join-Path ([IO.Path]::GetTempPath()) 'kliplab-uitspraak-test'
+Remove-Item -Recurse -Force $usMap -ErrorAction SilentlyContinue
+$usS = Join-Path $usMap 'clips'; New-Item -ItemType Directory -Force $usS | Out-Null
+$usK = Join-Path $usMap 'nagekeken.txt'
+function Us-Clip([string]$n, [string]$label, [string]$extra = '') {
+    [IO.File]::WriteAllText((Join-Path $usS ($n + ' - staand.mp4')), 'x')
+    [IO.File]::WriteAllText((Join-Path $usS ($n + ' - info.json')), ('{"naam":"' + $n + '","score":64,"label":"' + $label + '","edits":["balken"]' + $extra + '}'))
+}
+function Us-Info([string]$n) { return [IO.File]::ReadAllText((Join-Path $usS ($n + ' - info.json'))) | ConvertFrom-Json }
+Us-Clip 'Kliplab 2026-12-27 20-00-00 moment 05' 'Goed'                    # fout, nog niet beluisterd
+Us-Clip 'Kliplab 2026-12-27 20-00-00 moment 09' 'Zwak'                    # gaat niet vanzelf online: als laatste
+Us-Clip 'Kliplab 2026-12-26 18-30-48 moment 01' 'Top'                     # al beluisterd, niets aan de hand
+Us-Clip 'Kliplab 2026-12-26 18-30-48 moment 02' 'Top'                     # al gepost
+Us-Clip 'Kliplab 2026-12-26 18-30-48 moment 03' 'Top'                     # zelf goedgekeurd
+Us-Clip 'Kliplab 2026-12-26 18-30-48 moment 04' 'Top' ',"nakijken":["bedreiging"],"nakijkCheck":0'   # reden van eerder blijft
+Us-Clip 'Kliplab 2026-12-25 12-00-00' 'Top'                               # beluisteren lukt niet
+Us-Clip 'Kliplab 2026-12-28 12-00-00' 'Top' (',"nakijken":[],"nakijkCheck":' + $script:NakijkVersie)   # nieuwe clip: al gecontroleerd
+[IO.File]::WriteAllText((Join-Path $usMap 'telefoon.json'), '{"Aan":true,"Clips":{"Kliplab 2026-12-26 18-30-48 moment 03":{"Status":"goed"}}}')
+foreach ($n in '01', '04') { Prive-BewaarGesproken $usMap (Join-Path $usS "Kliplab 2026-12-26 18-30-48 moment $n - staand.mp4") 'gewoon een potje' }
+$script:usGehoord = @()
+$usArg = @{ CfgMap = $usMap; Socials = $usS; KlaarPad = $usK; Gepost = @{ '2026-12-26 18-30-48 m02' = $true }
+    Luister = { param($p) $script:usGehoord += ((Split-Path $p -Leaf) -replace ' - staand\.mp4$', ''); if ($p -match '12-25') { return $null }; if ($p -match 'moment 05') { return 'dit is niet netjes' }; return '' }
+    Beoordeel = { param($p) if ([IO.File]::ReadAllText($p) -match 'niet netjes') { @{ Soorten = @('discriminatie') } } else { @{ Soorten = @() } } } }
+$us1 = @(Uitspraak-ControleerKlaar @usArg)
+Check ($script:usGehoord.Count -eq 1 -and $script:usGehoord[0] -like '*moment 05' -and @($us1 | Where-Object { $_.Gevonden -and $_.Naam -like '*12-27*moment 05' }).Count -eq 1) 'uitspraken: eerst de nieuwste clip die vanzelf online kan, een per ronde beluisteren'
+$usI = Us-Info 'Kliplab 2026-12-27 20-00-00 moment 05'
+Check ((Get-NakijkReden $usI) -match 'discriminatie' -and $usI.score -eq 64 -and @($usI.edits)[0] -eq 'balken') 'uitspraken: de clip gaat niet vanzelf online, de rest van de gegevens blijft'
+Check ((Us-Info 'Kliplab 2026-12-26 18-30-48 moment 01').nakijkCheck -eq $script:NakijkVersie -and (Get-NakijkReden (Us-Info 'Kliplab 2026-12-26 18-30-48 moment 01')) -eq '' -and (Get-NakijkReden (Us-Info 'Kliplab 2026-12-26 18-30-48 moment 04')) -match 'bedreiging') 'uitspraken: al beluisterd is meteen klaar, een eerdere reden blijft staan'
+1..6 | ForEach-Object { $null = @(Uitspraak-ControleerKlaar @usArg) }
+Check (@($script:usGehoord -like '*12-25*').Count -eq 3 -and $script:usGehoord[-1] -like '*moment 09' -and $script:usGehoord.Count -eq 5) "uitspraken: mislukt hooguit 3 keer, zwak als laatste ($($script:usGehoord -join ', '))"
+Check (-not ((Us-Info 'Kliplab 2026-12-26 18-30-48 moment 02').PSObject.Properties.Name -contains 'nakijkCheck') -and -not ((Us-Info 'Kliplab 2026-12-26 18-30-48 moment 03').PSObject.Properties.Name -contains 'nakijkCheck')) 'uitspraken: gepost en zelf goedgekeurd blijven zoals ze zijn'
+Check (Test-Path -LiteralPath $usK) 'uitspraken: daarna klaar'
+Us-Clip 'Kliplab 2026-12-28 13-00-00' 'Top'; $null = @(Uitspraak-ControleerKlaar @usArg)
+Check ($script:usGehoord[-1] -like '*12-28 13-00-00') 'uitspraken: komt er een clip bij zonder controle, dan kijkt Kliplab die ook na'
+Remove-Item -Recurse -Force $usMap -ErrorAction SilentlyContinue
+$usPy = [regex]::Match([IO.File]::ReadAllText((Join-Path $repo 'Kliplab/app/viraal.py')), '(?m)^NAKIJK_VERSIE = (\d+)').Groups[1].Value
+Check ($usPy -eq [string]$script:NakijkVersie -and $pvMs -match 'Uitspraak-ControleerKlaar -CfgMap' -and $pvMs -match '\$script:py -and \$ondertitelsAan') 'uitspraken: versie gelijk aan viraal.py, en maak-staand doet de controle alleen met ondertitels aan'
 
 # Twee clips van hetzelfde moment (tijden van echte F9-clips van 22 december: ongeveer 5 seconden overlap).
 function Zet-Moment([string]$naam, [int]$score, [string]$van, [string]$tot) {
@@ -2976,6 +3023,9 @@ $mnRij = 'All Community Official Favorite Recently played You are waiting in the
 Check (Menu-IsMenu $mnRij) 'wachtrij van een server: menu'
 Check (Menu-IsMenu 'YOU ARE WAITIN Position in queue 11') 'wachtrij half gelezen: nog steeds menu'
 Check (-not (Menu-IsMenu 'we stonden in de wachtrij van de server')) 'praten over een wachtrij (ondertitel): geen menu'
+# Zoals gelezen op echte clips van 26 december (pauze- en startscherm; de ene had score 100).
+Check ((Menu-IsMenu "@Instagram playingparentsnl !samen`nBE RIGHT`n`nBACK`nTAKING SHORT BREAK, STAY TUNED!") -and (Menu-IsMenu "STREAM 00:00`nSTARTING`nSOON`nWELCOME TO THE STREAM!")) 'pauzescherm en startscherm van de stream: menu'
+Check (-not (Menu-IsMenu 'ik ben zo terug, right back at you, we gaan zo starten')) 'praten over een pauze (ondertitel): geen menu'
 $mnKaart = 'Tyrone AMBER Military Hospital NEW YORK Gravette VESPER Montignac VIRGINIA Entre-Deux CALIFORNIA Villeneuve CHICAGO'
 Check ((Menu-IsKaart $mnKaart) -and -not (Menu-IsMenu $mnKaart)) 'landkaart met veel plaatsen: kaart, geen menu'
 Check (Menu-IsKaart 'Meaux PRINCETON Crabapple Bay 034 035 036 037 038 039 040') 'ingezoomde kaart: herkend aan de coordinaten'
@@ -3023,10 +3073,24 @@ Mc-Clip 'Kliplab 2026-12-19 22-22-16' 87 'Top'                # F9-clip met de l
 }
 $mcA = Mc-Info 'Kliplab 2026-12-20 20-06-50 moment 01'; $mcF = Mc-Info 'Kliplab 2026-12-19 22-22-16'; $mcB = Mc-Info 'Kliplab 2026-12-24 00-08-56 moment 10'
 Check ($mcA.score -eq 40 -and $mcA.label -eq 'Zwak' -and $mcA.scoreVoorCheck -eq 93 -and (Get-ZwakReden $mcA) -match 'wachtrij' -and @($mcA.edits)[0] -eq 'balken' -and $mcA.twitch.van) 'wachtrijclip is Zwak met de reden, de rest van de gegevens blijft'
-Check ($mcF.score -eq 87 -and $mcF.menuCheck -eq 1 -and $msLos -match "Soort -eq 'F9-clip'") 'zelf geknipte F9-clip met de landkaart: score blijft'
+Check ($mcF.score -eq 87 -and $mcF.menuCheck -eq $script:MenuCheckVersie -and $msLos -match "Soort -eq 'F9-clip'") 'zelf geknipte F9-clip met de landkaart: score blijft'
 Check ($mcB.score -eq 40 -and (Get-ZwakReden $mcB) -match 'landkaart') 'kaartclip is Zwak met de reden'
 Check ((Mc-Info 'Kliplab 2026-12-20 20-06-50 moment 02').score -eq 94 -and (Mc-Info 'Kliplab 2026-12-20 20-06-50 moment 09').score -eq 35 -and (Mc-Info 'Kliplab 2026-12-24 01-00-00').score -eq 88) 'al gepost, al zwak of niet te lezen: score blijft'
 Remove-Item -Recurse -Force $mcMap -ErrorAction SilentlyContinue
+# Startscherm in sierletters (niet te lezen): herkend doordat het beeld stilstaat en er niemand te zien is.
+& {
+    . (Join-Path $repo 'Kliplab/app/maak-staand.ps1') -AlleenFuncties -Ffmpeg 'ffmpeg' -Ffprobe 'ffprobe'
+    $script:py = 'python'; $hulp = Join-Path ([IO.Path]::GetTempPath()) 'kliplab-bestaat-niet'
+    function Zeg([string]$t) { }
+    function Start-Tool { return [pscustomobject]@{ Code = 0; Uit = $script:SsUit; Fout = '' } }
+    function Ss-Meet([string]$json) { $script:SsUit = $json; $script:SsCam = Zoek-WebcamGezicht 'x.mp4' 30 'Kliplab 2026-12-29 16-49-02 moment 03'; return $script:stilScherm }
+    Check ((Ss-Meet '{"cam": null, "bron": "", "niemand": true, "stil": 0.97}') -eq 0.97 -and $null -eq $script:SsCam) 'startscherm: beeld staat stil en er is niemand te zien'
+    Check ((Ss-Meet '{"cam": null, "bron": "", "niemand": false, "stil": 0.97}') -eq 0) 'stil beeld met iemand voor de camera: geen startscherm'
+    Check ((Ss-Meet '{"cam": [1300, 608, 612, 342], "bron": "gezicht"}') -eq 0 -and $script:SsCam.X -eq 1300) 'webcam gevonden: geen startscherm'
+    Check ((Ss-Meet '{"cam": null, "fout": "ImportError"}') -eq 0 -and (Ss-Meet '') -eq 0) 'kijken lukte niet: geen startscherm'
+}
+Check ($msLos -match '\$stilDeel -ge \$script:StilGrens' -and $msLos -match 'stilDeel = \$\(if \(\$clip\.Soort -eq ''F9-clip''\) \{ 0\.0 \}' -and $msLos -match 'stil = \$stilDeel') 'maak-staand: startscherm wordt Zwak, zelf geknipte F9-clips niet'
+Check ((Get-ZwakReden ([pscustomobject]@{ menu = 0; kaart = 0; stil = 0.97; gesprek = '9' })) -match 'start- of pauzescherm' -and (Get-ZwakReden ([pscustomobject]@{ menu = 0; kaart = 0; stil = 0; gesprek = '3' })) -match 'gesprek') 'startscherm: Kliplab zegt waarom de clip niet online gaat'
 $mp1 = Menu-Plan ([bool[]]@($true, $true, $true, $false, $false, $false, $false, $false, $false, $false)) 100 110 105.0
 Check ($mp1.Start -eq 103 -and $mp1.Weg -eq 3 -and $mp1.Deel -eq 0) "menu aan het begin: 3 s eraf ($($mp1.Start), $($mp1.Deel))"
 $mp2 = Menu-Plan ([bool[]]@($true, $true, $true, $false, $false, $false, $false, $false, $false, $false)) 100 110 101.0
@@ -3040,7 +3104,7 @@ Check ($mp5.Start -eq 0 -and $mp5.Deel -eq 0.25) 'menu alleen in het midden: nie
 Check ((Menu-Plan ([bool[]]@()) 0 10 $null).Deel -eq 0) 'niets gemeten: niets veranderd'
 # maak-staand gebruikt het: menu-stuk aan het begin eraf, vooral menu = overslaan, veel menu = Zwak.
 $msTekst = [IO.File]::ReadAllText((Join-Path (Join-Path (Join-Path $repo 'Kliplab') 'app') 'maak-staand.ps1'))
-Check ($msTekst -match "menu-herkenning\.ps1" -and $msTekst -match 'Menu-Teksten \$Ffmpeg' -and $msTekst -match "vooral menu, laadscherm of wachtrij in beeld" -and $msTekst -match '\$kaartDeel -ge \$script:KaartGrens -and \$score -gt 40' -and $msTekst -match 'Menu-ControleerKlaar -Socials \$socials' -and $msTekst -match '\$menuDeel -ge 0\.25 -and \$score -gt 40') 'maak-staand: menu-check zit in het maken van een clip'
+Check ($msTekst -match "menu-herkenning\.ps1" -and $msTekst -match 'Menu-Teksten \$Ffmpeg' -and $msTekst -match "vooral menu, laadscherm, wachtrij of pauzescherm in beeld" -and $msTekst -match '\$kaartDeel -ge \$script:KaartGrens -and \$score -gt 40' -and $msTekst -match 'Menu-ControleerKlaar -Socials \$socials' -and $msTekst -match '\$menuDeel -ge 0\.25 -and \$score -gt 40') 'maak-staand: menu-check zit in het maken van een clip'
 # Op Windows met tekstlezer: echt lezen. Een filmpje van 3 s met het PS5-menu en 3 s spelbeeld zonder tekst.
 $mnFf = Get-Command ffmpeg -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
 if ([Environment]::OSVersion.Platform -eq 'Win32NT' -and $mnFf -and (GameTekst-Start)) {

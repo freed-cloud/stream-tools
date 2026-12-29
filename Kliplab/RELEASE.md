@@ -73,6 +73,9 @@
 - *Geen cijfers is geen 0 weergaven:* heeft Instagram nog geen cijfers, dan wacht Kliplab en gaat de clip na 7 dagen gewoon door. Eerst werd hij afgekeurd.
 - *Ander Instagram-account gekoppeld?* Dan keurt Kliplab de geteste clips niet meer af, maar zegt hij in het logboek dat je Instagram opnieuw moet koppelen.
 - *Twee clips van hetzelfde moment:* haalt de ene de test niet, dan zet Kliplab de andere niet alsnog online. Hij staat bij *Overgeslagen* met de reden; zelf goedkeuren kan altijd.
+- *Uitspraken in clips die al klaarstaan:* Kliplab controleerde alleen nieuwe clips op mogelijk discriminerende uitspraken, bedreiging, misbruik en privégegevens. Nu krijgen ook de clips die er al stonden die controle, als ondertitels aan staan: een per ronde, eerst wat vanzelf online kan. Zit er iets in, dan staat de clip bij *Clips > Te keuren* met de reden. Lukt het beluisteren niet, dan staat dat bij *Controle van de wachtrij*.
+- *Discriminerende scheldwoorden* worden ook afgeplakt in de ondertitels van nieuwe clips, en "homo" of "gay" als scheldwoord telt mee bij de controle.
+- *Geen clips van je pauzescherm:* een clip met vooral "Be right back" of "Stream starting soon" in beeld wordt niet meer gemaakt. Staat er al een klaar, dan wordt hij Zwak en gaat hij niet vanzelf online. Ook een startscherm in sierletters, zoals je kerstscherm, wordt bij nieuwe clips herkend: het beeld staat stil en jullie zijn niet te zien.
 - *Keuren:* Kliplab begrijpt nu ook "slowmo weg", "eerste 5 seconden eraf", "laatste stuk mag weg" en "snellere start".
 
 **Nieuw in 1.28.0: eerst testen, dan pas posten**

@@ -329,7 +329,9 @@ function Zoek-Webcam([string]$pad, [double[]]$tijden) {
 # Geen oranje kader: dan zoekt webcam.py een gezicht dat steeds op dezelfde plek zit, en de rand eromheen. Zo werkt het
 # bij elke streamoverlay. De plek wordt per stream onthouden (Hulp\webcam-stand.json): kijkt er in een clip niemand naar
 # de camera, dan helpt de plek uit een andere clip van dezelfde stream.
+# Is er geen webcam, dan staat in $script:stilScherm welk deel van de clip het beeld stilstaat terwijl er niemand te zien is.
 function Zoek-WebcamGezicht([string]$pad, [double]$duur, [string]$naam) {
+    $script:stilScherm = 0.0
     $script = Join-Path $PSScriptRoot 'webcam.py'
     if (-not $script:py -or -not (Test-Path -LiteralPath $script)) { return $null }
     $arg = @('-E', '-P', $script, $pad, '--duur', (T $duur), '--ffmpeg', $Ffmpeg)
@@ -343,6 +345,7 @@ function Zoek-WebcamGezicht([string]$pad, [double]$duur, [string]$naam) {
     $j = $null
     try { $m = [regex]::Match([string]$r.Uit, '\{[\s\S]*\}'); if ($m.Success) { $j = $m.Value | ConvertFrom-Json } } catch { $j = $null }
     if ($j -and $j.fout) { Zeg ('  Webcam zoeken op gezicht lukte niet (' + [string]$j.fout + ').') }
+    elseif ($j -and $j.PSObject.Properties.Name -contains 'niemand' -and [bool]$j.niemand) { $script:stilScherm = [double]$j.stil }
     if (-not $j -or @($j.cam | Where-Object { $null -ne $_ }).Count -ne 4) { return $null }
     if ($stream -and [string]$j.bron -eq 'gezicht') {
         try { [IO.File]::WriteAllText($stand, (([pscustomobject]@{ stream = $stream; cam = @($j.cam) }) | ConvertTo-Json -Compress), (New-Object System.Text.UTF8Encoding($false))) } catch { }
@@ -1588,6 +1591,16 @@ function Luister-Clip([string]$pad) {
     if (-not $j -or $j.fout) { if ($j) { Zeg ('  Beluisteren lukte niet: ' + [string]$j.fout) }; return $null }
     return (Prive-Gezegd $j 0 ([double]::MaxValue))
 }
+# Zit er in deze gesproken tekst (een bestand) een uitspraak die je eerst zelf moet horen? $null = lukte niet.
+function Beoordeel-Uitspraak([string]$pad) {
+    if (-not $script:py -or -not (Test-Path -LiteralPath $viraalScript)) { return $null }
+    $env:PYTHONIOENCODING = 'utf-8'
+    $r = Start-Tool $script:py @('-E', '-P', $viraalScript, $pad, '--nakijken') '' 60
+    $j = $null
+    try { $m = [regex]::Match([string]$r.Uit, '\{[\s\S]*\}'); if ($m.Success) { $j = $m.Value | ConvertFrom-Json } } catch { }
+    if (-not $j -or $j.fout) { return $null }
+    return @{ Soorten = @($j.nakijken) }
+}
 # Viraal-score van 0 tot 100: begint de clip sterk, hoe groot is het hoogtepunt, wordt er gepraat,
 # is de lengte goed, en (met een Claude-sleutel) het cijfer van Claude. -1 = onbekend.
 function Bereken-Score($vi, $oordeel) {
@@ -1858,6 +1871,14 @@ if ($nieuw.Count -eq 0) {
                 Zeg ('  Voor je privélijst ' + $(if ($x.Gelukt) { 'beluisterd: ' } else { 'beluisteren lukte niet: ' }) + $x.Naam)
             }
         }
+        # Clips die er al stonden ook nakijken op uitspraken die je eerst zelf moet horen. Alleen als ondertitels aan staan:
+        # anders zou Kliplab hiervoor ongevraagd het spraakmodel (1,6 GB) ophalen.
+        if ($script:py -and $ondertitelsAan) {
+            foreach ($x in @(Uitspraak-ControleerKlaar -CfgMap $cfgMap -Socials $socials -KlaarPad (Join-Path $hulp 'uitspraken-nagekeken.txt') -Gepost (GameHerkenning-Gepost '') -Luister { param($p) Luister-Clip $p } -Beoordeel { param($p) Beoordeel-Uitspraak $p })) {
+                if ($x.Gevonden) { Zeg ('  Beluisterd: ' + $x.Naam + ' gaat niet vanzelf online, want er wordt misschien iets gezegd dat niet online mag. Luister zelf bij Clips > Te keuren; goedkeuren kan altijd.') }
+                elseif (-not $x.Gelukt) { Zeg ('  Beluisteren lukte niet: ' + $x.Naam) }
+            }
+        }
         Prive-Opruimen $cfgMap $priveMappen
     }
     return
@@ -1982,8 +2003,8 @@ foreach ($clip in @($nieuw | Sort-Object @{ Expression = { Poging-Aantal $poging
                 if ($plan.Teaser -and $plan.Teaser[0] -lt $plan.Start) { $plan.Teaser = $null }
             }
             $menuDeel = $mp.Deel
-            if ($menuDeel -ge 0.6 -and -not $telKeuze) { $reden = 'vooral menu, laadscherm of wachtrij in beeld' }
-            elseif ($menuDeel -ge 0.25) { Zeg ('  ' + [Math]::Round(100 * $menuDeel) + '% menu, laadscherm of wachtrij in beeld: lage viraal-score.') }
+            if ($menuDeel -ge 0.6 -and -not $telKeuze) { $reden = 'vooral menu, laadscherm, wachtrij of pauzescherm in beeld' }
+            elseif ($menuDeel -ge 0.25) { Zeg ('  ' + [Math]::Round(100 * $menuDeel) + '% menu, laadscherm, wachtrij of pauzescherm in beeld: lage viraal-score.') }
             if ($clip.Soort -eq 'F9-clip') { $kaartDeel = 0.0 }   # zelf geknipt: dat moment koos je bewust
             if ($kaartDeel -ge $script:KaartGrens) { Zeg ('  ' + [Math]::Round(100 * $kaartDeel) + '% landkaart in beeld: lage viraal-score.') }
         }
@@ -2059,8 +2080,17 @@ foreach ($clip in @($nieuw | Sort-Object @{ Expression = { Poging-Aantal $poging
 
     # Webcam zoeken en de staande video maken
     $midden = $plan.Start + ($plan.Eind - $plan.Start) / 2
+    $script:stilScherm = 0.0
     $cam = Zoek-Webcam $clip.Pad @($midden, ($plan.Start + ($plan.Eind - $plan.Start) * 0.25), ($plan.Start + ($plan.Eind - $plan.Start) * 0.75))
     if (-not $cam) { $cam = Zoek-WebcamGezicht $clip.Pad ([double]$plan.Eind) $n }
+    # Start- of pauzescherm: het beeld staat stil en er is niemand te zien. De tekstlezer mist dat bij sierletters
+    # ("Starting soon"). Niet bij F9-clips: dat moment koos je bewust. Alleen Zwak, dus zelf goedkeuren kan altijd.
+    $stilDeel = $(if ($clip.Soort -eq 'F9-clip') { 0.0 } else { $script:stilScherm })
+    if ($stilDeel -ge $script:StilGrens) {
+        Zeg '  Het beeld staat stil en er is niemand te zien (start- of pauzescherm?): lage viraal-score.'
+        if ($score -gt 40) { $score = 40 }
+        $label = Score-Label $score
+    }
     if ($cam) { $camTekst = 'webcam op x=' + $cam.X + ', y=' + $cam.Y + ' (' + $cam.W + 'x' + $cam.H + ')' } else { $camTekst = 'geen webcam gevonden, alleen spelbeeld' }
 
     # Kijken wat er in beeld gebeurt (het verhaal en de teaser), en daar de opmaak bij kiezen.
@@ -2309,14 +2339,14 @@ foreach ($clip in @($nieuw | Sort-Object @{ Expression = { Poging-Aantal $poging
         grappig = $(if ($oordeel -and $oordeel.PSObject.Properties.Name -contains 'grappig') { [string]$oordeel.grappig } else { '' })
         waarom = $(if ($oordeel) { [string]$oordeel.waarom } else { '' })
         gesprek = $(if ($gesprek -ge 0) { [string][Math]::Round($gesprek) } else { '' }); conclusie = $conclusie
-        nakijken = @($(if ($vi -and $vi.nakijken) { $vi.nakijken }))
+        nakijken = @($(if ($vi -and $vi.nakijken) { $vi.nakijken })); nakijkCheck = $(if ($vi -and $vi.PSObject.Properties.Name -contains 'nakijken') { $script:NakijkVersie } else { 0 })
         keuze = $(if ($vi) { [string]$vi.keuze } else { '' }); gemaakt = (Get-Date).ToString('yyyy-MM-dd HH:mm', $inv); kliplab = (Get-KliplabVersie)
         twitch = $twitch
         rustig = [bool]$rustig; telefoon = $telKeuze; ronde = $telRonde
         opmaak = $opmaak; moment = $momentSoort; wensen = $wt
         beeld = @(@($(if ($beeld) { $beeld.momenten })) | Where-Object { $_ } | ForEach-Object { [ordered]@{ soort = [string]$_.soort; van = [double]$_.van; tot = [double]$_.tot } })
         menu = $menuDeel; menuWeg = $(if ($mp) { [double]$mp.Weg } else { 0.0 })
-        kaart = $kaartDeel; menuCheck = $script:MenuCheckVersie
+        kaart = $kaartDeel; stil = $stilDeel; menuCheck = $script:MenuCheckVersie
     }
     try { [IO.File]::WriteAllText($infoPad, (([pscustomobject]$info) | ConvertTo-Json -Depth 3), (New-Object System.Text.UTF8Encoding($false))) } catch { Zeg ('  Score bewaren lukte niet: ' + $_.Exception.Message) }
 
