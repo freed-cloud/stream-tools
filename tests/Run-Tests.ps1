@@ -3176,7 +3176,12 @@ Check ($ct3.Bron -eq 'soort' -and $ct3.Titel -notmatch '\*|zooi|tank|uh ja') "ge
 function Ct-Bron($w) { return (Kliplab-ClipTitel -Woorden $w -Kern @() -Game 'Arma Reforger' -Soort 'algemeen' -Naam 'half' -Gebruikt @{}).Bron }
 foreach ($z in 'Het is een ultra hardcore server en', 'Die tank rijdt achter de...', 'We rennen snel weg omdat', 'Hij schiet gewoon door het') { Check ((Ct-Bron @(Ct-Woorden $z 0)) -eq 'soort') "halve zin is geen titel: $z" }
 foreach ($z in 'Die hond gaat helemaal tegen je', 'Beetje net zoals...', 'Close the - raise the gate!', 'We hebben een lekker knock -out.', 'Echt, ik neuk jou niet!') { Check ((Ct-Bron @(Ct-Woorden $z 0)) -eq 'soort') "niet af, dus geen titel: $z" }
-foreach ($z in 'Het is een ultra hardcore server.', 'Gaan we schieten of?', 'Ik ben alweer dood man.', 'Kijk uit achter je!', 'Wat een mooie knock-out!', 'Dan moet je erachter door.') { Check ((Ct-Bron @(Ct-Woorden $z 0)) -eq 'citaat') "hele zin mag wel: $z" }
+foreach ($z in 'Gaan we schieten of?', 'Ik ben alweer dood man.', 'Kijk uit achter je!', 'Wat een mooie knock-out!', 'Dat was echt het ergste van ooit.') { Check ((Ct-Bron @(Ct-Woorden $z 0)) -eq 'citaat') "hele zin mag wel: $z" }
+# Een vlakke zin zegt een kijker niets (echte titels van 24 tot en met 29 december). Dan een titel die bij het moment past.
+foreach ($z in 'Naar links draaien.', "There's another one.", 'Already have two.', 'Echt, echt lekker.', 'Gewoon letterlijk in de auto.', 'Hebt maar mijn broek op.', 'Niet zoveel als Flimpton ziet.', 'Ja, dat is wat ik wist.', 'Dan moet je erachter door.') { Check ((Ct-Bron @(Ct-Woorden $z 0)) -eq 'soort') "vlakke zin is geen titel: $z" }
+# Vraagwoorden en "echt" niet in hoofdletters; een woord waar het om gaat wel.
+function Ct-Op([string]$zin, $kern = @()) { return [string]@(ClipTitel-Citaten @(Ct-Woorden $zin 0) $kern | ForEach-Object { $_ })[0].Tekst }
+Check ((Ct-Op 'Hoe ben jij doodgemaakt dan?') -ceq 'Hoe ben jij DOODGEMAAKT dan?' -and (Ct-Op 'Wat doen hun daar?') -ceq 'Wat doen hun daar?' -and (Ct-Op 'Wat een lag daar!' @('wat')) -ceq 'Wat een lag daar!' -and (Ct-Op 'Nee, dat is juist de grap.') -ceq 'NEE, dat is juist de grap.') "hoofdletters op het goede woord ($(Ct-Op 'Hoe ben jij doodgemaakt dan?'))"
 # Een naam die niet in de namenlijst staat is vaak verkeerd verstaan (27 december: Tarek).
 Check ((Ct-Bron @(Ct-Woorden 'Ja, wat denk je dat die denkt, Tarek?' 0)) -eq 'soort') 'onbekende naam: geen titel'
 Check ((Ct-Bron @(Ct-Woorden 'Wat Help!' 0)) -eq 'citaat') 'uitroep met een hoofdletter is geen onbekende naam'
@@ -3197,6 +3202,14 @@ $ctG = @{}
 $ctAlle = @(1..25 | ForEach-Object { (Kliplab-ClipTitel -Woorden @() -Kern @() -Game 'Arma Reforger' -Soort 'praten met anderen' -Naam ('Kliplab 2026-12-16 23-31-19 moment {0:D2}' -f $_) -Gebruikt $ctG).Titel })
 Check (@($ctAlle | Select-Object -Unique).Count -eq 25) "25 clips, 25 verschillende titels ($(@($ctAlle | Select-Object -Unique).Count))"
 Check (-not @($ctAlle | Where-Object { $_ -match 'Weer een moment uit de stream|\{game\}' }).Count) 'nooit de oude vaste titel of een lege {game}'
+# Alles al gebruikt: de titel die het langst geleden is, zonder "(deel 4)" erachter (29 december: "Dit had niemand verwacht (deel 4)").
+foreach ($ctSoort in 'dood met reactie', 'lachen of gillen', 'praten met anderen', 'druk gesprek met elkaar', 'algemeen', 'rustig') {
+    $ctG = @{}
+    $ctL = @(1..70 | ForEach-Object { (Kliplab-ClipTitel -Woorden @() -Kern @() -Game 'Arma Reforger' -Soort $ctSoort -Naam "lang $_" -Gebruikt $ctG).Titel })
+    $ctPot = @($ctL | Select-Object -Unique).Count; $ctVorig = @{}; $ctKort = 999
+    for ($i = 0; $i -lt $ctL.Count; $i++) { if ($ctVorig.ContainsKey($ctL[$i])) { $ctKort = [Math]::Min($ctKort, $i - $ctVorig[$ctL[$i]]) }; $ctVorig[$ctL[$i]] = $i }
+    Check ($ctPot -ge 13 -and $ctKort -eq $ctPot -and -not @($ctL | Where-Object { $_ -match '\(deel' }).Count) "$($ctSoort): $ctPot titels, een titel komt pas terug als de andere geweest zijn (na $ctKort clips), geen (deel 2)"
+}
 # Zelfde clip = zelfde titel (ook bij opnieuw maken); losse clips beginnen op een andere plek in de lijst.
 $ctA = (Kliplab-ClipTitel -Woorden @() -Kern @() -Game '' -Soort 'lachen of gillen' -Naam 'clip A' -Gebruikt @{}).Titel
 Check ($ctA -eq (Kliplab-ClipTitel -Woorden @() -Kern @() -Game '' -Soort 'lachen of gillen' -Naam 'clip A' -Gebruikt @{}).Titel) "vaste titel per clip ($ctA)"
@@ -3208,8 +3221,8 @@ $ctTeVeel = '(?i)lach|gil|grappig|paniek|chaos|volume|helemaal los|niet missen|t
 Check ((ClipTitel-Soort 'lachen of gillen' 'rustig') -eq 'rustig' -and (ClipTitel-Soort 'lachen of gillen' 'direct') -eq 'lachen of gillen' -and (ClipTitel-Soort 'lachen of gillen' '') -eq 'lachen of gillen' -and (ClipTitel-Soort 'praten met anderen' 'rustig') -eq 'praten met anderen') 'titelsoort: rustig alleen als er geen lach of gil gehoord is'
 foreach ($ctGame in 'Arma Reforger', '') {
     $ctG = @{}
-    $ctR = @(1..30 | ForEach-Object { (Kliplab-ClipTitel -Woorden @() -Kern @() -Game $ctGame -Soort (ClipTitel-Soort 'lachen of gillen' 'rustig') -Naam "rustig $_" -Gebruikt $ctG).Titel })
-    Check (-not @($ctR | Where-Object { $_ -match $ctTeVeel -or $_ -match '\{game\}' }).Count -and @($ctR | Select-Object -Unique).Count -eq 30) "rustige clip: 30 titels, geen enkele belooft een lachbui (game: '$ctGame', bijv. $($ctR[0]))"
+    $ctR = @(1..40 | ForEach-Object { (Kliplab-ClipTitel -Woorden @() -Kern @() -Game $ctGame -Soort (ClipTitel-Soort 'lachen of gillen' 'rustig') -Naam "rustig $_" -Gebruikt $ctG).Titel })
+    Check (-not @($ctR | Where-Object { $_ -match $ctTeVeel -or $_ -match '\{game\}' }).Count -and @($ctR | Select-Object -Unique).Count -ge 13) "rustige clip: 40 titels, geen enkele belooft een lachbui (game: '$ctGame', bijv. $($ctR[0]))"
 }
 # De wachtrij: clips met de oude vaste titel krijgen elk een eigen titel; hashtags en de rest blijven staan.
 $ctMap = Join-Path ([IO.Path]::GetTempPath()) 'kliplab-titel-test'
@@ -3224,6 +3237,11 @@ foreach ($i in 1..8) {
 [IO.File]::WriteAllText((Join-Path (Join-Path $ctMap 'Gepost') 'Kliplab 2026-12-01 20-00-00 moment 01 - tekst.txt'), ($ctOud + "`r`n`r`n#gta6`r`n"))
 # Een titel die al gepost is, en een oude versie (die telt niet mee).
 [IO.File]::WriteAllText((Join-Path (Join-Path $ctMap 'Gepost') 'Kliplab 2026-12-01 20-00-00 moment 02 - tekst.txt'), ("Dit liep NIET goed af`r`n`r`n#arma`r`n"))
+# Een titel met "(deel 4)" van Kliplab telt als dezelfde titel, met de datum van het bestand.
+$ctDeel = Join-Path (Join-Path $ctMap 'Gepost') 'Kliplab 2026-12-01 20-00-00 moment 03 - tekst.txt'
+[IO.File]::WriteAllText($ctDeel, ("Welke fout zie jij? (deel 4) " + [char]::ConvertFromUtf32(0x1F480) + "`r`n`r`n#arma`r`n")); [IO.File]::SetLastWriteTimeUtc($ctDeel, [datetime]::new(2026, 12, 1, 20, 0, 0, [DateTimeKind]::Utc))
+$ctGt = Kliplab-GebruikteTitels $ctMap
+Check ($ctGt[(ClipTitel-Sleutel 'Welke fout zie jij?')] -eq [datetime]::new(2026, 12, 1, 20, 0, 0).Ticks) 'titel met (deel 4) telt als dezelfde titel, met de datum erbij'
 $ctN = Kliplab-VervangOudeTitels $ctMap
 $ctTeksten = @(Get-ChildItem -LiteralPath $ctMap -Filter '* - tekst.txt' -File | ForEach-Object { [IO.File]::ReadAllText($_.FullName) })
 $ctEerste = @($ctTeksten | ForEach-Object { ($_ -split "`r?`n")[0] })

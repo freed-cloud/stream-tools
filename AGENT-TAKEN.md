@@ -59,6 +59,10 @@ Nagekeken op de pc (21 december, alleen gelezen): 237 staande clips in `Clips vo
 - [x] Klaarstaande clips met een halve titel (24 december, op de pc nagekeken): 41 van de 279 klaarstaande clips hebben een citaat als titel, 10 daarvan zijn niet af. Die krijgen een keer een passende titel. Goedgekeurde en geposte clips en zelf getypte titels blijven staan.
 - [x] Een citaat zonder punt, uitroepteken of vraagteken wordt geen titel meer: op de echte clips waren alle 7 zulke titels half of onzin.
 - [x] Whisper knipt woorden soms in stukken en Kliplab zette daar een spatie tussen ("knock -out" in titel en ondertitels). Nu weer een woord.
+- [x] Vlakke titels: 54 van de 70 clips van 24 tot en met 29 december hebben een losse zin uit het gesprek als titel. Van de 53 die zijn bekeken zeggen er 30 niets ("Naar links draaien.", "Already have two."). Nu alleen nog een uitroep, een vraag of een zin met een sterk woord. Anders een titel die bij het moment past. Vraagwoorden en "echt" staan niet meer in hoofdletters ("Dat is WAT ik wist").
+- [x] "(deel 4)" achter een titel die al gebruikt was: er is geen deel 1. Nu komt de titel terug die het langst geleden is.
+- [ ] Klaarstaande clips houden hun vlakke titel. Freddy: die ook een keer vervangen, of zo laten?
+- [ ] Nakijken na een paar weken: doen titels bij het moment het beter dan citaten? Kliplab houdt nog niet bij welke van de twee een clip kreeg.
 - [ ] Slecht verstane titels van klaarstaande clips ("Dus voor hoppetjes.") zijn achteraf niet te herkennen: de zekerheid staat niet in `info.json`. Alleen op te lossen door de clip opnieuw te maken.
 - [x] De telefoon toonde bij een clip die al gestuurd is de oude titel, want Kliplab stuurde alleen bij een nieuwe video opnieuw. Nu gaan titel, tekst, game en score apart mee als ze veranderen (`POST /telefoon/info`), zonder de video opnieuw te sturen en zonder je keuze te wissen. Mist de server een clip, dan stuurt Kliplab hem opnieuw.
 - [x] Keuren uit en weer aan: goedgekeurde en afgekeurde clips stonden daarna op de telefoon weer bij Keuren (op de pc bleef de keuze goed). De server telt opnieuw vanaf 0 en weigerde het oude volgnummer van de pc.
