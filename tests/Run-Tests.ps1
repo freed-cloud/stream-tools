@@ -3282,6 +3282,9 @@ $script:tbKlaar = @('v1', 'pub5'); $script:tbMp4 = ''; $r = Send-TikTokInboxStil
 Check ($r.Ok -and -not $script:tbMp4 -and $script:Done[$tbK[4]].tiktok -and $b5.Clip.TikTok) 'staat al op TikTok: niet dubbel versturen, wel afvinken'
 Set-Item Function:Get-TikTokStatus $tbStatusEcht
 foreach ($k in 1..4) { $script:Done.Remove('vol' + $k) }; Save-Status
+# De testclip van hierboven staat nu "op TikTok". Terugzetten: de test van de telefoonapp hieronder kiest hem opnieuw.
+$s = Get-State $tbK[4]; $s.tiktok = $false; Set-Prop $s 'ttId' ''; Set-Prop $s 'ttTijd' ''; Save-Status
+Check ((Tb) -contains $tbK[4]) 'testclip teruggezet voor de telefoontest'
 # Afgemaakt in de TikTok-app: vanzelf afgevinkt en naar Gepost.
 function Get-TikTokStatus([string]$id) { return [pscustomobject]@{ status = $script:tbSt; fail_reason = '' } }
 $script:tbSt = 'SEND_TO_USER_INBOX'
