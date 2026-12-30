@@ -678,3 +678,14 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 - Agents: opdracht van de Event-agent en IT-scout gezien, niets aangepast. De eerdere voorstellen wachten nog op Freddy.
 - Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel). Niet getest met een echte Twitch-chat.
 - Volgende beurt: een agent, daarna Kliplab, daarna ict-portfolio of privacytool (28 december).
+
+## 2026-12-30 (run 17:09)
+
+- Project: ict-portfolio, zelfde branch en pull request (1 in die repo).
+  - Gevonden: de pagina over Kliplab ging nog over 1.28.0, en zei dat TikTok "met een klik" gaat. De laatste stap doe je zelf in de TikTok-app. De open vraag over de TikTok-keuring staat beantwoord in `Kliplab/TIKTOK-AANVRAAG.md`.
+  - Veranderd: Kliplab 1.35.2, stand van de TikTok-keuring, 192 tests bij de Factcheckbot, en de tijdlijn.
+- Kliplab: geen code veranderd. Nagekeken: #106 bevat #105 helemaal, gaat samen met main, en alle tests zijn groen.
+- Privacytool: niets veranderd. Alle 38 tests geslaagd, pull request 1 gaat samen met main.
+- Agents: een agent was aan de beurt. Opdrachten bekeken, niets aangepast: de vorige voorstellen wachten nog op Freddy.
+- Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel). Niet nodig voor deze run.
+- Volgende beurt: Kliplab, daarna een agent, daarna privacytool (28 december).
