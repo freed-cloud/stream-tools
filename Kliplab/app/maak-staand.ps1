@@ -2171,7 +2171,11 @@ foreach ($clip in @($nieuw | Sort-Object TikTok, @{ Expression = { Poging-Aantal
     $wl = Wens-Lengte $basisMaxSeconden $(if ($oudInfo -and $oudInfo.duur) { [double]$oudInfo.duur } else { 0 })
     $maxSeconden = $wl.Max; $minSeconden = $wl.Min
     # Een nieuwe hooktekst nodig? Bij alleen een opmerking (wens) blijft de hook, tenzij je juist die anders wilde.
-    $nieuweHook = ($telKeuze -eq 'hook' -or $telKeuze -eq 'opnieuw' -or $script:clipWensen.ContainsKey('hookanders'))
+    $hookGevraagd = ($telKeuze -eq 'hook' -or $telKeuze -eq 'opnieuw' -or $script:clipWensen.ContainsKey('hookanders'))
+    # Staat er een chatbericht in en wil je dat niet meer (getypt, of het vinkje staat nu uit), dan komt er een gewone hooktekst.
+    $nieuweHook = $hookGevraagd -or ((Chat-InClip $oudInfo) -and (-not $chatHookAan -or $script:clipWensen.ContainsKey('chat')))
+    $chatInfo = $oudInfo          # ook bij opnieuw maken vanaf de pc (dan is er geen keuze): eerder weggehaald blijft weg
+    if ($clip.Opnieuw -and -not $clip.TikTok -and -not $chatInfo) { try { $chatInfo = Get-Content -LiteralPath (Join-Path $socials ($n + ' - info.json')) -Raw -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json } catch { } }
     $rustig = ($telKeuze -eq 'rustig') -or ('hook', 'wens' -contains $telKeuze -and $oudInfo -and [bool]$oudInfo.rustig) -or ($script:clipWensen.ContainsKey('effecten') -and [int]$script:clipWensen['effecten'] -lt 0)
     if (-not $telKeuze) {
         # Kiest de streamer op de telefoon vaak Effecten minder, dan maakt Kliplab nieuwe clips voortaan rustiger.
@@ -2295,7 +2299,7 @@ foreach ($clip in @($nieuw | Sort-Object TikTok, @{ Expression = { Poging-Aantal
 
     $titelInfo = Zoek-Titel $clip
     $oordeel = $null
-    if ($nieuweHook) { $hookAan = $true }
+    if ($hookGevraagd) { $hookAan = $true }
     $hookSoort = ''; if ($hookAan) { $hookSoort = Kies-HookSoort $n }
     $oudeHook = $(if ($oudInfo) { [string]$oudInfo.hook } else { '' })
     if ($nieuweHook) { $hookSoort = Volgende-HookSoort $(if ($oudInfo) { [string]$oudInfo.hooksoort } else { '' }) $telRonde }
@@ -2557,7 +2561,7 @@ foreach ($clip in @($nieuw | Sort-Object TikTok, @{ Expression = { Poging-Aantal
     # Chat-hook: reageer je in deze clip op een bericht uit je Twitch-chat, dan komt dat bericht in beeld in plaats van
     # een bedachte hooktekst (chat.ps1). Vraag je bij het keuren om een andere hook, dan komt de gewone hooktekst terug.
     $chat = $null
-    if ($chatHookAan -and $hookAan -and -not $nieuweHook) {
+    if ($chatHookAan -and $hookAan -and -not $nieuweHook -and (Chat-MagErin $chatInfo $telKeuze)) {
         try {
             $cm = Twitch-MomentTijd $clip $mi $plan $piekOrig ([double]$a.Duur)
             if ($cm) {
@@ -2672,7 +2676,7 @@ foreach ($clip in @($nieuw | Sort-Object TikTok, @{ Expression = { Poging-Aantal
         nakijken = @($(if ($vi -and $vi.nakijken) { $vi.nakijken })); nakijkCheck = $(if ($vi -and $vi.PSObject.Properties.Name -contains 'nakijken') { $script:NakijkVersie } else { 0 })
         keuze = $(if ($vi) { [string]$vi.keuze } else { '' }); gemaakt = (Get-Date).ToString('yyyy-MM-dd HH:mm', $inv); kliplab = (Get-KliplabVersie)
         twitch = $twitch
-        chat = $(if ($chat -and $assNaam) { [ordered]@{ naam = [string]$chat.Naam; kleur = [string]$chat.Kleur; tekst = [string]$chat.Tekst } } else { $null })
+        chat = $(if ($chat -and $assNaam) { [ordered]@{ naam = [string]$chat.Naam; kleur = [string]$chat.Kleur; tekst = [string]$chat.Tekst } } else { $null }); chatWeg = (Chat-Weggehaald $chatInfo $nieuweHook)
         # Welk stuk zit erin, en wat deed Kliplab met je opmerking (telefoon.ps1 laat dat bij de clip zien)?
         stuk = $(if ($clip.Soort -ne 'AI-clip' -or ($mi -and [double]$mi.Start -ge 0)) { $nul = $(if ($clip.Soort -eq 'AI-clip') { [double]$mi.Start } else { 0.0 }); [ordered]@{ van = [Math]::Round($nul + $plan.Start, 2); tot = [Math]::Round($nul + $plan.Eind, 2); opname = ($clip.Soort -eq 'AI-clip'); vast = [bool]$rek; piek = $(if ($null -ne $piekOrig) { [Math]::Round($nul + $piekOrig, 2) } else { $null }); kracht = $(if ($vi -and $null -ne $vi.piekkracht) { [double]$vi.piekkracht } else { $null }) } })
         gedaan = $(if ($telKeuze -and $script:clipWensen.ContainsKey('denkna') -and $vi -and $vi.PSObject.Properties['denk']) { Denk-Tekst $vi.denk.redenen $(if ($oudInfo -and $oudInfo.duur) { [double]$oudInfo.duur } else { 0 }) $nieuweDuur } elseif ($telKeuze) { $gw = @($script:clipWensen.Keys | Where-Object { $_ -ne 'denkna' -and [Math]::Abs([int]$script:clipWensen[$_]) -ge 2 } | ForEach-Object { $_ + ':' + [Math]::Sign([int]$script:clipWensen[$_]) }); if ($gw.Count) { Wens-Gedaan $gw $(if ($oudInfo -and $oudInfo.duur) { [double]$oudInfo.duur } else { 0 }) $nieuweDuur (Rek-Reden $rek $nieuweDuur $vi) } else { '' } } else { '' })

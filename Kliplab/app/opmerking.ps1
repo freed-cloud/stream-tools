@@ -22,6 +22,7 @@ $script:WensNamen = [ordered]@{
     'hookanders:1' = 'deze hooktekst niet meer'
     'ondertitels:-1' = 'geen ondertitels';         'stijlanders:1' = 'een andere stijl'
     'webcam:-1'   = 'vaker het hele spelbeeld';    'webcam:1'   = 'webcam vaker groot'
+    'chat:-1'     = 'geen chatbericht in beeld'
     'denkna:1'    = 'zelf bedenken wat er beter kan'
 }
 $script:OpmerkingMax = 200      # zoveel tekens (ook in de telefoonapp en op de server)
@@ -145,8 +146,11 @@ function Lees-Tijden([string]$tekst) {
         # "De clip van 30 seconden was eigenlijk 50 seconden": het laatste telt. Te lang of te kort: geen wens voor die lengte.
         if ($na -match '^ (?:\w+ )?(?:te|veel te) lang' -or $z -match '\bte lang\b') { $uit.TeLang = $true; continue }
         if ($na -match '^ (?:\w+ )?te (?:kort|weinig)') { $uit.TeKort = $true; continue }
+        # "Het moment begint pas na 8 seconden", "begin bij 12 seconden": wat ervoor zit mag weg. Niet bij "de zoom begint na 5
+        # seconden" of "begint na 10 seconden saai te worden".
+        if ($voor -match '\b(?:begin\w*|start\w*|gebeur\w* (?:\w+ )?pas) (?:pas |dan |maar )?(?:na|op|bij|vanaf|rond) $' -and $z -notmatch '\b(?:niet|mooie?|goede?|leuke?|zoom\w*|ondertitel\w*|tekst|hook\w*|effect\w*|geluid\w*|muziek|webcam|saai\w*|langdradig|vervel\w*|irritant|stop\w*|eind\w*)\b') { $uit.Voor = -$n; continue }
         if ($n -lt 8) { continue }                              # zo kort is een clip nooit: dan bedoelde je iets anders
-        $wil = $voor -match '\b(?:mag|moet|kan|maak|maken|liever|naar|tot|wil|minstens|minimaal|max\w*|hooguit|hoogstens|doe|lengte|liefst|beter|was|duurde|eigenlijk|in|had|moest|knip|kort)\b' -or $na -match '^ (?:is )?(?:maken|zijn|genoeg|worden|lang|max\w*|duren|lijkt|zou|was|van maken)\b' -or $z -match '^\W*#\W*$'
+        $wil = $voor -match '\b(?:mag|moet|kan|maak|maken|liever|naar|tot|wil|minstens|minimaal|max\w*|hooguit|hoogstens|doe|lengte|liefst|beter|was|duurde|eigenlijk|in|had|moest|knip|kort)\b' -or $voor -match '\bniet langer dan $' -or $na -match '^ (?:is )?(?:maken|zijn|genoeg|worden|lang|max\w*|duren|lijkt|zou|was|van maken)\b' -or $z -match '^\W*#\W*$'
         if ($z -match '\b(?:maar|slechts|pas|al|nu|maximaal \w+ is)\W+(?:\w+ )?#' -and $voor -notmatch '\b(?:mag|moet|maak|kan|hoeft|liever|doe)\b') { $uit.TeKort = ($voor -notmatch '\bal\W*$'); $uit.TeLang = -not $uit.TeKort; continue }
         if ($wil) { $uit.Duur = $n; $uit.Max = [bool]($z -match '\b(?:max\w*|hooguit|hoogstens|genoeg|niet langer dan|hoeft)\b'); $uit.TeKort = $false; $uit.TeLang = $false }
     }
@@ -195,11 +199,14 @@ $script:WensZinnen = @(
     @('zoom:1', '\b(?:ga|kom|mag|moet)\b.*\b(?:dichter op|dichterbij)\b|\binzoom\w*\b.*\b(?:op|als|bij|wanneer)\b(?!.*\b(?:niet|geen|irritant|vervelend|te|steeds|elke|hoeft|minder|storend|lelijk|stom)\b)|^zoom (?:\w+ )?(?:in|op)\b'),
     @('slowmo:-1', '\b(?:slow ?-?mo\w*|vertrag\w*|vertraagd\w*)\b.*\b(?:eruit|weg|uit|weghalen|niet|achterwege|onnodig|overbodig)\b'),
     @('webcam:1', '\b(?:onze gezicht\w*|gezicht\w*|webcam|wij|ons)\b.*,? ?\b(?:maak|maken) (?:die|ons|hem|ze|m) (?:\w+ )?groter\b'),
+    # Het bericht uit de chat dat bovenin staat (chat.ps1). Niet "je ziet de chat niet": dan wil je hem juist wel.
+    @('chat:-1', '\b(?:geen|zonder|weg met) (?:\w+ )?(?:chat\w*|bericht\w*)\b(?!.*\b(?:zien|lezen|gezien|gelezen)\b)|\b(?:chat(?!t)\w*|bericht\w*)\b.*\b(?:eruit|eraf|weghalen|verwijder\w*|weglaten|hoeft niet|past niet|klopt niet|hoort (?:\w+ )?niet|slaat nergens|(?<!\b(?:val|is|viel|was)\w* )weg)\b|\b(?:haal|gooi|verwijder|laat)\b.*\b(?:chat(?!t)\w*|bericht\w*)\b.*\b(?:weg|eruit|eraf|uit)\b|\b(?:verkeerde?|foute?|raar|raare|rare|stom|stomme) (?:chat(?!t)\w*|bericht\w*)\b'),
+    @('chat:-1', '\b(?:naam|namen)\b.*\b(?:kijkers?|volgers?|chatters?)\b.*\b(?:weg|weghalen|eruit|eraf|verwijder\w*|niet in beeld)\b|\b(?:haal|gooi|verwijder)\b.*\b(?:naam|namen) van\b.*\b(?:kijkers?|volgers?|chatters?)\b'),
     # Tekst.
     @('ondertitels:-1', '\b(?:zonder|geen) (?:\w+ )?ondertitel\w*\b(?! (?:in|bij|te zien|meer|nodig hebben))|\bondertitel\w* (?:\w+ )?(?:mag|mogen|kan|kunnen|moet|moeten|hoeft|hoeven)(?: \w+)? (?:uit|weg|eraf|eruit|niet)\b(?! (?:zo|te|groot|groter|klein|kleiner))|\bondertitel\w* (?:uitzetten|weghalen|verwijderen|weglaten)\b|\b(?:haal|zet)\b.*\bondertitel\w*\b.*\b(?:weg|uit|eraf|eruit)\b|^ondertitel\w* (?:weg|uit|eraf|eruit)$'),
     @('tekst:1', '\b(?:kan|kun|kon)\b.*\b(?:tekst|ondertitel\w*|letters)\b.*\bniet (?:goed )?lezen\b|\b(?:tekst|ondertitel\w*|letters)\b.*\b(?:dikker|duidelijker)\b'),
     @('hookanders:1', '\b(?:tekst|zin|zinnetje|woorden)\b.*\b(?:boven\w*|begin|erboven)\b.*\b(?:niet|nergens|raar|stom|slecht|saai|anders|andere|beter)\b|\b(?:andere|ander|betere?|nieuwe?|leukere?) (?:\w+ )?(?:openingszin|zin|zinnetje|tekst (?:boven\w*|erboven|(?:in|aan|op) het begin)|openingstekst|hook\w*)\b'),
-    @('hookanders:1', '\b(?:verander|vervang|wijzig|pas)\b.*\bhook\w*\b|\bhook\w*\b.*\b(?:past|klopt|werkt|pakt|trekt)\b.*\bniet\b'),
+    @('hookanders:1', '\bweg met\b.*\bhook\w*\b|\b(?:verander|vervang|wijzig|pas)\b.*\bhook\w*\b|\bhook\w*\b.*\b(?:past|klopt|werkt|pakt|trekt)\b.*\bniet\b'),
     @('stijlanders:1', '\b(?:iets anders|heel anders|totaal anders|anders maken|opnieuw maar anders|andere aanpak|gooi het over)\b|\b(?:andere?|nieuwe?|verander\w*) (?:\w+ )?(?:stijl|look|vormgeving|montage|bewerking|versie|sfeer)\b|\b(?:stijl|look|vormgeving|sfeer)\b.*\b(?:anders|niet|andere)\b')
 )
 # Zo is het goed ("mooi einde", "niet korter maken", "ik vind de webcam mooi groot zo"): dan is er geen wens.
@@ -265,6 +272,7 @@ function Lijkt-Op([string]$tekst) {
 $script:LijktGrens = 0.45
 # Dit herkent Kliplab wel, maar kan hij (nog) niet zelf. Dan hoor je waarom, en wat wel kan.
 $script:WensKanNiet = @(
+    @('\bniet (?:\w+ )?(?:posten|plaatsen|uploaden|online)\b|\bprive\b', 'Wil je deze clip niet online, kies dan Afkeuren. Dan post Kliplab hem niet vanzelf.'),
     @('\bmuziek\w*|\bliedje|\bnummer eronder', 'Muziek eronder zetten kan Kliplab niet zelf. Dat doe je bij het posten in TikTok of Instagram.'),
     @('\b(?:hoor\w*|horen|verstaan|verstaanbaar|praat\w*|stem\w*|microfoon|gesprek)\b.*\b(?:niet|slecht|zacht|zachtjes|amper|nauwelijks|moeilijk)\b|\bte (?:zacht|stil)\b|\b(?:spel|game)\w* ?geluid\w*|\bgeluid (?:\w+ )?te hard\b', 'Stemmen en spelgeluid zitten samen in de opname, dus Kliplab kan ze niet los harder of zachter zetten. Dat regel je in OBS voor de volgende stream.'),
     @('\b(?:naam|namen|woord\w*|ondertitel\w*|tekst)\b.*\b(?:verkeerd\w*|fout\w*|klop\w* niet|niet klop\w*|spel\w*fout\w*|anders geschreven)\b|\bspelfout\w*|\btypefout\w*', 'Een naam of woord dat fout in de ondertitels staat, zet je goed bij Instellingen, in het vak Namen in ondertitels. Daarna schrijft Kliplab het goed.'),
@@ -444,8 +452,14 @@ function Opmerking-Uitleg([string]$tekst, $wensen, [string]$keuze) {
         if ($opnieuw) { return 'Je zegt niet wat er anders moet, dus Kliplab denkt er zelf over na en komt met een andere versie.' }
         return 'Je opmerking is bewaard. Wil je een betere versie van deze clip, kies dan Opnieuw maken: dan denkt Kliplab zelf na over wat er beter kan.'
     }
+    if (@($wensen) -contains 'chat:-1') {
+        $h = ' Nooit een chatbericht in beeld? Zet dan het vinkje uit bij Viraal > Clip-recept.'
+        if ($opnieuw) { return ('Begrepen: ' + $w + '. Dat van het chatbericht geldt alleen voor deze clip.' + $h) }
+        return ('Kies Opnieuw maken, dan gaat het chatbericht uit deze clip.' + $h)
+    }
     if (-not $w) {
         $kan = Opmerking-KanNiet $tekst
+        if ($kan -like 'Wil je deze clip niet online*' -and $keuze -eq 'afkeuren') { return 'Afgekeurd: Kliplab post deze clip niet vanzelf.' }
         if ($kan) { return $kan }
         return ('Dit begreep Kliplab niet. Je opmerking is wel bewaard' + $(if ($opnieuw) { ', en Kliplab bedenkt nu zelf een andere versie' } else { '' }) + '. Zeg het eens anders, bijvoorbeeld: ' + $script:OpmerkingVoorbeeld + '.')
     }
@@ -474,7 +488,7 @@ function Leer-Wensen($keuzes) {
         foreach ($w in @($k.Wensen | Where-Object { $_ -and $script:WensNamen.Contains([string]$_) })) {
             $d = ([string]$w) -split ':'
             if ($d[0] -eq 'hookanders') { if ([string]$k.Hook) { $hooks[[string]$k.Hook] = $true }; continue }
-            if ($d[0] -in 'stijlanders', 'denkna') { continue }                  # gaat alleen over die ene clip
+            if ($d[0] -in 'stijlanders', 'denkna', 'chat') { continue }                  # gaat alleen over die ene clip
             $per[$d[0] + '|' + [string]$k.Naam] = @{ As = $d[0]; R = [int]$d[1]; Duur = [double]$(if ($k.Duur) { $k.Duur } else { 0 }) }
         }
     }
@@ -502,7 +516,7 @@ function Briefje-Wensen($keuzes, [string]$naam, $nu) {
     $w = [ordered]@{}
     foreach ($k in @($keuzes)) {
         if (-not $k -or [string]$k.Naam -ne $naam -or -not ($k.PSObject.Properties.Name -contains 'Wensen')) { continue }
-        foreach ($x in @($k.Wensen | Where-Object { $_ })) { $d = ([string]$x) -split ':'; if ($d[0] -notin 'hookanders', 'stijlanders', 'denkna') { $w[$d[0]] = [int]$d[1] } }
+        foreach ($x in @($k.Wensen | Where-Object { $_ })) { $d = ([string]$x) -split ':'; if ($d[0] -notin 'hookanders', 'stijlanders', 'denkna', 'chat') { $w[$d[0]] = [int]$d[1] } }
     }
     foreach ($x in @($nu | Where-Object { $_ })) { $d = ([string]$x) -split ':'; $w[$d[0]] = 2 * [int]$d[1] }
     return (@($w.Keys | ForEach-Object { $_ + ':' + $w[$_] }) -join ',')

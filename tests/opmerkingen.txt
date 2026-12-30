@@ -11,6 +11,23 @@ waarom stopt hij hier al|einde:1
 mag wel 45 seconden zijn|lengte:1
 maak hem een minuut|lengte:1
 maak deze 20 seconden|lengte:-1
+niet langer dan 30 seconden|lengte:-1
+het moment begint pas na 8 seconden|begin:-1
+begin bij 12 seconden|begin:-1
+de zoom begint pas na 5 seconden|
+weg met die hooktekst|hookanders:1
+chatbericht weg|chat:-1
+dat chatbericht hoort er niet bij|chat:-1
+geen chat in beeld|chat:-1
+haal dat bericht van die kijker weg|chat:-1
+de naam van die kijker moet weg|chat:-1
+er staat een verkeerd chatbericht in|chat:-1
+weg met dat chatbericht en ondertitels groter|chat:-1 tekst:1
+je ziet de chat niet|
+de chat is niet te lezen|
+geen chat te zien|
+de chat reageert zo leuk|
+deze niet posten|
 het filmpje mag nog 10 seconden langer doorgaan|lengte:1
 haal de eerste 4 seconden eraf|begin:-1
 laatste 3 seconden kunnen weg|einde:-1

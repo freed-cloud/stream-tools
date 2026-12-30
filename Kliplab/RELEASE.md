@@ -16,7 +16,7 @@
 - *Alleen als het klopt:* Kliplab kiest een bericht dat vlak voor of tijdens de clip kwam en waar je het ook echt over hebt. Is er geen bericht dat past, dan krijgt de clip de gewone hooktekst.
 - *Wat niet in beeld komt:* bots, opdrachten zoals !discord, links, grove berichten, alles van je privélijst en je eigen berichten.
 - *Meelezen:* Kliplab leest de chat alleen mee als je live bent, zonder in te loggen. De berichten blijven op je pc en gaan na 30 dagen weg. Uitzetten kan bij *Viraal > Clip-recept* met het vinkje *Chatbericht in beeld*; het meelezen stopt dan binnen een paar minuten.
-- Vraag je bij het keuren om een andere hook, dan komt de gewone hooktekst terug. Werkt zonder Claude.
+- *Eruit halen:* typ bij het keuren "chatbericht weg", of vraag om een andere hook. Dan komt de gewone hooktekst terug, en het bericht komt bij een volgende aanpassing van die clip niet meer terug. Werkt zonder Claude.
 
 **Ook nieuw in 1.38.0: gebeurt er niets in het spel, dan komen jullie groot in beeld**
 - *Staan jullie stil te praten in het spel?* Dan maakt Kliplab de clip met de webcam groot en het spel klein eronder. Vraag je bij het keuren om een andere opmaak, dan gaat dat voor. Geldt voor nieuwe clips.

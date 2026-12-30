@@ -202,3 +202,17 @@ function Chat-Regels([string]$naam, [string]$tekst, [int]$maxTekens = $ChatRegel
     }
     return @($regels)
 }
+
+# ---------- een clip opnieuw maken: blijft het chatbericht weg?
+# Haalde je het bericht eruit (andere hook, of "chatbericht weg"), dan mag het bij een volgende aanpassing niet terugkomen:
+# er staat een naam van een kijker in. $info = info.json van de vorige versie, $keuze = wat je bij het keuren koos ('' = geen).
+function Chat-InClip($info) { return [bool]($info -and $info.PSObject.Properties['chat'] -and $info.chat -and [string]$info.chat.tekst) }
+function Chat-Weggehaald($info, [bool]$nieuweHook) {
+    if (-not $info) { return $false }
+    return [bool](($info.PSObject.Properties['chatWeg'] -and $info.chatWeg) -or ($nieuweHook -and (Chat-InClip $info)))
+}
+# Bij een aanpassing ("iets korter") blijft de hook zoals hij was: stond er geen chatbericht in, dan komt het er ook niet bij.
+function Chat-MagErin($info, [string]$keuze) {
+    if (Chat-Weggehaald $info $false) { return $false }
+    return (-not $info -or -not $keuze -or (Chat-InClip $info))
+}

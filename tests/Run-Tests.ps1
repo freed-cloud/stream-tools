@@ -1753,6 +1753,47 @@ if (-not $ffmpegCmd -or -not $ffprobeCmd -or -not $pyNumpy) {
     Check ($info5 -and $info5.stijl -eq $info3.stijl -and $info5.hook -eq $info3.hook -and $info5.hooksoort -eq $info3.hooksoort -and $info5.opmaak -eq $info3.opmaak -and $info5.wensen -eq 'kortere clips, grotere ondertitels') "opnieuw met een opmerking: zelfde stijl ($($info5.stijl)), hook ($($info5.hook)) en opmaak ($($info5.opmaak))"
     Check ([double]$info5.duur -lt [double]$info3.duur -and $gr3 -gt 0 -and $gr5 -eq [int][Math]::Round($gr3 * 1.3)) "en wel korter ($($info3.duur) -> $($info5.duur) s) met grotere ondertitels ($gr3 -> $gr5)"
     Check ($uit5 -match 'Volgens je opmerkingen bij het keuren: kortere clips, grotere ondertitels') 'het logboek noemt wat je vroeg'
+    # Chatbericht eruit gehaald: het komt bij een volgende aanpassing niet terug, ook al staat het nog in het chatbestand.
+    $chWoorden = Join-Path $kroot 'woorden-chat.json'
+    '[{"w":"Kijk","s":17.0,"e":17.3},{"w":"die","s":17.4,"e":17.6},{"w":"vrachtwagen","s":17.7,"e":18.2},{"w":"valt","s":18.3,"e":18.6},{"w":"van","s":18.7,"e":18.9},{"w":"de","s":18.9,"e":19.0},{"w":"brug!","s":19.1,"e":19.6}]' | Set-Content -LiteralPath $chWoorden -Encoding UTF8
+    $env:KLIPLAB_TEST_WOORDEN = $chWoorden
+    & {
+        . (Join-Path $repo 'Kliplab/app/chat.ps1')
+        $chT = [datetime]::new(2026, 12, 1, 20, 0, 0, [DateTimeKind]::Local).ToUniversalTime()
+        # Moment 02 begint ergens in de opname: elke 10 seconden hetzelfde bericht, dan zit er altijd een goed.
+        for ($s = 0; $s -lt 900; $s += 10) { Chat-Schrijf (Chat-Map (Join-Path (Join-Path $kVideos 'Hele streams') 'Hulp')) ([pscustomobject]@{ Tijd = $chT.AddSeconds($s); Naam = 'Kim'; Kleur = '00FF00'; Tekst = 'rijd die vrachtwagen van de brug' }) }
+    }
+    $chInfoPad = Join-Path $kSoc ($b02 + ' - info.json')
+    $chMaak = { param([string[]]$regels)
+        Set-Content -LiteralPath (Join-Path $kOpn ($b02 + '.txt')) -Value $regels
+        $o = (Invoke-Native $shell @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $staand, '-Ffmpeg', $ff, '-Ffprobe', $fp, '-Python', $pyNumpy, '-Max', '1')).Out
+        $i = Load-Json $chInfoPad $null
+        $ass = [IO.File]::ReadAllText((Join-Path (Join-Path (Join-Path (Join-Path $kVideos 'Hele streams') 'Hulp') 'staand-bezig') 'onder.ass'))
+        return [pscustomobject]@{ Uit = $o; Info = $i; InBeeld = ($ass -match 'Dialogue: [^\r\n]*,Chat,[^\r\n]*Kim') }
+    }
+    $chZonder = & $chMaak @('telefoon', 'keuze=wens', 'ronde=2', 'wens=tekst:2')
+    Check ($chZonder.Info -and -not $chZonder.Info.chat -and -not $chZonder.InBeeld -and -not $chZonder.Info.chatWeg) 'alleen een aanpassing: een clip met een gewone hooktekst krijgt er geen chatbericht bij'
+    $chI = Load-Json $chInfoPad $null
+    Set-Prop $chI 'chat' ([pscustomobject]@{ naam = 'Kim'; kleur = '00FF00'; tekst = 'rijd die vrachtwagen van de brug' }); Set-Prop $chI 'hook' 'Kim: rijd die vrachtwagen van de brug'; Set-Prop $chI 'hooksoort' 'chat'
+    Save-Json $chInfoPad $chI
+    $chMet = & $chMaak @('telefoon', 'keuze=wens', 'ronde=3', 'wens=tekst:-2')
+    Check ($chMet.Info.chat -and $chMet.Info.chat.naam -eq 'Kim' -and $chMet.InBeeld) 'alleen een aanpassing: een clip met een chatbericht houdt het'
+    $chWeg = & $chMaak @('telefoon', 'keuze=wens', 'ronde=4', 'wens=chat:-2')
+    Check (-not $chWeg.Info.chat -and $chWeg.Info.chatWeg -and -not $chWeg.InBeeld -and [string]$chWeg.Info.hook -and [string]$chWeg.Info.hook -notmatch 'Kim' -and [string]$chWeg.Info.gedaan -match 'geen chatbericht in beeld') "chatbericht weg: gewone hooktekst ($($chWeg.Info.hook)), en Kliplab zegt wat er gedaan is"
+    $chNa = & $chMaak @('telefoon', 'keuze=wens', 'ronde=5', 'wens=lengte:-2')
+    Check (-not $chNa.Info.chat -and $chNa.Info.chatWeg -and -not $chNa.InBeeld -and $chNa.Info.hook -eq $chWeg.Info.hook) 'daarna iets anders aanpassen: het chatbericht blijft weg'
+    $chPc = & $chMaak @('test')
+    Check (-not $chPc.Info.chat -and $chPc.Info.chatWeg -and -not $chPc.InBeeld) 'daarna opnieuw maken vanaf de pc: het chatbericht blijft weg'
+    # Vinkje Chatbericht in beeld uitgezet: bij de volgende aanpassing gaat het bericht eruit, ook niet als gewone hooktekst.
+    $chCfgPad = Join-Path $kCfg 'instellingen.json'; $chCfgOud = [IO.File]::ReadAllText($chCfgPad)
+    $chC = $chCfgOud | ConvertFrom-Json; Set-Prop $chC 'ChatHook' $false; Save-Json $chCfgPad $chC
+    $chI = Load-Json $chInfoPad $null
+    Set-Prop $chI 'chatWeg' $false; Set-Prop $chI 'chat' ([pscustomobject]@{ naam = 'Kim'; kleur = ''; tekst = 'rijd die vrachtwagen van de brug' }); Set-Prop $chI 'hook' 'Kim: rijd die vrachtwagen van de brug'; Set-Prop $chI 'hooksoort' 'chat'
+    Save-Json $chInfoPad $chI
+    $chUit = & $chMaak @('telefoon', 'keuze=wens', 'ronde=6', 'wens=tekst:2')
+    [IO.File]::WriteAllText($chCfgPad, $chCfgOud, (New-Object System.Text.UTF8Encoding($false)))
+    Check (-not $chUit.Info.chat -and -not $chUit.InBeeld -and [string]$chUit.Info.hook -and [string]$chUit.Info.hook -notmatch 'Kim') "chatbericht uitgezet: bij de volgende aanpassing een gewone hooktekst ($($chUit.Info.hook))"
+    $env:KLIPLAB_TEST_WOORDEN = $woorden
     # Wordt de oude versie net gepost (bestand open)? Dan niet wisselen en het briefje laten staan.
     $s01 = Join-Path $kSoc ($b01 + ' - staand.mp4'); $voorTijd = (Get-Item -LiteralPath $s01).LastWriteTime
     Set-Content -LiteralPath (Join-Path $kOpn ($b01 + '.txt')) -Value 'test'
@@ -3948,10 +3989,16 @@ Check ($opRegels.Count -gt 250 -and $opFout.Count -eq 0) "$($opRegels.Count) hel
 $opTijd = [ordered]@{
     'maak er 45 seconden van' = 'duur:45'; 'mag wel 45 sec zijn' = 'duur:45'; 'een minuut graag' = 'duur:60'; 'van 40 naar 25 seconden' = 'duur:25'; '20 seconden is genoeg' = 'duur:20,max:1'; 'max vijftien seconden' = 'duur:15,max:1'
     'nog 10 seconden langer' = 'erbij:10'; '5 seconden korter' = 'erbij:-5'; 'haal de eerste 4 seconden eraf' = 'voor:-4'; 'laatste 3 sec eraf' = 'na:-3'; 'begin 5 seconden eerder' = 'voor:5'; 'begin 3 seconden later' = 'voor:-3'; 'stop 3 seconden eerder' = 'na:-3'; 'laat hem 5 seconden later stoppen' = 'na:5'
+    'niet langer dan 30 seconden' = 'duur:30,max:1'; 'het moment begint pas na 8 seconden' = 'voor:-8'; 'begin bij 12 seconden' = 'voor:-12'; 'het begint na 10 seconden saai te worden' = ''; 'mooi begin na 3 seconden' = ''
     'dit filmpje is maar 30 seconden' = ''; 'hij duurt nu maar 12 sec' = ''; '30 seconden is te lang' = ''; 'eerste 5 seconden te veel zoom' = ''; 'top clip' = ''; '' = ''
 }
 $opFout = @(foreach ($z in $opTijd.Keys) { $r = Briefje-Tijden $z; if ($r -ne $opTijd[$z]) { "'$z' -> '$r'" } })
 Check ($opFout.Count -eq 0) "tijden in een opmerking ($($opTijd.Count) zinnen)$(if ($opFout.Count) { ', behalve: ' + ($opFout -join '; ') })"
+$opChat = @(Lees-Opmerking 'chatbericht weg')
+Check ((Opmerking-Uitleg 'chatbericht weg' $opChat 'opnieuw') -match '^Begrepen: geen chatbericht in beeld.*alleen voor deze clip.*Clip-recept' -and (Opmerking-Uitleg 'chatbericht weg' $opChat 'goed') -match '^Kies Opnieuw maken') 'chatbericht weg: uitleg zegt dat het om deze clip gaat, en waar je het helemaal uitzet'
+$opK = @([pscustomobject]@{ Naam = 'a'; Keuze = 'opnieuw'; Wensen = @('chat:-1', 'tekst:1'); Hook = 'Kim: hoi'; Duur = 20 })
+Check (-not (Leer-Wensen $opK).Wensen.PSObject.Properties['chat'] -and -not @((Leer-Wensen $opK).MijdHooks).Count -and (Briefje-Wensen $opK 'a' @('lengte:-1')) -eq 'tekst:1,lengte:-2') 'chatbericht weg: telt niet mee voor andere clips'
+Check ((Opmerking-Uitleg 'deze niet posten' @() 'opnieuw') -match 'kies dan Afkeuren' -and (Opmerking-Uitleg 'deze niet posten' @() 'afkeuren') -match '^Afgekeurd') 'niet posten: Kliplab wijst op Afkeuren'
 $opEcht = 'ik zie dat dit filmpje maar 30 seconden maar dit moment duurde later'
 Check ((Opmerking-Uitleg $opEcht @(Lees-Opmerking $opEcht) 'opnieuw') -match '^Begrepen: langere clips' -and (Opmerking-Uitleg 'maak er 45 seconden van' @('lengte:1') 'opnieuw') -match 'ongeveer 45 seconden lang') 'uitleg: wat hij begreep, met de tijd die je noemde'
 Check ((Opmerking-Uitleg 'zet er muziek onder' @() 'opnieuw') -match '^Muziek' -and (Opmerking-Uitleg 'je hoort ons niet' @() 'goed') -match 'OBS' -and (Opmerking-Uitleg 'blabla' @() 'opnieuw') -match 'begreep Kliplab niet.*andere versie' -and (Opmerking-Uitleg 'blabla' @() 'goed') -notmatch 'andere versie') 'uitleg: wat hij niet kan, en wat hij niet begreep, zegt hij eerlijk'

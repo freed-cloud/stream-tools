@@ -133,10 +133,15 @@ Nagelopen: 1.38.0 (#105, alles wat openstond samen), 30 december:
 - [x] De chat-hook was alleen uit te zetten met `"ChatHook": false` in instellingen.json, en Kliplab gooide die regel weg zodra hij zijn eigen instellingen bewaarde. Dan las hij de chat weer mee. Nu een vinkje bij Viraal > Clip-recept, dat meteen werkt. `ClaudeModel` had dezelfde fout. Een test controleert nu dat elke instelling die het maken van clips leest ook bewaard blijft.
 - [x] Chatberichten gingen alleen na 30 dagen weg zolang je live ging met de chat-hook aan. Nu elke dag, ook als hij uit staat.
 - [x] README, SECURITY.md en het plaatje "Wat blijft op je pc" noemden de chat, de Reels op het tabblad TikTok en de Live-check via de server niet.
-- [ ] Freddy: het privacybeleid op freddydenhaan.com (versie 11) noemt die drie ook niet, en ook niet wie er kijkt (leeftijd, geslacht, land). Bijwerken voordat 1.38.0 uitkomt.
+- [ ] Freddy: versie 12 van het privacybeleid staat klaar in pull request 21 van freed-cloud.github.io. Samenvoegen voordat 1.38.0 uitkomt.
 - [ ] Freddy: namen van kijkers komen vanzelf in beeld en online. Zo laten (staat standaard aan), of pas nadat je de clip hebt gekeurd?
 - [ ] Duurt het maken van een clip tijdens een stream langer dan 12 minuten, dan stopt het meelezen van de chat tot de clip klaar is. Berichten uit die tijd ontbreken.
-- [ ] Zet je de chat-hook uit en pas je daarna een clip aan die al een chatbericht had, dan blijft dat bericht als gewone hooktekst staan. Hook wisselen haalt het weg.
+- [x] Zette je de chat-hook uit en paste je daarna een clip aan die al een chatbericht had, dan bleef dat bericht als gewone hooktekst staan. Nu krijgt de clip een gewone hooktekst.
+- [x] Haalde je een chatbericht uit een clip (andere hook), dan kwam het bij de volgende aanpassing ("iets korter") terug, met de naam van de kijker. Nu blijft het weg, ook bij opnieuw maken vanaf de pc.
+- [x] "Chatbericht weg" of "de naam van die kijker moet weg" begreep Kliplab niet bij het keuren. Nu wel, alleen voor die clip.
+- [x] "Niet langer dan 30 seconden" en "begin bij 12 seconden" begreep Kliplab niet, en bij "het moment begint pas na 8 seconden" maakte hij de clip langer. Nu knipt hij het begin eraf. Bij "niet posten" wijst Kliplab op Afkeuren.
+- [ ] Nog niet begrepen bij het keuren: "stop bij 25 seconden", "zoom is goed maar te vaak", "ondertitels hoger", "webcam half in beeld". Kliplab zegt dat eerlijk.
+- [ ] Kies je Opnieuw maken en typ je alleen "top" of "ziet er goed uit", dan zegt Kliplab dat hij het niet begrijpt en maakt hij een andere versie. Beter: eerst vragen of je Goed bedoelde?
 - [ ] Nakijken op de pc: het meelezen is niet getest met een echte Twitch-chat.
 
 ## 3. Afwerking

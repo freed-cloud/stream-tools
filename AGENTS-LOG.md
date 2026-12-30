@@ -666,3 +666,15 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 - Agents: opdrachten bekeken, niets aangepast. De eerdere voorstellen wachten nog op Freddy.
 - Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel). Niet nodig voor deze run.
 - Volgende beurt: Kliplab, daarna een agent, daarna ict-portfolio of privacytool (28 december).
+
+## 2026-12-30 (run 15:09)
+
+- Project: Kliplab, zelfde branch en pull request (#106, bovenop #105). Er staan al meer dan 3 pull requests open, dus geen nieuwe.
+- Gevonden en nagespeeld met echte clips:
+  - Haalde je het chatbericht uit een clip, dan kwam het bij de volgende aanpassing terug, met de naam van de kijker.
+  - "Chatbericht weg", "niet langer dan 30 seconden" en "begin bij 12 seconden" begreep Kliplab niet. Bij "het moment begint pas na 8 seconden" maakte hij de clip langer in plaats van het begin eraf te knippen.
+- Veranderd: alle vier opgelost. Zet je de chat-hook uit, dan verdwijnt het bericht ook uit een clip die je daarna aanpast. Met nieuwe tests; drie ervan maken echte clips en mislukken op de vorige versie.
+- Nagelezen zonder fouten te vinden: het leren van wegswipers en kijktijd, en het kiezen van TikTok-clips op de telefoon.
+- Agents: opdracht van de Event-agent en IT-scout gezien, niets aangepast. De eerdere voorstellen wachten nog op Freddy.
+- Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel). Niet getest met een echte Twitch-chat.
+- Volgende beurt: een agent, daarna Kliplab, daarna ict-portfolio of privacytool (28 december).
