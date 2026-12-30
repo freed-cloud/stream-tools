@@ -133,7 +133,7 @@ Nagelopen: 1.38.0 (#105, alles wat openstond samen), 30 december:
 - [x] De chat-hook was alleen uit te zetten met `"ChatHook": false` in instellingen.json, en Kliplab gooide die regel weg zodra hij zijn eigen instellingen bewaarde. Dan las hij de chat weer mee. Nu een vinkje bij Viraal > Clip-recept, dat meteen werkt. `ClaudeModel` had dezelfde fout. Een test controleert nu dat elke instelling die het maken van clips leest ook bewaard blijft.
 - [x] Chatberichten gingen alleen na 30 dagen weg zolang je live ging met de chat-hook aan. Nu elke dag, ook als hij uit staat.
 - [x] README, SECURITY.md en het plaatje "Wat blijft op je pc" noemden de chat, de Reels op het tabblad TikTok en de Live-check via de server niet.
-- [ ] Freddy: versie 12 van het privacybeleid staat klaar in pull request 21 van freed-cloud.github.io. Samenvoegen voordat 1.38.0 uitkomt.
+- [x] Versie 12 van het privacybeleid (pull request 21 van freed-cloud.github.io) is samengevoegd op 30 december.
 - [ ] Freddy: namen van kijkers komen vanzelf in beeld en online. Zo laten (staat standaard aan), of pas nadat je de clip hebt gekeurd?
 - [x] Was de clip-hulp langer dan 12 minuten bezig (geluid uit een grote opname halen, clips maken), dan stopte het meelezen van de chat terwijl je gewoon live was. Nu kijkt het meelezen zelf of je nog live bent en opneemt, en de clip-hulp kijkt ook tussen de stappen door.
 - [ ] Duurt een enkele stap lang en ga je juist dan live, dan begint het meelezen pas na die stap.
