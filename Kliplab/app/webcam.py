@@ -14,7 +14,7 @@ Hoe het werkt (alles op deze pc):
 
 Uitvoer: JSON op stdout: {"cam": [x, y, breed, hoog] of null, "bron": "gezicht" of "hint"}. De maten gelden voor een
 beeld van 1920x1080. Er wordt niets weggeschreven.
-Zonder webcam komen erbij: "niemand" (true: er zit ook nergens een echt gezicht op een vaste plek) en "stil" (0 tot 1:
+Zonder webcam komen erbij: "niemand" (true: er zit ook nergens een gezicht op een vaste plek) en "stil" (0 tot 1:
 in welk deel van de clip het beeld stilstaat). Allebei hoog = het start- of pauzescherm van de stream.
 """
 import argparse
@@ -80,14 +80,18 @@ def vaste_plekken(gez, deel=0.35):
     return schoon
 
 
-def leeft(beelden, plek):
+LEEFT = 4.0                 # zoveel verandert het beeld rond iemand die gewoon beweegt
+LEEFT_STIL = 0.8            # en rond iemand die bijna stilzit (gemeten 1,1 tot 3,1; een plaatje blijft bij 0)
+
+
+def leeft(beelden, plek, grens=LEEFT):
     """Verandert het beeld rond dit gezicht? Een echt mens zit nooit doodstil; een plaatje in een menu van het spel wel."""
     import numpy as np
     x, y, b, h = plek[:4]
     x0, x1, y0, y1 = max(0, int(x - b)), int(x + b) + 1, max(0, int(y - h)), int(y + h) + 1
     s = [f[y0:y1:2, x0:x1:2].astype(np.int16) for f in beelden]
     v = sorted(float(np.abs(a - c).mean()) for a, c in zip(s, s[1:]))
-    return bool(v) and v[len(v) // 2] >= 4.0
+    return bool(v) and v[len(v) // 2] >= grens
 
 
 def stilstand(beelden):
@@ -215,11 +219,13 @@ def zoek(beelden, gez, hint=None):
                     for dx in (-1, 0, 1) for dy in (-1, 0, 1))
         if beste >= 0.45:
             return list(hint), "hint"
-    plekken = [p for p in vaste_plekken(gez) if leeft(beelden, p)]
-    for plek in plekken:
-        kader = kader_om(randen, plek, [p for p in plekken if p is not plek])
-        if kader:
-            return kader, "gezicht"
+    # Eerst iemand die beweegt. Vinden we die niet, dan iemand die bijna stilzit (samen praten, op de kaart kijken).
+    for grens in (LEEFT, LEEFT_STIL):
+        plekken = [p for p in vaste_plekken(gez) if leeft(beelden, p, grens)]
+        for plek in plekken:
+            kader = kader_om(randen, plek, [p for p in plekken if p is not plek])
+            if kader:
+                return kader, "gezicht"
     return None, ""
 
 
@@ -243,7 +249,7 @@ def main():
         cam, bron = zoek(beelden, gez, hint)
         uit = {"cam": cam, "bron": bron}
         if not cam:
-            uit["niemand"] = not any(leeft(beelden, p) for p in vaste_plekken(gez))
+            uit["niemand"] = not vaste_plekken(gez)     # ook iemand die doodstil zit is iemand
             uit["stil"] = stilstand(beelden)
         print(json.dumps(uit))
     except Exception as e:

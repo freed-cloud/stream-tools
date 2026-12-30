@@ -2128,6 +2128,7 @@ foreach ($clip in @($nieuw | Sort-Object @{ Expression = { Poging-Aantal $poging
     $oudeOpmaak = $(if ($oudInfo) { [string]$oudInfo.opmaak } else { '' })
     if ($telKeuze -and $telKeuze -ne 'opnieuw' -and -not $script:clipWensen.ContainsKey('webcam') -and $Opmaken -contains $oudeOpmaak -and ($oudeOpmaak -ne 'webcam' -or ($cam -and $beeld))) { $opmaak = $oudeOpmaak }   # hook of rustig: zelfde opmaak
     else { $opmaak = Kies-Opmaak $n $momentSoort ([bool]$cam) ($beeld -and [double]$beeld.clip.gezicht -ge 0.3) $(if ($telKeuze -eq 'opnieuw') { $(if ($oudeOpmaak) { $oudeOpmaak } else { 'gesplitst' }) } else { '' }) }
+    if ($momentSoort -eq 'stil') { Zeg ('  Het spel staat bijna stil' + $(if ($opmaak -eq 'webcam') { ': de webcam komt groot in beeld.' } else { ', maar deze clip krijgt een andere opmaak (' + $opmaak + ').' })) }
     # Niemand achter de webcam: geen webcamvak met een lege stoel, het spel krijgt de ruimte. Vanaf hier telt de clip als
     # een clip zonder webcam (de zoom gaat dus naar het spel).
     $plan | Add-Member -NotePropertyName LegeCam -NotePropertyValue $null -Force

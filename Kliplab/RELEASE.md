@@ -2,6 +2,9 @@
 
 **Installeren:** download `Kliplab-Setup.exe` hieronder en dubbelklik. Geen beheerdersrechten nodig. Een eerdere versie van Kliplab wordt netjes bijgewerkt; je instellingen en koppelingen blijven staan.
 
+**Nieuw: gebeurt er niets in het spel, dan komen jullie groot in beeld**
+- *Staan jullie stil te praten in het spel?* Dan maakt Kliplab de clip met de webcam groot en het spel klein eronder. Vraag je bij het keuren om een andere opmaak, dan gaat dat voor. Geldt voor nieuwe clips.
+
 **Nieuw in 1.35.2: TikTok-lijst en Instagram-weergaven**
 - *Geen toestemming voor je Instagram-weergaven?* Dat stond alleen in het logboek. Nu staat het op *Overzicht*, bij *Controle van de wachtrij*, op de TikTok-kaart en een keer op je telefoon, met wat je moet doen.
 - *Niet afgemaakt in TikTok:* een clip die je naar je TikTok-inbox stuurde en niet afmaakte, verdween uit de lijst. Na een week staat hij er weer, met uitleg. Staat hij toch al op TikTok, dan stuurt Kliplab hem niet nog een keer.

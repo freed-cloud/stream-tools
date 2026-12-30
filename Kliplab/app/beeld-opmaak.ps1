@@ -13,6 +13,8 @@
 # vaste volgorde per soort moment en leert daarna uit de kijkcijfers (geleerd.json, opmaak.momenten) en uit wat je op
 # je telefoon goedkeurt welke opmaak bij welk soort moment het best werkt. 1 op de 3 clips krijgt een andere
 # opmaak die ook past: zo blijft er iets te vergelijken en zijn de clips niet allemaal hetzelfde.
+# Uitzondering: staat het spel bijna stil en zit er iemand achter de webcam, dan komt altijd de webcam groot in beeld
+# (keuze van Freddy, 30 december 2026: kijkers willen iets te zien krijgen).
 
 $Opmaken = @('gesplitst', 'heel', 'webcam')
 $OpmaakPast = [ordered]@{
@@ -21,7 +23,9 @@ $OpmaakPast = [ordered]@{
     reactie = @('gesplitst', 'heel', 'webcam')
     actie   = @('heel', 'gesplitst')
     gewoon  = @('heel', 'gesplitst')
+    stil    = @('webcam', 'gesplitst', 'heel')   # het spel staat stil: jullie zijn het beeld
 }
+$StilSpelGrens = 0.7         # staat het spel zoveel van de clip (bijna) stil, dan komt de webcam groot in beeld
 
 # ---------- kijken ----------
 # Vraagt beeld.py wat er op de webcam gebeurt tussen $start en $eind. $null = lukt niet (dan zoals vroeger).
@@ -51,6 +55,7 @@ function Moment-Soort($beeld, [bool]$gesprek) {
     if (-not $beeld) { return '' }
     $mo = @(@($beeld.momenten) | Where-Object { $_ })
     $iemand = ([double]$beeld.clip.gezicht -ge 0.3)
+    if ($iemand -and $beeld.clip.PSObject.Properties.Name -contains 'stil' -and [double]$beeld.clip.stil -ge $StilSpelGrens) { return 'stil' }
     if (@($mo | Where-Object { $_.soort -eq 'samen' }).Count) { return 'samen' }
     if ($gesprek -and $iemand) { return 'gesprek' }
     if ($mo.Count) { return 'reactie' }
@@ -79,14 +84,15 @@ function Kies-Opmaak([string]$naam, [string]$momentSoort, [bool]$cam, [bool]$iem
     $past = @($OpmaakPast[$momentSoort] | Where-Object { $kan -contains $_ })
     $beste = $past[0]
     # Geleerd: eerst per soort moment, anders over alle clips (alleen als die opmaak bij dit moment past).
-    $g = Lees-Geleerd
+    # Staat het spel stil, dan is het altijd de webcam: daar leert Kliplab niets van af.
+    $g = $(if ($momentSoort -eq 'stil') { $null } else { Lees-Geleerd })
     if ($g -and $g.opmaak) {
         $p = $null; if ($g.opmaak.momenten) { $p = $g.opmaak.momenten.PSObject.Properties[$momentSoort] }
         if ($p -and $past -contains [string]$p.Value) { $beste = [string]$p.Value }
         elseif ($past -contains [string]$g.opmaak.beste) { $beste = [string]$g.opmaak.beste }
     }
     # Jouw smaak (telefoon) gaat voor, zolang hij bij het moment past.
-    $tg = Lees-TelefoonGeleerd
+    $tg = $(if ($momentSoort -eq 'stil') { $null } else { Lees-TelefoonGeleerd })
     if ($tg -and $past -contains [string]$tg.beste_opmaak) { $beste = [string]$tg.beste_opmaak }
     # Wat je bij het keuren typte ("webcam groter", "hele beeld laten zien") gaat voor alles, zolang het bij het moment past.
     $ww = Wens-Niveau 'webcam'
@@ -99,6 +105,7 @@ function Kies-Opmaak([string]$naam, [string]$momentSoort, [bool]$cam, [bool]$iem
         if ($rest -contains $beste) { return $beste }
         return $rest[0]
     }
+    if ($momentSoort -eq 'stil') { return $beste }
     $som = Clip-Getal ($naam + ' opmaak')
     $andere = @($past | Where-Object { $_ -ne $beste })
     if (($som % 3) -ne 0 -or -not $andere.Count) { return $beste }
