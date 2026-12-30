@@ -27,6 +27,12 @@ CREATE TABLE IF NOT EXISTS herstelcodes (
   gebruikt INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS herstel_user ON herstelcodes(user_id);
+-- Tellers tegen te veel verzoeken (inloggen, registreren, mails). sleutel = HMAC van het internet- of e-mailadres.
+CREATE TABLE IF NOT EXISTS limieten (
+  sleutel TEXT PRIMARY KEY,
+  aantal INTEGER NOT NULL,
+  tot INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS abonnementen (
   user_id INTEGER PRIMARY KEY,
   paddle_id TEXT NOT NULL,

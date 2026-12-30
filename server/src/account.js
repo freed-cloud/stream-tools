@@ -33,6 +33,12 @@ const HERSTELCODES = 10;
 const ISSUER = 'Kliplab';
 const RESET_MINUTEN = 30;              // geldigheid van de code uit de wachtwoord-vergeten-mail
 const RESET_WACHT_MINUTEN = 2;         // niet vaker dan dit een nieuwe mail sturen
+const MAX_MAILS_DAG = 8;               // mails met een code of link per e-mailadres per 24 uur
+// Limieten per internetadres (tabel limieten): [aantal, per hoeveel minuten]. Ruim genoeg voor een huishouden of kantoor.
+const IP_INLOGGEN = [30, 15];          // wachtwoorden en codes samen
+const IP_REGISTREREN = [10, 60];
+const IP_VERGETEN = [10, 60];
+const EMAIL_REGISTREREN = [10, 60];    // registreren met hetzelfde e-mailadres
 const BEVESTIG_DAGEN = 7;              // geldigheid van de bevestigingslink
 const MAIL_VAN = 'Kliplab <kliplab@freddydenhaan.com>';
 
@@ -54,6 +60,12 @@ export async function account(request, env, pad) {
   if (request.method !== 'POST') return json({ error: 'not_found' }, 404);
   const body = await leesJson(request);
   const basis = new URL(request.url).origin;
+  const soort = IP_LIMIET[pad];
+  const ip = soort ? ipDeel(request.headers.get('cf-connecting-ip')) : '';
+  if (ip) {
+    const wacht = await telLimiet(env, soort[0] + '|ip|' + ip, soort[1]);
+    if (wacht) return teVaak(wacht);
+  }
   switch (pad) {
     case '/account/registreer': return registreer(env, body);
     case '/account/registreer/bevestig': return bevestig(env, body, basis);
@@ -66,6 +78,11 @@ export async function account(request, env, pad) {
     default: return json({ error: 'not_found' }, 404);
   }
 }
+
+const IP_LIMIET = {
+  '/account/login': ['inloggen', IP_INLOGGEN], '/account/login/code': ['inloggen', IP_INLOGGEN], '/account/wachtwoord/nieuw': ['inloggen', IP_INLOGGEN],
+  '/account/registreer': ['registreren', IP_REGISTREREN], '/account/wachtwoord/vergeten': ['vergeten', IP_VERGETEN],
+};
 
 // Voor andere routes: geeft { id, email } bij een geldige sessie, anders null.
 export async function sessieGebruiker(request, env) {
@@ -84,6 +101,9 @@ async function registreer(env, b) {
   if (!email) return fout('ongeldig_email', 'Vul een geldig e-mailadres in.');
   const pwFout = checkWachtwoord(b.wachtwoord, email);
   if (pwFout) return fout('zwak_wachtwoord', pwFout);
+
+  const wacht = await telLimiet(env, 'registreren|email|' + email, EMAIL_REGISTREREN);
+  if (wacht) return teVaak(wacht);
 
   const bestaand = await env.DB.prepare('SELECT id, totp_actief, gemaakt, pw_hash, pw_zout, pw_rondes FROM users WHERE email = ?').bind(email).first();
   if (bestaand) {
@@ -112,17 +132,18 @@ async function registreer(env, b) {
 }
 
 async function bevestig(env, b, basis) {
-  const tok = await pakToken(env, b.setup_token, 'setup');
+  const tok = await pakPoging(env, b.setup_token, 'setup');
   if (!tok) return fout('verlopen', 'De instelling is verlopen. Begin opnieuw met een account maken.', 401);
   const u = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(tok.user_id).first();
   const stap = await checkTotp(env, u, b.code);
-  if (!stap) return await codeFout(env, tok, 'De code klopt niet. Kijk of de tijd op je telefoon goed staat en probeer de nieuwste code.');
-  await env.DB.prepare('UPDATE users SET totp_actief = 1, laatste_stap = ? WHERE id = ?').bind(stap, u.id).run();
+  if (!stap) return codeFout(tok, 'De code klopt niet. Kijk of de tijd op je telefoon goed staat en probeer de nieuwste code.');
+  const af = await env.DB.prepare('UPDATE users SET totp_actief = 1, laatste_stap = ? WHERE id = ? AND totp_actief = 0').bind(stap, u.id).run();
+  if (!af.meta?.changes) return fout('verlopen', 'Dit account is al af. Log in.', 401);
   await env.DB.prepare('DELETE FROM tokens WHERE hash = ?').bind(tok.hash).run();
   const herstelcodes = await maakHerstelcodes(env, u.id);
   const sessie = await maakToken(env, u.id, 'sessie', SESSIE_DAGEN * 86400000);
   // Bevestigingsmail: mislukt die (of is e-mail niet ingesteld), dan werkt het account gewoon.
-  await stuurBevestiging(env, u, basis);
+  if (env.RESEND_API_KEY && await magMailen(env, 'bevestig', u.email)) await stuurBevestiging(env, u, basis);
   return json({ sessie, verloopt: nu() + SESSIE_DAGEN * 86400000, herstelcodes });
 }
 
@@ -130,15 +151,14 @@ async function login(env, b) {
   const email = normEmail(b.email);
   const u = email ? await env.DB.prepare('SELECT * FROM users WHERE email = ?').bind(email).first() : null;
   const algemeen = () => fout('onjuist', 'E-mailadres of wachtwoord klopt niet.', 401);
-  if (u && u.slot_tot > nu()) return opSlot(u);
   if (!u || typeof b.wachtwoord !== 'string') {
     await pbkdf2(String(b.wachtwoord || ''), randomBytes(16), PBKDF2_RONDES); // zelfde wachttijd, verraadt niet of het account bestaat
     return algemeen();
   }
-  if (!(await wachtwoordKlopt(u, b.wachtwoord))) {
-    if (u.totp_actief) await telFout(env, u);
-    return algemeen();
-  }
+  const poging = await neemPoging(env, u.id);
+  if (!poging) return opSlot(env, u.id);
+  if (!(await wachtwoordKlopt(u, b.wachtwoord))) return algemeen();
+  await geefPogingTerug(env, u.id, poging);
   // Wachtwoord klopt, maar de authenticator-app is bij het aanmaken nooit gekoppeld: de app maakt het account dan af.
   if (!u.totp_actief) return fout('niet_afgemaakt', 'Je account is nog niet af: de authenticator-app is nog niet gekoppeld.', 409);
   const login_token = await maakToken(env, u.id, 'login', LOGIN_MINUTEN * 60000);
@@ -146,20 +166,21 @@ async function login(env, b) {
 }
 
 async function loginCode(env, b) {
-  const tok = await pakToken(env, b.login_token, 'login');
+  const tok = await pakPoging(env, b.login_token, 'login');
   if (!tok) return fout('verlopen', 'Dit duurde te lang. Log opnieuw in.', 401);
   const u = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(tok.user_id).first();
   if (!u || !u.totp_actief) return fout('verlopen', 'Log opnieuw in.', 401);
-  if (u.slot_tot > nu()) return opSlot(u);
+  if (!(await neemPoging(env, u.id))) return opSlot(env, u.id);
 
   if (b.herstelcode) {
     const h = await sha256Hex(normHerstel(b.herstelcode));
     const r = await env.DB.prepare('UPDATE herstelcodes SET gebruikt = ? WHERE user_id = ? AND hash = ? AND gebruikt = 0').bind(nu(), u.id, h).run();
-    if (!r.meta?.changes) { await telFout(env, u); return await codeFout(env, tok, 'Deze herstelcode klopt niet of is al gebruikt.'); }
+    if (!r.meta?.changes) return codeFout(tok, 'Deze herstelcode klopt niet of is al gebruikt.');
   } else {
     const stap = await checkTotp(env, u, b.code);
-    if (!stap) { await telFout(env, u); return await codeFout(env, tok, 'De code klopt niet. Probeer de nieuwste code uit je authenticator-app.'); }
-    await env.DB.prepare('UPDATE users SET laatste_stap = ? WHERE id = ?').bind(stap, u.id).run();
+    // De voorwaarde op laatste_stap: ook bij twee verzoeken tegelijk werkt een code maar een keer.
+    const nieuw = stap ? await env.DB.prepare('UPDATE users SET laatste_stap = ? WHERE id = ? AND laatste_stap < ?').bind(stap, u.id, stap).run() : null;
+    if (!nieuw?.meta?.changes) return codeFout(tok, 'De code klopt niet. Probeer de nieuwste code uit je authenticator-app.');
   }
   await env.DB.prepare('UPDATE users SET fouten = 0, slot_tot = 0 WHERE id = ?').bind(u.id).run();
   await env.DB.prepare('DELETE FROM tokens WHERE hash = ? OR (user_id = ? AND verloopt < ?)').bind(tok.hash, u.id, nu()).run();
@@ -183,9 +204,7 @@ async function wachtwoordVergeten(env, b) {
   const ok = json({ ok: true });
   const u = await env.DB.prepare('SELECT * FROM users WHERE email = ? AND totp_actief = 1').bind(email).first();
   if (!u) return ok;                                  // zelfde antwoord: verraadt niet of het account bestaat
-  const recent = await env.DB.prepare("SELECT COUNT(*) AS n FROM tokens WHERE user_id = ? AND soort = 'reset' AND verloopt > ?")
-    .bind(u.id, nu() + (RESET_MINUTEN - RESET_WACHT_MINUTEN) * 60000).first();
-  if (recent && recent.n) return ok;                  // net al een mail gestuurd
+  if (!(await magMailen(env, 'reset', email))) return ok;   // net al een mail gestuurd, of te veel vandaag
   await env.DB.prepare("DELETE FROM tokens WHERE user_id = ? AND soort = 'reset'").bind(u.id).run();
   const code = maakMailcode();
   await env.DB.prepare("INSERT INTO tokens (hash, user_id, soort, verloopt, pogingen) VALUES (?, ?, 'reset', ?, 0)")
@@ -203,14 +222,13 @@ async function wachtwoordNieuw(env, b) {
   const u = email ? await env.DB.prepare('SELECT * FROM users WHERE email = ? AND totp_actief = 1').bind(email).first() : null;
   const ongeldig = () => fout('onjuiste_code', 'Deze code klopt niet of is verlopen. Vraag een nieuwe aan.', 401);
   if (!u) return ongeldig();
-  if (u.slot_tot > nu()) return opSlot(u);
+  const poging = await neemPoging(env, u.id);         // gokken kost pogingen: na 5 keer op slot
+  if (!poging) return opSlot(env, u.id);
   const code = String(b.code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
   const tok = code ? await env.DB.prepare("SELECT * FROM tokens WHERE hash = ? AND soort = 'reset' AND user_id = ?")
     .bind(await sha256Hex('reset:' + u.id + ':' + code), u.id).first() : null;
-  if (!tok || tok.verloopt < nu()) {
-    await telFout(env, u);                            // gokken kost pogingen: na 5 keer op slot
-    return ongeldig();
-  }
+  if (!tok || tok.verloopt < nu()) return ongeldig();
+  await geefPogingTerug(env, u.id, poging);
   const pwFout = checkWachtwoord(b.wachtwoord, email);
   if (pwFout) return fout('zwak_wachtwoord', pwFout);
   const zout = randomBytes(16);
@@ -230,9 +248,7 @@ async function emailOpnieuw(request, env, basis) {
   if (!env.RESEND_API_KEY) return fout('niet_ingesteld', 'E-mail versturen werkt nog niet op deze server.', 503);
   const u = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(g.id).first();
   if (u.email_bevestigd) return json({ ok: true, al_bevestigd: true });
-  const recent = await env.DB.prepare("SELECT COUNT(*) AS n FROM tokens WHERE user_id = ? AND soort = 'email' AND verloopt > ?")
-    .bind(u.id, nu() + (BEVESTIG_DAGEN * 1440 - RESET_WACHT_MINUTEN) * 60000).first();
-  if (recent && recent.n) return json({ ok: true });
+  if (!(await magMailen(env, 'bevestig', u.email))) return json({ ok: true });
   if (!(await stuurBevestiging(env, u, basis))) return fout('mail_mislukt', 'De e-mail kon nu niet worden verstuurd. Probeer het later opnieuw.', 502);
   return json({ ok: true });
 }
@@ -291,6 +307,7 @@ let schemaKlaar = false;
 async function zorgVoorSchema(env) {
   if (schemaKlaar) return;
   try { await env.DB.prepare('ALTER TABLE users ADD COLUMN email_bevestigd INTEGER NOT NULL DEFAULT 0').run(); } catch { /* bestaat al */ }
+  await env.DB.prepare('CREATE TABLE IF NOT EXISTS limieten (sleutel TEXT PRIMARY KEY, aantal INTEGER NOT NULL, tot INTEGER NOT NULL)').run();
   schemaKlaar = true;
 }
 
@@ -315,19 +332,62 @@ async function pakToken(env, t, soort) {
   if (r.verloopt < nu() || r.pogingen >= MAX_POGINGEN_TOKEN) { await env.DB.prepare('DELETE FROM tokens WHERE hash = ?').bind(h).run(); return null; }
   return r;
 }
-async function codeFout(env, tok, tekst) {
-  await env.DB.prepare('UPDATE tokens SET pogingen = pogingen + 1 WHERE hash = ?').bind(tok.hash).run();
-  const over = MAX_POGINGEN_TOKEN - tok.pogingen - 1;
-  return fout('onjuiste_code', over > 0 ? tekst : 'Te vaak een verkeerde code. Begin opnieuw.', 401);
+// Voor tokens waar een code bij hoort: telt de poging meteen, voor de code wordt bekeken. Tellen en controleren gebeurt in
+// een databasestap, zodat gelijktijdige verzoeken samen nooit meer dan MAX_POGINGEN_TOKEN pogingen krijgen.
+async function pakPoging(env, t, soort) {
+  if (typeof t !== 'string' || !t) return null;
+  return env.DB.prepare('UPDATE tokens SET pogingen = pogingen + 1 WHERE hash = ? AND soort = ? AND verloopt >= ? AND pogingen < ? RETURNING *')
+    .bind(await sha256Hex(t), soort, nu(), MAX_POGINGEN_TOKEN).first();
 }
-async function telFout(env, u) {
-  const f = (u.fouten || 0) + 1;
-  const slot = f >= MAX_FOUTEN ? nu() + SLOT_MINUTEN * 60000 : 0;
-  await env.DB.prepare('UPDATE users SET fouten = ?, slot_tot = ? WHERE id = ?').bind(slot ? 0 : f, slot, u.id).run();
+function codeFout(tok, tekst) {
+  return fout('onjuiste_code', tok.pogingen < MAX_POGINGEN_TOKEN ? tekst : 'Te vaak een verkeerde code. Begin opnieuw.', 401);
 }
-function opSlot(u) {
-  const min = Math.max(1, Math.ceil((u.slot_tot - nu()) / 60000));
+// Neemt een inlogpoging voor dit account, voor het wachtwoord of de code wordt bekeken (weer in een databasestap).
+// De vijfde poging zet het account meteen op slot; klopt die poging, dan gaat het slot er weer af. null = op slot.
+async function neemPoging(env, id) {
+  const t = nu();
+  return env.DB.prepare(`UPDATE users SET fouten = CASE WHEN slot_tot > 0 THEN 1 ELSE fouten + 1 END,
+      slot_tot = CASE WHEN slot_tot = 0 AND fouten + 1 >= ? THEN ? ELSE 0 END
+    WHERE id = ? AND slot_tot <= ? RETURNING fouten, slot_tot`).bind(MAX_FOUTEN, t + SLOT_MINUTEN * 60000, id, t).first();
+}
+// De poging was goed: die telt niet mee. Alleen het slot dat deze poging zelf zette gaat eraf.
+async function geefPogingTerug(env, id, poging) {
+  await env.DB.prepare('UPDATE users SET fouten = MAX(fouten - 1, 0), slot_tot = CASE WHEN slot_tot = ? THEN 0 ELSE slot_tot END WHERE id = ?')
+    .bind(poging.slot_tot, id).run();
+}
+async function opSlot(env, id) {
+  const u = await env.DB.prepare('SELECT slot_tot FROM users WHERE id = ?').bind(id).first();
+  const min = Math.max(1, Math.ceil(((u ? u.slot_tot : 0) - nu()) / 60000));
   return fout('op_slot', `Te veel mislukte pogingen. Probeer het over ${min} minuten opnieuw.`, 429);
+}
+
+// Telt een verzoek mee. Geeft 0 als het mag, anders over hoeveel minuten het weer mag. In de database staat alleen een
+// HMAC van het internet- of e-mailadres, en verlopen regels worden opgeruimd.
+async function telLimiet(env, naam, [max, minuten]) {
+  const t = nu();
+  const k = await crypto.subtle.importKey('raw', sleutelBytes(env.ACCOUNT_SLEUTEL), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const sleutel = b64url(new Uint8Array(await crypto.subtle.sign('HMAC', k, enc.encode('limiet|' + naam))));
+  const r = await env.DB.prepare(`INSERT INTO limieten (sleutel, aantal, tot) VALUES (?, 1, ?)
+    ON CONFLICT(sleutel) DO UPDATE SET aantal = CASE WHEN limieten.tot <= ? THEN 1 ELSE limieten.aantal + 1 END,
+      tot = CASE WHEN limieten.tot <= ? THEN excluded.tot ELSE limieten.tot END RETURNING aantal, tot`)
+    .bind(sleutel, t + minuten * 60000, t, t).first();
+  if (r.aantal === 1) await env.DB.prepare('DELETE FROM limieten WHERE tot < ?').bind(t).run();
+  return r.aantal > max ? Math.max(1, Math.ceil((r.tot - t) / 60000)) : 0;
+}
+async function magMailen(env, soort, email) {
+  if (await telLimiet(env, 'mail-' + soort + '|' + email, [1, RESET_WACHT_MINUTEN])) return false;
+  return !(await telLimiet(env, 'mail-dag|' + email, [MAX_MAILS_DAG, 1440]));
+}
+function teVaak(min) { return fout('te_vaak', `Te veel pogingen achter elkaar. Probeer het over ${min} ${min === 1 ? 'minuut' : 'minuten'} opnieuw.`, 429); }
+// IPv6: iemand krijgt meestal een heel blok (/64), dus alleen de eerste helft telt. '' = onbekend (buiten Cloudflare).
+export function ipDeel(ip) {
+  const s = String(ip || '').trim().toLowerCase();
+  if (!s.includes(':') || s.includes('.')) return s;
+  const [voor, na] = s.split('::');
+  const a = voor ? voor.split(':') : [];
+  const b = na ? na.split(':') : [];
+  const alle = na === undefined ? a : [...a, ...Array(Math.max(0, 8 - a.length - b.length)).fill('0'), ...b];
+  return alle.slice(0, 4).map((x) => x.replace(/^0+(?=.)/, '')).join(':');
 }
 async function verwijderGebruiker(env, id) {
   await env.DB.prepare('DELETE FROM tokens WHERE user_id = ?').bind(id).run();

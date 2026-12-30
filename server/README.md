@@ -23,7 +23,8 @@ Wel opgeslagen: Kliplab-accounts en, als je *Clips keuren op je telefoon* aanzet
 De accounts staan in Cloudflare D1 (gratis laag). Wachtwoorden worden gehasht (PBKDF2-SHA256, 100.000 rondes, eigen zout),
 de geheimen van de authenticator-app versleuteld met `ACCOUNT_SLEUTEL` (AES-GCM), en van sessies en herstelcodes staat
 alleen een SHA-256 opgeslagen. Na 5 mislukte pogingen gaat een account 15 minuten op slot; een gebruikte code werkt geen
-tweede keer. Andere routes controleren een sessie met `sessieGebruiker(request, env)` uit `src/account.js`.
+tweede keer. Per internetadres gelden limieten op inloggen, registreren en wachtwoord vergeten, en per e-mailadres op het
+aantal mails (tabel `limieten`, maakt zichzelf aan; er staat alleen een HMAC van het adres in). Andere routes controleren een sessie met `sessieGebruiker(request, env)` uit `src/account.js`.
 Posten en koppelen (`/google`, `/tiktok`, `/instagram`, `/config`) blijven werken zonder sessie.
 
 ## Clips keuren op je telefoon
@@ -33,7 +34,7 @@ de originele clip blijft op de pc. Alle routes vragen een sessie, behalve de app
 
 | Route | Wat |
 |---|---|
-| `GET /app` | De webapp (op het beginscherm te zetten); `/app/qr` geeft de QR-code voor het venster in Kliplab |
+| `GET /app` | De webapp (op het beginscherm te zetten); `/app/qr` geeft de QR-code voor het venster in Kliplab. Heeft een CSP: alleen het eigen script draait, en alleen verkeer met deze server |
 | `PUT /telefoon/clip?naam=...` | Pc: voorvertoning (mp4) sturen. Dezelfde naam nog eens is een nieuwe versie |
 | `GET /telefoon/opdrachten`, `POST /telefoon/klaar` | Pc: keuzes van de telefoon ophalen (met de opmerking die je typte) en afmelden (met wat de pc ervan begreep) |
 | `POST /telefoon/info` | Pc: alleen de titel, tekst of game van een clip bijwerken. Video en keuze blijven staan |
