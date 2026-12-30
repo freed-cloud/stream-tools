@@ -92,6 +92,8 @@ export async function route(request, env, doFetch = fetch) {
 export function publicConfig(env) {
   return {
     versie: 1,
+    // De telefoonapp heeft een tabblad TikTok (clips uitkiezen). Een pc stuurt die clips pas als dit er staat.
+    telefoon_tiktok: true,
     google_client_id: env.GOOGLE_CLIENT_ID || '',
     // Meta-app-ID en de configuratie-ID van "API setup with Unified login" (Facebook Login for Business).
     instagram_app_id: env.INSTAGRAM_APP_ID || '',

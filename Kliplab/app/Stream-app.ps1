@@ -25,7 +25,7 @@ try {
 } catch { }
 
 # ---------- paden ----------
-$KliplabVersie = '1.35.2'
+$KliplabVersie = '1.38.0'
 $app     = $PSScriptRoot                                           # programmabestanden
 . (Join-Path $app 'onderdelen.ps1')                                # standaardmappen, ffmpeg en Python zoeken
 . (Join-Path $app 'kliplab-namen.ps1')                             # alles heet Kliplab (clips, gegevens, taak)
@@ -1762,7 +1762,7 @@ $script:lTtKop = Regel $ttLinks (Label-Maak 'Beste clip voor TikTok' $fBasis $cZ
 $script:lTtTitel = Regel $ttLinks (Label-Maak '' $fKop $cTekst)
 $script:lTtInfo = Regel $ttLinks (Label-Maak '' $fKlein $cZacht)
 $script:knopTt = Knop 'Naar TikTok' 'hoofd' { Doe-TikTok }
-$script:knopTtKijk = Knop 'Afspelen' 'gewoon' { if ($script:TtClip) { [void](Speel-Clip ([string]$script:TtClip.Mp4)) } }
+$script:knopTtKijk = Knop 'Afspelen' 'gewoon' { if ($script:TtClip) { [void](Speel-Clip ([string](Use-TikTokVersie $script:TtClip).Mp4)) } }
 $script:knopTtNee = Knop 'Overslaan' 'gewoon' { if ($script:TtClip) { Set-TikTokNee $script:TtClip; $script:TtMelding = ''; Ververs-Wachtrij -Nu } }
 $ttKnoppen = New-Object System.Windows.Forms.FlowLayoutPanel
 $ttKnoppen.FlowDirection = 'LeftToRight'; $ttKnoppen.WrapContents = $false; $ttKnoppen.AutoSize = $true; $ttKnoppen.AutoSizeMode = 'GrowAndShrink'
@@ -1779,7 +1779,7 @@ function Toon-TikTok($beste) {
     $knopTt.Text = $(if ($klaar) { 'Naar TikTok' } else { 'TikTok koppelen' })
     foreach ($k in @($knopTt, $knopTtKijk, $knopTtNee)) { $k.Visible = [bool]$b; $k.Enabled = $true }
     if ($b) {
-        $lTtTitel.Text = [string]$b.Clip.Title
+        $lTtTitel.Text = [string](Use-TikTokVersie $b.Clip).Title
         $lTtInfo.Text = $(if ($script:TtMelding) { $script:TtMelding } elseif ($klaar) { Get-TikTokBesteTekst $b } else { (Get-TikTokBesteTekst $b) + ' Eerst een keer koppelen, daarna is het een klik per clip.' })
     } else { $lTtTitel.Text = 'Alles staat op TikTok of in je TikTok-inbox.'; $lTtInfo.Text = $script:TtMelding }
     $kTikTok.Visible = [bool]($b -or $script:TtMelding)

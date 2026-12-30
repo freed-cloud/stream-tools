@@ -586,6 +586,24 @@ function Volg-Update {
     Stuur-UpdateMelding 'Kliplab: nieuwe versie' $tekst
 }
 
+# TikTok-clips kiezen in de telefoonapp: koos je net iets, dan meteen uitvoeren; anders elk uur de lijst bijwerken met de
+# best bekeken Reels. Volg-Telefoon zet je keuzes in $script:TelefoonTikTok.
+$script:tikTokVolgende = (Get-Date).AddMinutes(2); $script:tikTokGezien = @{}
+function Volg-TikTok {
+    if (-not (Telefoon-Lees (Join-Path $env:APPDATA 'Kliplab')).Aan -and -not (Test-Path -LiteralPath (Join-Path (Kliplab-Gegevensmap 'Posten' 'ClipPoster') 'tiktok-telefoon.json'))) { return }
+    $nieuw = @($script:TelefoonTikTok | Where-Object { -not $script:tikTokGezien.ContainsKey($_) })
+    # Een TikTok-versie die net klaar is (maak-staand.ps1) gaat ook meteen naar je telefoon.
+    $nieuw += @(Get-ChildItem -LiteralPath (Join-Path $hulpData 'tiktok') -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -match ' - (tiktok\.mp4|niet\.txt)$' } |
+        ForEach-Object { $_.Name + '|' + $_.LastWriteTimeUtc.Ticks } | Where-Object { -not $script:tikTokGezien.ContainsKey($_) })
+    if (-not $nieuw.Count -and (Get-Date) -lt $script:tikTokVolgende) { return }
+    if (-not (Test-Path -LiteralPath (Join-Path (Kliplab-Gegevensmap 'Posten' 'ClipPoster') 'config.json'))) { return }      # posten is nog niet ingesteld
+    # Loopt de vorige ronde nog (uploaden kan even duren), dan de volgende minuut.
+    if ($script:tikTokProces -and -not $script:tikTokProces.HasExited) { return }
+    foreach ($n in $nieuw) { $script:tikTokGezien[$n] = $true }
+    $script:tikTokVolgende = (Get-Date).AddMinutes(60)
+    $script:tikTokProces = Start-Process -FilePath 'powershell.exe' -ArgumentList ('-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "{0}" -TikTokTelefoon' -f (Join-Path $PSScriptRoot 'ClipPoster.ps1')) -WindowStyle Hidden -PassThru
+}
+
 # Staat het posten stil? ClipPoster.ps1 -Bewaak kijkt dat na en stuurt hooguit een keer per dag een melding. De clip-hulp
 # start hem, want als de Windows-taak zelf niet meer draait, zegt die ook niets. Pas een uur na het opstarten (of nadat de
 # pc uit de slaapstand komt): dan heeft de taak eerst de kans gehad om een gemiste posttijd in te halen.
@@ -704,6 +722,7 @@ while ($true) {
     } catch { Zeg ('Fout bij staande clips: ' + $_.Exception.Message) }
     try { Volg-Twitch } catch { Zeg ('Fout bij Twitch: ' + $_.Exception.Message) }
     try { Volg-Telefoon } catch { Zeg ('Fout bij clips keuren op je telefoon: ' + $_.Exception.Message) }
+    try { Volg-TikTok } catch { Zeg ('Fout bij TikTok kiezen op je telefoon: ' + $_.Exception.Message) }
     try { Volg-Verhaal } catch { Zeg ('Fout bij het verhaal op Instagram: ' + $_.Exception.Message) }
     try { Volg-Update } catch { Zeg ('Fout bij zoeken naar een nieuwe versie: ' + $_.Exception.Message) }
     try { Volg-Stilstand } catch { Zeg ('Fout bij kijken of het posten stilstaat: ' + $_.Exception.Message) }

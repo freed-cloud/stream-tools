@@ -2129,6 +2129,23 @@ if (-not $ffmpegCmd -or -not $ffprobeCmd -or -not $pyNumpy) {
         $nBegin = Tel-Pro 0.3 ($by - 1) ($by + 2) $geelP; $nEind = Tel-Pro ($prod - 0.3) ($by - 1) ($by + 2) $geelP
         Check ($nEind -ge 80 -and $nBegin -le 15) "Pro: voortgangsbalk loopt vol (begin $nBegin, eind $nEind gele puntjes)"
     }
+    "== TikTok-versie: zelfde clip met een nieuwe hooktekst en titel, de gewone clip blijft zoals hij is (echte clipmaker)"
+    $ttHulp = Join-Path (Join-Path (Join-Path (Join-Path $uVideos 'Hele streams') 'Hulp') 'tiktok') 'maken'; New-Item -ItemType Directory -Force $ttHulp | Out-Null
+    $ttOudTekst = [IO.File]::ReadAllText((Join-Path $uSoc ($pNaam + ' - tekst.txt'))); $ttOudTijd = (Get-Item -LiteralPath $uMp4).LastWriteTimeUtc
+    $ttOudTitel = @($ttOudTekst -split "`n")[0].Trim()
+    [IO.File]::WriteAllText((Join-Path $ttHulp ($pNaam + '.txt')), $ttOudTitel); [IO.File]::WriteAllText((Join-Path $ttHulp 'Kliplab 2020-01-01 10-00-00 moment 01.txt'), 'weg')
+    $env:KLIPLAB_TESTROOT = $uroot; $env:KLIPLAB_TEST_WOORDEN = $pWoorden
+    try { $tvUit = (Invoke-Native $shell @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $staand, '-Ffmpeg', $ff, '-Ffprobe', $fp, '-Python', $pyNumpy)).Out }
+    finally { $env:KLIPLAB_TESTROOT = $kroot; Remove-Item Env:KLIPLAB_TEST_WOORDEN -ErrorAction SilentlyContinue }
+    ($tvUit -split "`n") | Where-Object { $_.Trim() } | % { "     $_" }
+    $tvBasis = Join-Path (Split-Path $ttHulp -Parent) $pNaam
+    $tvInfo = $null; try { $tvInfo = Get-Content -LiteralPath ($tvBasis + ' - info.json') -Raw -Encoding UTF8 | ConvertFrom-Json } catch { }
+    $tvTitel = ''; try { $tvTitel = @([IO.File]::ReadAllText($tvBasis + ' - tekst.txt') -split "`n")[0].Trim() } catch { }
+    Check ((Test-Path -LiteralPath ($tvBasis + ' - tiktok.mp4')) -and (Test-Path -LiteralPath ($tvBasis + ' - gezegd.txt')) -and @(Get-ChildItem -LiteralPath $ttHulp).Count -eq 0) 'TikTok-versie gemaakt, briefjes weg'
+    Check ($tvInfo -and $tvInfo.hook -and $tvInfo.hook -ne $proInfo.hook -and $tvInfo.stijl -eq $proInfo.stijl) "nieuwe hooktekst, zelfde stijl ('$($proInfo.hook)' werd '$($tvInfo.hook)')"
+    Check ($tvTitel -and $tvTitel -ne $ttOudTitel) "nieuwe titel ('$ttOudTitel' werd '$tvTitel')"
+    Check ([IO.File]::ReadAllText((Join-Path $uSoc ($pNaam + ' - tekst.txt'))) -ceq $ttOudTekst -and (Get-Item -LiteralPath $uMp4).LastWriteTimeUtc -eq $ttOudTijd) 'de gewone clip en zijn tekst zijn niet veranderd'
+    Check (Test-Path -LiteralPath (Join-Path (Split-Path $ttHulp -Parent) 'Kliplab 2020-01-01 10-00-00 moment 01 - niet.txt')) 'origineel weg: dat onthoudt hij, en hij blijft het niet proberen'
     "== Clips keuren op je telefoon: Effecten minder, Hook wisselen en twee keer Opnieuw maken (echte clipmaker)"
     function Telefoon-Ronde([string]$keuze, [int]$ronde) {
         [IO.File]::WriteAllLines((Join-Path $uOpn ($pNaam + '.txt')), [string[]]@('telefoon', ('keuze=' + $keuze), ('ronde=' + $ronde)))
@@ -3189,7 +3206,7 @@ Check (@(Tb).Count -eq 5) 'zonder cijfers staan ze er ook (op viraal-score)'
 $tbRij = { param($k, $yt, $ig) [pscustomobject]@{ Key = $k; Views = $yt; IgViews = $ig } }
 Save-Cijfers @((& $tbRij $tbK[0] 900 10), (& $tbRij $tbK[1] 1000 100), (& $tbRij $tbK[2] 3000 10), (& $tbRij $tbK[3] 1000 0), (& $tbRij $tbK[4] 5 0))
 $o = @(Tb)
-Check ($o[0] -eq $tbK[1] -and $o[1] -eq $tbK[2] -and $o[4] -eq $tbK[4]) ('best bekeken eerst, per platform vergeleken: ' + ($o -join ' > '))
+Check ($o[0] -eq $tbK[1] -and $o[1] -eq $tbK[2] -and $o[4] -eq $tbK[4]) ('best bekeken Reel eerst, YouTube telt pas daarna: ' + ($o -join ' > '))
 Save-Cijfers @((& $tbRij $tbK[1] 0 0))
 Check ([int](Get-Cijfers).clips.($tbK[1]).ig -eq 100 -and [int](Get-Cijfers).clips.($tbK[1]).yt -eq 1000) 'een mislukte meting (0) wist de vorige weergaven niet'
 Check ((Get-TikTokBesteTekst ([pscustomobject]@{ Ig = 100; Yt = 1000 })) -eq '100 keer bekeken op Instagram, 1000 keer bekeken op YouTube.') 'de weergaven staan erbij'
@@ -3244,6 +3261,106 @@ $script:tbSt = 'SEND_TO_USER_INBOX'
 Check ((Update-TikTokInbox) -eq 0 -and (Test-Path -LiteralPath $c.Mp4)) 'nog niet afgemaakt: blijft staan'
 $script:tbSt = 'PUBLISH_COMPLETE'
 Check ((Update-TikTokInbox) -eq 1 -and $script:Done[$tbK[2]].tiktok -and -not (Test-Path -LiteralPath $c.Mp4)) 'afgemaakt in TikTok: vanzelf afgevinkt en naar Gepost'
+# Op Instagram beter dan YouTube: Instagram bepaalt. En wat de test op Instagram haalde mag meteen, ook voor het op YouTube staat.
+$cT = @(Get-AllClips | Where-Object { $_.Key -eq $tbK[3] })[0]; $cT.Gepost = $false; $cT.Test = 'goed'; $cT.TestViews = 500
+Check ((Test-NaarTikTok $cT) -and @(Get-TikTokBeste @($cT))[0].Ig -eq 500) 'test op Instagram gehaald: meteen in de TikTok-lijst, met de gemeten weergaven'
+$cT.Test = 'loopt'; Check (-not (Test-NaarTikTok $cT)) 'test op Instagram loopt nog: nog niet in de TikTok-lijst'
+
+"== TikTok-clips uitkiezen in de telefoonapp"
+$ttNode = Get-Command node -ErrorAction SilentlyContinue
+if (-not $ttNode -or [version](((& node -v) -replace '^v', '') -replace '-.*$', '') -lt [version]'22.5') {
+    if ($env:CI) { Check $false 'node 22.5+ nodig voor de TikTok-telefoontest' } else { '  OVERGESLAGEN: node 22.5+ ontbreekt' }
+} else {
+    $ttPoort = 18800 + (Get-Random -Maximum 90); $ttSrv = "http://127.0.0.1:$ttPoort"
+    $ttUit = Join-Path $env:CLIPPOSTER_TESTROOT 'tt-uit.txt'
+    $ttProc = Start-Process $ttNode.Source -ArgumentList @((Join-Path $repo 'server/test/telefoon-testserver.mjs'), $ttPoort) -PassThru -NoNewWindow -RedirectStandardOutput $ttUit -RedirectStandardError ($ttUit + '.fout')
+    $ttServerOud = $KliplabServer
+    try {
+        $ttSessie = ''
+        for ($i = 0; $i -lt 160 -and -not $ttSessie; $i++) {
+            Start-Sleep -Milliseconds 250
+            try { $fs = [IO.File]::Open($ttUit, 'Open', 'Read', 'ReadWrite'); try { if ((New-Object IO.StreamReader($fs)).ReadToEnd() -match 'KLAAR \d+ (\S+)') { $ttSessie = $Matches[1] } } finally { $fs.Dispose() } } catch { }
+        }
+        if (-not $ttSessie) { throw 'lokale server start niet' }
+        $env:KLIPLAB_TELEFOON_SESSIE = $ttSessie; $KliplabServer = $ttSrv; $script:CentraalCfg = $null
+        function Telefoon-Voorvertoning($ff, $bron, $doel) { $script:ttPrev++; [IO.File]::WriteAllBytes($doel, ([byte[]](0, 0, 0, 24, 0x66, 0x74, 0x79, 0x70) + (New-Object byte[] 2000))); return $true }
+        function Find-Ffmpeg { return 'nep' }
+        $ttHead = @{ Authorization = "Bearer $ttSessie" }
+        $ttLijst = { return @((Invoke-RestMethod "$ttSrv/telefoon/clips" -Headers $ttHead).clips | Sort-Object { [int]$_.info.plek }) }
+        $ttKies = { param($key, $k) [void](Invoke-RestMethod -Method Post "$ttSrv/telefoon/keuze" -Headers $ttHead -ContentType 'application/json' -Body (@{ naam = 'TikTok ' + $key; keuze = $k } | ConvertTo-Json)) }
+        $script:ttPrev = 0
+        Check ((Sync-TikTokTelefoon) -eq '' -and (& $ttLijst).Count -eq 0) 'keuren op de telefoon staat uit: er gaat niets naar de telefoon'
+        $ttT = Telefoon-Lees $script:TelefoonMap; $ttT.Aan = $true; $ttT.Map = $SocialsDir; Telefoon-Bewaar $script:TelefoonMap $ttT
+        Set-TikTokNee @(Get-AllClips | Where-Object { $_.Key -eq $tbK[1] })[0] $false
+        # Eerst een TikTok-versie laten maken; tot die er is staat er niets op de telefoon.
+        $ttMap = Get-TikTokMap; $r0 = Sync-TikTokTelefoon
+        $ttBrief = @(Get-ChildItem -LiteralPath (Join-Path $ttMap 'maken') -Filter '*.txt')
+        Check ($ttBrief.Count -eq 4 -and (& $ttLijst).Count -eq 0 -and $r0 -match '4 TikTok-versies' -and [IO.File]::ReadAllText($ttBrief[0].FullName)) "eerst TikTok-versies laten maken ($r0)"
+        Check ((Sync-TikTokTelefoon) -eq '') 'versies zijn bezig: niet nog eens vragen'
+        # Een clip krijgt een versie, een andere kon niet gemaakt worden, de rest duurt te lang (briefje ouder dan een dag).
+        $ttN = Join-Path $ttMap (Get-OriginalName $tbK[1])
+        [IO.File]::WriteAllText(($ttN + ' - tiktok.mp4'), 'versie'); [IO.File]::WriteAllText(($ttN + ' - tekst.txt'), "Nieuwe titel hier`r`n`r`n#gta"); [IO.File]::WriteAllText(($ttN + ' - info.json'), '{"hook":"Nieuwe hook"}')
+        Remove-Item -LiteralPath (Join-Path (Join-Path $ttMap 'maken') ((Get-OriginalName $tbK[1]) + '.txt'))
+        [IO.File]::WriteAllText((Join-Path $ttMap ((Get-OriginalName $tbK[0]) + ' - niet.txt')), ''); Remove-Item -LiteralPath (Join-Path (Join-Path $ttMap 'maken') ((Get-OriginalName $tbK[0]) + '.txt'))
+        foreach ($f in @(Get-ChildItem -LiteralPath (Join-Path $ttMap 'maken'))) { $f.LastWriteTime = (Get-Date).AddHours(-25) }
+        $script:Cfg.NtfyTopic = 'proef-onderwerp'; $script:Cfg.TelefoonIngesteld = $true; Save-Cfg; $script:PhoneLog = @()
+        $r1 = Sync-TikTokTelefoon; $l = & $ttLijst
+        Check ($l[0].info.eigen -eq $true -and $l[0].titel -like 'Nieuwe titel hier*' -and $l[0].info.hook -eq 'Nieuwe hook' -and $l[1].info.eigen -ne $true) 'op de telefoon: de TikTok-versie met nieuwe titel en hooktekst; geen versie = de gewone clip'
+        $ttMo = @($script:PhoneLog | Where-Object { $_ -like 'Moment *' })
+        Check ($ttMo.Count -eq 1 -and $ttMo[0] -match '"delay":"\d{10}"' -and $ttMo[0] -match 'Er staan 4 clips klaar') "melding voor het postmoment staat klaar: $($ttMo -join ' | ')"
+        Check ($l.Count -eq 4 -and $l[0].naam -eq ('TikTok ' + $tbK[1]) -and $l[0].info.doel -eq 'tiktok' -and $l[0].info.ig -eq 100 -and $l[0].info.tekst) "beste Reels staan op de telefoon, beste bovenaan ($r1)"
+        Check ((Sync-TikTokTelefoon) -eq '' -and $script:ttPrev -eq 4) 'tweede ronde: niets dubbel gestuurd'
+        # De ronde van het keuren (elke minuut) mag een TikTok-keuze niet als keuring uitvoeren.
+        & $ttKies $tbK[1] 'goed'; & $ttKies $tbK[0] 'afkeuren'
+        $ttLog = New-Object System.Collections.Generic.List[string]; $ttT = Telefoon-Lees $script:TelefoonMap
+        $ttH = Telefoon-HaalKeuzes $script:TelefoonMap $ttT (Telefoon-Merk $ttT) $SocialsDir $env:CLIPPOSTER_TESTROOT $ttSrv $ttSessie $ttLog
+        Check ($ttH.Ok -and @($script:TelefoonTikTok).Count -eq 2 -and $ttLog.Count -eq 0 -and @($ttT.Keuzes).Count -eq 0) 'keuren blijft van de TikTok-keuzes af en geeft ze door'
+        $script:tbUit = 'OK|pub9'; $script:tbMp4 = ''; $script:tbSt = 'SEND_TO_USER_INBOX'
+        [void](Sync-TikTokTelefoon); $l = & $ttLijst; $ttA = @($l | Where-Object { $_.naam -eq ('TikTok ' + $tbK[1]) })[0]
+        Check ($script:tbMp4 -eq ($ttN + ' - tiktok.mp4')) 'precies de versie die je zag gaat naar TikTok'
+        Check (@($script:PhoneLog | Where-Object { $_ -like 'Moment *' })[-1] -match '1 clip in je TikTok-inbox') 'de melding past zich aan: nu staat er een in de inbox'
+        Check ($script:tbMp4 -and $ttA.status -eq 'gepost' -and $ttA.uitleg -match 'TikTok-inbox' -and [string]$script:Done[$tbK[1]].ttId -eq 'pub9') 'Naar TikTok op de telefoon: de clip staat in de TikTok-inbox'
+        Check (@($l | Where-Object { $_.naam -eq ('TikTok ' + $tbK[0]) })[0].status -eq 'afgekeurd' -and (Tb) -notcontains $tbK[0]) 'Overslaan op de telefoon: ook op de pc uit de lijst'
+        $script:tbMp4 = ''; [void](Sync-TikTokTelefoon); Check (-not $script:tbMp4) 'volgende ronde: niet nog een keer verstuurd'
+        & $ttKies $tbK[0] 'terug'; [void](Sync-TikTokTelefoon); Check ((Tb) -contains $tbK[0]) 'Toch weer kiezen: weer in de lijst'
+        # TikTok-inbox vol: de keuze blijft staan en gaat vanzelf zodra er plek is.
+        foreach ($k in 1..4) { $s = Get-State ('vol' + $k); Set-Prop $s 'ttId' ('v' + $k); Set-Prop $s 'ttTijd' (Get-Date -Format 'yyyy-MM-dd HH:mm') }; Save-Status
+        & $ttKies $tbK[3] 'goed'; [void](Sync-TikTokTelefoon); $ttB = @(& $ttLijst | Where-Object { $_.naam -eq ('TikTok ' + $tbK[3]) })[0]
+        Check (-not $script:tbMp4 -and $ttB.status -eq 'goed' -and $ttB.uitleg -match '5 video') 'TikTok-inbox vol: keuze wacht, met de reden erbij'
+        foreach ($k in 1..4) { $script:Done.Remove('vol' + $k) }; Save-Status
+        [void](Sync-TikTokTelefoon); $ttB = @(& $ttLijst | Where-Object { $_.naam -eq ('TikTok ' + $tbK[3]) })[0]
+        Check ($script:tbMp4 -and $ttB.status -eq 'gepost') 'weer plek in de TikTok-inbox: vanzelf verstuurd'
+        # Mislukt: reden op de telefoon, en weer te kiezen.
+        $script:tbUit = 'FOUT|kapot'; & $ttKies $tbK[4] 'goed'; [void](Sync-TikTokTelefoon); $ttB = @(& $ttLijst | Where-Object { $_.naam -eq ('TikTok ' + $tbK[4]) })[0]
+        Check ($ttB.status -eq 'keuren' -and $ttB.uitleg -match 'kapot') 'versturen mislukt: reden op de telefoon, opnieuw kiezen kan'
+        # Afgemaakt in TikTok: van de telefoon af. En keuren uitgezet: alles eraf.
+        $script:tbSt = 'PUBLISH_COMPLETE'; [void](Update-TikTokInbox); [void](Sync-TikTokTelefoon)
+        Check (@(& $ttLijst | Where-Object { $_.status -eq 'gepost' }).Count -eq 0) 'op TikTok gepost: van de telefoon af'
+        Check (-not (Test-Path -LiteralPath ($ttN + ' - tiktok.mp4'))) 'op TikTok gepost: de losse versie is opgeruimd'
+        $ttT = Telefoon-Lees $script:TelefoonMap; $ttT.Aan = $false; Telefoon-Bewaar $script:TelefoonMap $ttT; [void](Sync-TikTokTelefoon)
+        Check (@($script:PhoneLog | Where-Object { $_ -like 'Moment *' })[-1] -match ': weg$') 'keuren uitgezet: de melding die nog moest komen is weg'
+        Check ((& $ttLijst).Count -eq 0 -and -not (Test-Path -LiteralPath (Join-Path $script:AppDir 'tiktok-telefoon.json'))) 'keuren uitgezet: TikTok-clips van de telefoon'
+        # Een server die het tabblad nog niet kent: niets sturen.
+        $ttT.Aan = $true; Telefoon-Bewaar $script:TelefoonMap $ttT; $script:CentraalCfg = [pscustomobject]@{ versie = 1 }
+        Check ((Sync-TikTokTelefoon) -eq '' -and (& $ttLijst).Count -eq 0) 'oude server: er gaat niets heen'
+    } catch { Check $false ('TikTok-telefoontest: ' + $_.Exception.Message + ' (regel ' + $_.InvocationInfo.ScriptLineNumber + ')') }
+    finally { $KliplabServer = $ttServerOud; $script:CentraalCfg = $null; Remove-Item Env:KLIPLAB_TELEFOON_SESSIE -ErrorAction SilentlyContinue; try { $ttProc.Kill() } catch { } }
+}
+# Het postmoment: het uur met de hoogste middelste weergaven (minstens 3 Reels per uur, minstens 2 uren om te vergelijken).
+$tmDone = $script:Done; $tmFile = Get-CijferFile; $tmOud = $null; if (Test-Path -LiteralPath $tmFile) { $tmOud = [IO.File]::ReadAllText($tmFile) }
+$script:Done = @{}; $tmC = [pscustomobject]@{ datum = ''; clips = [pscustomobject]@{} }; $n = 0
+foreach ($x in @(@(12, 90), @(12, 100), @(12, 5000), @(20, 300), @(20, 320), @(20, 340), @(23, 9000))) {
+    $n++; $script:Done["u$n"] = [pscustomobject]@{ datum = ('2026-12-{0:D2} {1}:05' -f $n, $x[0]) }; Set-Prop $tmC.clips "u$n" ([pscustomobject]@{ yt = 0; ig = $x[1] })
+}
+Save-Json $tmFile $tmC
+Check ((Get-TikTokMoment) -eq '20:00') "postmoment: beste uur, een uitschieter of een enkele Reel beslist niet ($(Get-TikTokMoment))"
+$tmT = [pscustomobject]@{ Clips = [pscustomobject]@{ a = [pscustomobject]@{ Status = 'keuren' } } }; $script:Cfg.NtfyTopic = 'proef'; $script:Cfg.TelefoonIngesteld = $true; $script:PhoneLog = @()
+[void](Update-TikTokMoment $tmT ([datetime]'2026-12-28 10:00')); $m1 = [string]$tmT.Moment.Op
+[void](Update-TikTokMoment $tmT ([datetime]'2026-12-28 11:00')); $m2 = $script:PhoneLog.Count
+[void](Update-TikTokMoment $tmT ([datetime]'2026-12-28 21:00')); $m3 = [string]$tmT.Moment.Op
+$tmT.Clips.a.Status = 'afgekeurd'; [void](Update-TikTokMoment $tmT ([datetime]'2026-12-29 09:00'))
+Check ($m1 -eq '2026-12-28 20:00' -and $m2 -eq 1 -and $m3 -eq '2026-12-29 20:00' -and -not $tmT.Moment -and $script:PhoneLog[-1] -match 'weg$') 'postmoment: een melding per dag, niets klaar = melding weg'
+$script:Done = $tmDone; if ($null -ne $tmOud) { [IO.File]::WriteAllText($tmFile, $tmOud) } else { Remove-Item -LiteralPath $tmFile }
 # De echte reden van een fout, ook als Windows PowerShell ErrorDetails leeg laat.
 $tbErr = [pscustomobject]@{ ErrorDetails = $null; Exception = (New-Object psobject -Property @{ Message = '(400) Ongeldige opdracht'; Response = (New-Object psobject) }) }
 $tbErr.Exception.Response | Add-Member ScriptMethod GetResponseStream { return (New-Object IO.MemoryStream(, [Text.Encoding]::UTF8.GetBytes('{"error":{"message":"(#10) Application does not have permission"}}'))) }
@@ -4321,6 +4438,9 @@ Check ($LASTEXITCODE -eq 0 -and $rtUit -notmatch 'ging iets mis') "ClipPoster.ps
 # Het venster haalt de weergaven op met -Cijfers: ook zonder venster en zonder fout.
 $rtUit = & $rtPs -NoProfile -ExecutionPolicy Bypass -File $src -Cijfers 2>&1 | Out-String
 Check ($LASTEXITCODE -eq 0 -and $rtUit -notmatch 'ging iets mis') "ClipPoster.ps1 -Cijfers loopt zonder fout af $rtUit"
+$rtUit = & $rtPs -NoProfile -ExecutionPolicy Bypass -File $src -TikTokTelefoon 2>&1 | Out-String
+Check ($LASTEXITCODE -eq 0 -and $rtUit -notmatch 'ging iets mis') "ClipPoster.ps1 -TikTokTelefoon loopt zonder fout af $rtUit"
+Check ($chBron -match 'try \{ Volg-TikTok \}' -and $chBron -match '-File "\{0\}" -TikTokTelefoon') 'de clip-hulp voert je TikTok-keuzes van de telefoon uit'
 $chBron = Get-Content -Raw -LiteralPath (Join-Path $repo 'Kliplab/app/clip-hulp.ps1')
 Check ($chBron -match 'try \{ Volg-Stilstand \}' -and $chBron -match '-File "\{0\}" -Bewaak') 'de clip-hulp kijkt elk uur of het posten stilstaat'
 

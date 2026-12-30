@@ -2,7 +2,30 @@
 
 **Installeren:** download `Kliplab-Setup.exe` hieronder en dubbelklik. Geen beheerdersrechten nodig. Een eerdere versie van Kliplab wordt netjes bijgewerkt; je instellingen en koppelingen blijven staan.
 
-**Nieuw in 1.34.0: Kliplab leert wat kijkers vasthoudt**
+**Nieuw in 1.38.0: Kliplab snapt wat je bij een clip typt, en doet het ook**
+- *Typ zoals je praat:* bij het keuren kun je gewone zinnen typen, ook met typefouten. "Dit filmpje is maar 30 seconden maar dit moment duurde later" betekent nu: maak hem langer. Eerder herkende Kliplab alleen vaste woorden, en dan gebeurde er niets met je tekst.
+- *Seconden tellen mee:* "maak er 45 seconden van", "haal de eerste 3 seconden eraf" of "10 seconden langer" doet Kliplab precies zo, op een seconde of wat na.
+- *Echt langer:* is het stukje video van de clip te kort, dan knipt Kliplab een groter stuk uit de hele opname van die stream. Is de opname weg, dan maakt hij de clip zo lang als kan en zegt hij waarom het niet langer werd.
+- *Volgt het gesprek:* Kliplab luistert waar een gesprek over gaat, waar dat onderwerp begint en waar het klaar is. Typ je alleen "langer", dan wordt de clip zo lang als het onderwerp duurt (hoogstens 60 seconden), met de conclusie erbij. Nieuwe clips stoppen ook waar het onderwerp klaar is, als dat er vlakbij ligt.
+- *Denkt zelf na:* typ je alleen "saai filmpje" of "kan beter" en kies je *Opnieuw maken*, dan zoekt Kliplab zelf wat er beter kan: een traag begin of een saaie staart eraf, het gesprek afmaken, of een sterker stuk vlakbij. Je krijgt een andere versie met een andere stijl en hooktekst, en ziet wat hij veranderde. Zat er niets beters in, dan zegt hij dat.
+- *Je ziet wat er gebeurd is:* bij de nieuwe versie staat jouw opmerking met eronder bijvoorbeeld "Gedaan: van 30 naar 48 seconden". Begrijpt Kliplab iets niet of kan het niet, dan staat dat er eerlijk bij, met een voorbeeld van hoe het wel kan. Op je telefoon zie je dit zodra ook de Kliplab-server is bijgewerkt.
+- Kliplab begrijpt niet elke zin en raadt het begin en eind van een onderwerp niet altijd goed. Werkt zonder Claude, alles op je eigen pc.
+
+**Ook nieuw in 1.38.0: het chatbericht waar je op reageert komt in beeld**
+- *Reageer je op je Twitch-chat?* Dan staat dat bericht in de clip, op de plek van de hooktekst: de naam in de kleur van de kijker, de tekst wit, de hele clip lang. De kijker ziet meteen waar het over gaat.
+- *Alleen als het klopt:* Kliplab kiest een bericht dat vlak voor of tijdens de clip kwam en waar je het ook echt over hebt. Is er geen bericht dat past, dan krijgt de clip de gewone hooktekst.
+- *Wat niet in beeld komt:* bots, opdrachten zoals !discord, links, grove berichten, alles van je privélijst en je eigen berichten.
+- *Meelezen:* Kliplab leest de chat alleen mee als je live bent, zonder in te loggen. De berichten blijven op je pc en gaan na 30 dagen weg. Uitzetten kan met "ChatHook": false in de instellingen; een knop is er nog niet.
+- Vraag je bij het keuren om een andere hook, dan komt de gewone hooktekst terug. Werkt zonder Claude.
+
+**Ook nieuw in 1.38.0: gebeurt er niets in het spel, dan komen jullie groot in beeld**
+- *Staan jullie stil te praten in het spel?* Dan maakt Kliplab de clip met de webcam groot en het spel klein eronder. Vraag je bij het keuren om een andere opmaak, dan gaat dat voor. Geldt voor nieuwe clips.
+
+**Ook nieuw in 1.38.0: titels en onderschriften die een onbekende kijker iets zeggen**
+- *Geen nietszeggende titels meer:* een zin uit de clip wordt alleen nog titel als het een uitroep of vraag is, of als er een sterk woord in zit. Anders krijgt de clip een titel die past bij het soort moment. Geen "(deel 4)" meer achter een titel.
+- *Voor wie zijn je clips?* Bij *Instellingen > Jullie kanaal* staan twee nieuwe vakken: voor wie je clips zijn, en de woorden waarop je kijkers zoeken. Gebruik je een Claude-sleutel, dan komen die terug in het onderschrift. Vul je niets in, dan verandert er niets.
+
+**Ook nieuw in 1.38.0: Kliplab leert wat kijkers vasthoudt**
 - *Hoe lang kijken ze?* Kliplab haalt nu per Reel op hoeveel procent binnen 3 seconden wegswipet. Van YouTube komt de kijklijn: hoeveel mensen er na 3 seconden en aan het eind nog kijken, en waar ze afhaken. YouTube en Instagram geven dit alleen als een clip genoeg weergaven heeft, en de cijfers lopen tot 2 dagen achter. TikTok geeft apps geen kijktijd.
 - *Waar gaat het mis?* Bij je laatste clips staat in gewone taal of het aan het begin lag, aan het verhaal erna, of dat de clip aan weinig mensen is getoond. Kliplab vergelijkt met je eigen andere clips.
 - *Wie kijkt er?* Leeftijd, geslacht en land van je kijkers. Instagram geeft dit pas vanaf 100 volgers; tot dan staat er waarom het ontbreekt. Het zijn alleen totalen, nooit wie iemand is.
@@ -12,44 +35,41 @@
 - *Betere momenten:* halen bij jou bijvoorbeeld lachbuien meer weergaven dan gesprekken, dan zoekt Kliplab daar meer van en krijgen ze een hogere viraal-score.
 - *Waar vind je het?* Bij *Viraal > Wat werkt bij jouw kijkers*, bij *Cijfers nu ophalen* en in het weekrapport op je telefoon. Er zijn geen nieuwe knoppen. Werkt zonder Claude, en elk kanaal leert van zijn eigen clips.
 
-**Nieuw in 1.36.0: de Live-check kijkt ook naar je titel en labels op Twitch**
+**Ook nieuw in 1.38.0: je beste Reels voor TikTok uitkiezen op je telefoon**
+- *Tabblad TikTok in de app:* in de app waarin je clips keurt staan nu ook je 10 best bekeken Reels die nog niet op TikTok staan. Per clip zie je hoe vaak hij bekeken is en hoeveel beter dat is dan je middelste Reel. Kies *Naar TikTok* of *Overslaan*.
+- *Elke clip krijgt een eigen TikTok-versie* met een nieuwe hooktekst in beeld en een nieuwe titel. Het moment en de stijl blijven, want die deden het goed. Je ziet precies de versie die naar TikTok gaat. De eerste keer duurt het even voor ze er staan, want je pc maakt ze een voor een. Lukt het niet (bijvoorbeeld omdat het origineel weg is), dan staat de gewone clip er.
+- *Vast postmoment:* elke dag een melding op je telefoon op het uur waarop je Reels het meest bekeken worden, als er iets klaarstaat. Kliplab leert dat uur uit je eigen Reels; tot er genoeg zijn is het je beste posttijd. Je pc hoeft op dat moment niet aan te staan. *Meldingen op je telefoon* moeten aan staan.
+- *Daarna:* je pc stuurt de clip binnen een paar minuten naar je TikTok-inbox (staat je pc uit, dan zodra hij aan gaat). In de app kopieer je de tekst en open je TikTok om hem te plaatsen.
+- *Instagram bepaalt de volgorde,* ook op *Overzicht* op je pc. YouTube telt alleen voor clips zonder cijfers van Instagram. Een clip die de test op Instagram haalt, staat er meteen bij.
+- *Bedacht?* *Toch weer kiezen* haalt een overgeslagen clip terug. Is je TikTok-inbox vol (5 video's), dan wacht je keuze tot er plek is.
+- Werkt als *Clips keuren op je telefoon* aanstaat en TikTok gekoppeld is. Werkt zonder Claude.
+
+**Ook nieuw in 1.38.0: de Live-check kijkt ook naar je titel en labels op Twitch**
 - *Steeds dezelfde titel:* staat dezelfde titel ook boven je vorige twee of meer streams, dan zegt de Live-check dat voor je live gaat. Ook als je titel of categorie leeg is.
 - *Labels die kijkers tegenhouden:* staat er een label voor drugs, geweld, seksuele inhoud of gokken aan, dan zie je dat. Twitch zet je dan niet op de voorpagina en nieuwe kijkers krijgen eerst een waarschuwing. Klopt het label, laat het dan staan: de volgende keer is het alleen nog een mededeling.
 - *Kliplab verandert niets op Twitch* en vraagt alleen openbare gegevens op. Je kanaalnaam moet ingevuld zijn bij *Instellingen*. Werkt zonder Claude.
 
-**Nieuw in 1.37.0: Kliplab snapt wat je bij een clip typt, en doet het ook**
-- *Typ zoals je praat:* bij het keuren kun je gewone zinnen typen, ook met typefouten. "Dit filmpje is maar 30 seconden maar dit moment duurde later" betekent nu: maak hem langer. Eerder herkende Kliplab alleen vaste woorden, en dan gebeurde er niets met je tekst.
-- *Seconden tellen mee:* "maak er 45 seconden van", "haal de eerste 3 seconden eraf" of "10 seconden langer" doet Kliplab precies zo, op een seconde of wat na.
-- *Echt langer:* is het stukje video van de clip te kort, dan knipt Kliplab een groter stuk uit de hele opname van die stream. Is de opname weg, dan maakt hij de clip zo lang als kan en zegt hij waarom het niet langer werd.
-- *Volgt het gesprek:* Kliplab luistert waar een gesprek over gaat, waar dat onderwerp begint en waar het klaar is. Typ je alleen "langer", dan wordt de clip zo lang als het onderwerp duurt (hoogstens 60 seconden), met de conclusie erbij. Nieuwe clips stoppen ook waar het onderwerp klaar is, als dat er vlakbij ligt.
-- *Denkt zelf na:* typ je alleen "saai filmpje" of "kan beter" en kies je *Opnieuw maken*, dan zoekt Kliplab zelf wat er beter kan: een traag begin of een saaie staart eraf, het gesprek afmaken, of een sterker stuk vlakbij. Je krijgt een andere versie met een andere stijl en hooktekst, en ziet wat hij veranderde. Zat er niets beters in, dan zegt hij dat.
-- *Je ziet wat er gebeurd is:* bij de nieuwe versie staat jouw opmerking met eronder bijvoorbeeld "Gedaan: van 30 naar 48 seconden". Begrijpt Kliplab iets niet of kan het niet, dan staat dat er eerlijk bij, met een voorbeeld van hoe het wel kan. Op je telefoon zie je dit zodra ook de Kliplab-server is bijgewerkt.
-- Kliplab begrijpt niet elke zin en raadt het begin en eind van een onderwerp niet altijd goed. Werkt zonder Claude, alles op je eigen pc.
-
-**Nieuw: gebeurt er niets in het spel, dan komen jullie groot in beeld**
-- *Staan jullie stil te praten in het spel?* Dan maakt Kliplab de clip met de webcam groot en het spel klein eronder. Vraag je bij het keuren om een andere opmaak, dan gaat dat voor. Geldt voor nieuwe clips.
-
-**Nieuw in 1.35.2: TikTok-lijst en Instagram-weergaven**
+**Ook in 1.35.2: TikTok-lijst en Instagram-weergaven**
 - *Geen toestemming voor je Instagram-weergaven?* Dat stond alleen in het logboek. Nu staat het op *Overzicht*, bij *Controle van de wachtrij*, op de TikTok-kaart en een keer op je telefoon, met wat je moet doen.
 - *Niet afgemaakt in TikTok:* een clip die je naar je TikTok-inbox stuurde en niet afmaakte, verdween uit de lijst. Na een week staat hij er weer, met uitleg. Staat hij toch al op TikTok, dan stuurt Kliplab hem niet nog een keer.
 - *Inbox vol?* Heb je clips net afgemaakt in de TikTok-app, dan ziet Kliplab dat nu meteen. Eerst kon dat een uur duren.
 - *Wisselen van kanaal* kan niet meer tijdens het versturen naar TikTok. De clip werd anders bij het verkeerde kanaal afgevinkt.
 - *Verhaal op Instagram:* lukt plaatsen niet, dan staat de reden ook op Overzicht. Is een eigen foto niet te lezen, dan neemt Kliplab de volgende.
 
-**Ook nieuw in 1.35.2: lange clips komen weer op Instagram**
+**Ook in 1.35.2: lange clips komen weer op Instagram**
 - *Clips van rond een minuut:* Instagram geeft het verwerken na ongeveer een halve minuut op en weigerde zo'n clip elke keer. Lukt het twee keer niet, dan stuurt Kliplab nu een kleinere versie (720p, 30 beelden per seconde). Clips die gewoon lukken blijven in volle kwaliteit.
 - *Ook als je zelf post:* bij *Posten naar Instagram* probeert Kliplab het nu op dezelfde manier opnieuw.
 
-**Ook nieuw in 1.35.2: je hoort het als bijwerken niet kan**
+**Ook in 1.35.2: je hoort het als bijwerken niet kan**
 - *Staat het Kliplab-venster of OBS altijd open?* Dan werkte Kliplab zichzelf nooit bij en zag je dat nergens. Kan het na een dag nog steeds niet, dan staat de reden op *Overzicht* en krijg je een keer een melding op je telefoon.
 - *Begon je net te streamen tijdens het downloaden?* Dan probeert Kliplab het daarna elke 10 minuten opnieuw, in plaats van pas na 6 uur.
 
-**Ook nieuw in 1.35.2: een kapotte clip houdt de rest niet meer tegen**
+**Ook in 1.35.2: een kapotte clip houdt de rest niet meer tegen**
 - *Een beschadigde clip* (bijvoorbeeld omdat OBS of de pc uitviel) stopte het maken van alle clips, voorgoed. Nu gaan de andere clips gewoon door en probeert Kliplab de kapotte later nog eens.
 - *Volle schijf of iets anders mis?* Dan probeert Kliplab het vanzelf opnieuw, ook bij hele opnames. Eerst gaf hij na een mislukte poging op tot je hem opnieuw startte.
 - *Je ziet wat er misgaat:* op Overzicht bij *Waar staat het systeem?*, bij *Controle van de wachtrij* en een keer op je telefoon (als meldingen aan staan). Ook als er uit een stream geen clips komen omdat je microfoon niet te horen was.
 
-**Ook nieuw in 1.35.2: je ziet waarom een nieuwe versie er niet komt**
+**Ook in 1.35.2: je ziet waarom een nieuwe versie er niet komt**
 - *Hook wisselen, Effecten minder of Opnieuw maken lukt niet?* Dan staat de reden bij de clip, in Kliplab en op je telefoon. Eerst stond de clip gewoon weer bij *Te keuren*, zonder uitleg. Kliplab probeert het nu 3 keer.
 - *Je clip blijft in de wachtrij:* ging het wisselen op het laatste moment mis (bijvoorbeeld door een volle schijf), dan was de oude versie al weg. Nu zet Kliplab die terug, met je eigen titel en tekst.
 

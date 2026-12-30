@@ -10,6 +10,9 @@
 // plus een duim omhoog of omlaag, en als je wilt een korte tekst (opmerking): wat kan er beter? De pc begrijpt die en
 // stuurt terug wat hij ervan maakte (uitleg). De keuze blijft hier staan als opdracht tot de pc hem ophaalt en uitvoert.
 //
+// Clips met "TikTok " voor de naam (en doel "tiktok" in info) zijn geen clips om te keuren, maar je best bekeken Reels:
+// op het tabblad TikTok kies je goed (naar je TikTok-inbox) of afkeuren (overslaan). Daar horen geen andere keuzes bij.
+//
 // Opslag: tabel telefoon_clips in D1 (binding DB), video's in R2 (binding CLIPS) of Workers KV (binding CLIPS_KV). Zonder beide werkt alles
 // behalve de video's (503 opslag_niet_ingesteld), zodat de pc een duidelijke melding kan geven.
 //
@@ -30,9 +33,11 @@ export const MAX_VIDEO_KV = 25 * 1024 * 1024 - 1;   // Workers KV: een waarde is
 // Waar de video's staan: R2 (binding CLIPS) of, zonder R2, Workers KV (binding CLIPS_KV; gratis, geen betaalgegevens nodig).
 function heeftOpslag(env) { return !!(env.CLIPS || env.CLIPS_KV); }
 export const MAX_CLIPS = 80;                 // per account tegelijk op de server
+export const MAX_TIKTOK = 20;                // daarnaast: clips om voor TikTok uit te kiezen
 export const MAX_OPMERKING = 200;            // tekens (ook OpmerkingMax in Kliplab/app/opmerking.ps1)
 const VIDEO_UREN = 6;
 const KEUZES = new Set(['goed', 'afkeuren', 'hook', 'rustig', 'opnieuw', 'terug']);
+const KEUZES_TIKTOK = new Set(['goed', 'afkeuren', 'terug']);
 const DUIMEN = new Set(['op', 'neer', '']);
 const enc = new TextEncoder();
 
@@ -93,8 +98,10 @@ async function clipOpslaan(request, env, g, url) {
   info = schoonInfo(info);
   const bestaand = await env.DB.prepare('SELECT versie, gemaakt FROM telefoon_clips WHERE user_id = ? AND naam = ?').bind(g.id, naam).first();
   if (!bestaand) {
-    const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM telefoon_clips WHERE user_id = ?').bind(g.id).first();
-    if (n && Number(n.n) >= MAX_CLIPS) return fout('te_veel', `Er staan al ${MAX_CLIPS} clips klaar om te keuren. Keur eerst een paar clips.`, 409);
+    const tiktok = isTikTok(naam);
+    const n = await env.DB.prepare(`SELECT COUNT(*) AS n FROM telefoon_clips WHERE user_id = ? AND naam ${tiktok ? '' : 'NOT '}LIKE 'TikTok %'`).bind(g.id).first();
+    if (tiktok && n && Number(n.n) >= MAX_TIKTOK) return fout('te_veel', `Er staan al ${MAX_TIKTOK} clips klaar voor TikTok.`, 409);
+    if (!tiktok && n && Number(n.n) >= MAX_CLIPS) return fout('te_veel', `Er staan al ${MAX_CLIPS} clips klaar om te keuren. Keur eerst een paar clips.`, 409);
   }
   const data = new Uint8Array(await request.arrayBuffer());
   if (!data.length) return fout('invalid_request', 'Er zat geen video bij.');
@@ -195,7 +202,7 @@ async function clipsLijst(env, g, url) {
 async function keuze(env, g, b) {
   const naam = normNaam(b.naam);
   const k = String(b.keuze || '');
-  if (!naam || !KEUZES.has(k)) return fout('invalid_request', 'naam of keuze klopt niet.');
+  if (!naam || !(isTikTok(naam) ? KEUZES_TIKTOK : KEUZES).has(k)) return fout('invalid_request', 'naam of keuze klopt niet.');
   const duim = b.duim === undefined ? null : String(b.duim);
   if (duim !== null && !DUIMEN.has(duim)) return fout('invalid_request', 'duim klopt niet.');
   if (b.opmerking !== undefined && typeof b.opmerking !== 'string') return fout('invalid_request', 'opmerking klopt niet.');
@@ -275,11 +282,13 @@ function normNaam(n) {
   const s = String(n ?? '').trim();
   return s.length >= 1 && s.length <= 160 && /^[\p{L}\p{N} ._()\-]+$/u.test(s) ? s : '';
 }
+function isTikTok(naam) { return naam.startsWith('TikTok '); }
 function schoneOpmerking(v) { return String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, MAX_OPMERKING).trim(); }
 function schoonInfo(i) {
   const tekst = (v, max) => String(v ?? '').slice(0, max);
   const getal = (v) => (Number.isFinite(Number(v)) && v !== '' && v !== null ? Number(v) : null);
   return {
+    ...(i.doel === 'tiktok' ? { doel: 'tiktok', eigen: i.eigen === true, plek: getal(i.plek) || 0, ig: getal(i.ig) || 0, yt: getal(i.yt) || 0, keer: getal(i.keer) || 0 } : {}),
     titel: tekst(i.titel, 200), tekst: tekst(i.tekst, 2200), game: tekst(i.game, 80), stijl: tekst(i.stijl, 30),
     hook: tekst(i.hook, 200), hooksoort: tekst(i.hooksoort, 30), score: getal(i.score), label: tekst(i.label, 40), nakijken: tekst(i.nakijken, 120),
     duur: getal(i.duur), pro: !!i.pro, rustig: !!i.rustig, ronde: getal(i.ronde) || 0,
