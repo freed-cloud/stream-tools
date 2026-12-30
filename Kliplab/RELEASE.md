@@ -2,6 +2,11 @@
 
 **Installeren:** download `Kliplab-Setup.exe` hieronder en dubbelklik. Geen beheerdersrechten nodig. Een eerdere versie van Kliplab wordt netjes bijgewerkt; je instellingen en koppelingen blijven staan.
 
+**Nieuw in 1.36.0: de Live-check kijkt ook naar je titel en labels op Twitch**
+- *Steeds dezelfde titel:* staat dezelfde titel ook boven je vorige twee of meer streams, dan zegt de Live-check dat voor je live gaat. Ook als je titel of categorie leeg is.
+- *Labels die kijkers tegenhouden:* staat er een label voor drugs, geweld, seksuele inhoud of gokken aan, dan zie je dat. Twitch zet je dan niet op de voorpagina en nieuwe kijkers krijgen eerst een waarschuwing. Klopt het label, laat het dan staan: de volgende keer is het alleen nog een mededeling.
+- *Kliplab verandert niets op Twitch* en vraagt alleen openbare gegevens op. Je kanaalnaam moet ingevuld zijn bij *Instellingen*. Werkt zonder Claude.
+
 **Nieuw in 1.37.0: Kliplab snapt wat je bij een clip typt, en doet het ook**
 - *Typ zoals je praat:* bij het keuren kun je gewone zinnen typen, ook met typefouten. "Dit filmpje is maar 30 seconden maar dit moment duurde later" betekent nu: maak hem langer. Eerder herkende Kliplab alleen vaste woorden, en dan gebeurde er niets met je tekst.
 - *Seconden tellen mee:* "maak er 45 seconden van", "haal de eerste 3 seconden eraf" of "10 seconden langer" doet Kliplab precies zo, op een seconde of wat na.
@@ -320,4 +325,3 @@
 - *Kleine fouten opgelost:* invoervakken op volle breedte, lijsten zonder schuifbalk opzij, en de tekst bij YouTube koppelen klopt weer.
 
 Windows meldt misschien "Onbekende uitgever": klik op *Meer informatie* > *Toch uitvoeren*. De SHA256-controlewaarde staat in `SHA256.txt`.
-

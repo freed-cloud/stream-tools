@@ -2370,6 +2370,39 @@ Check (@((Get-Checks @()) -match 'staat klaar\. Werkt').Count -eq 0) 'Controle z
     Remove-Item -Recurse -Force $t -ErrorAction SilentlyContinue
 }
 
+"=================== Live-check: titel, categorie en labels op Twitch ==================="
+& {
+    . (Join-Path (Join-Path (Join-Path $repo 'Kliplab') 'app') 'twitch-kanaal.ps1')
+    # Zoals op 29 december 2026 op het echte kanaal: drie keer dezelfde titel, met een drugs- en een geweldlabel.
+    $i = '{"gevonden":true,"titel":"Kom gezellig zijn!","game":"Arma Reforger","labels":["DrugsIntoxication","MatureGame","ProfanityVulgarity","ViolentGraphic"],"vorige":["kom gezellig zijn","kom gezellig zijn","Kom gezellig zijn","iets anders"]}' | ConvertFrom-Json
+    $r = @(Beoordeel-TwitchKanaal $i)
+    Check (@($r | Where-Object { $_.Level -eq 'WARN' -and $_.Name -eq 'Twitch: steeds dezelfde titel' -and $_.Detail -match 'vorige 3 streams' }).Count -eq 1) 'zelfde titel als de vorige 3 streams: waarschuwing'
+    Check (@($r | Where-Object { $_.Level -eq 'WARN' -and $_.Name -eq 'Twitch-label: drugs, alcohol of tabak en geweld' }).Count -eq 1) 'drugs- en geweldlabel: waarschuwing, zonder de labels die niets tegenhouden'
+    Check (@($r | Where-Object { $_.Name -eq 'Twitch-categorie' -and $_.Level -eq 'INFO' -and $_.Detail -match '^Arma Reforger\.' }).Count -eq 1) 'categorie wordt getoond'
+    $r = @(Beoordeel-TwitchKanaal $i @('DrugsIntoxication', 'ViolentGraphic'))
+    Check (@($r | Where-Object { $_.Name -like 'Twitch-label*' -and $_.Level -eq 'INFO' }).Count -eq 1) 'label waar je al voor gewaarschuwd bent: gewone mededeling'
+    $r = @(Beoordeel-TwitchKanaal $i @('ViolentGraphic'))
+    Check (@($r | Where-Object { $_.Name -like 'Twitch-label*' -and $_.Level -eq 'WARN' }).Count -eq 1) 'nieuw label erbij: weer een waarschuwing'
+    # Live: de stream van nu staat zelf al in de lijst
+    $i.vorige = @('Kom gezellig zijn!', 'kom gezellig zijn', 'iets anders')
+    Check (@(Beoordeel-TwitchKanaal $i -Live $true | Where-Object { $_.Name -eq 'Twitch-titel' -and $_.Level -eq 'OK' }).Count -eq 1) 'live: de stream van nu telt niet als vorige stream'
+    $i.titel = 'Wie verliest doet de afwas'; $i.labels = @('MatureGame')
+    $r = @(Beoordeel-TwitchKanaal $i)
+    Check ($r.Count -eq 2 -and -not @($r | Where-Object { $_.Level -eq 'WARN' }).Count) 'nieuwe titel, geen zware labels: geen waarschuwing'
+    $i.titel = ' '; $i.game = ''; $i.labels = @(); $i.vorige = @()
+    $r = @(Beoordeel-TwitchKanaal $i)
+    Check ($r.Count -eq 2 -and @($r | Where-Object { $_.Level -eq 'WARN' }).Count -eq 2) 'geen titel en geen categorie: twee waarschuwingen'
+    $r = @(Beoordeel-TwitchKanaal ('{"gevonden":false}' | ConvertFrom-Json))
+    Check ($r.Count -eq 1 -and $r[0].Level -eq 'INFO') 'kanaal niet gevonden: mededeling'
+    Check (@(Beoordeel-TwitchKanaal $null).Count -eq 0) 'geen antwoord van de server: geen regel'
+    Check ((TwitchKanaal-Naam 'https://www.twitch.tv/PlayingParentsNL') -eq 'playingparentsnl' -and (TwitchKanaal-Naam ' @Naam_1 ') -eq 'naam_1') 'kanaalnaam uit link of met @'
+    # Oude server (kent /twitch/kanaal niet) of geen verbinding
+    function Invoke-RestMethod { param($Uri, $TimeoutSec) throw '404' }
+    Check ($null -eq (Haal-TwitchKanaal 'https://voorbeeld' 'naam')) 'server zonder deze functie: overslaan'
+    function Invoke-RestMethod { param($Uri, $TimeoutSec) $script:gevraagd = $Uri; return ('{"gevonden":true,"titel":"a"}' | ConvertFrom-Json) }
+    Check ((Haal-TwitchKanaal 'https://voorbeeld/' '@Naam').titel -eq 'a' -and $script:gevraagd -eq 'https://voorbeeld/twitch/kanaal?login=naam') 'vraagt de Kliplab-server naar het kanaal'
+}
+
 "=================== Live-check: Twitch en Kick (streambestemmingen) ==================="
 & {
     . (Join-Path (Join-Path (Join-Path $repo 'Kliplab') 'app') 'stream-bestemmingen.ps1')
