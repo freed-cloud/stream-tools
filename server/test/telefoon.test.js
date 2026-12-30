@@ -78,6 +78,16 @@ test('opmerking bij het keuren: mee naar de pc, uitleg terug, weg bij een nieuwe
   assert.equal(c.opmerking, '');
   assert.equal(c.uitleg, '');
   assert.equal(c.status, 'keuren');
+  // De pc zegt daarna wat er in die nieuwe versie veranderd is. Een duim erbij haalt dat niet weg.
+  assert.equal(await kies({ keuze: 'opnieuw', opmerking: 'duurt te kort' }), 200);
+  o = await opdracht();
+  await route(upload(NAAM, s), env);
+  await route(post('/telefoon/klaar', { naam: NAAM, nr: o.nr, status: 'keuren', opmerking: 'duurt te kort', uitleg: 'Gedaan: van 30 naar 48 seconden.' }, s), env);
+  assert.equal(await kies({ keuze: 'terug', duim: 'op' }), 200);
+  c = await clip();
+  assert.equal(c.status, 'keuren');
+  assert.equal(c.opmerking, 'duurt te kort');
+  assert.equal(c.uitleg, 'Gedaan: van 30 naar 48 seconden.');
 });
 
 test('een tabel van voor 1.27 krijgt de nieuwe kolommen erbij, met behoud van de clips', async () => {

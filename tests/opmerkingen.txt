@@ -1,0 +1,279 @@
+# Zinnen zoals een streamer ze bij het keuren typt of inspreekt, met de wens die Kliplab eruit moet halen (opmerking.ps1).
+# Niets achter de streep: geen wens.
+ik zie dat dit filmpje maar 30 seconden maar dit moment duurde later|lengte:1
+dit was veel langer in het echt|lengte:1
+je knipt hem af terwijl we nog aan het lachen zijn|einde:1
+we waren nog niet uitgelachen|einde:1
+hij stopt net voordat het leuk word|einde:1
+ik mis het stukje daarna|einde:1
+wat er daarna gebeurde is juist het leukst|einde:1
+waarom stopt hij hier al|einde:1
+mag wel 45 seconden zijn|lengte:1
+maak hem een minuut|lengte:1
+maak deze 20 seconden|lengte:-1
+het filmpje mag nog 10 seconden langer doorgaan|lengte:1
+haal de eerste 4 seconden eraf|begin:-1
+laatste 3 seconden kunnen weg|einde:-1
+begin 5 seconden eerder|begin:1
+je snapt niet waar het over gaat|begin:1
+niemand begrijpt wat hier gebeurd|begin:1
+het stuk ervoor hoort er ook bij|begin:1
+er gebeurt eerst helemaal niks|begin:-1
+kom sneller tot het punt|begin:-1
+duurt eeuwen voor het grappig wordt|begin:-1
+het blijft maar doorgaan|lengte:-1
+veel te langdradig dit|lengte:-1
+kan de helft korter|lengte:-1
+ondertitles zijn te klijn|tekst:1
+ik kan de tekst bijna niet lezen|tekst:1
+letters mogen wat dikker en groter|tekst:1
+de ondertiteling staat over het hele beeld, veel te groot|tekst:-1
+zonder ondertitels graag|ondertitels:-1
+ondertiteling mag uit|ondertitels:-1
+ik word duizelig van al dat gezoom|zoom:-1
+al dat bewegen is irritant|effecten:-1
+te veel toeters en bellen|effecten:-1
+het is een beetje saai gemaakt mag meer pit|effecten:1
+die harde bonk geluiden eruit|geluid:-1
+rare geluidjes weglaten|geluid:-1
+je ziet onze gezichten bijna niet|webcam:1
+wij mogen groter in beeld|webcam:1
+webcam zit in de weg|webcam:-1
+ik zie niet wat er in het spel gebeurt|webcam:-1
+die zin bovenaan slaat nergens op|hookanders:1
+de hoek is niet leuk verzin iets anders|hookanders:1
+andere openingszin|hookanders:1
+probeer een andere stijl|stijlanders:1
+muziek eronder zou leuk zijn|
+ons gesprek is slecht te horen|
+de naam van mijn vriendin is verkeerd geschreven|
+top filmpje niks aan doen|
+haha geweldig|
+niet slecht|
+lengte is goed zo|
+mooi einde|
+leuk begin|
+goede lengte maar ondertitels kleiner|tekst:-1
+prima maar de zoom mag minder|zoom:-1
+ik vind de webcam mooi groot zo|
+niet korter maken|
+verkeerde titel|
+het gesprek ging nog door|einde:1
+het verhaal is niet af|einde:1
+de clou zit er niet in|einde:1
+je mist de reactie van haar|einde:1
+begint midden in een zin|begin:1
+eindigt midden in een zin|einde:1
+stopt midden in mijn zin|einde:1
+we praten nog als hij stopt|einde:1
+langzame start|begin:-1
+clip is te kort om het te snappen|lengte:1
+moment is niet compleet|lengte:1
+er mist een heel stuk|lengte:1
+laat het hele gesprek zien|lengte:1
+saaie stukken eruit|lengte:-1
+van mij mag dit wel wat langer hoor want het was echt een leuk moment|lengte:1
+kun je hem iets inkorten|lengte:-1
+iets te lang en die slow motion hoeft van mij niet|lengte:-1 slowmo:-1
+dit moment begon al veel eerder|begin:1
+begint te vroeg|begin:-1
+stopt te laat|einde:-1
+na de grap gebeurt er niks meer|einde:-1
+het einde sleept zich voort|einde:-1
+tekst van de ondertitels loopt niet gelijk|
+de kleuren zijn te donker|
+minder flitsen|effecten:-1
+rustigere montage|effecten:-1
+de clip van 30 seconden was eigenlijk 50 seconden|lengte:1
+max 15 seconden|lengte:-1
+is dit alles? er was toch veel meer|lengte:1
+het leukste stuk zit er niet eens in|lengte:1
+waar is de rest gebleven|lengte:1
+jammer dat hij zo snel afgelopen is|lengte:1
+moet veel meer van te zien zijn|lengte:1
+het gesprek is halverwege afgebroken|einde:1
+geef hem nog een paar seconden extra aan het eind|einde:1
+laat hem nog even doorlopen|einde:1
+we lagen daarna in een deuk en dat zie je niet|einde:1
+ik wil ook zien hoe ze reageert|einde:1
+eindigt te plotseling|einde:1
+hij kapt me af|einde:1
+eindigd te vroeg|einde:1
+er moet meer aan vooraf gaan|begin:1
+start eerder|begin:1
+laat ook zien hoe het zo kwam|begin:1
+de mensen weten niet wat er aan de hand is|begin:1
+eerste paar seconden zijn saai|begin:-1
+begin gelijk met de actie|begin:-1
+knip het begin eraf|begin:-1
+de intro is overbodig|begin:-1
+stukje aan het einde kan eraf|einde:-1
+laatste stuk voegt niks toe|einde:-1
+dit is te lang voor tiktok|lengte:-1
+niemand kijkt dit helemaal uit|lengte:-1
+halveer hem maar|lengte:-1
+van 40 naar 25 seconden|lengte:-1
+60 sec graag|lengte:1
+hij mag best een minuut duren|lengte:1
+30 seconden is te weinig|lengte:1
+ondertitles veel te klein kan t niet lezen op mn telefoon|tekst:1
+tekst onderin groter maken aub|tekst:1
+letters zijn mega groot|tekst:-1
+ondertiteling hoeft niet zo groot|tekst:-1
+ondertitels uitzetten|ondertitels:-1
+haal de ondertiteling weg|ondertitels:-1
+hij zoomt steeds in heel irritant|zoom:-1
+stop met inzoomen|zoom:-1
+zoom wat meer in op ons gezicht|zoom:1
+veel te onrustig allemaal|effecten:-1
+kan het wat rustiger|effecten:-1
+te veel effectjes|effecten:-1
+al die flitsen hoeven niet|effecten:-1
+doe eens wat meer effecten|effecten:1
+dat geluid bij het inzoomen is vervelend|geluid:-1
+die geluidseffecten mogen weg|geluid:-1
+vertraagd stuk is niet nodig|slowmo:-1
+geen slow mo meer aub|slowmo:-1
+wij zijn veel te klein in beeld|webcam:1
+maak de cam groter|webcam:1
+meer van het spel laten zien|webcam:-1
+game is te klein|webcam:-1
+tekst bovenin is stom|hookanders:1
+hook past er niet bij|hookanders:1
+verzin een betere hook|hookanders:1
+bovenste tekst te groot|hook:-1
+doe maar een hele andere versie|stijlanders:1
+maak er iets anders van|stijlanders:1
+geen idee gewoon beter|denkna:1
+wat een geweldige clip|
+deze is echt super grappig|
+lekker kort|
+niet mijn beste moment|denkna:1
+saai moment|denkna:1
+ik hoor mezelf niet|
+muziekje erbij|
+ondertitels kloppen voor geen meter|
+Tadeo staat verkeerd geschreven|
+het beeld is te donker|
+heel goed deze|
+goed einde laat maar zo|
+beetje langer en ondertitels groter|lengte:1 tekst:1
+korter en minder effecten, andere hook|effecten:-1 hookanders:1 lengte:-1
+begin sneller en stop later|begin:-1 einde:1
+te lang aan het begin maar het einde is te kort|begin:-1 einde:1
+wij waren nog aan het praten toen de clip al klaar was|einde:1
+clip stopt terwijl ik nog praat|einde:1
+hij gaat te snel voorbij|lengte:1
+langer aub|lengte:1
+lnger|lengte:1
+kortr|lengte:-1
+volgens mij was dit moment langer dan wat je hier laat zien|lengte:1
+de clip had van mij wel dubbel zo lang gemogen|lengte:1
+dit moment duurt eigenlijk een hele minuut|lengte:1
+hij duurt nu maar 12 sec dat is niks|lengte:1
+doe er nog een stukje bij|lengte:1
+er kan nog 15 seconden bij|lengte:1
+dit moet echt korter jongen|lengte:-1
+knip er een stuk uit|lengte:-1
+veel te veel tekst en gepraat, kort hem in tot 20 seconden|lengte:-1
+20 seconden is genoeg|lengte:-1
+ze begon net te lachen en dan is het filmpje klaar|einde:1
+aan het eind viel de kat van de tafel maar dat zie je niet|einde:1
+wat ze daarna zei was juist grappig|einde:1
+laat hem 5 seconden later stoppen|einde:1
+stop 3 seconden eerder|einde:-1
+aan het eind zit je alleen naar een muur te kijken|einde:-1
+waarom schrikken we? dat zie je niet|begin:1
+je moet eerst zien dat de auto aankomt|begin:1
+het begint te plotseling|begin:1
+hij komt er zomaar in vallen|begin:1
+sla de eerste 6 seconden over|begin:-1
+het duurt even voordat er iets grappigs gebeurt|begin:-1
+start pas als ze gilt|begin:-1
+ondertietels groter|tekst:1
+kan de ondertiteling wat minder groot|tekst:-1
+ik hoef geen ondertiteling|ondertitels:-1
+niet zo inzomen|zoom:-1
+dat in en uit zoomen hoeft van mij niet zo|zoom:-1
+inzoomen op haar gezicht als ze lacht|zoom:1
+veel te chaotisch gemonteerd|effecten:-1
+te veel edits|effecten:-1
+de bewerking mag wel wat gekker|effecten:1
+al die geluidjes tussendoor zijn vervelend|geluid:-1
+dreunen iets zachter|geluid:-1
+slowmotion eruit halen|slowmo:-1
+onze gezichten zijn het leukst, maak die groter|webcam:1
+de camera mag een stuk kleiner|webcam:-1
+ik wil meer gameplay zien|webcam:-1
+tekst boven in beeld klopt niet|hookanders:1
+verander de hook|hookanders:1
+hook in het begin is te klein|hook:1
+andere bewerking graag|stijlanders:1
+super leuk gedaan|
+haha deze is goud|
+dit is geen leuke clip|denkna:1
+wie is dat op de achtergrond|
+prima laat maar zo|
+ik vind het wel goed zo|
+precies lang genoeg|
+niet te lang en niet te kort|
+gewoon perfect|
+de stem van ons is te zacht|
+zet er een liedje onder|
+ondertiteling zegt iets anders dan wij zeggen|
+kleuren zijn lelijk|
+wel leuk maar iets te lang en je mist wat er daarna gebeurde|einde:1 lengte:-1
+begin mag sneller, einde mag langer, ondertitels wat groter|begin:-1 einde:1 tekst:1
+minder zoom en laat het hele gesprek zien|lengte:1 zoom:-1
+langer en rustiger|effecten:-1 lengte:1
+dit had je langer moeten laten lopen|lengte:1
+er miste nog een heel stuk van ons gesprek|lengte:1
+het filmpje is te snel klaar|lengte:1
+niet zo lang doorgaan aub|lengte:-1
+ff korter|lengte:-1
+je hebt de helft gemist|lengte:1
+maak er 40 sec van|lengte:1
+de laatste 10 seconden zijn overbodig|einde:-1
+begin 3 seconden later|begin:-1
+ik zou eerder beginnen|begin:1
+ik zou hem eerder laten stoppen|einde:-1
+laat zien wat er voor gebeurde|begin:1
+waar is de reactie van mijn vriendin|einde:1
+hij gaat uit terwijl ik nog wat vertel|einde:1
+de ondertiteling valt niet op, groter maken|tekst:1
+zet ondertiteling uit|ondertitels:-1
+die zooms zijn storend|zoom:-1
+ga wat dichter op onze gezichten zitten|zoom:1
+veel te drukke edit|effecten:-1
+doe maar zonder effecten|effecten:-1
+geluidseffecten te luid|geluid:-1
+geen vertraging|slowmo:-1
+laat ons groter zien en het spel kleiner|webcam:1
+spel mag groter in beeld|webcam:-1
+de hook is te lang|hookanders:1
+hook slaat als een tang op een varken|hookanders:1
+doe eens een andere stijl of zo|stijlanders:1
+deze mag online|
+hahaha|
+wij klinken zacht|
+te saai|denkna:1
+was een mooie avond|
+dit stuk is echt goed gelukt|
+einde is top|
+ze lacht zo leuk hier|
+niet te snel posten|
+de lengte klopt precies|
+saai filmpje|denkna:1
+dit is echt een saai filmpje|denkna:1
+niet zo leuk deze|denkna:1
+kan beter|denkna:1
+maak hem gewoon beter|denkna:1
+hier is niks aan|denkna:1
+boeit niet|denkna:1
+flauwe clip|denkna:1
+slechte clip|denkna:1
+klopt niks van|denkna:1
+niet saai|
+kan niet beter|
+niks aan te merken|
+leuk filmpje|

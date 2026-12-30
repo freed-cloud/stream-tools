@@ -2,6 +2,15 @@
 
 **Installeren:** download `Kliplab-Setup.exe` hieronder en dubbelklik. Geen beheerdersrechten nodig. Een eerdere versie van Kliplab wordt netjes bijgewerkt; je instellingen en koppelingen blijven staan.
 
+**Nieuw in 1.37.0: Kliplab snapt wat je bij een clip typt, en doet het ook**
+- *Typ zoals je praat:* bij het keuren kun je gewone zinnen typen, ook met typefouten. "Dit filmpje is maar 30 seconden maar dit moment duurde later" betekent nu: maak hem langer. Eerder herkende Kliplab alleen vaste woorden, en dan gebeurde er niets met je tekst.
+- *Seconden tellen mee:* "maak er 45 seconden van", "haal de eerste 3 seconden eraf" of "10 seconden langer" doet Kliplab precies zo, op een seconde of wat na.
+- *Echt langer:* is het stukje video van de clip te kort, dan knipt Kliplab een groter stuk uit de hele opname van die stream. Is de opname weg, dan maakt hij de clip zo lang als kan en zegt hij waarom het niet langer werd.
+- *Volgt het gesprek:* Kliplab luistert waar een gesprek over gaat, waar dat onderwerp begint en waar het klaar is. Typ je alleen "langer", dan wordt de clip zo lang als het onderwerp duurt (hoogstens 60 seconden), met de conclusie erbij. Nieuwe clips stoppen ook waar het onderwerp klaar is, als dat er vlakbij ligt.
+- *Denkt zelf na:* typ je alleen "saai filmpje" of "kan beter" en kies je *Opnieuw maken*, dan zoekt Kliplab zelf wat er beter kan: een traag begin of een saaie staart eraf, het gesprek afmaken, of een sterker stuk vlakbij. Je krijgt een andere versie met een andere stijl en hooktekst, en ziet wat hij veranderde. Zat er niets beters in, dan zegt hij dat.
+- *Je ziet wat er gebeurd is:* bij de nieuwe versie staat jouw opmerking met eronder bijvoorbeeld "Gedaan: van 30 naar 48 seconden". Begrijpt Kliplab iets niet of kan het niet, dan staat dat er eerlijk bij, met een voorbeeld van hoe het wel kan. Op je telefoon zie je dit zodra ook de Kliplab-server is bijgewerkt.
+- Kliplab begrijpt niet elke zin en raadt het begin en eind van een onderwerp niet altijd goed. Werkt zonder Claude, alles op je eigen pc.
+
 **Nieuw: gebeurt er niets in het spel, dan komen jullie groot in beeld**
 - *Staan jullie stil te praten in het spel?* Dan maakt Kliplab de clip met de webcam groot en het spel klein eronder. Vraag je bij het keuren om een andere opmaak, dan gaat dat voor. Geldt voor nieuwe clips.
 
@@ -311,3 +320,4 @@
 - *Kleine fouten opgelost:* invoervakken op volle breedte, lijsten zonder schuifbalk opzij, en de tekst bij YouTube koppelen klopt weer.
 
 Windows meldt misschien "Onbekende uitgever": klik op *Meer informatie* > *Toch uitvoeren*. De SHA256-controlewaarde staat in `SHA256.txt`.
+
