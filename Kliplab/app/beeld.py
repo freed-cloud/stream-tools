@@ -12,7 +12,7 @@ Wat het doet (alles op deze pc, zonder internet en zonder Claude):
        - reactie  : iemand beweegt ineens veel terwijl er gelachen of geroepen wordt, of maakt een heel groot gebaar;
        - dichtbij : iemand komt met zijn gezicht naar de camera.
      Hij weet dus niet dat het een zoen is; hij ziet dat jullie dicht bij elkaar komen.
-  3. Meet hoe druk het spelbeeld is. maak-staand.ps1 kiest met dit alles de opmaak van de clip.
+  3. Meet hoe druk het spelbeeld is, en welk deel van de clip het spel (bijna) stilstaat. maak-staand.ps1 kiest met dit alles de opmaak van de clip.
 
 De cam-maten gelden voor een beeld van 1920x1080. Uitvoer: JSON op stdout, tijden in seconden vanaf het begin van
 het bestand, plekken op de webcam van 0 (links) tot 1 (rechts). Er wordt niets weggeschreven.
@@ -50,6 +50,17 @@ def beweging(grijs):
     g = (g - g.mean((1, 2), keepdims=True)) / (g.std((1, 2), keepdims=True) + 4.0) * 40.0
     d = np.abs(np.diff(g, axis=0)).mean((1, 2))
     return [float(d[0])] + [float(v) for v in d]
+
+
+def stilstand(grijs):
+    """In welk deel van de clip staat het spel stil (0 tot 1)? Vergelijkt beelden die een seconde uit elkaar liggen:
+    verandert er hooguit 6% van het beeld, dan is er voor de kijker niets te zien."""
+    import numpy as np
+    if len(grijs) <= FPS:
+        return 0.0
+    g = grijs.astype(np.int16)
+    deel = (np.abs(g[FPS:] - g[:-FPS]) > 12).mean(axis=(1, 2))
+    return round(float((deel <= 0.06).mean()), 2)
 
 
 # ----------------------------------------------------------------------------- gezichten
@@ -265,13 +276,15 @@ def main():
             links = x - rand                            # het spel: alles links van de webcam
         else:
             gez, bew, links = [], [], 1920
-        spel = beweging(lees_beeld(a.ffmpeg, a.video, S, duur, "crop=%d:1080:0:0" % max(640, links), 96, 72, 1))
+        spelbeeld = lees_beeld(a.ffmpeg, a.video, S, duur, "crop=%d:1080:0:0" % max(640, links), 96, 72, 1)
+        spel = beweging(spelbeeld)
         piek = (a.piek - S) * FPS if a.piek >= S else None
         levendig = [[(float(v) - S) * FPS for v in d.split("-")] for d in a.levendig.split(",") if d]
         for m in zoek_momenten(gez, bew, piek, levendig):
             m["van"], m["tot"] = round(S + m["van"] / FPS, 2), round(S + m["tot"] / FPS, 2)
             uit["momenten"].append(m)
         uit["clip"] = overzicht(gez, bew, spel)
+        uit["clip"]["stil"] = stilstand(spelbeeld)
     except Exception as e:
         uit = {"fout": ("%s: %s" % (type(e).__name__, e))[:300]}
     print(json.dumps(uit))

@@ -28,6 +28,7 @@ function Get-DefaultConfig {
         CaptureSource = 'PlayStation'
         ObsPath       = 'C:\Program Files\obs-studio\bin\64bit\obs64.exe'
         LastOkBuild   = ''
+        LabelsGezien  = @()    # Twitch-labels waar je al eens een waarschuwing voor kreeg
         Platforms     = @()    # waar je naartoe streamt (bv. Twitch, Kick); leeg = de eerste check vult het in
     }
 }
@@ -69,6 +70,7 @@ $obsKoppeling = Join-Path $PSScriptRoot 'obs-koppeling.ps1'
 if (Test-Path -LiteralPath $obsKoppeling) { . $obsKoppeling }
 # Twitch, Kick en andere streambestemmingen (OBS zelf en StreamElements Multistream).
 . (Join-Path $PSScriptRoot 'stream-bestemmingen.ps1')
+. (Join-Path $PSScriptRoot 'twitch-kanaal.ps1')
 
 # ---------------------------------------------------------------- Windows-geluid (standaardapparaten)
 $audioCode = @'
@@ -424,6 +426,23 @@ function Test-Bestemmingen {
         $gevonden = @($lijst | Where-Object { $_.Aan -and $_.Sleutel } | ForEach-Object { $_.Platform } | Select-Object -Unique)
         if ($gevonden.Count) { $cfg = Load-Config; $cfg.Platforms = $gevonden; Save-Config $cfg; $script:Cfg.Platforms = $gevonden }
     }
+    if (($verwacht -contains 'Twitch') -or @($lijst | Where-Object { $_.Platform -eq 'Twitch' -and $_.Aan }).Count) { Test-TwitchKanaal $live }
+}
+
+function Test-TwitchKanaal([bool]$live) {
+    # Titel, categorie en labels zoals ze nu op Twitch staan. Geen kanaalnaam ingevuld of geen antwoord van de server: overslaan.
+    $kanaal = ''
+    try { $kanaal = [string](Get-Content -LiteralPath (Join-Path $env:APPDATA 'Kliplab\instellingen.json') -Raw -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json).Kanaal } catch { }
+    if (-not $kanaal) { return }
+    Set-Status 'Titel en labels op Twitch bekijken...'
+    $server = $(if ($env:KLIPLAB_SERVER) { $env:KLIPLAB_SERVER } else { 'https://kliplab.freddy-fdh.workers.dev' })
+    $info = Haal-TwitchKanaal $server $kanaal
+    if (-not $info) { return }
+    $gezien = @($script:Cfg.LabelsGezien | Where-Object { $_ })
+    foreach ($r in (Beoordeel-TwitchKanaal $info $gezien $live)) { Add-Result $r.Level $r.Name $r.Detail }
+    # Onthouden welke labels je nu hebt: een label dat blijft staan is de volgende keer geen waarschuwing meer.
+    $nu = @(TwitchKanaal-ZwareLabels $info)
+    if ($info.gevonden -and ($nu -join ',') -ne ($gezien -join ',')) { $cfg = Load-Config; $cfg.LabelsGezien = $nu; Save-Config $cfg; $script:Cfg.LabelsGezien = $nu }
 }
 
 function Test-Obs {

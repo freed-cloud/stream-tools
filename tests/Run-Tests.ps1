@@ -994,7 +994,7 @@ function Invoke-RestMethod { param($Uri, $Body, $Headers)
     return [pscustomobject]@{ data = @([pscustomobject]@{ name = 'views'; values = @([pscustomobject]@{ value = 200 }) }, [pscustomobject]@{ name = 'ig_reels_avg_watch_time'; values = @([pscustomobject]@{ value = 10000 }) }) }
 }
 Add-InstaCijfers $igRows
-Check ($script:igUrls.Count -eq 1 -and $script:igUrls[0] -match '/1801/insights\?views,ig_reels_avg_watch_time,shares$') 'alleen clips die op Instagram staan: weergaven en kijktijd van de Reel'
+Check ($script:igUrls.Count -eq 1 -and $script:igUrls[0] -match '/1801/insights\?views,ig_reels_avg_watch_time,shares,reels_skip_rate$') 'alleen clips die op Instagram staan: weergaven en kijktijd van de Reel'
 Check ($igRows[0].KijkViews -eq 300 -and (Get-KijkSeconden @($igRows[0])) -eq 8) 'gekeken seconden: YouTube (100 keer 4 s) en Instagram (200 keer 10 s) samen 8 s'
 Check ($igRows[0].IgViews -eq 200 -and $igRows[0].IgKijk -eq 10 -and $igRows[0].AnViews -eq 300 -and $igRows[0].Engaged -eq 140) "Instagram telt mee: 200 weergaven, half bekeken = 100 bleven kijken (samen $($igRows[0].Engaged) van $($igRows[0].AnViews))"
 Check ($igRows[1].AnViews -eq 100 -and $igRows[2].IgViews -eq 0) 'clips zonder Instagram blijven zoals ze waren'
@@ -1074,6 +1074,109 @@ $gb = Update-Geleerd (@(Bw-Rijen (100, 110, 120, 130, 140, 150, 160, 900) 'oud')
 Check ($gb.bewerking.oordeel -eq 'beter' -and (Lees-GeleerdBestand).bewerking.oordeel -eq 'beter') 'vergelijking staat in geleerd.json (voor het tabblad Viraal)'
 Check ((Format-Stats (@(Bw-Rijen (100, 110, 120, 130, 140, 150, 160, 900) 'oud') + @(Bw-Rijen (200, 210, 220, 230, 240, 250, 260, 270) 'nieuw'))) -match 'Oude tegen nieuwe bewerking') 'vergelijking staat bij Cijfers'
 
+"== Slimmer leren: het begin van de clip (leren.ps1)"
+function Lr-Rij([string]$key, $extra) {
+    $r = [ordered]@{ Key = $key; Titel = $key; Id = ''; Oud = 10.0; Duur = 20.0; Views = 0; YtGezien = 0; YtBleef = 0; YtKijk = 0.0; YtNa3 = -1.0; YtEind = -1.0; YtAfhaak = -1.0; IgViews = 0; IgKijk = 0.0; IgWeg = -1.0
+        AnViews = 0; Engaged = 0; Game = ''; Opening = ''; Hooksoort = ''; Soort = ''; Signalen = $null }
+    foreach ($k in $extra.Keys) { $r[$k] = $extra[$k] }
+    return [pscustomobject]$r
+}
+# Zelfde reeks steeds (geen toeval in de test): de spreiding van echte clips nagebootst.
+$ruis = 6, -9, 3, 12, -4, -14, 8, 1, -7, 10, -2, 5, -11, 9, 0, -5, 13, -8, 4, -3
+function Lr-Rijen([int]$per, [double]$plus, [string]$wie = 'gezicht') {
+    $i = 0
+    foreach ($o in @($OpeningNamen.Keys)) { for ($n = 0; $n -lt $per; $n++) { $i++
+        Lr-Rij "$o $n" @{ Opening = $o; IgViews = 150; IgKijk = 7.0; IgWeg = 50.0 + $ruis[$i % 20] - $(if ($o -eq $wie) { $plus } else { 0 }); Hooksoort = @('vraag', 'schok', 'uitspraak', 'herkenning')[$i % 4]; Soort = 'lachen of gillen' } } }
+}
+$sl = Leer-Alles @()
+Check ($sl.opening.zeker -eq 'niets' -and @($sl.opening.kansen.Values | ? { [math]::Abs($_ - 1 / 3) -gt 0.01 }).Count -eq 0) 'nog geen cijfers: de drie openingen komen even vaak voor'
+$sl = Leer-Alles (@(Lr-Rijen 2 15))
+Check ($sl.opening.zeker -eq 'niets' -and $sl.opening.kansen['gezicht'] -gt 0.4 -and $sl.opening.kansen['gezicht'] -lt 0.8) "2 clips per opening: schuift al iets op, maar noemt nog geen winnaar ($($sl.opening.kansen['gezicht']))"
+$sl = Leer-Alles (@(Lr-Rijen 12 15))
+Check ($sl.opening.beste -eq 'gezicht' -and $sl.opening.zeker -eq 'duidelijk' -and $sl.opening.kansen['gezicht'] -lt 0.85 -and $sl.opening.kansen['direct'] -ge 0.09) "12 per opening, 15% minder wegswipers: duidelijk, en de andere twee blijven meedoen ($($sl.opening.kansen['gezicht']))"
+Check ((Leer-Alles (@(Lr-Rijen 12 0))).opening.zeker -ne 'duidelijk') 'geen echt verschil: geen duidelijke winnaar'
+$uitsch = @(Lr-Rijen 4 0); $uitsch[0].IgWeg = 1.0
+Check ((Leer-Alles $uitsch).opening.zeker -ne 'duidelijk') 'een uitschieter alleen maakt geen winnaar'
+$jong = @(Lr-Rijen 12 15); $jong | % { $_.Oud = 1.0 }
+Check ((Leer-Alles $jong).opening.metingen -eq 0) 'clips van gisteren tellen nog niet mee (cijfers lopen 2 dagen achter)'
+# YouTube en Instagram hebben elk hun eigen gewone waarde: wie alleen op YouTube staat wint daar niet door.
+$mix = @(1..10 | % { Lr-Rij "y$_" @{ Opening = 'direct'; YtGezien = 100; YtBleef = 80 + $_ } }) + @(1..10 | % { Lr-Rij "i$_" @{ Opening = 'hoogtepunt'; IgViews = 100; IgWeg = 60.0 + $_ } })
+Check ((Leer-Alles $mix).opening.zeker -eq 'niets') 'YouTube (85%) tegen Instagram (35%): geen oordeel, want elk platform telt tegen zijn eigen middelste'
+$slj = (Leer-Alles (@(Lr-Rijen 12 15)) | ConvertTo-Json -Depth 8 | ConvertFrom-Json)
+$tel = @{}; 1..600 | % { $k = Leer-Kies $slj.opening.kansen @($OpeningNamen.Keys) $_; $tel[$k] = 1 + [int]$tel[$k] }
+Check ($tel['gezicht'] -gt 380 -and $tel['direct'] -gt 40 -and $tel['hoogtepunt'] -gt 40) "zo vaak wordt elke opening gekozen op 600 clips: gezicht $($tel['gezicht']), direct $($tel['direct']), hoogtepunt $($tel['hoogtepunt'])"
+Check ((Leer-Kies $slj.opening.kansen @($OpeningNamen.Keys) 77) -eq (Leer-Kies $slj.opening.kansen @($OpeningNamen.Keys) 77)) 'zelfde clip: zelfde opening'
+$tt = @(Leer-Tekst $slj) -join ' '
+Check ($tt -match 'Opening: "je gezicht groot in beeld" houdt duidelijk de meeste mensen vast' -and $tt -match 'Soort hooktekst') "in gewone taal: $($tt.Substring(0, 90))..."
+"== Slimmer leren: momenten en signalen"
+$mr = @(1..10 | % { Lr-Rij "l$_" @{ Soort = 'lachen of gillen'; IgViews = 300 + 10 * $ruis[$_]; Signalen = [pscustomobject]@{ lach = 0.8 + $_ / 100; piek = 0.9; spraak = 0.3 } } }) + @(1..10 | % { Lr-Rij "p$_" @{ Soort = 'praten met anderen'; IgViews = 100 + 2 * $ruis[$_]; Signalen = [pscustomobject]@{ lach = 0.1 + $_ / 100; piek = 0.9; spraak = 0.3 } } })
+$sm = Leer-Alles $mr; $smj = $sm | ConvertTo-Json -Depth 8 | ConvertFrom-Json
+Check ($sm.moment.beste -eq 'lachen of gillen' -and $sm.moment.keer['lachen of gillen'] -gt 1.2 -and $sm.moment.keer['praten met anderen'] -lt 0.8 -and $sm.moment.keer['dood met reactie'] -eq 1) "lachen haalt 3 keer zoveel weergaven: factor $($sm.moment.keer['lachen of gillen']) tegen $($sm.moment.keer['praten met anderen']); zonder cijfers blijft het 1"
+Check ((Leer-Voorkeur $smj) -match '^lachen of gillen=1\.\d\d,dood met reactie=1\.00,praten met anderen=0\.\d\d,druk gesprek met elkaar=1\.00$') "voor de momenten-zoeker: $(Leer-Voorkeur $smj)"
+Check ((Leer-Voorkeur ((Leer-Alles @()) | ConvertTo-Json -Depth 8 | ConvertFrom-Json)) -eq '' -and (Leer-Voorkeur $null) -eq '') 'nog niets geleerd: de zoeker werkt zoals altijd'
+$pl = Leer-ScorePunten $smj 'lachen of gillen' ([pscustomobject]@{ lach = 0.9; piek = 0.9; spraak = 0.3 }); $pm = Leer-ScorePunten $smj 'praten met anderen' ([pscustomobject]@{ lach = 0.1; piek = 0.9; spraak = 0.3 })
+Check ($pl -gt 3 -and $pl -le 12 -and $pm -lt -3 -and $pm -ge -12 -and (Leer-ScorePunten $null 'x' $null) -eq 0) "viraal-score: +$pl voor een lach, $pm voor een gesprek (hoogstens 12)"
+"== Waar gaat het mis? (per clip)"
+$dr = @(1..8 | % { Lr-Rij "gewoon $_" @{ IgViews = 200 + $_; IgKijk = 10.0; IgWeg = 40.0 + $_ } })
+$dr += Lr-Rij 'slecht begin' @{ IgViews = 90; IgKijk = 9.0; IgWeg = 70.0; Oud = 4.0 }
+$dr += Lr-Rij 'slecht verhaal' @{ IgViews = 90; IgKijk = 5.0; IgWeg = 42.0; Oud = 5.0 }
+$dr += Lr-Rij 'weinig bereik' @{ IgViews = 60; IgKijk = 11.0; IgWeg = 41.0; Oud = 6.0 }
+$dr += Lr-Rij 'uitschieter' @{ IgViews = 900; IgKijk = 12.0; IgWeg = 30.0; Oud = 7.0 }
+$di = @{}; foreach ($x in (Leer-Diagnose $dr)) { $di[$x.Titel] = $x }
+Check ($di['slecht begin'].Wat -eq 'begin' -and $di['slecht verhaal'].Wat -eq 'verhaal' -and $di['weinig bereik'].Wat -eq 'bereik' -and $di['uitschieter'].Wat -eq 'goed' -and $di['gewoon 1'].Wat -eq 'gewoon') 'begin, verhaal, bereik, goed en gewoon worden uit elkaar gehouden'
+Check ((Leer-DiagnoseTekst $di['slecht begin']) -eq 'het begin pakte niet: na het begin keek nog 30%, bij je andere clips 56%') "uitleg: $(Leer-DiagnoseTekst $di['slecht begin'])"
+Check ((Leer-Diagnose ($dr | Select-Object -First 4)).Count -eq 0) 'met 4 gemeten clips nog geen oordeel per clip'
+$kg = Leer-Kijkgedrag $dr
+Check ($kg.weg3 -eq 44 -and ($kg.regels -join ' ') -match 'swipet 44% binnen 3 seconden weg en kijkt men gemiddeld 10 seconden \(12 Reels gemeten\)' -and @($kg.clips)[0].titel -eq 'slecht begin') "kijkgedrag: $($kg.regels[0])"
+Check (@((Leer-Kijkgedrag @()).regels).Count -eq 0) 'zonder cijfers geen verhaal'
+$ds = Format-Stats $dr
+Check ($ds -match 'Hoe lang kijken ze\?' -and $ds -match 'slecht verhaal \(Instagram\): het begin was goed, maar daarna haakte men af') 'en dat staat bij Cijfers'
+"== Wegswipers van Instagram"
+$script:Done = @{ 'w1' = [pscustomobject]@{ instagram = '1911'; duur = 20.0; datum = '2026-12-01 10:00' }; 'w2' = [pscustomobject]@{ instagram = '1912'; duur = 20.0; datum = '2026-12-02 10:00' } }
+$script:wegGetal = @{ '1911' = 34.7; '1912' = 61.2 }; $script:oudAccount = $false; $script:igVraag = @()
+function Invoke-RestMethod { param($Uri, $Body, $Headers)
+    $script:igVraag += [string]$Body.metric
+    if ($script:oudAccount -and $Body.metric -match 'skip') { throw '(#100) metric[3] must be one of the following values: views, reach' }
+    $id = [regex]::Match($Uri, '/(\d+)/insights').Groups[1].Value
+    $d = @([pscustomobject]@{ name = 'views'; values = @([pscustomobject]@{ value = 200 }) })
+    if ($Body.metric -match 'skip') { $d += [pscustomobject]@{ name = 'reels_skip_rate'; values = @([pscustomobject]@{ value = $script:wegGetal[$id] }) } }
+    return [pscustomobject]@{ data = $d }
+}
+$wr = @('w1', 'w2') | % { Lr-Rij $_ @{} }; Add-InstaCijfers $wr
+Check ($wr[0].IgWeg -eq 34.7 -and $wr[1].IgWeg -eq 61.2 -and $script:igVraag.Count -eq 2) 'hoeveel procent meteen wegswipet komt per Reel binnen, in dezelfde aanvraag'
+$script:wegGetal = @{ '1911' = 0.347; '1912' = 0.612 }; $wr = @('w1', 'w2') | % { Lr-Rij $_ @{} }; Add-InstaCijfers $wr
+Check ([math]::Round($wr[0].IgWeg, 1) -eq 34.7) 'geeft Instagram een deel (0,347) in plaats van een percentage, dan rekent Kliplab dat om'
+$script:oudAccount = $true; $script:igVraag = @(); $wr = @('w1', 'w2') | % { Lr-Rij $_ @{} }; Add-InstaCijfers $wr
+Check ($wr[0].IgViews -eq 200 -and $wr[1].IgViews -eq 200 -and $wr[0].IgWeg -eq -1 -and $script:igVraag.Count -eq 3 -and -not $script:InstaFout) 'kent het account dat cijfer niet: een keer proberen, daarna gewoon de weergaven'
+"== Kijklijn van YouTube en wie er kijkt"
+$kl = Leer-Kijklijn @(1..100 | % { , @(($_ / 100), $(if ($_ -lt 10) { 1.0 - $_ * 0.04 } elseif ($_ -lt 50) { 0.6 } else { 0.4 })) }) 30
+Check ($kl.Na3 -eq 62.5 -and $kl.Eind -eq 41.7 -and $kl.AfhaakSec -eq 14) "kijklijn: na 3 s nog $($kl.Na3)%, meeste kijkers weg rond seconde $($kl.AfhaakSec)"
+Check ($null -eq (Leer-Kijklijn @() 30)) 'geen kijklijn (te weinig weergaven): niets verzinnen'
+function Get-AccessToken { 'nep' }
+$script:ytVraag = @()
+function Invoke-RestMethod { param($Uri, $Body, $Headers)
+    $script:ytVraag += [string]$Uri
+    if ($Uri -match 'elapsedVideoTimeRatio') { if ($Uri -match 'video%3D%3Dleeg') { return [pscustomobject]@{ rows = $null } }; return [pscustomobject]@{ rows = @(1..100 | % { , @(($_ / 100), (1.0 - $_ / 200)) }) } }
+    if ($Uri -match 'ageGroup') { return [pscustomobject]@{ rows = @(, @('age25-34', 'male', 55.0) + , @('age25-34', 'female', 10.0) + , @('age65-', 'male', 35.0)) } }
+    if ($Uri -match 'country') { return [pscustomobject]@{ rows = @(, @('NL', 30) + , @('US', 70)) } }
+    if ($Uri -match 'subscribedStatus') { throw 'unsupported' }
+    if ($Uri -match '/insights') { throw 'mag pas vanaf 100 volgers' }
+    return [pscustomobject]@{ followers_count = 14 }
+}
+$kr = @((Lr-Rij 'v1' @{ Id = 'vid1'; YtGezien = 100; YtBleef = 60 }), (Lr-Rij 'v2' @{ Id = 'leeg'; YtGezien = 100; YtBleef = 60 }), (Lr-Rij 'v3' @{ Id = 'weinig'; YtGezien = 5 }))
+Update-KijkLijnen $kr
+Check ($kr[0].YtNa3 -gt 80 -and $kr[1].YtNa3 -eq -1 -and $script:ytVraag.Count -eq 2) "kijklijn opgehaald per clip, niet voor clips met te weinig weergaven ($($kr[0].YtNa3)%)"
+$kr2 = @(Lr-Rij 'v1' @{ Id = 'vid1' }); Add-KijkLijnen $kr2
+Check ($kr2[0].YtNa3 -eq $kr[0].YtNa3) 'en bewaard: de dagelijkse ronde vraagt hem niet opnieuw'
+function Get-Koppeling($p) { [pscustomobject]@{ IgId = '99'; Soort = 'instagram' } }
+$pb = Get-Publiek; $pt = $pb.regels -join ' '
+Check ($pt -match 'YouTube: vooral 25-34 jaar \(65%\); 90% man; 70% uit de Verenigde Staten, 30% uit Nederland\.' -and $pt -match 'Engelse hooktekst') "wie kijkt er: $($pb.regels[0])"
+Check ($pt -match 'Instagram: laat pas vanaf 100 volgers zien wie er kijkt \(je hebt er nu 14\)') 'Instagram met 14 volgers: uitleg waarom er niets staat'
+$gp = Update-Geleerd $dr $pb; [void](Update-Geleerd $dr)
+$gpb = Lees-GeleerdBestand
+Check (@($gpb.publiek.regels).Count -eq $pb.regels.Count -and $gpb.slim.versie -eq 1 -and $gpb.kijkgedrag.weg3 -eq 44) 'in geleerd.json; wie er kijkt blijft staan als het niet opnieuw is opgehaald'
+Remove-Item function:Get-AccessToken, function:Get-Koppeling
+Remove-Item -LiteralPath (Get-KijkLijnFile) -ErrorAction SilentlyContinue
 Remove-Item function:Invoke-RestMethod, function:Get-InstaToken
 $script:InstaFout = ''; $script:Done = $oudDone
 Remove-Item -LiteralPath $GeleerdFile -ErrorAction SilentlyContinue
@@ -1207,6 +1310,23 @@ $env:KLIPLAB_TESTROOT = $kroot
     [IO.File]::WriteAllLines($krPad, [string[]]@('# uitleg', '@jan.123 ik ging stuk https://x.nl/a'))
     $kd = Kijkers-Deel
     Check ($kd -match '- "ik ging stuk"' -and $kd -notmatch 'jan|https') 'namen en links gaan niet mee naar Claude'
+    # Voor wie de clips zijn en waar die kijkers op zoeken (twee vakken bij Instellingen)
+    $doelgroep = ''; $zoekwoorden = ''
+    Check ((Publiek-Deel) -eq '') 'geen doelgroep en geen zoekwoorden: niets extra naar Claude'
+    $doelgroep = 'Nederlandse gamers die "Arma Reforger" spelen'; $zoekwoorden = ''
+    $pd = Publiek-Deel
+    Check ($pd -match "bedoeld voor: Nederlandse gamers die 'Arma Reforger' spelen\." -and $pd -match 'los citaat' -and $pd -notmatch 'Op deze woorden' -and $pd -notmatch '"') 'doelgroep gaat mee, zonder dubbele aanhalingstekens'
+    $doelgroep = ''; $zoekwoorden = "#arma reforger nederlands, grappige game momenten;  ,arma reforger nederlands`r`ngta 6 fails," + ('x' * 41)
+    $pw = @(Publiek-Woorden)
+    Check (($pw -join '|') -eq 'arma reforger nederlands|grappige game momenten|gta 6 fails') "zoekwoorden: zonder #, zonder dubbele, lege en te lange ($($pw -join '|'))"
+    $pd = Publiek-Deel
+    Check ($pd -match 'zoeken die kijkers: arma reforger nederlands, grappige game momenten, gta 6 fails\.' -and $pd -match 'Past er geen' -and $pd -notmatch 'bedoeld voor') 'alleen zoekwoorden: die gaan mee, alleen als ze passen'
+    $zoekwoorden = (1..20 | % { "woord $_" }) -join ','; $doelgroep = 'a' * 300
+    Check (@(Publiek-Woorden).Count -eq 12 -and (Publiek-Deel) -match ('bedoeld voor: ' + ('a' * 200) + '\.')) 'hooguit 12 zoekwoorden en 200 tekens doelgroep'
+    $doelgroep = ''; $zoekwoorden = ''
+    Check ([IO.File]::ReadAllText($staand) -match [regex]::Escape('$(Kijkers-Deel)$(Publiek-Deel)')) 'doelgroep en zoekwoorden staan in de vraag aan Claude'
+    $saTekst = [IO.File]::ReadAllText((Join-Path $repo 'Kliplab/app/Stream-app.ps1'))
+    Check ($saTekst -match "Veld \`$kInstKanaal 'Doelgroep'" -and $saTekst -match "Veld \`$kInstKanaal 'Zoekwoorden'" -and $saTekst -match "Doelgroep\s+= ''" -and $saTekst -match "Zoekwoorden = ''") 'Instellingen: vakken Doelgroep en Zoekwoorden, standaard leeg'
     Check ((Schone-Hook 'Hij vertrouwde de verkeerde') -and -not (Schone-Hook 'Kijk') -and -not (Schone-Hook 'een twee drie vier vijf zes zeven acht negen') -and -not (Schone-Hook 'Kijk dit #gta') -and -not (Schone-Hook $null)) 'alleen een korte, schone hooktekst is bruikbaar'
     $o = '{"hook":"Wacht op het einde","hooks":["Wacht op het einde","Mama liet hem gewoon staan","x"],"gebeurt":"Mama rijdt weg zonder papa","waarom":"grappig"}' | ConvertFrom-Json
     Check ((@(Hook-Kandidaten $o) -join '|') -eq 'Wacht op het einde|Mama liet hem gewoon staan') 'kandidaten: geen dubbele en geen onbruikbare'
@@ -1242,6 +1362,28 @@ $env:KLIPLAB_TESTROOT = $kroot
     Check (($as -notcontains 'chaos') -and @($as | Sort-Object -Unique).Count -eq 2 -and $as[0] -ne $as[1]) "opnieuw maken: altijd een andere stijl dan de vorige, elke ronde om en om ($($as -join ', '))"
     $rs = Rustige-Stijl $ClipStijlen['chaos']
     Check ($rs.Zoom -eq 0 -and $rs.Slowmo -eq 0 -and $rs.Bas -eq 0 -and $rs.Woesj -eq 0 -and $rs.Schok -eq 0 -and -not $rs.CamZoom -and $rs.Gloed -eq $ClipStijlen['chaos'].Gloed -and $ClipStijlen['chaos'].Zoom -eq 1.3 -and $ClipStijlen['chaos'].Slowmo -eq 1.0) 'effecten minder: geen zoom, schokjes, slow motion of geluidseffecten; ondertitels blijven; de stijl zelf blijft heel'
+    # Zonder Claude een hooktekst van de gevraagde soort: alleen zo valt te leren welke soort werkt.
+    $fout = @()
+    foreach ($so in 'dood met reactie', 'lachen of gillen', 'praten met anderen', 'druk gesprek met elkaar', 'algemeen') { foreach ($hs in $HookSoorten.Keys) { foreach ($gm in 'GTA 6', '') {
+        $e = Eigen-Hook @() @() $gm $so 'Kliplab x' '' 0 $hs
+        if ($e.HookSoort -ne $hs -or -not $e.Tekst -or $e.Tekst -match '\{|  ' -or @($e.Tekst -split ' ').Count -gt 8) { $fout += "$so/$hs/$gm" } } } }
+    Check (-not $fout.Count) "hooktekst zonder Claude: bij elk moment een tekst van elke soort $($fout -join ', ')"
+    $e1 = Eigen-Hook @() @() '' 'dood met reactie' 'Kliplab x' '' 0 'vraag'; $e2 = Eigen-Hook @() @() '' 'dood met reactie' 'Kliplab x' $e1.Tekst 0 'vraag'
+    Check ($e2.Tekst -ne $e1.Tekst -and $e2.HookSoort -eq 'vraag') "andere tekst, zelfde soort: $($e1.Tekst) / $($e2.Tekst)"
+    Check ((Eigen-Hook @() @() '' 'rustig' 'Kliplab x' '' 0 'schok').HookSoort -eq 'uitspraak') 'rustig moment: nooit een schok, dan de volgende soort (en die wordt bewaard)'
+    # De opening: zonder cijfers gelijk verdeeld, met cijfers vaker wat werkt.
+    $script:geleerd = $false; $script:telGeleerd = $false
+    $tel = @{}; 1..300 | % { $o = Kies-Opening ('Kliplab 2026-12-28 20-00-00 moment {0:D2}' -f $_); $tel[$o] = 1 + [int]$tel[$o] }
+    Check ($tel.Count -eq 3 -and @($tel.Values | ? { $_ -lt 70 }).Count -eq 0) "drie openingen, ongeveer even vaak ($(($tel.Keys | Sort-Object | % { $_ + ' ' + $tel[$_] }) -join ', '))"
+    $script:geleerd = [pscustomobject]@{ slim = [pscustomobject]@{ opening = [pscustomobject]@{ kansen = [pscustomobject]@{ hoogtepunt = 0.1; direct = 0.1; gezicht = 0.8 } }; hook = [pscustomobject]@{ metingen = 12; kansen = [pscustomobject]@{ vraag = 0.1; schok = 0.7; uitspraak = 0.1; herkenning = 0.1 } } } }
+    $tel = @{}; 1..300 | % { $o = Kies-Opening ('Kliplab 2026-12-28 20-00-00 moment {0:D2}' -f $_); $tel[$o] = 1 + [int]$tel[$o]; $o = Kies-HookSoort ('Kliplab 2026-12-28 20-00-00 moment {0:D2}' -f $_); $tel[$o] = 1 + [int]$tel[$o] }
+    Check ($tel['gezicht'] -gt 200 -and $tel['direct'] -gt 5 -and $tel['schok'] -gt 170 -and $tel['vraag'] -gt 5) "met cijfers vaker wat werkt, de rest blijft meedoen (gezicht $($tel['gezicht']), schok $($tel['schok']) van 300)"
+    Check (@(1..50 | % { Kies-Opening "k$_" 'gezicht' } | ? { $_ -eq 'gezicht' }).Count -eq 0) 'Opnieuw maken: een andere opening dan de vorige'
+    $script:geleerd = $null; $script:telGeleerd = $null
+    $og = Opening-Gezicht @() 'U' 14.0
+    Check ($og.Count -eq 1 -and $og[0].Van -eq 0 -and $og[0].Tot -eq $OpeningGezicht -and $og[0].Hard) 'opening gezicht: de webcam staat meteen groot in beeld'
+    $og = Opening-Gezicht @([pscustomobject]@{ Van = 1.0; Tot = 4.0; Soort = 'reactie'; U = 'x'; Hard = $false; HardUit = $false }) 'U' 14.0
+    Check ($og.Count -eq 1 -and $og[0].Van -eq 0 -and $og[0].Tot -eq 4) 'staat er al een webcam-moment aan het begin, dan begint dat eerder (geen twee wissels vlak na elkaar)'
     $h1 = Andere-Hook @() @() 'GTA 6' 'dood met reactie' 'Kliplab 2026-12-19 20-00-00 moment 01' '' 1
     $h2 = Andere-Hook @() @() 'GTA 6' 'dood met reactie' 'Kliplab 2026-12-19 20-00-00 moment 01' $h1 2
     $h3 = Andere-Hook @() @() 'GTA 6' 'dood met reactie' 'Kliplab 2026-12-19 20-00-00 moment 01' $h2 3
@@ -1266,6 +1408,15 @@ $env:KLIPLAB_TESTROOT = $kroot
     Check ($wl.Min -eq 28 -and $wl.Max -eq 58) 'voor deze clip langer: minstens 40% langer dan de vorige versie'
     $script:clipWensen = @{ lengte = 2 }; $wl = Wens-Lengte 58 55
     Check ($wl.Min -le $wl.Max -and $wl.Max -eq 58) 'langer dan mag kan niet'
+    [IO.File]::WriteAllLines((Join-Path $bjMap 'x.txt'), [string[]]@('telefoon', 'keuze=wens', 'ronde=1', 'wens=lengte:2', 'tijd=duur:45,voor:-4'))
+    $bj = Lees-Briefje (Join-Path $bjMap 'x.txt')
+    Check ($bj.Tijden['duur'] -eq 45 -and $bj.Tijden['voor'] -eq -4 -and -not (Lees-Briefje (Join-Path $bjMap 'w.txt')).Tijden.Count) 'briefje: de seconden die je noemde'
+    $r1 = Reken-Stuk @{ lengte = 2 } @{} 27.4 30; $r2 = Reken-Stuk @{ lengte = 2 } @{ duur = 45 } 27.4 30; $r3 = Reken-Stuk @{ begin = -2 } @{ voor = -4 } 27.4 30; $r4 = Reken-Stuk @{ einde = 2 } @{} 27.4 30
+    Check ($r1.Wil -eq 42 -and $r1.Doel -gt 39 -and $r1.Door -gt 0 -and $r2.Doel -eq 45 -and $r2.Precies -and $r3.Voor -eq -4 -and -not $r3.Doel -and $r4.Kant -eq 'na' -and $r4.Doel -gt 33) 'langer (30 naar 42 s of meer), precies 45 s, eerste 4 s eraf, later stoppen'
+    Check ($null -eq (Reken-Stuk @{ tekst = 2; lengte = 1 } @{} 27.4 30) -and $null -eq (Reken-Stuk @{ lengte = -2 } @{ duur = 40; max = 1 } 27.4 30)) 'grotere ondertitels, of "hooguit 40" bij een clip van 30 s: aan het stuk verandert niets'
+    $r5 = Reken-Stuk @{ einde = -2 } @{ stop = 25 } 27.4 30; $r6 = Reken-Stuk @{ begin = -2; einde = -2 } @{ voor = -5; stop = 25 } 27.4 30
+    Check ($r5.Na -eq -5 -and -not $r5.Voor -and -not $r5.Doel -and $r5.Wil -eq 25 -and $r6.Voor -eq -5 -and $r6.Na -eq -5 -and $r6.Wil -eq 20 -and $null -eq (Reken-Stuk @{ einde = -2 } @{ stop = 25 } 18 20)) 'stop bij 25 seconden: alleen het eind eraf, en niets als de clip al korter was'
+    Check ((Rek-Reden @{ Wil = 90; Beperkt = '' } 58) -match '60 seconden' -and (Rek-Reden @{ Wil = 45; Beperkt = 'opname' } 38) -match 'opname' -and (Rek-Reden @{ Wil = 45; Beperkt = '' } 43) -eq '') 'lukt langer niet, dan zegt hij waarom'
     # Een lang woord met grote letters valt niet buiten beeld: dat ene stukje wordt kleiner.
     $script:clipWensen = @{ tekst = 2 }
     $assG = Maak-Ass @([pscustomobject]@{ w = 'Verantwoordelijkheid'; s = 1.0; e = 1.8 }, [pscustomobject]@{ w = 'kijk'; s = 3.0; e = 3.3 }) '' 0 $lay 'Arial Black' (Wens-Stijl $ClipStijlen['reactie'])
@@ -1314,6 +1465,8 @@ $env:KLIPLAB_TESTROOT = $kroot
     Check ($oa['heel'] -ge 160 -and $oa['gesplitst'] -ge 60 -and -not $oa['webcam']) "actie in het spel: meestal heel streambeeld, nooit webcam groot (heel $($oa['heel']), gesplitst $($oa['gesplitst']))"
     Check ($og['webcam'] -ge 160 -and $og.Count -eq 3) "gesprek: meestal webcam groot ($($og['webcam']) van 300)"
     Check ($os['gesplitst'] -ge 160) "samen op de webcam: meestal gesplitst, met de zoom op het moment zelf ($($os['gesplitst']) van 300)"
+    Check ((Tel-Opmaak 'stil')['webcam'] -eq 300) 'spel staat stil: altijd de webcam groot'
+    Check (-not (Tel-Opmaak 'stil' $false)['webcam'] -and (Kies-Opmaak 'x' 'stil' $true $true 'webcam') -eq 'gesplitst') 'spel staat stil: zonder iemand geen webcam groot, en Opnieuw maken geeft een andere opmaak'
     Check (-not (Tel-Opmaak 'gesprek' $false)['webcam']) 'niemand achter de webcam: nooit webcam groot'
     Check ((Kies-Opmaak 'x' '' $true $true) -eq 'gesplitst') 'niet naar het beeld kunnen kijken: de gewone opmaak'
     Check ((Kies-Opmaak 'x' 'gesprek' $true $true 'webcam') -ne 'webcam' -and (Kies-Opmaak 'x' 'actie' $true $true 'heel') -eq 'gesplitst') 'Opnieuw maken: een andere opmaak dan eerst'
@@ -1325,9 +1478,14 @@ $env:KLIPLAB_TESTROOT = $kroot
     Remove-Item -LiteralPath (Join-Path $kCfg 'geleerd.json'); $script:geleerd = $null
     [IO.File]::WriteAllText((Join-Path $kCfg 'telefoon-geleerd.json'), '{"rustiger":false,"beste_opmaak":"gesplitst","aantal":12}'); $script:telGeleerd = $null
     Check ((Tel-Opmaak 'actie')['gesplitst'] -ge 160) 'wat je op je telefoon goedkeurt gaat voor'
+    Check ((Tel-Opmaak 'stil')['webcam'] -eq 300) 'spel staat stil: de webcam blijft groot, ook als je meestal iets anders goedkeurt'
     Remove-Item -LiteralPath (Join-Path $kCfg 'telefoon-geleerd.json') -Force; $script:telGeleerd = $null
     $bm = { param($soort, $gez, $spel) [pscustomobject]@{ momenten = @($(if ($soort) { [pscustomobject]@{ soort = $soort; van = 1.0; tot = 3.0; x = 0.4; breedte = 0.5 } })); clip = [pscustomobject]@{ gezicht = $gez; spel = $spel; x = 0.5; breedte = 0.6 } } }
     Check ((Moment-Soort (& $bm 'samen' 1 2) $true) -eq 'samen' -and (Moment-Soort (& $bm '' 1 2) $true) -eq 'gesprek' -and (Moment-Soort (& $bm 'reactie' 1 2) $false) -eq 'reactie' -and (Moment-Soort (& $bm '' 1 12) $false) -eq 'actie' -and (Moment-Soort (& $bm '' 1 2) $false) -eq 'gewoon' -and (Moment-Soort $null $true) -eq '') 'soort moment: samen, gesprek, reactie, actie, gewoon of onbekend'
+    $bs = & $bm '' 1 1; $bs.clip | Add-Member -NotePropertyName stil -NotePropertyValue 0.9
+    $bl = & $bm '' 0.1 1; $bl.clip | Add-Member -NotePropertyName stil -NotePropertyValue 0.9
+    $bb = & $bm '' 1 1; $bb.clip | Add-Member -NotePropertyName stil -NotePropertyValue 0.6
+    Check ((Moment-Soort $bs $true) -eq 'stil' -and (Moment-Soort $bs $false) -eq 'stil' -and (Moment-Soort $bl $true) -ne 'stil' -and (Moment-Soort $bb $true) -eq 'gesprek') 'soort moment: spel staat stil, alleen als er iemand te zien is'
     $oc = [pscustomobject]@{ X = 1258; Y = 608; W = 658; H = 354 }
     $us = Webcam-Uitsnede $oc 0.1 0.2; $ub = Webcam-Uitsnede $oc 0.5 1.0
     Check ($us.Hoog -eq 1080 -and $us.Links -eq 0 -and $ub.Hoog -lt 600 -and [Math]::Abs($ub.Breed - $ub.Bw) -lt 3) "uitsnede van de webcam: een persoon vierkant, allebei in beeld breder ($($us.Hoog) en $($ub.Hoog) hoog)"
@@ -1477,6 +1635,9 @@ if (-not $ffmpegCmd -or -not $ffprobeCmd -or -not $pyNumpy) {
     $pyR = Invoke-Native $pyNumpy @((Join-Path $PSScriptRoot 'test_viraal.py'))
     ($pyR.Out -split "`n") | Where-Object { $_ -match '^(Ran |OK|FAILED|ERROR|FAIL:|AssertionError)' } | % { "     $_" }
     Check ($pyR.Code -eq 0) 'Python-tests van viraal.py'
+    $pyO = Invoke-Native $pyNumpy @((Join-Path $PSScriptRoot 'test_onderwerp.py'))
+    ($pyO.Err + "`n" + $pyO.Out) -split "`n" | Where-Object { $_ -match '^(Ran |OK|FAILED|ERROR|FAIL:|AssertionError|   onderwerp)' } | % { "     $_" }
+    Check ($pyO.Code -eq 0) 'Python-tests van onderwerp.py'
     $pyB = Invoke-Native $pyNumpy @((Join-Path $PSScriptRoot 'test_beeld.py'))
     ($pyB.Err + "`n" + $pyB.Out) -split "`n" | Where-Object { $_ -match '^(Ran |OK|FAILED|ERROR|FAIL:|AssertionError)' } | % { "     $_" }
     Check ($pyB.Code -eq 0) 'Python-tests van beeld.py'
@@ -1499,7 +1660,13 @@ if (-not $ffmpegCmd -or -not $ffprobeCmd -or -not $pyNumpy) {
     '[{"w":"Kijk","s":11.0,"e":11.3},{"w":"uit,","s":11.35,"e":11.6},{"w":"daar","s":11.7,"e":11.9},{"w":"komt","s":11.95,"e":12.2},{"w":"hij!","s":12.25,"e":12.6},{"w":"Wat","s":21.5,"e":21.7},{"w":"doe","s":21.75,"e":21.9},{"w":"je?","s":21.95,"e":22.3},{"w":"shit","s":22.5,"e":22.8}]' | Set-Content -LiteralPath $woorden -Encoding ASCII
     $env:KLIPLAB_TEST_WOORDEN = $woorden
     $shell = (Get-Process -Id $PID).Path
-    # Eerst een proef: er mag niets gemaakt worden.
+    # Eerst een proef: er mag niets gemaakt worden. (De opening ligt hier vast via geleerd.json, anders wisselt Kliplab af.)
+    function Zet-Opening([string]$map, [string]$welke) { [IO.File]::WriteAllText((Join-Path $map 'geleerd.json'), ('{"slim":{"versie":1,"opening":{"kansen":{"hoogtepunt":0,"direct":0,"gezicht":0,"' + $welke + '":1}},"hook":{"metingen":0}}}').Replace('"' + $welke + '":0,', '').Replace(',"' + $welke + '":0', '')) }
+    Zet-Opening $kCfg 'direct'
+    $proefD = (Invoke-Native $shell @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $staand, '-Ffmpeg', $ff, '-Ffprobe', $fp, '-Python', $pyNumpy, '-Max', '1', '-Proef')).Out
+    $dm = [regex]::Match($proefD, 'staand\.mp4 \((\d+[.,]?\d*) tot ')
+    Check ($dm.Success -and [double]::Parse($dm.Groups[1].Value.Replace(',', '.'), [Globalization.CultureInfo]::InvariantCulture) -ge 15.5 -and $proefD -match ', opening direct,') "opening direct: begint op $($dm.Groups[1].Value) s, vlak voor de lach op 18 s, zonder stukje vooraf"
+    Zet-Opening $kCfg 'hoogtepunt'
     $proef = (Invoke-Native $shell @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $staand, '-Ffmpeg', $ff, '-Ffprobe', $fp, '-Python', $pyNumpy, '-Max', '1', '-Proef')).Out
     Check (($proef -match 'Zou maken') -and -not (Test-Path -LiteralPath (Join-Path $kSoc 'Kliplab 2026-12-01 20-00-00 moment 01 - staand.mp4'))) 'proef: laat zien wat er zou gebeuren, maakt niets'
     $uit = (Invoke-Native $shell @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $staand, '-Ffmpeg', $ff, '-Ffprobe', $fp, '-Python', $pyNumpy, '-Max', '1')).Out
@@ -1509,7 +1676,7 @@ if (-not $ffmpegCmd -or -not $ffprobeCmd -or -not $pyNumpy) {
     Check (Test-Path -LiteralPath $video) 'staande clip gemaakt'
     $duur = 0.0; [void][double]::TryParse(((Invoke-Native $fp @('-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', $video)).Out).Trim(), [Globalization.NumberStyles]::Float, [Globalization.CultureInfo]::InvariantCulture, [ref]$duur)
     Check ($duur -ge 10 -and $duur -le 36) "lengte tussen 10 en 36 seconden ($duur s, was 30)"
-    Check ($info -and $info.teaser -eq $true -and $info.ondertitels -eq $true -and $info.soort -eq 'lachen of gillen') 'info.json: hoogtepunt eerst, ondertitels, soort van de momenten-zoeker'
+    Check ($info -and $info.teaser -eq $true -and $info.ondertitels -eq $true -and $info.soort -eq 'lachen of gillen' -and $info.opening -eq 'hoogtepunt' -and [double]$info.signalen.lach -gt 0) 'info.json: hoogtepunt eerst, ondertitels, soort van de momenten-zoeker'
     Check ($info -and [int]$info.score -ge 0 -and $info.hook -eq 'Mama leert papa autorijden') "info.json: viraal-score $($info.score) en hooktekst (titel, want geen Claude-sleutel)"
     Check ([math]::Abs([double]$info.duur - $duur) -lt 0.6) 'lengte in info.json klopt met de video'
     $appVersie = ''; foreach ($r in [IO.File]::ReadLines((Join-Path $repo 'Kliplab/app/Stream-app.ps1'))) { if ($r -match "^\`$KliplabVersie\s*=\s*'([\d.]+)'") { $appVersie = $Matches[1]; break } }
@@ -1588,6 +1755,62 @@ if (-not $ffmpegCmd -or -not $ffprobeCmd -or -not $pyNumpy) {
     Check ($info5 -and $info5.stijl -eq $info3.stijl -and $info5.hook -eq $info3.hook -and $info5.hooksoort -eq $info3.hooksoort -and $info5.opmaak -eq $info3.opmaak -and $info5.wensen -eq 'kortere clips, grotere ondertitels') "opnieuw met een opmerking: zelfde stijl ($($info5.stijl)), hook ($($info5.hook)) en opmaak ($($info5.opmaak))"
     Check ([double]$info5.duur -lt [double]$info3.duur -and $gr3 -gt 0 -and $gr5 -eq [int][Math]::Round($gr3 * 1.3)) "en wel korter ($($info3.duur) -> $($info5.duur) s) met grotere ondertitels ($gr3 -> $gr5)"
     Check ($uit5 -match 'Volgens je opmerkingen bij het keuren: kortere clips, grotere ondertitels') 'het logboek noemt wat je vroeg'
+    # "Stop bij ... seconden": de clip stopt daar, het stuk ervoor blijft hetzelfde. Met een kniplijst, zoals bij elke echte
+    # AI-clip: dan staat in info.json welk stuk van de opname erin zit.
+    New-Item -ItemType Directory -Force -Path $kKnip | Out-Null; $stLijst = Join-Path $kKnip 'test-stop.txt'
+    [IO.File]::WriteAllText($stLijst, "100;30;$b02.mp4;lach;18;21;90`r`n")
+    $stMaak = { param([string[]]$regels)
+        Set-Content -LiteralPath (Join-Path $kOpn ($b02 + '.txt')) -Value $regels
+        $null = Invoke-Native $shell @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $staand, '-Ffmpeg', $ff, '-Ffprobe', $fp, '-Python', $pyNumpy, '-Max', '1')
+        return (Load-Json (Join-Path $kSoc ($b02 + ' - info.json')) $null)
+    }
+    $st0 = & $stMaak @('telefoon', 'keuze=wens', 'ronde=2', 'wens=lengte:2', 'tijd=duur:20')
+    $st1 = & $stMaak @('telefoon', 'keuze=wens', 'ronde=3', 'wens=einde:-2', 'tijd=stop:13')
+    Check ([double]$st0.duur -gt 17 -and [Math]::Abs([double]$st1.duur - 13) -le 1.5 -and $null -ne $st1.stuk.van -and [Math]::Abs([double]$st1.stuk.van - [double]$st0.stuk.van) -lt 0.2) "stop bij 13 seconden: van $($st0.duur) naar $($st1.duur) s, zelfde begin ($($st0.stuk.van) en $($st1.stuk.van))"
+    $st2 = & $stMaak @('telefoon', 'keuze=wens', 'ronde=4', 'wens=einde:-2', 'tijd=stop:25')
+    Check ([Math]::Abs([double]$st2.duur - [double]$st1.duur) -lt 0.3 -and [string]$st2.gedaan -match 'even lang gebleven' -and [string]$st2.gedaan -notmatch 'eerder stoppen') "stop bij 25 seconden bij een kortere clip: er verandert niets, en dat staat er ($($st2.gedaan))"
+    Remove-Item -LiteralPath $stLijst -Force
+    # Chatbericht eruit gehaald: het komt bij een volgende aanpassing niet terug, ook al staat het nog in het chatbestand.
+    $chWoorden = Join-Path $kroot 'woorden-chat.json'
+    '[{"w":"Kijk","s":17.0,"e":17.3},{"w":"die","s":17.4,"e":17.6},{"w":"vrachtwagen","s":17.7,"e":18.2},{"w":"valt","s":18.3,"e":18.6},{"w":"van","s":18.7,"e":18.9},{"w":"de","s":18.9,"e":19.0},{"w":"brug!","s":19.1,"e":19.6}]' | Set-Content -LiteralPath $chWoorden -Encoding UTF8
+    $env:KLIPLAB_TEST_WOORDEN = $chWoorden
+    & {
+        . (Join-Path $repo 'Kliplab/app/chat.ps1')
+        $chT = [datetime]::new(2026, 12, 1, 20, 0, 0, [DateTimeKind]::Local).ToUniversalTime()
+        # Moment 02 begint ergens in de opname: elke 10 seconden hetzelfde bericht, dan zit er altijd een goed.
+        for ($s = 0; $s -lt 900; $s += 10) { Chat-Schrijf (Chat-Map (Join-Path (Join-Path $kVideos 'Hele streams') 'Hulp')) ([pscustomobject]@{ Tijd = $chT.AddSeconds($s); Naam = 'Kim'; Kleur = '00FF00'; Tekst = 'rijd die vrachtwagen van de brug' }) }
+    }
+    $chInfoPad = Join-Path $kSoc ($b02 + ' - info.json')
+    $chMaak = { param([string[]]$regels)
+        Set-Content -LiteralPath (Join-Path $kOpn ($b02 + '.txt')) -Value $regels
+        $o = (Invoke-Native $shell @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $staand, '-Ffmpeg', $ff, '-Ffprobe', $fp, '-Python', $pyNumpy, '-Max', '1')).Out
+        $i = Load-Json $chInfoPad $null
+        $ass = [IO.File]::ReadAllText((Join-Path (Join-Path (Join-Path (Join-Path $kVideos 'Hele streams') 'Hulp') 'staand-bezig') 'onder.ass'))
+        return [pscustomobject]@{ Uit = $o; Info = $i; InBeeld = ($ass -match 'Dialogue: [^\r\n]*,Chat,[^\r\n]*Kim') }
+    }
+    $chZonder = & $chMaak @('telefoon', 'keuze=wens', 'ronde=2', 'wens=tekst:2')
+    Check ($chZonder.Info -and -not $chZonder.Info.chat -and -not $chZonder.InBeeld -and -not $chZonder.Info.chatWeg) 'alleen een aanpassing: een clip met een gewone hooktekst krijgt er geen chatbericht bij'
+    $chI = Load-Json $chInfoPad $null
+    Set-Prop $chI 'chat' ([pscustomobject]@{ naam = 'Kim'; kleur = '00FF00'; tekst = 'rijd die vrachtwagen van de brug' }); Set-Prop $chI 'hook' 'Kim: rijd die vrachtwagen van de brug'; Set-Prop $chI 'hooksoort' 'chat'
+    Save-Json $chInfoPad $chI
+    $chMet = & $chMaak @('telefoon', 'keuze=wens', 'ronde=3', 'wens=tekst:-2')
+    Check ($chMet.Info.chat -and $chMet.Info.chat.naam -eq 'Kim' -and $chMet.InBeeld) 'alleen een aanpassing: een clip met een chatbericht houdt het'
+    $chWeg = & $chMaak @('telefoon', 'keuze=wens', 'ronde=4', 'wens=chat:-2')
+    Check (-not $chWeg.Info.chat -and $chWeg.Info.chatWeg -and -not $chWeg.InBeeld -and [string]$chWeg.Info.hook -and [string]$chWeg.Info.hook -notmatch 'Kim' -and [string]$chWeg.Info.gedaan -match 'geen chatbericht in beeld') "chatbericht weg: gewone hooktekst ($($chWeg.Info.hook)), en Kliplab zegt wat er gedaan is"
+    $chNa = & $chMaak @('telefoon', 'keuze=wens', 'ronde=5', 'wens=lengte:-2')
+    Check (-not $chNa.Info.chat -and $chNa.Info.chatWeg -and -not $chNa.InBeeld -and $chNa.Info.hook -eq $chWeg.Info.hook) 'daarna iets anders aanpassen: het chatbericht blijft weg'
+    $chPc = & $chMaak @('test')
+    Check (-not $chPc.Info.chat -and $chPc.Info.chatWeg -and -not $chPc.InBeeld) 'daarna opnieuw maken vanaf de pc: het chatbericht blijft weg'
+    # Vinkje Chatbericht in beeld uitgezet: bij de volgende aanpassing gaat het bericht eruit, ook niet als gewone hooktekst.
+    $chCfgPad = Join-Path $kCfg 'instellingen.json'; $chCfgOud = [IO.File]::ReadAllText($chCfgPad)
+    $chC = $chCfgOud | ConvertFrom-Json; Set-Prop $chC 'ChatHook' $false; Save-Json $chCfgPad $chC
+    $chI = Load-Json $chInfoPad $null
+    Set-Prop $chI 'chatWeg' $false; Set-Prop $chI 'chat' ([pscustomobject]@{ naam = 'Kim'; kleur = ''; tekst = 'rijd die vrachtwagen van de brug' }); Set-Prop $chI 'hook' 'Kim: rijd die vrachtwagen van de brug'; Set-Prop $chI 'hooksoort' 'chat'
+    Save-Json $chInfoPad $chI
+    $chUit = & $chMaak @('telefoon', 'keuze=wens', 'ronde=6', 'wens=tekst:2')
+    [IO.File]::WriteAllText($chCfgPad, $chCfgOud, (New-Object System.Text.UTF8Encoding($false)))
+    Check (-not $chUit.Info.chat -and -not $chUit.InBeeld -and [string]$chUit.Info.hook -and [string]$chUit.Info.hook -notmatch 'Kim') "chatbericht uitgezet: bij de volgende aanpassing een gewone hooktekst ($($chUit.Info.hook))"
+    $env:KLIPLAB_TEST_WOORDEN = $woorden
     # Wordt de oude versie net gepost (bestand open)? Dan niet wisselen en het briefje laten staan.
     $s01 = Join-Path $kSoc ($b01 + ' - staand.mp4'); $voorTijd = (Get-Item -LiteralPath $s01).LastWriteTime
     Set-Content -LiteralPath (Join-Path $kOpn ($b01 + '.txt')) -Value 'test'
@@ -1765,6 +1988,62 @@ if (-not $ffmpegCmd -or -not $ffprobeCmd -or -not $pyNumpy) {
         }
     }
 
+    "== Opnieuw maken: langer uit de hele opname (proef, er wordt geen clip gemaakt)"
+    # Een opname van 200 s, met daaruit een AI-clip van 30 tot 75 s. Praten van 20 tot 160 s, lachen op 53 en 80 s.
+    $lroot = Join-Path ([IO.Path]::GetTempPath()) 'kliplab-test-langer'
+    Remove-Item -Recurse -Force $lroot -ErrorAction SilentlyContinue
+    $lVid = Join-Path $lroot 'Videos'; $lAi = Join-Path $lVid 'AI-clips'; $lData = Join-Path $lVid 'Hele streams'; $lSoc = Join-Path (Join-Path $lroot 'Desktop') 'Clips voor socials'
+    $lCfg = Join-Path (Join-Path $lroot 'AppData') 'Kliplab'; $lOpn = Join-Path (Join-Path $lData 'Hulp') 'opnieuw'; $lKnip = Join-Path $lData 'Knippen'
+    foreach ($d in @($lAi, $lSoc, $lCfg, $lOpn, $lKnip)) { New-Item -ItemType Directory -Force $d | Out-Null }
+    [IO.File]::WriteAllText((Join-Path $lSoc 'verwerkt.txt'), '')
+    (([pscustomobject]@{ OpnameMap = $lVid; AiMap = $lAi; SocialsMap = $lSoc; DataMap = $lData; ClipStijl = 'chaos' }) | ConvertTo-Json) | Set-Content -LiteralPath (Join-Path $lCfg 'instellingen.json') -Encoding UTF8
+    $lStream = '2026-12-02 21-00-00'; $lNaam = 'Kliplab ' + $lStream + ' moment 01'
+    $lGroot = Join-Path $lVid ($lStream + '.mp4'); $lClip = Join-Path $lAi ($lNaam + '.mp4')
+    $lGeluid = "aevalsrc='0.5*(sin(2*PI*420*t)+0.5*sin(2*PI*840*t)+0.33*sin(2*PI*1260*t))*(between(t,53,56)+between(t,80,83))*lt(mod(t,0.2),0.1)+0.05*(sin(2*PI*220*t)+0.6*sin(2*PI*440*t)+0.4*sin(2*PI*660*t))*lt(mod(t,3),2.4)*between(t,20,160)+0.002*(random(0)-0.5)':s=48000"
+    $null = Invoke-Native $ff @('-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=640x360:rate=10', '-f', 'lavfi', '-i', $lGeluid, '-t', '200', '-c:v', 'libx264', '-preset', 'ultrafast', '-g', '10', '-c:a', 'aac', $lGroot)
+    $null = Invoke-Native $ff @('-v', 'error', '-y', '-ss', '30', '-i', $lGroot, '-t', '45', '-c:v', 'libx264', '-preset', 'ultrafast', '-c:a', 'aac', $lClip)
+    foreach ($x in $lGroot, $lClip) { (Get-Item -LiteralPath $x).LastWriteTime = (Get-Date).AddMinutes(-30) }
+    [IO.File]::WriteAllText((Join-Path $lKnip ($lStream + '.gedaan.txt')), ('30.0;45.0;' + $lNaam + '.mp4;lachen of gillen;22.0;27.0;0.5' + "`r`n"))
+    [IO.File]::WriteAllText((Join-Path $lSoc ($lNaam + ' - info.json')), '{"duur":15.5,"stijl":"chaos","hook":"Dit is de hook","hooksoort":"schok","opmaak":"heel","score":89,"teaser":true,"pro":false}')
+    $lProef = {
+        param([string[]]$regels, [string]$keuze = 'wens')
+        [IO.File]::WriteAllLines((Join-Path $lOpn ($lNaam + '.txt')), [string[]](@('telefoon', ('keuze=' + $keuze), 'ronde=1') + $regels))
+        $env:KLIPLAB_TESTROOT = $lroot
+        try { $u = (Invoke-Native $shell @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $staand, '-Ffmpeg', $ff, '-Ffprobe', $fp, '-Python', $pyNumpy, '-Proef')).Out } finally { $env:KLIPLAB_TESTROOT = $kroot }
+        # "(eerst het hoogtepunt (24.8 tot 26.8 s), dan 15 tot 38 s, 25 s, webcam..."
+        $m = [regex]::Match($u, '([\d.]+) tot ([\d.]+) s, (\d+) s, ')
+        return @{ Uit = $u; Lang = [double]::Parse('0' + $m.Groups[2].Value, [Globalization.CultureInfo]::InvariantCulture) - [double]::Parse('0' + $m.Groups[1].Value, [Globalization.CultureInfo]::InvariantCulture); Duur = [int]('0' + $m.Groups[3].Value) }
+    }
+    $lBron = Join-Path (Join-Path (Join-Path $lData 'Hulp') 'langer') ($lNaam + '.mp4')
+    $l1 = & $lProef @('wens=lengte:2')
+    Check ($l1.Duur -ge 22 -and $l1.Duur -le 40 -and (Test-Path -LiteralPath $lBron) -and $l1.Uit -match 'Groter stuk uit de hele opname' -and $l1.Uit -match 'stijl chaos' -and $l1.Uit -match 'Dit is de hook') "langer: van 16 naar $($l1.Duur) s, uit de hele opname, zelfde stijl en hook"
+    if ($l1.Duur -lt 22) { ($l1.Uit -split "`n") | % { "     $_" } }
+    # Nu met wat er gezegd wordt: van 46 tot 79 s gaat het over de kerstboom, ervoor en erna over het spel. "Langer" volgt dat gesprek.
+    $lInv = [Globalization.CultureInfo]::InvariantCulture
+    $lVanaf = [double]::Parse((([IO.File]::ReadAllText(($lBron -replace '\.mp4$', '.txt'))) -split ';')[0], $lInv)
+    $lZinnen = @(@(36, 'Pak je wapen, de vijand komt eraan.'), @(39, 'Mijn munitie is op.'), @(42, 'Schiet dan met het andere wapen.'), @(46.5, 'De kerstboom is omgevallen.'), @(50, 'Wie heeft de kerstboom omgegooid?'), @(56.5, 'De kat zat bovenin de boom.'),
+        @(60, 'Alle ballen van de kerstboom zijn kapot.'), @(65, 'Moeten we dan een nieuwe kerstboom kopen?'), @(70, 'Ja, een boom zonder kat.'), @(75, 'Dus volgend jaar geen kerstboom meer.'), @(84, 'De vijand schiet weer met granaten!'), @(88, 'Ren naar de helikopter!'), @(92, 'De soldaat heeft een zwaar wapen.'))
+    $lW = @(foreach ($z in $lZinnen) { $i = 0; foreach ($w in ($z[1] -split ' ')) { $s0 = $z[0] - $lVanaf + 0.45 * $i; [ordered]@{ w = $w; s = [Math]::Round($s0, 2); e = [Math]::Round($s0 + 0.4, 2); p = 0.9 }; $i++ } })
+    $lWoorden = Join-Path $lroot 'woorden.json'
+    [IO.File]::WriteAllText($lWoorden, (ConvertTo-Json @($lW | ForEach-Object { [pscustomobject]$_ })))
+    $env:KLIPLAB_TEST_WOORDEN = $lWoorden
+    try {
+        $l5 = & $lProef @('wens=lengte:2')
+        Check ($l5.Lang -ge 28 -and $l5.Lang -le 36 -and $l5.Uit -match 'over: [^)]*kerstboom[^)]*\) staat er nu van begin tot eind op') "langer volgt het gesprek: het stuk is nu $($l5.Lang) s, van de eerste tot de laatste zin over de kerstboom"
+        if ($l5.Lang -lt 28 -or $l5.Lang -gt 36) { ($l5.Uit -split "`n") | % { "     $_" } }
+        $l6 = & $lProef @('wens=denkna:2') 'opnieuw'
+        Check ($l6.Uit -match 'Nagedacht: ' -and $l6.Uit -notmatch 'stijl chaos' -and $l6.Lang -ge 8) "saai filmpje: zelf nagedacht en een andere stijl (het stuk is nu $($l6.Lang) s)"
+        if ($l6.Uit -notmatch 'Nagedacht: ' -or $l6.Uit -match 'stijl chaos') { ($l6.Uit -split "`n") | % { "     $_" } }
+    } finally { $env:KLIPLAB_TEST_WOORDEN = $null }
+    $l2 = & $lProef @('wens=lengte:2', 'tijd=duur:50')
+    Check ($l2.Duur -ge 46 -and $l2.Duur -le 54) "50 seconden gevraagd: $($l2.Duur) s (langer dan de AI-clip van 45 s)"
+    $l3 = & $lProef @('wens=begin:-2', 'tijd=voor:-3')
+    Check ($l3.Lang -ge 8 -and $l3.Lang -le 11 -and $l3.Uit -notmatch 'Groter stuk') "eerste 3 seconden eraf: het stuk is nu $($l3.Lang) s"
+    Remove-Item -LiteralPath $lGroot, $lBron -Force
+    $l4 = & $lProef @('wens=lengte:2', 'tijd=duur:55')
+    Check ($l4.Duur -gt 25 -and $l4.Duur -le 48) "de hele opname is weg: zo lang als de AI-clip toelaat ($($l4.Duur) s), zonder fout"
+    Remove-Item -Recurse -Force $lroot -ErrorAction SilentlyContinue
+
     "== Professionele clipper, echte clip van begin tot eind (stilte van 3,5 s met stilstaand beeld gaat eruit)"
     $proot = Join-Path ([IO.Path]::GetTempPath()) 'kliplab-test-knip'
     Remove-Item -Recurse -Force $proot -ErrorAction SilentlyContinue
@@ -1778,7 +2057,7 @@ if (-not $ffmpegCmd -or -not $ffprobeCmd -or -not $pyNumpy) {
         if ($stijl) { $o['ClipStijl'] = $stijl }
         (([pscustomobject]$o) | ConvertTo-Json) | Set-Content -LiteralPath (Join-Path $pCfg 'instellingen.json') -Encoding UTF8
     }
-    Zet-PInst ''
+    Zet-PInst ''; Zet-Opening $pCfg 'hoogtepunt'
     # Praten van 2 tot 16 s, dan 3,5 s niets (beeld staat stil), praten vanaf 19,5 s en een lach van 22 tot 25 s.
     # Het verhaal begint niet op elk systeem op dezelfde tijd (gezien: 13,0 s op Linux en 14,2 s op Windows), daarom
     # rekent deze test met verschillen tussen tijden en niet met vaste tijden.
@@ -1818,7 +2097,7 @@ if (-not $ffmpegCmd -or -not $ffprobeCmd -or -not $pyNumpy) {
     # Zonder Claude en zonder titel in AI-clips: een zin uit de clip als titel (was: "Weer een moment uit de stream!").
     $pRegel = (@($pTekst -split "`r?`n"))[0]
     Check ($pRegel -match '^"Wat HELP!" ' -and $pRegel -notmatch 'Weer een moment') "eigen titel uit wat er gezegd wordt: $pRegel"
-    Check ($pInfo -and [string]$pInfo.hook -and [string]$pInfo.hook -notmatch '"|(?i)help' -and [string]$pInfo.hooksoort -eq 'titel') "hooktekst zonder Claude: geen citaat uit de ondertitels, maar een zin bij het moment ($($pInfo.hook))"
+    Check ($pInfo -and [string]$pInfo.hook -and [string]$pInfo.hook -notmatch '"|(?i)help' -and [string]$pInfo.hooksoort -in 'vraag', 'schok', 'uitspraak', 'herkenning') "hooktekst zonder Claude: geen citaat uit de ondertitels, maar een zin bij het moment ($($pInfo.hook))"
     # Zelfde regel als de Clip-poster: de game staat als hashtag in de tekst (anders blijft de clip bij Overgeslagen).
     Check ($pInfo -and [string]$pInfo.game -eq 'GTA 6' -and $pTekst -match '(?i)#gta6\b') "game van de stream staat in info.json en als hashtag in de tekst ($((@($pTekst.Trim() -split "`r?`n"))[-1]))"
     # Het geluid in blokjes van een halve seconde: de langste reeks blokjes achter elkaar die stil zijn (onder de
@@ -1860,6 +2139,7 @@ if (-not $ffmpegCmd -or -not $ffprobeCmd -or -not $pyNumpy) {
     foreach ($d in @($uAi, $uSoc, $uCfg, (Join-Path (Join-Path $uVideos 'Hele streams') 'Hulp'), (Join-Path (Join-Path $uVideos 'Hele streams') 'Knippen'))) { New-Item -ItemType Directory -Force $d | Out-Null }
     [IO.File]::WriteAllText((Join-Path $uSoc 'verwerkt.txt'), '')
     (([pscustomobject]@{ Kanaal = 'testkanaal'; Games = @('GTA 6'); ClipStijl = 'reactie'; Opmaak = 'gesplitst'; StiltesKnippen = $false; OpnameMap = $uVideos; AiMap = $uAi; SocialsMap = $uSoc; DataMap = (Join-Path $uVideos 'Hele streams') }) | ConvertTo-Json) | Set-Content -LiteralPath (Join-Path $uCfg 'instellingen.json') -Encoding UTF8
+    Zet-Opening $uCfg 'hoogtepunt'
     $uClip = Join-Path $uAi ($pNaam + '.mp4')
     Copy-Item -LiteralPath $pClip -Destination $uClip
     (Get-Item -LiteralPath $uClip).LastWriteTime = (Get-Date).AddMinutes(-10)
@@ -1907,6 +2187,23 @@ if (-not $ffmpegCmd -or -not $ffprobeCmd -or -not $pyNumpy) {
         $nBegin = Tel-Pro 0.3 ($by - 1) ($by + 2) $geelP; $nEind = Tel-Pro ($prod - 0.3) ($by - 1) ($by + 2) $geelP
         Check ($nEind -ge 80 -and $nBegin -le 15) "Pro: voortgangsbalk loopt vol (begin $nBegin, eind $nEind gele puntjes)"
     }
+    "== TikTok-versie: zelfde clip met een nieuwe hooktekst en titel, de gewone clip blijft zoals hij is (echte clipmaker)"
+    $ttHulp = Join-Path (Join-Path (Join-Path (Join-Path $uVideos 'Hele streams') 'Hulp') 'tiktok') 'maken'; New-Item -ItemType Directory -Force $ttHulp | Out-Null
+    $ttOudTekst = [IO.File]::ReadAllText((Join-Path $uSoc ($pNaam + ' - tekst.txt'))); $ttOudTijd = (Get-Item -LiteralPath $uMp4).LastWriteTimeUtc
+    $ttOudTitel = @($ttOudTekst -split "`n")[0].Trim()
+    [IO.File]::WriteAllText((Join-Path $ttHulp ($pNaam + '.txt')), $ttOudTitel); [IO.File]::WriteAllText((Join-Path $ttHulp 'Kliplab 2020-01-01 10-00-00 moment 01.txt'), 'weg')
+    $env:KLIPLAB_TESTROOT = $uroot; $env:KLIPLAB_TEST_WOORDEN = $pWoorden
+    try { $tvUit = (Invoke-Native $shell @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $staand, '-Ffmpeg', $ff, '-Ffprobe', $fp, '-Python', $pyNumpy)).Out }
+    finally { $env:KLIPLAB_TESTROOT = $kroot; Remove-Item Env:KLIPLAB_TEST_WOORDEN -ErrorAction SilentlyContinue }
+    ($tvUit -split "`n") | Where-Object { $_.Trim() } | % { "     $_" }
+    $tvBasis = Join-Path (Split-Path $ttHulp -Parent) $pNaam
+    $tvInfo = $null; try { $tvInfo = Get-Content -LiteralPath ($tvBasis + ' - info.json') -Raw -Encoding UTF8 | ConvertFrom-Json } catch { }
+    $tvTitel = ''; try { $tvTitel = @([IO.File]::ReadAllText($tvBasis + ' - tekst.txt') -split "`n")[0].Trim() } catch { }
+    Check ((Test-Path -LiteralPath ($tvBasis + ' - tiktok.mp4')) -and (Test-Path -LiteralPath ($tvBasis + ' - gezegd.txt')) -and @(Get-ChildItem -LiteralPath $ttHulp).Count -eq 0) 'TikTok-versie gemaakt, briefjes weg'
+    Check ($tvInfo -and $tvInfo.hook -and $tvInfo.hook -ne $proInfo.hook -and $tvInfo.stijl -eq $proInfo.stijl) "nieuwe hooktekst, zelfde stijl ('$($proInfo.hook)' werd '$($tvInfo.hook)')"
+    Check ($tvTitel -and $tvTitel -ne $ttOudTitel) "nieuwe titel ('$ttOudTitel' werd '$tvTitel')"
+    Check ([IO.File]::ReadAllText((Join-Path $uSoc ($pNaam + ' - tekst.txt'))) -ceq $ttOudTekst -and (Get-Item -LiteralPath $uMp4).LastWriteTimeUtc -eq $ttOudTijd) 'de gewone clip en zijn tekst zijn niet veranderd'
+    Check (Test-Path -LiteralPath (Join-Path (Split-Path $ttHulp -Parent) 'Kliplab 2020-01-01 10-00-00 moment 01 - niet.txt')) 'origineel weg: dat onthoudt hij, en hij blijft het niet proberen'
     "== Clips keuren op je telefoon: Effecten minder, Hook wisselen en twee keer Opnieuw maken (echte clipmaker)"
     function Telefoon-Ronde([string]$keuze, [int]$ronde) {
         [IO.File]::WriteAllLines((Join-Path $uOpn ($pNaam + '.txt')), [string[]]@('telefoon', ('keuze=' + $keuze), ('ronde=' + $ronde)))
@@ -2278,6 +2575,39 @@ Check (@((Get-Checks @()) -match 'staat klaar\. Werkt').Count -eq 0) 'Controle z
     Set-Content -LiteralPath $pc -Value ('{"Versie":5,"ClipsMap":' + (ConvertTo-Json (Join-Path $bureau 'Clips voor socials')) + '}') -Encoding UTF8
     Check ((Zet-PosterClipsmap (Join-Path $bureau 'Clips voor socials') (Join-Path $km 'Socials') $pc) -and ((Get-Content -LiteralPath $pc -Raw | ConvertFrom-Json).ClipsMap -eq (Join-Path $km 'Socials'))) 'clipsmap van de Clip-poster omgezet'
     Remove-Item -Recurse -Force $t -ErrorAction SilentlyContinue
+}
+
+"=================== Live-check: titel, categorie en labels op Twitch ==================="
+& {
+    . (Join-Path (Join-Path (Join-Path $repo 'Kliplab') 'app') 'twitch-kanaal.ps1')
+    # Zoals op 29 december 2026 op het echte kanaal: drie keer dezelfde titel, met een drugs- en een geweldlabel.
+    $i = '{"gevonden":true,"titel":"Kom gezellig zijn!","game":"Arma Reforger","labels":["DrugsIntoxication","MatureGame","ProfanityVulgarity","ViolentGraphic"],"vorige":["kom gezellig zijn","kom gezellig zijn","Kom gezellig zijn","iets anders"]}' | ConvertFrom-Json
+    $r = @(Beoordeel-TwitchKanaal $i)
+    Check (@($r | Where-Object { $_.Level -eq 'WARN' -and $_.Name -eq 'Twitch: steeds dezelfde titel' -and $_.Detail -match 'vorige 3 streams' }).Count -eq 1) 'zelfde titel als de vorige 3 streams: waarschuwing'
+    Check (@($r | Where-Object { $_.Level -eq 'WARN' -and $_.Name -eq 'Twitch-label: drugs, alcohol of tabak en geweld' }).Count -eq 1) 'drugs- en geweldlabel: waarschuwing, zonder de labels die niets tegenhouden'
+    Check (@($r | Where-Object { $_.Name -eq 'Twitch-categorie' -and $_.Level -eq 'INFO' -and $_.Detail -match '^Arma Reforger\.' }).Count -eq 1) 'categorie wordt getoond'
+    $r = @(Beoordeel-TwitchKanaal $i @('DrugsIntoxication', 'ViolentGraphic'))
+    Check (@($r | Where-Object { $_.Name -like 'Twitch-label*' -and $_.Level -eq 'INFO' }).Count -eq 1) 'label waar je al voor gewaarschuwd bent: gewone mededeling'
+    $r = @(Beoordeel-TwitchKanaal $i @('ViolentGraphic'))
+    Check (@($r | Where-Object { $_.Name -like 'Twitch-label*' -and $_.Level -eq 'WARN' }).Count -eq 1) 'nieuw label erbij: weer een waarschuwing'
+    # Live: de stream van nu staat zelf al in de lijst
+    $i.vorige = @('Kom gezellig zijn!', 'kom gezellig zijn', 'iets anders')
+    Check (@(Beoordeel-TwitchKanaal $i -Live $true | Where-Object { $_.Name -eq 'Twitch-titel' -and $_.Level -eq 'OK' }).Count -eq 1) 'live: de stream van nu telt niet als vorige stream'
+    $i.titel = 'Wie verliest doet de afwas'; $i.labels = @('MatureGame')
+    $r = @(Beoordeel-TwitchKanaal $i)
+    Check ($r.Count -eq 2 -and -not @($r | Where-Object { $_.Level -eq 'WARN' }).Count) 'nieuwe titel, geen zware labels: geen waarschuwing'
+    $i.titel = ' '; $i.game = ''; $i.labels = @(); $i.vorige = @()
+    $r = @(Beoordeel-TwitchKanaal $i)
+    Check ($r.Count -eq 2 -and @($r | Where-Object { $_.Level -eq 'WARN' }).Count -eq 2) 'geen titel en geen categorie: twee waarschuwingen'
+    $r = @(Beoordeel-TwitchKanaal ('{"gevonden":false}' | ConvertFrom-Json))
+    Check ($r.Count -eq 1 -and $r[0].Level -eq 'INFO') 'kanaal niet gevonden: mededeling'
+    Check (@(Beoordeel-TwitchKanaal $null).Count -eq 0) 'geen antwoord van de server: geen regel'
+    Check ((TwitchKanaal-Naam 'https://www.twitch.tv/PlayingParentsNL') -eq 'playingparentsnl' -and (TwitchKanaal-Naam ' @Naam_1 ') -eq 'naam_1') 'kanaalnaam uit link of met @'
+    # Oude server (kent /twitch/kanaal niet) of geen verbinding
+    function Invoke-RestMethod { param($Uri, $TimeoutSec) throw '404' }
+    Check ($null -eq (Haal-TwitchKanaal 'https://voorbeeld' 'naam')) 'server zonder deze functie: overslaan'
+    function Invoke-RestMethod { param($Uri, $TimeoutSec) $script:gevraagd = $Uri; return ('{"gevonden":true,"titel":"a"}' | ConvertFrom-Json) }
+    Check ((Haal-TwitchKanaal 'https://voorbeeld/' '@Naam').titel -eq 'a' -and $script:gevraagd -eq 'https://voorbeeld/twitch/kanaal?login=naam') 'vraagt de Kliplab-server naar het kanaal'
 }
 
 "=================== Live-check: Twitch en Kick (streambestemmingen) ==================="
@@ -2688,6 +3018,117 @@ Check $geweigerd 'andere sleutel (andere pc of account): geweigerd'
 Remove-Item -Recurse -Force $kd -ErrorAction SilentlyContinue
 Remove-Item Env:CLIPPOSTER_TESTROOT
 
+"== Chat-hook (het chatbericht waar je op reageert in beeld)"
+foreach ($cb in 'chat.ps1', 'chat-luisteraar.ps1') {
+    $cbPad = Join-Path (Join-Path (Join-Path $repo 'Kliplab') 'app') $cb
+    $t=$null;$e=$null; [void][System.Management.Automation.Language.Parser]::ParseFile($cbPad,[ref]$t,[ref]$e)
+    Check ($e.Count -eq 0) "$cb syntax ($($e.Count) fouten)"
+}
+& {
+    . (Join-Path $repo 'Kliplab/app/maak-staand.ps1') -AlleenFuncties -Ffmpeg 'ffmpeg' -Ffprobe 'ffprobe'
+    $cr = Chat-Regel '@badge-info=;color=#1E90FF;display-name=Piet_Jan;emotes=;tmi-sent-ts=1798620000000;user-id=1 :piet_jan!piet_jan@piet_jan.tmi.twitch.tv PRIVMSG #testkanaal :hoe word ik net zo goed als jij?'
+    Check ($cr -and $cr.Naam -eq 'Piet_Jan' -and $cr.Kleur -eq '1E90FF' -and $cr.Tekst -eq 'hoe word ik net zo goed als jij?' -and $cr.Tijd.Kind -eq 'Utc' -and $cr.Tijd.Year -eq 2026) 'chatregel van Twitch gelezen (naam, kleur, tekst, tijd)'
+    Check ($null -eq (Chat-Regel ':tmi.twitch.tv 001 justinfan123 :Welcome, GLHF!') -and $null -eq (Chat-Regel 'PING :tmi.twitch.tv') -and $null -eq (Chat-Regel '')) 'andere regels van de server zijn geen chatbericht'
+    $cz = Chat-Regel ':kijker!kijker@kijker.tmi.twitch.tv PRIVMSG #testkanaal :zonder tags' ([datetime]'2026-12-30T10:00:00Z').ToUniversalTime()
+    Check ($cz -and $cz.Naam -eq 'kijker' -and $cz.Kleur -eq '' -and $cz.Tijd.Hour -eq 10) 'chatregel zonder tags: naam uit de regel, tijd van nu'
+    Check ((Chat-Kanaal '@PlayingParentsNL') -eq 'playingparentsnl' -and (Chat-Kanaal 'a b" -x') -eq '' -and (Chat-Kanaal '') -eq '') 'kanaalnaam: alleen letters, cijfers en _'
+    $cMap = Join-Path ([IO.Path]::GetTempPath()) ('kliplab-chat-' + [guid]::NewGuid().ToString('N'))
+    $t0 = ([datetime]'2026-12-29T23:59:50Z').ToUniversalTime()
+    $cb = @(
+        [pscustomobject]@{ Tijd = $t0.AddSeconds(-60); Naam = 'TeVroeg'; Kleur = ''; Tekst = 'waarom rijdt die vrachtwagen zo hard?' }
+        [pscustomobject]@{ Tijd = $t0.AddSeconds(-20); Naam = 'Nightbot'; Kleur = ''; Tekst = 'Volg het kanaal voor meer vrachtwagen clips' }
+        [pscustomobject]@{ Tijd = $t0.AddSeconds(-12); Naam = 'Sanne'; Kleur = 'FF0000'; Tekst = 'hallo allemaal' }
+        [pscustomobject]@{ Tijd = $t0.AddSeconds(-8); Naam = 'Piet_Jan'; Kleur = '0000FF'; Tekst = 'rij die vrachtwagen eens van de brug af' }
+        [pscustomobject]@{ Tijd = $t0.AddSeconds(15); Naam = 'Laat'; Kleur = ''; Tekst = 'haha die vrachtwagen ligt in het water' }
+        [pscustomobject]@{ Tijd = $t0.AddSeconds(40); Naam = 'TeLaat'; Kleur = ''; Tekst = 'vrachtwagen brug water vrachtwagen' }
+    )
+    foreach ($b in $cb) { Chat-Schrijf $cMap $b }
+    Check (@(Get-ChildItem -LiteralPath $cMap -File).Count -eq 2) 'berichten bewaard per dag (UTC)'
+    $terug = Chat-Lees $cMap $t0.AddSeconds(-45) $t0.AddSeconds(30)
+    Check ($terug.Count -eq 4 -and $terug[0].Naam -eq 'Nightbot' -and $terug[3].Naam -eq 'Laat' -and $terug[2].Tekst -eq 'rij die vrachtwagen eens van de brug af') 'berichten teruglezen tussen twee tijden, ook over middernacht'
+    $gz = 'Oke Piet Jan wil dat ik die vrachtwagen van de brug af rij. Daar gaan we dan. Nee nee nee!'
+    $k1 = Chat-Kies (Chat-Lees $cMap $t0.AddSeconds(-90) $t0.AddSeconds(60)) $gz $t0 $t0.AddSeconds(30) 'testkanaal'
+    Check ($k1 -and $k1.Naam -eq 'Piet_Jan' -and $k1.Raak -ge 2) 'het bericht waar je op reageert gekozen (niet de bot, niet te vroeg, niet te laat)'
+    Check ($null -eq (Chat-Kies $cb 'We gaan even tanken en dan door naar de stad.' $t0 $t0.AddSeconds(30) 'testkanaal')) 'gaat de clip nergens over uit de chat: geen chatbericht'
+    Check ($null -eq (Chat-Kies $cb $gz $t0 $t0.AddSeconds(30) 'piet_jan')) 'een bericht van de streamer zelf telt niet'
+    $vraag = @([pscustomobject]@{ Tijd = $t0.AddSeconds(-5); Naam = 'Kim'; Kleur = ''; Tekst = 'welke auto is dat?' })
+    Check ((Chat-Kies $vraag 'Dit is de nieuwe auto die ik gekocht heb.' $t0 $t0.AddSeconds(20)).Naam -eq 'Kim' -and $null -eq (Chat-Kies @([pscustomobject]@{ Tijd = $t0.AddSeconds(-5); Naam = 'Kim'; Kleur = ''; Tekst = 'mooie auto zeg' }) 'Dit is de nieuwe auto die ik gekocht heb.' $t0 $t0.AddSeconds(20))) 'een vraag telt al bij 1 hetzelfde woord, een losse opmerking pas bij 2'
+    $nee = { param($t, $n = 'Kim') -not (Chat-Geschikt ([pscustomobject]@{ Naam = $n; Tekst = $t })) }
+    Check ((& $nee '!discord') -and (& $nee 'kijk op www.voorbeeld.nl voor gratis skins') -and (& $nee 'ok') -and (& $nee ('lang ' * 40)) -and (& $nee 'wat een kanker spel is dit') -and (& $nee 'leuke stream vandaag' 'StreamElements') -and (Chat-Geschikt ([pscustomobject]@{ Naam = 'Kim'; Tekst = 'leuke stream vandaag' }))) 'opdrachten, links, bots, grove en te korte of te lange berichten komen niet in beeld'
+    Check ((Chat-AssKleur 'FFAA00' 'x') -eq '00AAFF' -and (Chat-AssKleur '' 'Kim') -eq (Chat-AssKleur '' 'kim') -and (Chat-AssKleur '' 'Kim') -match '^[0-9A-F]{6}$') 'kleur van de naam voor ASS (BBGGRR), zonder eigen kleur een vaste kleur per naam'
+    $donker = Chat-AssKleur '000080' 'x'
+    $lum = 0.299 * [Convert]::ToInt32($donker.Substring(4, 2), 16) + 0.587 * [Convert]::ToInt32($donker.Substring(2, 2), 16) + 0.114 * [Convert]::ToInt32($donker.Substring(0, 2), 16)
+    Check ($lum -ge 140) "donkere naamkleur lichter gemaakt (helderheid $([Math]::Round($lum)))"
+    $rg = @(Chat-Regels 'Piet_Jan' 'rij die vrachtwagen eens van de brug af en kijk wat er gebeurt')
+    Check ($rg.Count -ge 2 -and $rg[0].StartsWith('Piet_Jan: ') -and -not @($rg | ? { $_.Length -gt 30 }).Count) "chatbericht in regels van hoogstens 30 tekens ($($rg -join ' | '))"
+    $rl = @(Chat-Regels 'Kim' (('woord ' * 60).Trim()))
+    Check ($rl.Count -eq 4 -and $rl[3].EndsWith('...')) 'heel lang bericht: 4 regels en dan ...'
+    $w = @([pscustomobject]@{ w = 'Oke'; s = 0.5; e = 0.8 }, [pscustomobject]@{ w = 'vrachtwagen'; s = 1.0; e = 1.6 })
+    $lay = Bepaal-Layout ([pscustomobject]@{ X = 1258; Y = 608; W = 658; H = 354 })
+    $ac = Maak-Ass $w 'Piet_Jan: rij die vrachtwagen eens van de brug af' 3.2 $lay 'Arial Black' $ClipStijlen['reactie'] $null $null $false 18.0 $k1
+    Check ($ac -match 'Style: Chat,Arial Black' -and $ac -match ('Dialogue: 1,0:00:00\.00,0:00:18\.00,Chat,.*\\pos\(540,' + $lay.HookY + '\).*\{\\1c&H[0-9A-F]{6}&\}Piet_Jan\{\\1c&HFFFFFF&\}: rij die')) 'chatbericht in beeld: naam in kleur, tekst wit, de hele clip'
+    Check ($ac -notmatch ',Hook,' -and $ac -notmatch 'HookKlein' -and ([regex]::Matches($ac, ',Onder,')).Count -eq 2) 'met een chatbericht geen gewone hooktekst erbij; ondertitels blijven'
+    $ap = Maak-Ass $w 'Piet_Jan: rij die vrachtwagen eens van de brug af' 3.2 $lay 'Arial Black' $ClipStijlen['reactie'] $null $null $true 18.0 $k1
+    Check ($ap -match ',Chat,' -and $ap -notmatch 'Dialogue: [^\r\n]*,HookKlein,' -and $ap -match ',Balk,') 'Pro met chatbericht: geen dubbele titel, wel de voortgangsbalk'
+    $az = Maak-Ass $w 'Hook' 3.2 $lay 'Arial Black' $ClipStijlen['reactie'] $null $null $false 18.0
+    Check ($az -eq (Maak-Ass $w 'Hook' 3.2 $lay 'Arial Black' $ClipStijlen['reactie'] $null $null $false 18.0 $null) -and $az -notmatch 'Chat') 'zonder chatbericht: tekst precies zoals het was'
+    $oud = Join-Path $cMap 'chat 2026-01-01.txt'; [IO.File]::WriteAllText($oud, 'x'); (Get-Item -LiteralPath $oud).LastWriteTime = (Get-Date).AddDays(-40)
+    Chat-Opruimen $cMap
+    Check (-not (Test-Path -LiteralPath $oud) -and @(Get-ChildItem -LiteralPath $cMap -File).Count -eq 2) 'chat ouder dan 30 dagen wordt weggegooid'
+    # Uitzetten: het vinkje werkt meteen, en het meelezen stopt omdat het teken "live" weg is.
+    $cCfg = Join-Path $cMap 'instellingen.json'
+    $aanLeeg = Chat-Aan $cCfg
+    [IO.File]::WriteAllText($cCfg, '{ "Hooktekst": true }'); $aanOud = Chat-Aan $cCfg
+    [IO.File]::WriteAllText($cCfg, '{ "ChatHook": false }'); $uit = -not (Chat-Aan $cCfg)
+    [IO.File]::WriteAllText($cCfg, '{ "ChatHook": true }'); $aan = Chat-Aan $cCfg
+    Check ($aanLeeg -and $aanOud -and $uit -and $aan) 'chat-hook aan of uit: elke keer uit de instellingen gelezen, nooit gekozen is aan'
+    [IO.File]::WriteAllText((Chat-HartslagPad $cMap), 'x'); Chat-Stop $cMap
+    Check (-not (Test-Path -LiteralPath (Chat-HartslagPad $cMap)) -and @(Get-ChildItem -LiteralPath $cMap -Filter 'chat *.txt' -File).Count -eq 2) 'chat-hook uit: het meelezen stopt, bewaarde berichten blijven staan tot ze 30 dagen oud zijn'
+    # De echte Bewaak-Chat uit de clip-hulp: opruimen gebeurt ook als de chat-hook uit staat en je niet live bent.
+    $bcAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $repo 'Kliplab/app/clip-hulp.ps1'), [ref]$null, [ref]$null).Find({ param($x) $x -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $x.Name -eq 'Bewaak-Chat' }, $true)
+    if ($bcAst) {
+        $hulpData = Join-Path $cMap 'Hulp'; $bcMap = Chat-Map $hulpData; New-Item -ItemType Directory -Force -Path $bcMap | Out-Null
+        $chatCfgPad = $cCfg; [IO.File]::WriteAllText($cCfg, '{ "ChatHook": false }'); $script:chatOpruimen = Get-Date
+        $bcOud = Join-Path $bcMap 'chat 2026-01-01.txt'; $bcNieuw = Join-Path $bcMap 'chat 2026-12-30.txt'
+        foreach ($f in $bcOud, $bcNieuw, (Chat-HartslagPad $bcMap)) { [IO.File]::WriteAllText($f, 'x') }
+        (Get-Item -LiteralPath $bcOud).LastWriteTime = (Get-Date).AddDays(-40)
+        . ([scriptblock]::Create($bcAst.Extent.Text)); Bewaak-Chat
+        Check (-not (Test-Path -LiteralPath $bcOud) -and (Test-Path -LiteralPath $bcNieuw) -and -not (Test-Path -LiteralPath (Chat-HartslagPad $bcMap))) 'chat-hook uit: oude berichten gaan toch na 30 dagen weg en het meelezen stopt'
+    } else { Check $false 'clip-hulp: Bewaak-Chat ontbreekt' }
+    # De clip-hulp is lang bezig (geluid uit een grote opname, clips maken): het meelezen houdt zichzelf aan zolang je live bent.
+    $cvMap = Join-Path $cMap 'verleng'; $cvOpn = Join-Path $cMap 'opnames'; New-Item -ItemType Directory -Force -Path $cvMap, $cvOpn | Out-Null
+    $cvTeken = Chat-HartslagPad $cvMap; $cvCfg = Join-Path $cMap 'inst-verleng.json'; $cvOpname = Join-Path $cvOpn '2026-12-30 19-05-11.mkv'
+    $cvOud = { [IO.File]::WriteAllText($cvTeken, 'x'); (Get-Item -LiteralPath $cvTeken).LastWriteTime = (Get-Date).AddMinutes(-8) }
+    $cvVers = { ((Get-Date) - (Get-Item -LiteralPath $cvTeken).LastWriteTime).TotalMinutes -lt 1 }
+    $script:cvGevraagd = 0; $cvLive = { $script:cvGevraagd++; $true }
+    [IO.File]::WriteAllText($cvCfg, '{"ChatHook":true}'); [IO.File]::WriteAllText($cvOpname, 'x')
+    . $cvOud; Check ((Chat-Verleng $cvMap $cvCfg $PID $cvOpn $cvLive) -and (. $cvVers)) 'chat: clip-hulp lang bezig en je bent live, dan leest Kliplab door'
+    . $cvOud; Check (-not (Chat-Verleng $cvMap $cvCfg $PID $cvOpn { $false }) -and -not (. $cvVers)) 'chat: niet meer live, dan stopt het meelezen'
+    Check (-not (Chat-Verleng $cvMap $cvCfg $PID $cvOpn { throw 'geen internet' }) -and -not (. $cvVers)) 'chat: niet te zien of je live bent, dan geen nieuw teken'
+    $script:cvGevraagd = 0
+    Check (-not (Chat-Verleng $cvMap $cvCfg 0 $cvOpn $cvLive) -and -not (Chat-Verleng $cvMap $cvCfg 2147483000 $cvOpn $cvLive)) 'chat: clip-hulp afgesloten, dan stopt het meelezen'
+    [IO.File]::WriteAllText($cvCfg, '{"ChatHook":false}'); Check (-not (Chat-Verleng $cvMap $cvCfg $PID $cvOpn $cvLive)) 'chat: vinkje uit, dan stopt het meelezen'
+    [IO.File]::WriteAllText($cvCfg, '{"ChatHook":true}'); (Get-Item -LiteralPath $cvOpname).LastWriteTime = (Get-Date).AddMinutes(-5)
+    Check (-not (Chat-Verleng $cvMap $cvCfg $PID $cvOpn $cvLive) -and -not (Chat-Verleng $cvMap $cvCfg $PID '' $cvLive)) 'chat: OBS neemt niet meer op, dan stopt het meelezen'
+    (Get-Item -LiteralPath $cvOpname).LastWriteTime = Get-Date; Remove-Item -LiteralPath $cvTeken -Force
+    Check (-not (Chat-Verleng $cvMap $cvCfg $PID $cvOpn $cvLive) -and -not (Test-Path -LiteralPath $cvTeken) -and $script:cvGevraagd -eq 0) 'chat: weggehaald teken komt niet terug, en Kliplab vraagt dan ook niets op'
+    Remove-Item -LiteralPath $cMap -Recurse -Force -ErrorAction SilentlyContinue
+}
+# Een instelling die maak-staand of de clip-hulp leest, moet Kliplab kennen: anders gooit hij hem weg zodra hij zijn eigen
+# instellingen bewaart (dat gebeurde met ChatHook en ClaudeModel).
+$saDef = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $repo 'Kliplab/app/Stream-app.ps1'), [ref]$null, [ref]$null).Find({ param($x) $x -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $x.Name -eq 'Standaard-Instellingen' }, $true)
+$saKent = @([regex]::Matches($saDef.Extent.Text, '(?m)^\s+([A-Za-z]+)\s*=') | ForEach-Object { $_.Groups[1].Value })
+$saLeest = @(foreach ($f in 'maak-staand.ps1', 'clip-hulp.ps1') { [regex]::Matches([IO.File]::ReadAllText((Join-Path $repo ('Kliplab/app/' + $f))), "Uit-Cfg(?:Aan)? '([A-Za-z]+)'") | ForEach-Object { $_.Groups[1].Value } }) | Sort-Object -Unique
+$saMist = @($saLeest | Where-Object { $saKent -notcontains $_ })
+Check ($saLeest.Count -ge 10 -and $saMist.Count -eq 0) ('elke instelling die het maken van clips leest blijft bewaard in Kliplab (ontbreekt: ' + ($saMist -join ', ') + ')')
+$msChat = [IO.File]::ReadAllText((Join-Path $repo 'Kliplab/app/maak-staand.ps1')); $chChat = [IO.File]::ReadAllText((Join-Path $repo 'Kliplab/app/clip-hulp.ps1'))
+Check ($msChat -match "Uit-CfgAan 'ChatHook' \`$true" -and $msChat -match "hookSoort = 'chat'" -and $msChat -match '-not \$nieuweHook' -and $msChat -match 'chat = \$\(if \(\$chat -and \$assNaam\)') 'maak-staand: chat-hook staat aan, is uit te zetten, wijkt voor "andere hook" en staat in info.json'
+Check ($chChat -match 'function Volg-Chat' -and $chChat -match 'if \(\$g\) \{ try \{ Volg-Chat \}' -and $chChat -match 'chat-luisteraar\.ps1') 'clip-hulp: chat meelezen alleen als je live bent'
+$clChat = [IO.File]::ReadAllText((Join-Path $repo 'Kliplab/app/chat-luisteraar.ps1'))
+$clMist = @([regex]::Matches([regex]::Match($chChat, '-File "\{0\}" -Kanaal[^'']+').Value, ' -([A-Z]\w+)') | ForEach-Object { $_.Groups[1].Value } | Where-Object { $_ -ne 'File' -and $clChat -notmatch ('\]\$' + $_ + '\b') })
+Check ($chChat -match '-HulpPid \{3\}' -and $clMist.Count -eq 0) ('clip-hulp: geeft het meelezen door wat het nodig heeft (onbekend: ' + ($clMist -join ', ') + ')')
+Check ([regex]::Matches($chChat, '(?m)^    Kijk-Live\r?$').Count -eq 3 -and $chChat -match 'Haal-Geluid; Kijk-Live; Zoek-Momenten; Kijk-Live;') 'clip-hulp: kijkt ook tussen lange stappen door of je live bent'
+
 "== Twitch-clips (rekenwerk: tijden, uitzending, titel)"
 $twSrc = Join-Path (Join-Path (Join-Path $repo 'Kliplab') 'app') 'twitch-clips.ps1'
 $t=$null;$e=$null; [void][System.Management.Automation.Language.Parser]::ParseFile($twSrc,[ref]$t,[ref]$e)
@@ -2871,7 +3312,7 @@ Check (@(Tb).Count -eq 5) 'zonder cijfers staan ze er ook (op viraal-score)'
 $tbRij = { param($k, $yt, $ig) [pscustomobject]@{ Key = $k; Views = $yt; IgViews = $ig } }
 Save-Cijfers @((& $tbRij $tbK[0] 900 10), (& $tbRij $tbK[1] 1000 100), (& $tbRij $tbK[2] 3000 10), (& $tbRij $tbK[3] 1000 0), (& $tbRij $tbK[4] 5 0))
 $o = @(Tb)
-Check ($o[0] -eq $tbK[1] -and $o[1] -eq $tbK[2] -and $o[4] -eq $tbK[4]) ('best bekeken eerst, per platform vergeleken: ' + ($o -join ' > '))
+Check ($o[0] -eq $tbK[1] -and $o[1] -eq $tbK[2] -and $o[4] -eq $tbK[4]) ('best bekeken Reel eerst, YouTube telt pas daarna: ' + ($o -join ' > '))
 Save-Cijfers @((& $tbRij $tbK[1] 0 0))
 Check ([int](Get-Cijfers).clips.($tbK[1]).ig -eq 100 -and [int](Get-Cijfers).clips.($tbK[1]).yt -eq 1000) 'een mislukte meting (0) wist de vorige weergaven niet'
 Check ((Get-TikTokBesteTekst ([pscustomobject]@{ Ig = 100; Yt = 1000 })) -eq '100 keer bekeken op Instagram, 1000 keer bekeken op YouTube.') 'de weergaven staan erbij'
@@ -2920,12 +3361,128 @@ $script:tbKlaar = @('v1', 'pub5'); $script:tbMp4 = ''; $r = Send-TikTokInboxStil
 Check ($r.Ok -and -not $script:tbMp4 -and $script:Done[$tbK[4]].tiktok -and $b5.Clip.TikTok) 'staat al op TikTok: niet dubbel versturen, wel afvinken'
 Set-Item Function:Get-TikTokStatus $tbStatusEcht
 foreach ($k in 1..4) { $script:Done.Remove('vol' + $k) }; Save-Status
+# Klembord bezet door een ander programma: opnieuw proberen, en nooit zeggen dat het gelukt is als dat niet zo is.
+& {
+    function Start-Sleep { }
+    $kb = @{ Nu = ''; Bezet = 2; Stil = 0 }
+    function Set-Clipboard { [CmdletBinding()] param([string]$Value) if ($kb.Bezet -gt 0) { $kb.Bezet--; throw 'klembord bezet' }; if ($kb.Stil -gt 0) { $kb.Stil--; return }; $kb.Nu = $Value }
+    function Get-Clipboard { [CmdletBinding()] param([switch]$Raw) return $kb.Nu }
+    $kbT = "Titel hier`r`n`r`n#gta6"
+    Check ((Zet-Klembord $kbT) -eq $true -and $kb.Nu -eq $kbT) 'klembord even bezet: opnieuw geprobeerd en gekopieerd'
+    $kb.Nu = 'oud'; $kb.Stil = 1
+    Check ((Zet-Klembord $kbT) -eq $true -and $kb.Nu -eq $kbT) 'klembord nam de tekst niet aan zonder fout: ook opnieuw geprobeerd'
+    $kb.Nu = 'oud'; $kb.Bezet = 99
+    Check ((Zet-Klembord $kbT) -eq $false -and (Zet-Klembord '') -eq $false) 'klembord blijft bezet: Kliplab weet dat kopieren niet lukte'
+}
 # Afgemaakt in de TikTok-app: vanzelf afgevinkt en naar Gepost.
 function Get-TikTokStatus([string]$id) { return [pscustomobject]@{ status = $script:tbSt; fail_reason = '' } }
 $script:tbSt = 'SEND_TO_USER_INBOX'
 Check ((Update-TikTokInbox) -eq 0 -and (Test-Path -LiteralPath $c.Mp4)) 'nog niet afgemaakt: blijft staan'
 $script:tbSt = 'PUBLISH_COMPLETE'
 Check ((Update-TikTokInbox) -eq 1 -and $script:Done[$tbK[2]].tiktok -and -not (Test-Path -LiteralPath $c.Mp4)) 'afgemaakt in TikTok: vanzelf afgevinkt en naar Gepost'
+# Op Instagram beter dan YouTube: Instagram bepaalt. En wat de test op Instagram haalde mag meteen, ook voor het op YouTube staat.
+$cT = @(Get-AllClips | Where-Object { $_.Key -eq $tbK[3] })[0]; $cT.Gepost = $false; $cT.Test = 'goed'; $cT.TestViews = 500
+Check ((Test-NaarTikTok $cT) -and @(Get-TikTokBeste @($cT))[0].Ig -eq 500) 'test op Instagram gehaald: meteen in de TikTok-lijst, met de gemeten weergaven'
+$cT.Test = 'loopt'; Check (-not (Test-NaarTikTok $cT)) 'test op Instagram loopt nog: nog niet in de TikTok-lijst'
+
+# (Hierboven is $tbK[4] op TikTok afgevinkt. Voor het kiezen op de telefoon telt hij weer als nog niet verstuurd.)
+Reload-State; $s4 = Get-State $tbK[4]; $s4.tiktok = $false; Set-Prop $s4 'ttId' ''; Set-Prop $s4 'ttTijd' ''; Save-Status
+
+"== TikTok-clips uitkiezen in de telefoonapp"
+$ttNode = Get-Command node -ErrorAction SilentlyContinue
+if (-not $ttNode -or [version](((& node -v) -replace '^v', '') -replace '-.*$', '') -lt [version]'22.5') {
+    if ($env:CI) { Check $false 'node 22.5+ nodig voor de TikTok-telefoontest' } else { '  OVERGESLAGEN: node 22.5+ ontbreekt' }
+} else {
+    $ttPoort = 18800 + (Get-Random -Maximum 90); $ttSrv = "http://127.0.0.1:$ttPoort"
+    $ttUit = Join-Path $env:CLIPPOSTER_TESTROOT 'tt-uit.txt'
+    $ttProc = Start-Process $ttNode.Source -ArgumentList @((Join-Path $repo 'server/test/telefoon-testserver.mjs'), $ttPoort) -PassThru -NoNewWindow -RedirectStandardOutput $ttUit -RedirectStandardError ($ttUit + '.fout')
+    $ttServerOud = $KliplabServer
+    try {
+        $ttSessie = ''
+        for ($i = 0; $i -lt 160 -and -not $ttSessie; $i++) {
+            Start-Sleep -Milliseconds 250
+            try { $fs = [IO.File]::Open($ttUit, 'Open', 'Read', 'ReadWrite'); try { if ((New-Object IO.StreamReader($fs)).ReadToEnd() -match 'KLAAR \d+ (\S+)') { $ttSessie = $Matches[1] } } finally { $fs.Dispose() } } catch { }
+        }
+        if (-not $ttSessie) { throw 'lokale server start niet' }
+        $env:KLIPLAB_TELEFOON_SESSIE = $ttSessie; $KliplabServer = $ttSrv; $script:CentraalCfg = $null
+        function Telefoon-Voorvertoning($ff, $bron, $doel) { $script:ttPrev++; [IO.File]::WriteAllBytes($doel, ([byte[]](0, 0, 0, 24, 0x66, 0x74, 0x79, 0x70) + (New-Object byte[] 2000))); return $true }
+        function Find-Ffmpeg { return 'nep' }
+        $ttHead = @{ Authorization = "Bearer $ttSessie" }
+        $ttLijst = { return @((Invoke-RestMethod "$ttSrv/telefoon/clips" -Headers $ttHead).clips | Sort-Object { [int]$_.info.plek }) }
+        $ttKies = { param($key, $k) [void](Invoke-RestMethod -Method Post "$ttSrv/telefoon/keuze" -Headers $ttHead -ContentType 'application/json' -Body (@{ naam = 'TikTok ' + $key; keuze = $k } | ConvertTo-Json)) }
+        $script:ttPrev = 0
+        Check ((Sync-TikTokTelefoon) -eq '' -and (& $ttLijst).Count -eq 0) 'keuren op de telefoon staat uit: er gaat niets naar de telefoon'
+        $ttT = Telefoon-Lees $script:TelefoonMap; $ttT.Aan = $true; $ttT.Map = $SocialsDir; Telefoon-Bewaar $script:TelefoonMap $ttT
+        Set-TikTokNee @(Get-AllClips | Where-Object { $_.Key -eq $tbK[1] })[0] $false
+        # Eerst een TikTok-versie laten maken; tot die er is staat er niets op de telefoon.
+        $ttMap = Get-TikTokMap; $r0 = Sync-TikTokTelefoon
+        $ttBrief = @(Get-ChildItem -LiteralPath (Join-Path $ttMap 'maken') -Filter '*.txt')
+        Check ($ttBrief.Count -eq 4 -and (& $ttLijst).Count -eq 0 -and $r0 -match '4 TikTok-versies' -and [IO.File]::ReadAllText($ttBrief[0].FullName)) "eerst TikTok-versies laten maken ($r0)"
+        Check ((Sync-TikTokTelefoon) -eq '') 'versies zijn bezig: niet nog eens vragen'
+        # Een clip krijgt een versie, een andere kon niet gemaakt worden, de rest duurt te lang (briefje ouder dan een dag).
+        $ttN = Join-Path $ttMap (Get-OriginalName $tbK[1])
+        [IO.File]::WriteAllText(($ttN + ' - tiktok.mp4'), 'versie'); [IO.File]::WriteAllText(($ttN + ' - tekst.txt'), "Nieuwe titel hier`r`n`r`n#gta"); [IO.File]::WriteAllText(($ttN + ' - info.json'), '{"hook":"Nieuwe hook"}')
+        Remove-Item -LiteralPath (Join-Path (Join-Path $ttMap 'maken') ((Get-OriginalName $tbK[1]) + '.txt'))
+        [IO.File]::WriteAllText((Join-Path $ttMap ((Get-OriginalName $tbK[0]) + ' - niet.txt')), ''); Remove-Item -LiteralPath (Join-Path (Join-Path $ttMap 'maken') ((Get-OriginalName $tbK[0]) + '.txt'))
+        foreach ($f in @(Get-ChildItem -LiteralPath (Join-Path $ttMap 'maken'))) { $f.LastWriteTime = (Get-Date).AddHours(-25) }
+        $script:Cfg.NtfyTopic = 'proef-onderwerp'; $script:Cfg.TelefoonIngesteld = $true; Save-Cfg; $script:PhoneLog = @()
+        $r1 = Sync-TikTokTelefoon; $l = & $ttLijst
+        Check ($l[0].info.eigen -eq $true -and $l[0].titel -like 'Nieuwe titel hier*' -and $l[0].info.hook -eq 'Nieuwe hook' -and $l[1].info.eigen -ne $true) 'op de telefoon: de TikTok-versie met nieuwe titel en hooktekst; geen versie = de gewone clip'
+        $ttMo = @($script:PhoneLog | Where-Object { $_ -like 'Moment *' })
+        Check ($ttMo.Count -eq 1 -and $ttMo[0] -match '"delay":"\d{10}"' -and $ttMo[0] -match 'Er staan 4 clips klaar') "melding voor het postmoment staat klaar: $($ttMo -join ' | ')"
+        Check ($l.Count -eq 4 -and $l[0].naam -eq ('TikTok ' + $tbK[1]) -and $l[0].info.doel -eq 'tiktok' -and $l[0].info.ig -eq 100 -and $l[0].info.tekst) "beste Reels staan op de telefoon, beste bovenaan ($r1)"
+        Check ((Sync-TikTokTelefoon) -eq '' -and $script:ttPrev -eq 4) 'tweede ronde: niets dubbel gestuurd'
+        # De ronde van het keuren (elke minuut) mag een TikTok-keuze niet als keuring uitvoeren.
+        & $ttKies $tbK[1] 'goed'; & $ttKies $tbK[0] 'afkeuren'
+        $ttLog = New-Object System.Collections.Generic.List[string]; $ttT = Telefoon-Lees $script:TelefoonMap
+        $ttH = Telefoon-HaalKeuzes $script:TelefoonMap $ttT (Telefoon-Merk $ttT) $SocialsDir $env:CLIPPOSTER_TESTROOT $ttSrv $ttSessie $ttLog
+        Check ($ttH.Ok -and @($script:TelefoonTikTok).Count -eq 2 -and $ttLog.Count -eq 0 -and @($ttT.Keuzes).Count -eq 0) 'keuren blijft van de TikTok-keuzes af en geeft ze door'
+        $script:tbUit = 'OK|pub9'; $script:tbMp4 = ''; $script:tbSt = 'SEND_TO_USER_INBOX'
+        [void](Sync-TikTokTelefoon); $l = & $ttLijst; $ttA = @($l | Where-Object { $_.naam -eq ('TikTok ' + $tbK[1]) })[0]
+        Check ($script:tbMp4 -eq ($ttN + ' - tiktok.mp4')) 'precies de versie die je zag gaat naar TikTok'
+        Check (@($script:PhoneLog | Where-Object { $_ -like 'Moment *' })[-1] -match '1 clip in je TikTok-inbox') 'de melding past zich aan: nu staat er een in de inbox'
+        Check ($script:tbMp4 -and $ttA.status -eq 'gepost' -and $ttA.uitleg -match 'TikTok-inbox' -and [string]$script:Done[$tbK[1]].ttId -eq 'pub9') 'Naar TikTok op de telefoon: de clip staat in de TikTok-inbox'
+        Check (@($l | Where-Object { $_.naam -eq ('TikTok ' + $tbK[0]) })[0].status -eq 'afgekeurd' -and (Tb) -notcontains $tbK[0]) 'Overslaan op de telefoon: ook op de pc uit de lijst'
+        $script:tbMp4 = ''; [void](Sync-TikTokTelefoon); Check (-not $script:tbMp4) 'volgende ronde: niet nog een keer verstuurd'
+        & $ttKies $tbK[0] 'terug'; [void](Sync-TikTokTelefoon); Check ((Tb) -contains $tbK[0]) 'Toch weer kiezen: weer in de lijst'
+        # TikTok-inbox vol: de keuze blijft staan en gaat vanzelf zodra er plek is.
+        foreach ($k in 1..4) { $s = Get-State ('vol' + $k); Set-Prop $s 'ttId' ('v' + $k); Set-Prop $s 'ttTijd' (Get-Date -Format 'yyyy-MM-dd HH:mm') }; Save-Status
+        & $ttKies $tbK[3] 'goed'; [void](Sync-TikTokTelefoon); $ttB = @(& $ttLijst | Where-Object { $_.naam -eq ('TikTok ' + $tbK[3]) })[0]
+        Check (-not $script:tbMp4 -and $ttB.status -eq 'goed' -and $ttB.uitleg -match '5 video') 'TikTok-inbox vol: keuze wacht, met de reden erbij'
+        foreach ($k in 1..4) { $script:Done.Remove('vol' + $k) }; Save-Status
+        [void](Sync-TikTokTelefoon); $ttB = @(& $ttLijst | Where-Object { $_.naam -eq ('TikTok ' + $tbK[3]) })[0]
+        Check ($script:tbMp4 -and $ttB.status -eq 'gepost') 'weer plek in de TikTok-inbox: vanzelf verstuurd'
+        # Mislukt: reden op de telefoon, en weer te kiezen.
+        $script:tbUit = 'FOUT|kapot'; & $ttKies $tbK[4] 'goed'; [void](Sync-TikTokTelefoon); $ttB = @(& $ttLijst | Where-Object { $_.naam -eq ('TikTok ' + $tbK[4]) })[0]
+        Check ($ttB.status -eq 'keuren' -and $ttB.uitleg -match 'kapot') 'versturen mislukt: reden op de telefoon, opnieuw kiezen kan'
+        # Afgemaakt in TikTok: van de telefoon af. En keuren uitgezet: alles eraf.
+        $script:tbSt = 'PUBLISH_COMPLETE'; [void](Update-TikTokInbox); [void](Sync-TikTokTelefoon)
+        Check (@(& $ttLijst | Where-Object { $_.status -eq 'gepost' }).Count -eq 0) 'op TikTok gepost: van de telefoon af'
+        Check (-not (Test-Path -LiteralPath ($ttN + ' - tiktok.mp4'))) 'op TikTok gepost: de losse versie is opgeruimd'
+        $ttT = Telefoon-Lees $script:TelefoonMap; $ttT.Aan = $false; Telefoon-Bewaar $script:TelefoonMap $ttT; [void](Sync-TikTokTelefoon)
+        Check (@($script:PhoneLog | Where-Object { $_ -like 'Moment *' })[-1] -match ': weg$') 'keuren uitgezet: de melding die nog moest komen is weg'
+        Check ((& $ttLijst).Count -eq 0 -and -not (Test-Path -LiteralPath (Join-Path $script:AppDir 'tiktok-telefoon.json'))) 'keuren uitgezet: TikTok-clips van de telefoon'
+        # Een server die het tabblad nog niet kent: niets sturen.
+        $ttT.Aan = $true; Telefoon-Bewaar $script:TelefoonMap $ttT; $script:CentraalCfg = [pscustomobject]@{ versie = 1 }
+        Check ((Sync-TikTokTelefoon) -eq '' -and (& $ttLijst).Count -eq 0) 'oude server: er gaat niets heen'
+    } catch { Check $false ('TikTok-telefoontest: ' + $_.Exception.Message + ' (regel ' + $_.InvocationInfo.ScriptLineNumber + ')') }
+    finally { $KliplabServer = $ttServerOud; $script:CentraalCfg = $null; Remove-Item Env:KLIPLAB_TELEFOON_SESSIE -ErrorAction SilentlyContinue; try { $ttProc.Kill() } catch { } }
+}
+# Het postmoment: het uur met de hoogste middelste weergaven (minstens 3 Reels per uur, minstens 2 uren om te vergelijken).
+$tmDone = $script:Done; $tmFile = Get-CijferFile; $tmOud = $null; if (Test-Path -LiteralPath $tmFile) { $tmOud = [IO.File]::ReadAllText($tmFile) }
+$script:Done = @{}; $tmC = [pscustomobject]@{ datum = ''; clips = [pscustomobject]@{} }; $n = 0
+foreach ($x in @(@(12, 90), @(12, 100), @(12, 5000), @(20, 300), @(20, 320), @(20, 340), @(23, 9000))) {
+    $n++; $script:Done["u$n"] = [pscustomobject]@{ datum = ('2026-12-{0:D2} {1}:05' -f $n, $x[0]) }; Set-Prop $tmC.clips "u$n" ([pscustomobject]@{ yt = 0; ig = $x[1] })
+}
+Save-Json $tmFile $tmC
+Check ((Get-TikTokMoment) -eq '20:00') "postmoment: beste uur, een uitschieter of een enkele Reel beslist niet ($(Get-TikTokMoment))"
+$tmT = [pscustomobject]@{ Clips = [pscustomobject]@{ a = [pscustomobject]@{ Status = 'keuren' } } }; $script:Cfg.NtfyTopic = 'proef'; $script:Cfg.TelefoonIngesteld = $true; $script:PhoneLog = @()
+[void](Update-TikTokMoment $tmT ([datetime]'2026-12-28 10:00')); $m1 = [string]$tmT.Moment.Op
+[void](Update-TikTokMoment $tmT ([datetime]'2026-12-28 11:00')); $m2 = $script:PhoneLog.Count
+[void](Update-TikTokMoment $tmT ([datetime]'2026-12-28 21:00')); $m3 = [string]$tmT.Moment.Op
+$tmT.Clips.a.Status = 'afgekeurd'; [void](Update-TikTokMoment $tmT ([datetime]'2026-12-29 09:00'))
+Check ($m1 -eq '2026-12-28 20:00' -and $m2 -eq 1 -and $m3 -eq '2026-12-29 20:00' -and -not $tmT.Moment -and $script:PhoneLog[-1] -match 'weg$') 'postmoment: een melding per dag, niets klaar = melding weg'
+$script:Done = $tmDone; if ($null -ne $tmOud) { [IO.File]::WriteAllText($tmFile, $tmOud) } else { Remove-Item -LiteralPath $tmFile }
 # De echte reden van een fout, ook als Windows PowerShell ErrorDetails leeg laat.
 $tbErr = [pscustomobject]@{ ErrorDetails = $null; Exception = (New-Object psobject -Property @{ Message = '(400) Ongeldige opdracht'; Response = (New-Object psobject) }) }
 $tbErr.Exception.Response | Add-Member ScriptMethod GetResponseStream { return (New-Object IO.MemoryStream(, [Text.Encoding]::UTF8.GetBytes('{"error":{"message":"(#10) Application does not have permission"}}'))) }
@@ -3176,7 +3733,12 @@ Check ($ct3.Bron -eq 'soort' -and $ct3.Titel -notmatch '\*|zooi|tank|uh ja') "ge
 function Ct-Bron($w) { return (Kliplab-ClipTitel -Woorden $w -Kern @() -Game 'Arma Reforger' -Soort 'algemeen' -Naam 'half' -Gebruikt @{}).Bron }
 foreach ($z in 'Het is een ultra hardcore server en', 'Die tank rijdt achter de...', 'We rennen snel weg omdat', 'Hij schiet gewoon door het') { Check ((Ct-Bron @(Ct-Woorden $z 0)) -eq 'soort') "halve zin is geen titel: $z" }
 foreach ($z in 'Die hond gaat helemaal tegen je', 'Beetje net zoals...', 'Close the - raise the gate!', 'We hebben een lekker knock -out.', 'Echt, ik neuk jou niet!') { Check ((Ct-Bron @(Ct-Woorden $z 0)) -eq 'soort') "niet af, dus geen titel: $z" }
-foreach ($z in 'Het is een ultra hardcore server.', 'Gaan we schieten of?', 'Ik ben alweer dood man.', 'Kijk uit achter je!', 'Wat een mooie knock-out!', 'Dan moet je erachter door.') { Check ((Ct-Bron @(Ct-Woorden $z 0)) -eq 'citaat') "hele zin mag wel: $z" }
+foreach ($z in 'Gaan we schieten of?', 'Ik ben alweer dood man.', 'Kijk uit achter je!', 'Wat een mooie knock-out!', 'Dat was echt het ergste van ooit.') { Check ((Ct-Bron @(Ct-Woorden $z 0)) -eq 'citaat') "hele zin mag wel: $z" }
+# Een vlakke zin zegt een kijker niets (echte titels van 24 tot en met 29 december). Dan een titel die bij het moment past.
+foreach ($z in 'Naar links draaien.', "There's another one.", 'Already have two.', 'Echt, echt lekker.', 'Gewoon letterlijk in de auto.', 'Hebt maar mijn broek op.', 'Niet zoveel als Flimpton ziet.', 'Ja, dat is wat ik wist.', 'Dan moet je erachter door.') { Check ((Ct-Bron @(Ct-Woorden $z 0)) -eq 'soort') "vlakke zin is geen titel: $z" }
+# Vraagwoorden en "echt" niet in hoofdletters; een woord waar het om gaat wel.
+function Ct-Op([string]$zin, $kern = @()) { return [string]@(ClipTitel-Citaten @(Ct-Woorden $zin 0) $kern | ForEach-Object { $_ })[0].Tekst }
+Check ((Ct-Op 'Hoe ben jij doodgemaakt dan?') -ceq 'Hoe ben jij DOODGEMAAKT dan?' -and (Ct-Op 'Wat doen hun daar?') -ceq 'Wat doen hun daar?' -and (Ct-Op 'Wat een lag daar!' @('wat')) -ceq 'Wat een lag daar!' -and (Ct-Op 'Nee, dat is juist de grap.') -ceq 'NEE, dat is juist de grap.') "hoofdletters op het goede woord ($(Ct-Op 'Hoe ben jij doodgemaakt dan?'))"
 # Een naam die niet in de namenlijst staat is vaak verkeerd verstaan (27 december: Tarek).
 Check ((Ct-Bron @(Ct-Woorden 'Ja, wat denk je dat die denkt, Tarek?' 0)) -eq 'soort') 'onbekende naam: geen titel'
 Check ((Ct-Bron @(Ct-Woorden 'Wat Help!' 0)) -eq 'citaat') 'uitroep met een hoofdletter is geen onbekende naam'
@@ -3197,6 +3759,14 @@ $ctG = @{}
 $ctAlle = @(1..25 | ForEach-Object { (Kliplab-ClipTitel -Woorden @() -Kern @() -Game 'Arma Reforger' -Soort 'praten met anderen' -Naam ('Kliplab 2026-12-16 23-31-19 moment {0:D2}' -f $_) -Gebruikt $ctG).Titel })
 Check (@($ctAlle | Select-Object -Unique).Count -eq 25) "25 clips, 25 verschillende titels ($(@($ctAlle | Select-Object -Unique).Count))"
 Check (-not @($ctAlle | Where-Object { $_ -match 'Weer een moment uit de stream|\{game\}' }).Count) 'nooit de oude vaste titel of een lege {game}'
+# Alles al gebruikt: de titel die het langst geleden is, zonder "(deel 4)" erachter (29 december: "Dit had niemand verwacht (deel 4)").
+foreach ($ctSoort in 'dood met reactie', 'lachen of gillen', 'praten met anderen', 'druk gesprek met elkaar', 'algemeen', 'rustig') {
+    $ctG = @{}
+    $ctL = @(1..70 | ForEach-Object { (Kliplab-ClipTitel -Woorden @() -Kern @() -Game 'Arma Reforger' -Soort $ctSoort -Naam "lang $_" -Gebruikt $ctG).Titel })
+    $ctPot = @($ctL | Select-Object -Unique).Count; $ctVorig = @{}; $ctKort = 999
+    for ($i = 0; $i -lt $ctL.Count; $i++) { if ($ctVorig.ContainsKey($ctL[$i])) { $ctKort = [Math]::Min($ctKort, $i - $ctVorig[$ctL[$i]]) }; $ctVorig[$ctL[$i]] = $i }
+    Check ($ctPot -ge 13 -and $ctKort -eq $ctPot -and -not @($ctL | Where-Object { $_ -match '\(deel' }).Count) "$($ctSoort): $ctPot titels, een titel komt pas terug als de andere geweest zijn (na $ctKort clips), geen (deel 2)"
+}
 # Zelfde clip = zelfde titel (ook bij opnieuw maken); losse clips beginnen op een andere plek in de lijst.
 $ctA = (Kliplab-ClipTitel -Woorden @() -Kern @() -Game '' -Soort 'lachen of gillen' -Naam 'clip A' -Gebruikt @{}).Titel
 Check ($ctA -eq (Kliplab-ClipTitel -Woorden @() -Kern @() -Game '' -Soort 'lachen of gillen' -Naam 'clip A' -Gebruikt @{}).Titel) "vaste titel per clip ($ctA)"
@@ -3208,8 +3778,8 @@ $ctTeVeel = '(?i)lach|gil|grappig|paniek|chaos|volume|helemaal los|niet missen|t
 Check ((ClipTitel-Soort 'lachen of gillen' 'rustig') -eq 'rustig' -and (ClipTitel-Soort 'lachen of gillen' 'direct') -eq 'lachen of gillen' -and (ClipTitel-Soort 'lachen of gillen' '') -eq 'lachen of gillen' -and (ClipTitel-Soort 'praten met anderen' 'rustig') -eq 'praten met anderen') 'titelsoort: rustig alleen als er geen lach of gil gehoord is'
 foreach ($ctGame in 'Arma Reforger', '') {
     $ctG = @{}
-    $ctR = @(1..30 | ForEach-Object { (Kliplab-ClipTitel -Woorden @() -Kern @() -Game $ctGame -Soort (ClipTitel-Soort 'lachen of gillen' 'rustig') -Naam "rustig $_" -Gebruikt $ctG).Titel })
-    Check (-not @($ctR | Where-Object { $_ -match $ctTeVeel -or $_ -match '\{game\}' }).Count -and @($ctR | Select-Object -Unique).Count -eq 30) "rustige clip: 30 titels, geen enkele belooft een lachbui (game: '$ctGame', bijv. $($ctR[0]))"
+    $ctR = @(1..40 | ForEach-Object { (Kliplab-ClipTitel -Woorden @() -Kern @() -Game $ctGame -Soort (ClipTitel-Soort 'lachen of gillen' 'rustig') -Naam "rustig $_" -Gebruikt $ctG).Titel })
+    Check (-not @($ctR | Where-Object { $_ -match $ctTeVeel -or $_ -match '\{game\}' }).Count -and @($ctR | Select-Object -Unique).Count -ge 13) "rustige clip: 40 titels, geen enkele belooft een lachbui (game: '$ctGame', bijv. $($ctR[0]))"
 }
 # De wachtrij: clips met de oude vaste titel krijgen elk een eigen titel; hashtags en de rest blijven staan.
 $ctMap = Join-Path ([IO.Path]::GetTempPath()) 'kliplab-titel-test'
@@ -3224,6 +3794,11 @@ foreach ($i in 1..8) {
 [IO.File]::WriteAllText((Join-Path (Join-Path $ctMap 'Gepost') 'Kliplab 2026-12-01 20-00-00 moment 01 - tekst.txt'), ($ctOud + "`r`n`r`n#gta6`r`n"))
 # Een titel die al gepost is, en een oude versie (die telt niet mee).
 [IO.File]::WriteAllText((Join-Path (Join-Path $ctMap 'Gepost') 'Kliplab 2026-12-01 20-00-00 moment 02 - tekst.txt'), ("Dit liep NIET goed af`r`n`r`n#arma`r`n"))
+# Een titel met "(deel 4)" van Kliplab telt als dezelfde titel, met de datum van het bestand.
+$ctDeel = Join-Path (Join-Path $ctMap 'Gepost') 'Kliplab 2026-12-01 20-00-00 moment 03 - tekst.txt'
+[IO.File]::WriteAllText($ctDeel, ("Welke fout zie jij? (deel 4) " + [char]::ConvertFromUtf32(0x1F480) + "`r`n`r`n#arma`r`n")); [IO.File]::SetLastWriteTimeUtc($ctDeel, [datetime]::new(2026, 12, 1, 20, 0, 0, [DateTimeKind]::Utc))
+$ctGt = Kliplab-GebruikteTitels $ctMap
+Check ($ctGt[(ClipTitel-Sleutel 'Welke fout zie jij?')] -eq [datetime]::new(2026, 12, 1, 20, 0, 0).Ticks) 'titel met (deel 4) telt als dezelfde titel, met de datum erbij'
 $ctN = Kliplab-VervangOudeTitels $ctMap
 $ctTeksten = @(Get-ChildItem -LiteralPath $ctMap -Filter '* - tekst.txt' -File | ForEach-Object { [IO.File]::ReadAllText($_.FullName) })
 $ctEerste = @($ctTeksten | ForEach-Object { ($_ -split "`r?`n")[0] })
@@ -3379,7 +3954,7 @@ Check ($bron -match 'StiltesKnippen = \$true' -and $bron -match '\$n\.StiltesKni
 $saAst = [System.Management.Automation.Language.Parser]::ParseFile($sa, [ref]$null, [ref]$null)
 $recept = $saAst.Find({ param($x) $x -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $x.Name -eq 'Bewaar-Recept' }, $true)
 $receptTekst = $(if ($recept) { $recept.Body.Extent.Text } else { '' })
-$receptMis = @('SterkeStart', 'Hooktekst', 'Ondertitels', 'AutoZoom', 'ClipStijl', 'StiltesKnippen', 'ProBewerking', 'MinScore', 'LangsteClip' | Where-Object { $receptTekst -notmatch ('\$n\.' + $_ + '\s*=') })
+$receptMis = @('SterkeStart', 'Hooktekst', 'ChatHook', 'Ondertitels', 'AutoZoom', 'ClipStijl', 'StiltesKnippen', 'ProBewerking', 'MinScore', 'LangsteClip' | Where-Object { $receptTekst -notmatch ('\$n\.' + $_ + '\s*=') })
 Check ($recept -and $receptMis.Count -eq 0 -and $receptTekst -notmatch 'herstart|\.Close\(' -and $receptTekst -match 'Lees-Instellingen' -and $receptTekst -match 'Zet-MinScore') ('Viraal > Recept opslaan bewaart het hele recept (ontbreekt: ' + ($receptMis -join ', ') + ') vanuit het bestand, zonder herstart')
 Check ($bron -match "'Posten', 'Viraal', 'Instellingen'\) \{" -and $bron -match "'Viraal' \{ Ververs-Viraal \}" -and $bron -match "'D3' = 'Viraal'") 'tabblad Viraal staat in het menu (tussen Clips en Instellingen), ververst bij openen en heeft Ctrl+3'
 # 1.25.0: minder knoppen. Vier tabbladen (de pagina Posten heet Clips), Viraal zonder eigen cliplijst, geen Bladeren-knoppen.
@@ -3451,13 +4026,44 @@ $opZinnen = [ordered]@{
     'begint te laat'='begin:1';'begin duurt te lang'='begin:-1';'sneller beginnen'='begin:-1';'begin is saai'='begin:-1';'stopt te vroeg'='einde:1';'einde afgekapt'='einde:1';'eind te lang'='einde:-1';'abrupt einde'='einde:1'
     'te lang, ondertitels groter en minder zoom'='lengte:-1 tekst:1 zoom:-1';'zoom en geluidseffecten minder'='geluid:-1 zoom:-1';'minder zoom en slow motion'='zoom:-1 slowmo:-1';'minder zoom, leuke hook'='zoom:-1';'geen slowmotion'='slowmo:-1'
     'slowmo weg'='slowmo:-1';'snellere start'='begin:-1';'eerste 5 seconden weg'='begin:-1';'eerste stuk mag eraf'='begin:-1';'laatste stuk mag weg'='einde:-1';'laatste seconden zijn saai'='einde:-1';'eerste seconden te veel zoom'='zoom:-1';'webcam is weg'='';'geluid valt weg'='';'het begin valt weg'=''
-    'saai'='';'top!'='';'muziek eronder'='';'laat Anne niet zien'='';''='';'Goed zo, maar iets korter graag'='lengte:-1';'niet te lang maken'='lengte:-1';'te lang. nee toch te kort'='lengte:1'
+    'saai'='denkna:1';'top!'='';'muziek eronder'='';'laat Anne niet zien'='';''='';'Goed zo, maar iets korter graag'='lengte:-1';'niet te lang maken'='lengte:-1';'te lang. nee toch te kort'='lengte:1'
     'het duurt te lang voor er iets gebeurt'='begin:-1';'ze praat te zacht'='';'je hoort ons niet door het spel'='';'geluid te hard'='';'ondertitels en hook groter'='hook:1 tekst:1';'grotere ondertitels'='tekst:1';'kortere clip'='lengte:-1';'langere clips graag'='lengte:1';'de clip mag wat langer doorlopen op het einde'='einde:1'
 }
 $opFout = @(foreach ($z in $opZinnen.Keys) { $r = @(Lees-Opmerking $z) -join ' '; if ($r -ne $opZinnen[$z]) { "'$z' -> '$r' (verwacht '$($opZinnen[$z])')" } })
 Check ($opFout.Count -eq 0) "$($opZinnen.Count) zinnen goed begrepen$(if ($opFout.Count) { ', behalve: ' + ($opFout -join '; ') })"
-Check ((Opmerking-Uitleg 'te lang' @('lengte:-1') 'goed') -eq 'Begrepen: kortere clips. Kliplab let daarop bij nieuwe clips.' -and (Opmerking-Uitleg 'te lang' @('lengte:-1') 'opnieuw') -match 'nieuwe versie' -and (Opmerking-Uitleg 'top' @() 'goed') -match 'nog niets mee' -and (Opmerking-Uitleg '' @() 'goed') -eq '') 'uitleg: wat hij begreep, en eerlijk als hij er niets mee kan'
+Check ((Opmerking-Uitleg 'te lang' @('lengte:-1') 'goed') -eq 'Begrepen: kortere clips. Kliplab let daarop bij nieuwe clips.' -and (Opmerking-Uitleg 'te lang' @('lengte:-1') 'opnieuw') -match 'nieuwe versie' -and (Opmerking-Uitleg 'top' @() 'goed') -match 'begreep Kliplab niet' -and (Opmerking-Uitleg '' @() 'goed') -eq '') 'uitleg: wat hij begreep, en eerlijk als hij er niets mee kan'
 Check (-not @($WensNamen.Keys | ? { -not (Wens-Tekst @($_)) }).Count -and -not (@($OpmerkingVoorbeeld -split ', ' | ? { -not @(Lees-Opmerking $_).Count }).Count)) 'alle voorbeelden die Kliplab noemt werken ook echt'
+# Hele zinnen, zoals je ze typt of inspreekt (tests/opmerkingen.txt), met typefouten en spraaktekst.
+$opRegels = @([IO.File]::ReadAllLines((Join-Path $PSScriptRoot 'opmerkingen.txt')) | ? { $_ -and $_[0] -ne '#' })
+$opFout = @(foreach ($z in $opRegels) { $d = $z -split '\|'; $r = @(@(Lees-Opmerking $d[0]) | Sort-Object) -join ' '; $v = @(($d[1] -split ' ') | ? { $_ } | Sort-Object) -join ' '; if ($r -ne $v) { "'$($d[0])' -> '$r' (verwacht '$v')" } })
+Check ($opRegels.Count -gt 250 -and $opFout.Count -eq 0) "$($opRegels.Count) hele zinnen goed begrepen$(if ($opFout.Count) { ', behalve: ' + ($opFout -join '; ') })"
+$opTijd = [ordered]@{
+    'maak er 45 seconden van' = 'duur:45'; 'mag wel 45 sec zijn' = 'duur:45'; 'een minuut graag' = 'duur:60'; 'van 40 naar 25 seconden' = 'duur:25'; '20 seconden is genoeg' = 'duur:20,max:1'; 'max vijftien seconden' = 'duur:15,max:1'
+    'nog 10 seconden langer' = 'erbij:10'; '5 seconden korter' = 'erbij:-5'; 'haal de eerste 4 seconden eraf' = 'voor:-4'; 'laatste 3 sec eraf' = 'na:-3'; 'begin 5 seconden eerder' = 'voor:5'; 'begin 3 seconden later' = 'voor:-3'; 'stop 3 seconden eerder' = 'na:-3'; 'laat hem 5 seconden later stoppen' = 'na:5'
+    'niet langer dan 30 seconden' = 'duur:30,max:1'; 'het moment begint pas na 8 seconden' = 'voor:-8'; 'begin bij 12 seconden' = 'voor:-12'
+    'stop bij 25 seconden' = 'stop:25'; 'stop bij 25' = 'stop:25'; 'knip hem af na 20 seconden' = 'stop:20'; 'alles na 25 seconden eraf' = 'stop:25'; 'begin bij 5 en stop bij 25 seconden' = 'voor:-5,stop:25'; 'begin bij 5 seconden tot 25 seconden' = 'voor:-5,stop:25'
+    'hij stopt al na 12 seconden' = ''; 'stop na 10 seconden met zoomen' = ''; 'de clip stopt na 20 seconden te vroeg' = ''; 'mag van 20 tot 30 seconden duren' = 'duur:30'; 'het begint na 10 seconden saai te worden' = ''; 'mooi begin na 3 seconden' = ''
+    'dit filmpje is maar 30 seconden' = ''; 'hij duurt nu maar 12 sec' = ''; '30 seconden is te lang' = ''; 'eerste 5 seconden te veel zoom' = ''; 'top clip' = ''; '' = ''
+}
+$opFout = @(foreach ($z in $opTijd.Keys) { $r = Briefje-Tijden $z; if ($r -ne $opTijd[$z]) { "'$z' -> '$r'" } })
+Check ($opFout.Count -eq 0) "tijden in een opmerking ($($opTijd.Count) zinnen)$(if ($opFout.Count) { ', behalve: ' + ($opFout -join '; ') })"
+$opChat = @(Lees-Opmerking 'chatbericht weg')
+Check ((Opmerking-Uitleg 'chatbericht weg' $opChat 'opnieuw') -match '^Begrepen: geen chatbericht in beeld.*alleen voor deze clip.*Clip-recept' -and (Opmerking-Uitleg 'chatbericht weg' $opChat 'goed') -match '^Kies Opnieuw maken') 'chatbericht weg: uitleg zegt dat het om deze clip gaat, en waar je het helemaal uitzet'
+$opK = @([pscustomobject]@{ Naam = 'a'; Keuze = 'opnieuw'; Wensen = @('chat:-1', 'tekst:1'); Hook = 'Kim: hoi'; Duur = 20 })
+Check (-not (Leer-Wensen $opK).Wensen.PSObject.Properties['chat'] -and -not @((Leer-Wensen $opK).MijdHooks).Count -and (Briefje-Wensen $opK 'a' @('lengte:-1')) -eq 'tekst:1,lengte:-2') 'chatbericht weg: telt niet mee voor andere clips'
+Check ((Opmerking-Uitleg 'deze niet posten' @() 'opnieuw') -match 'kies dan Afkeuren' -and (Opmerking-Uitleg 'deze niet posten' @() 'afkeuren') -match '^Afgekeurd') 'niet posten: Kliplab wijst op Afkeuren'
+Check ((Opmerking-Uitleg 'stop bij 25 seconden' @('einde:-1') 'opnieuw') -match '^Begrepen: stoppen bij 25 seconden\.' -and (Wens-Gedaan @('einde:-1') 30 25) -eq 'Gedaan: van 30 naar 25 seconden, eerder stoppen.' -and (Wens-Gedaan @('einde:-1', 'tekst:1') 20 20) -eq 'Gedaan: de clip is even lang gebleven (20 seconden), grotere ondertitels.') 'stop bij 25 seconden: uitleg klopt, ook als de clip al korter was'
+Check ((Opmerking-Uitleg 'ondertitels hoger' @() 'opnieuw') -match '^Ondertitels verplaatsen kan' -and (Opmerking-Uitleg 'de webcam staat half in beeld' @() 'opnieuw') -match 'zoekt je webcam.*hele beeld laten zien' -and (@(Lees-Opmerking 'hele beeld laten zien') -join '') -eq 'webcam:-1') 'ondertitels hoger, webcam half in beeld: Kliplab zegt wat wel kan'
+$opT = @(foreach ($z in 'top', 'Top!', 'ziet er goed uit', 'haha geweldig', 'leuk filmpje', 'perfect zo') { if (-not (Opmerking-Tevreden $z)) { $z } }) + @(foreach ($z in '', 'top maar iets korter', 'ziet er niet goed uit', 'niet goed', 'goed, muziek eronder', 'leuke bijnaam', 'doe maar iets leuks', 'saai', 'kan beter', 'mooier') { if (Opmerking-Tevreden $z) { $z } })
+Check (-not $opT.Count) "tevreden of niet$(if ($opT.Count) { ', behalve: ' + ($opT -join '; ') })"
+$opEcht = 'ik zie dat dit filmpje maar 30 seconden maar dit moment duurde later'
+Check ((Opmerking-Uitleg $opEcht @(Lees-Opmerking $opEcht) 'opnieuw') -match '^Begrepen: langere clips' -and (Opmerking-Uitleg 'maak er 45 seconden van' @('lengte:1') 'opnieuw') -match 'ongeveer 45 seconden lang') 'uitleg: wat hij begreep, met de tijd die je noemde'
+Check ((Opmerking-Uitleg 'zet er muziek onder' @() 'opnieuw') -match '^Muziek' -and (Opmerking-Uitleg 'je hoort ons niet' @() 'goed') -match 'OBS' -and (Opmerking-Uitleg 'blabla' @() 'opnieuw') -match 'begreep Kliplab niet.*andere versie' -and (Opmerking-Uitleg 'blabla' @() 'goed') -notmatch 'andere versie') 'uitleg: wat hij niet kan, en wat hij niet begreep, zegt hij eerlijk'
+Check ((Opmerking-Uitleg 'saai filmpje' @(Lees-Opmerking 'saai filmpje') 'opnieuw') -match 'denkt er zelf over na.*andere versie' -and (Opmerking-Uitleg 'saai filmpje' @('denkna:1') 'goed') -match 'kies dan Opnieuw maken') 'saai filmpje: Kliplab denkt er zelf over na'
+Check ((Denk-Tekst @('begin:6', 'staart:4') 30 20) -eq 'Nagedacht: in de eerste 6 seconden gebeurde weinig, die zijn eraf; de laatste 4 seconden voegden weinig toe, die zijn eraf (van 30 naar 20 seconden). Ook een andere stijl en hooktekst.' -and (Denk-Tekst @() 30 30) -match 'een beter stuk zat er niet in') 'nagedacht: wat er veranderde, of eerlijk dat er niets beters in zat'
+$dw = Leer-Wensen @([pscustomobject]@{ Naam = 'a'; Keuze = 'opnieuw'; Wensen = @('denkna:1'); Hook = ''; Duur = 30 })
+Check (@($dw.Wensen.PSObject.Properties).Count -eq 0 -and (Briefje-Wensen @([pscustomobject]@{ Naam = 'a'; Keuze = 'opnieuw'; Wensen = @('denkna:1') }) 'a' @('zoom:-1')) -eq 'zoom:-2') 'zelf nadenken geldt voor een keer: niet geleerd en niet onthouden'
+Check ((Wens-Gedaan @('lengte:1', 'tekst:1') 30.1 47.6) -eq 'Gedaan: van 30 naar 48 seconden, grotere ondertitels.' -and (Wens-Gedaan @('lengte:1') 30 30 'De opname is weg.') -eq 'Gedaan: de clip is even lang gebleven (30 seconden). De opname is weg.' -and (Wens-Gedaan @('zoom:-1') 30 29) -eq 'Gedaan: minder zoom.') 'na het opnieuw maken: wat er echt veranderde'
 $opK = { param($naam, $keuze, $wensen, $hook = '', $duur = 40) [pscustomobject]@{ Naam = $naam; Keuze = $keuze; Wensen = @($wensen); Hook = $hook; Duur = $duur } }
 $lw = Leer-Wensen @((& $opK 'a' 'goed' @('lengte:-1', 'tekst:1') '' 40), (& $opK 'b' 'afkeuren' @('lengte:-1', 'hookanders:1') 'Dit ging mis' 30), (& $opK 'b' 'afkeuren' @('lengte:-1') '' 30), (& $opK 'c' 'goed' @('zoom:-1')), (& $opK 'd' 'goed' @('zoom:1')))
 Check ($lw.Wensen.lengte -eq -2 -and $lw.Wensen.tekst -eq 1 -and -not $lw.Wensen.PSObject.Properties['zoom'] -and $lw.KortVan -eq 35 -and @($lw.MijdHooks)[0] -eq 'Dit ging mis') 'leren: elke clip telt een keer per onderwerp, tegengestelde opmerkingen heffen elkaar op'
@@ -3622,7 +4228,9 @@ if (-not $nodeOk -or -not $ffT) {
         Check ((Telefoon-PcKeuze $tCfg $tSoc $tHulp $namenT[2] 'afkeuren' 'saai filmpje') -eq 'afgekeurd') 'opmerking op de pc: de keuze werkt gewoon'
         & $doeO
         $o2 = @($clO | ? { $_.naam -eq $namenT[2] })[0]
-        Check ($o2.opmerking -eq 'saai filmpje' -and $o2.uitleg -match 'nog niets mee' -and [string]$tcO.Clips.($namenT[2]).Uitleg -eq $o2.uitleg) 'niet begrepen: dat zegt hij eerlijk, ook op de telefoon; de tekst blijft bewaard'
+        Check ($o2.opmerking -eq 'saai filmpje' -and $o2.uitleg -match 'kies dan Opnieuw maken' -and [string]$tcO.Clips.($namenT[2]).Uitleg -eq $o2.uitleg) 'saai filmpje bij afkeuren: de tekst blijft bewaard, met wat je kunt doen, ook op de telefoon'
+        [void](Telefoon-PcKeuze $tCfg $tSoc $tHulp $namenT[2] 'afkeuren' 'blauwe banaan')
+        Check ([string](Telefoon-Lees $tCfg).Clips.($namenT[2]).Uitleg -match 'begreep Kliplab niet') 'niet begrepen: dat zegt hij eerlijk'
         [void](Telefoon-PcKeuze $tCfg $tSoc $tHulp $namenT[0] 'terug')
         & $doeO
         $lgO = Get-Content -LiteralPath (Join-Path $tCfg 'telefoon-geleerd.json') -Raw -Encoding UTF8 | ConvertFrom-Json
@@ -3630,9 +4238,36 @@ if (-not $nodeOk -or -not $ffT) {
         [void](Telefoon-PcKeuze $tCfg $tSoc $tHulp $namenT[0] 'opnieuw' 'minder zoom')
         $bO = Join-Path (Join-Path $tHulp 'opnieuw') ($namenT[0] + '.txt')
         Check ([IO.File]::ReadAllText($bO) -match 'keuze=wens' -and [IO.File]::ReadAllText($bO) -match 'wens=[a-z0-9:,-]*zoom:-2') 'opnieuw maken met een opmerking: het briefje vraagt alleen die verandering'
+        # Opnieuw maken met alleen "top": niets maken, de clip blijft te keuren, op de telefoon en op de pc.
+        $bT = Join-Path (Join-Path $tHulp 'opnieuw') ($namenT[2] + '.txt'); Remove-Item -LiteralPath $bT -ErrorAction SilentlyContinue
+        [void](Telefoon-PcKeuze $tCfg $tSoc $tHulp $namenT[2] 'terug'); & $doeO
+        & $kiesO $namenT[2] 'opnieuw' 'Ziet er goed uit'; & $doeO
+        $oT = @($clO | ? { $_.naam -eq $namenT[2] })[0]
+        Check ($oT.status -eq 'keuren' -and $oT.opmerking -eq 'Ziet er goed uit' -and $oT.uitleg -match '^Je lijkt tevreden' -and -not (Test-Path -LiteralPath $bT)) "opnieuw maken met 'ziet er goed uit' op de telefoon: geen nieuwe versie, wel uitleg ($($oT.status): $($oT.uitleg))"
+        [void](Telefoon-PcKeuze $tCfg $tSoc $tHulp $namenT[2] 'goed')
+        Check ((Telefoon-PcKeuze $tCfg $tSoc $tHulp $namenT[2] 'opnieuw' 'top') -eq 'goed' -and -not (Test-Path -LiteralPath $bT)) 'en op de pc: een goedgekeurde clip blijft goedgekeurd'
+        [void](Telefoon-PcKeuze $tCfg $tSoc $tHulp $namenT[2] 'afkeuren'); & $doeO
         [void](Telefoon-PcKeuze $tCfg $tSoc $tHulp $namenT[0] 'opnieuw' 'doe maar iets leuks')
-        Check ([IO.File]::ReadAllText($bO) -match 'keuze=opnieuw') 'opnieuw maken met iets wat hij niet begrijpt: gewoon een andere versie'
+        Check ([IO.File]::ReadAllText($bO) -match 'keuze=opnieuw' -and [IO.File]::ReadAllText($bO) -match 'wens=[a-z0-9:,-]*denkna:2') 'opnieuw maken met iets wat hij niet begrijpt: hij denkt zelf na over een andere versie'
+        # De nieuwe versie is klaar: op de telefoon en de pc staat wat je vroeg en wat er veranderde.
+        [void](Telefoon-PcKeuze $tCfg $tSoc $tHulp $namenT[0] 'opnieuw' $opEcht)
+        Check ([IO.File]::ReadAllText($bO) -match 'keuze=wens' -and [IO.File]::ReadAllText($bO) -match 'wens=[a-z0-9:,-]*lengte:2') 'zijn echte zin: het briefje vraagt om een langere clip'
+        & $doeO
+        $o3 = @($clO | ? { $_.naam -eq $namenT[0] })[0]
+        Check ($o3.status -eq 'bezig' -and $o3.uitleg -match '^Begrepen: langere') "terwijl de pc bezig is staat er wat hij begreep ($($o3.uitleg))"
         Remove-Item -LiteralPath $bO -Force
+        $mp0 = Join-Path $tSoc ($namenT[0] + ' - staand.mp4'); $in0 = Join-Path $tSoc ($namenT[0] + ' - info.json')
+        $null = Invoke-Native $ffT @('-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc=size=1080x1920:rate=30', '-f', 'lavfi', '-i', 'sine=frequency=550', '-t', '5', '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest', $mp0)
+        (Get-Item -LiteralPath $mp0).LastWriteTime = (Get-Date).AddMinutes(-10)
+        [IO.File]::WriteAllText($in0, '{"stijl":"chaos","duur":48,"gedaan":"Gedaan: van 30 naar 48 seconden."}')
+        & $doeO
+        $o3 = @($clO | ? { $_.naam -eq $namenT[0] })[0]
+        Check ($o3.status -eq 'keuren' -and $o3.opmerking -eq $opEcht -and $o3.uitleg -eq 'Gedaan: van 30 naar 48 seconden.') "nieuwe versie op de telefoon: met je opmerking en wat er veranderde ($($o3.uitleg))"
+        Check ((Telefoon-StandTekst $tcO $namenT[0]) -match 'Je vroeg: .*30 seconden.*Gedaan: van 30 naar 48') 'en op de pc ook'
+        & $kies $namenT[0] 'terug' 'op'
+        & $doeO
+        Check (@($clO | ? { $_.naam -eq $namenT[0] })[0].uitleg -match '^Gedaan' -and [string]$tcO.Clips.($namenT[0]).Uitleg -match '^Gedaan') 'alleen een duim erbij: het blijft staan'
+        & $doeO
         [void](Telefoon-PcKeuze $tCfg $tSoc $tHulp $namenT[0] 'goed'); [void](Telefoon-PcKeuze $tCfg $tSoc $tHulp $namenT[2] 'afkeuren')
         & $doeO
         Check (-not @($clO | ? { $_.naam -eq $namenT[0] })[0].opmerking) 'een nieuwe keuze zonder opmerking: de oude staat er niet meer bij'
@@ -3946,6 +4581,9 @@ Check ($LASTEXITCODE -eq 0 -and $rtUit -notmatch 'ging iets mis') "ClipPoster.ps
 # Het venster haalt de weergaven op met -Cijfers: ook zonder venster en zonder fout.
 $rtUit = & $rtPs -NoProfile -ExecutionPolicy Bypass -File $src -Cijfers 2>&1 | Out-String
 Check ($LASTEXITCODE -eq 0 -and $rtUit -notmatch 'ging iets mis') "ClipPoster.ps1 -Cijfers loopt zonder fout af $rtUit"
+$rtUit = & $rtPs -NoProfile -ExecutionPolicy Bypass -File $src -TikTokTelefoon 2>&1 | Out-String
+Check ($LASTEXITCODE -eq 0 -and $rtUit -notmatch 'ging iets mis') "ClipPoster.ps1 -TikTokTelefoon loopt zonder fout af $rtUit"
+Check ($chBron -match 'try \{ Volg-TikTok \}' -and $chBron -match '-File "\{0\}" -TikTokTelefoon') 'de clip-hulp voert je TikTok-keuzes van de telefoon uit'
 $chBron = Get-Content -Raw -LiteralPath (Join-Path $repo 'Kliplab/app/clip-hulp.ps1')
 Check ($chBron -match 'try \{ Volg-Stilstand \}' -and $chBron -match '-File "\{0\}" -Bewaak') 'de clip-hulp kijkt elk uur of het posten stilstaat'
 

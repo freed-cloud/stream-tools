@@ -96,6 +96,9 @@ else { Write-Host 'Opslaan op Instellingen: langste clip (45 seconden) bewaard.'
 # En het vinkje Pro-bewerking aan.
 if ($na.ProBewerking -ne $true) { Write-Host ('FOUT: Opslaan heeft het vinkje Pro-bewerking niet bewaard (ProBewerking=' + $na.ProBewerking + ').'); $ok2 = $false }
 else { Write-Host 'Opslaan op Instellingen: Pro-bewerking (aan) bewaard.' }
+# En het vinkje Chatbericht in beeld uit: ging dat verloren, dan las Kliplab de chat toch weer mee.
+if ($na.ChatHook -ne $false) { Write-Host ('FOUT: Opslaan heeft het vinkje Chatbericht in beeld niet bewaard (ChatHook=' + $na.ChatHook + ').'); $ok2 = $false }
+else { Write-Host 'Opslaan op Instellingen: Chatbericht in beeld (uit) bewaard.' }
 # De namenlijst voor de ondertitels, precies zoals getypt.
 if ([string]$na.OndertitelNamen -ne 'Tadek, Tarek = Tadek') { Write-Host ('FOUT: Opslaan heeft "Namen in ondertitels" niet bewaard (OndertitelNamen=' + $na.OndertitelNamen + ').'); $ok2 = $false }
 else { Write-Host 'Opslaan op Instellingen: namen in ondertitels bewaard.' }

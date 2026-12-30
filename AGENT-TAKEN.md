@@ -59,6 +59,10 @@ Nagekeken op de pc (21 december, alleen gelezen): 237 staande clips in `Clips vo
 - [x] Klaarstaande clips met een halve titel (24 december, op de pc nagekeken): 41 van de 279 klaarstaande clips hebben een citaat als titel, 10 daarvan zijn niet af. Die krijgen een keer een passende titel. Goedgekeurde en geposte clips en zelf getypte titels blijven staan.
 - [x] Een citaat zonder punt, uitroepteken of vraagteken wordt geen titel meer: op de echte clips waren alle 7 zulke titels half of onzin.
 - [x] Whisper knipt woorden soms in stukken en Kliplab zette daar een spatie tussen ("knock -out" in titel en ondertitels). Nu weer een woord.
+- [x] Vlakke titels: 54 van de 70 clips van 24 tot en met 29 december hebben een losse zin uit het gesprek als titel. Van de 53 die zijn bekeken zeggen er 30 niets ("Naar links draaien.", "Already have two."). Nu alleen nog een uitroep, een vraag of een zin met een sterk woord. Anders een titel die bij het moment past. Vraagwoorden en "echt" staan niet meer in hoofdletters ("Dat is WAT ik wist").
+- [x] "(deel 4)" achter een titel die al gebruikt was: er is geen deel 1. Nu komt de titel terug die het langst geleden is.
+- [ ] Klaarstaande clips houden hun vlakke titel. Freddy: die ook een keer vervangen, of zo laten?
+- [ ] Nakijken na een paar weken: doen titels bij het moment het beter dan citaten? Kliplab houdt nog niet bij welke van de twee een clip kreeg.
 - [ ] Slecht verstane titels van klaarstaande clips ("Dus voor hoppetjes.") zijn achteraf niet te herkennen: de zekerheid staat niet in `info.json`. Alleen op te lossen door de clip opnieuw te maken.
 - [x] De telefoon toonde bij een clip die al gestuurd is de oude titel, want Kliplab stuurde alleen bij een nieuwe video opnieuw. Nu gaan titel, tekst, game en score apart mee als ze veranderen (`POST /telefoon/info`), zonder de video opnieuw te sturen en zonder je keuze te wissen. Mist de server een clip, dan stuurt Kliplab hem opnieuw.
 - [x] Keuren uit en weer aan: goedgekeurde en afgekeurde clips stonden daarna op de telefoon weer bij Keuren (op de pc bleef de keuze goed). De server telt opnieuw vanaf 0 en weigerde het oude volgnummer van de pc.
@@ -85,6 +89,9 @@ Nagekeken op de pc (21 december, alleen gelezen): 237 staande clips in `Clips vo
 - [x] Lukte het beluisteren 3 keer niet, dan ging de clip zonder controle online en zei Kliplab niets. Nu noemt Controle van de wachtrij die clips. Ze worden niet tegengehouden: dat hoort bij de keuze hierboven.
 - [x] Clips van alleen het pauze- of startscherm van de stream ("Be right back", "Stream starting soon"). Op 26 december 3 stuks, waarvan een met score 100. Ze worden niet meer gemaakt, en klaarstaande worden Zwak.
 - [x] Een startscherm in sierletters (kerstscherm "Starting soon", clip van 29 december moment 03, score 100) leest de tekstlezer niet. Bij nieuwe clips kijkt Kliplab nu ook of het beeld stilstaat terwijl er niemand te zien is. Zo'n clip wordt Zwak.
+- [x] Die controle zag iemand die bijna stilzit aan voor "niemand te zien" (fout uit #85). En `webcam.py` vond de webcam dan niet: 5 van 7 nagebouwde beelden misten hem, nu 0 van 7.
+- [x] Keuze van Freddy (30 december): staat het spel bijna stil en zijn jullie te zien, dan komt de webcam groot in beeld.
+- [ ] Nakijken met een echte opname: de stille clips zijn nagebouwd uit klare clips. Is de grens (70% van de clip) goed gekozen?
 - [ ] Klaarstaande clips worden daar niet op nagekeken: in een klare clip staat de webcam soms half in beeld, en dan zou een stil gesprek ten onrechte Zwak worden (gemeten op 74 echte clips). Freddy: keur 29 december moment 03 zelf af.
 - [ ] Nakijken op de pc of de tekstlezer van Windows het pauzescherm ook leest (hier getest met tesseract).
 - [ ] Het is een woordenlijst: hij mist wat de spraakherkenning verkeerd verstaat en begrijpt geen context.
@@ -120,6 +127,26 @@ Nagekeken op de pc (21 december, alleen gelezen): 237 staande clips in `Clips vo
 - [ ] Freddy: de pc draaide op 28 december om 11:08 nog 1.25.0 (staat in `info.json` van de clips van 27 december). Vanzelf bijwerken zit er pas vanaf 1.31.0 in, dus de eerste keer moet met de hand. 1.31.0 en 1.35.0 stonden op 28 december om 23:30 nog niet bij de releases, 1.30.0 was de nieuwste.
 - [x] In een clip van 27 december (moment 02) staat de webcam half in beeld en niet in een eigen vak: het kader is roze, en 1.25.0 zoekt alleen oranje. Nagekeken op 29 december: `webcam.py` van 1.35.2 vindt het roze kader in 4 van 4 geteste spelclips van die dag, en ook de grote webcam van het praatscherm.
 - [ ] Freddy: de clips van 29 december 22:40 zijn nog gemaakt met 1.30.0 (staat in `info.json`), terwijl 1.35.2 klaarstaat. In 4 van de 10 staat de webcam daardoor half in beeld. Werk Kliplab een keer met de hand bij; pas vanaf 1.31.0 gaat het vanzelf.
+
+Nagelopen: 1.38.0 (#105, alles wat openstond samen), 30 december:
+
+- [x] De chat-hook was alleen uit te zetten met `"ChatHook": false` in instellingen.json, en Kliplab gooide die regel weg zodra hij zijn eigen instellingen bewaarde. Dan las hij de chat weer mee. Nu een vinkje bij Viraal > Clip-recept, dat meteen werkt. `ClaudeModel` had dezelfde fout. Een test controleert nu dat elke instelling die het maken van clips leest ook bewaard blijft.
+- [x] Chatberichten gingen alleen na 30 dagen weg zolang je live ging met de chat-hook aan. Nu elke dag, ook als hij uit staat.
+- [x] README, SECURITY.md en het plaatje "Wat blijft op je pc" noemden de chat, de Reels op het tabblad TikTok en de Live-check via de server niet.
+- [ ] Freddy: versie 12 van het privacybeleid staat klaar in pull request 21 van freed-cloud.github.io. Samenvoegen voordat 1.38.0 uitkomt.
+- [ ] Freddy: namen van kijkers komen vanzelf in beeld en online. Zo laten (staat standaard aan), of pas nadat je de clip hebt gekeurd?
+- [x] Was de clip-hulp langer dan 12 minuten bezig (geluid uit een grote opname halen, clips maken), dan stopte het meelezen van de chat terwijl je gewoon live was. Nu kijkt het meelezen zelf of je nog live bent en opneemt, en de clip-hulp kijkt ook tussen de stappen door.
+- [ ] Duurt een enkele stap lang en ga je juist dan live, dan begint het meelezen pas na die stap.
+- [x] Zette je de chat-hook uit en paste je daarna een clip aan die al een chatbericht had, dan bleef dat bericht als gewone hooktekst staan. Nu krijgt de clip een gewone hooktekst.
+- [x] Haalde je een chatbericht uit een clip (andere hook), dan kwam het bij de volgende aanpassing ("iets korter") terug, met de naam van de kijker. Nu blijft het weg, ook bij opnieuw maken vanaf de pc.
+- [x] "Chatbericht weg" of "de naam van die kijker moet weg" begreep Kliplab niet bij het keuren. Nu wel, alleen voor die clip.
+- [x] "Niet langer dan 30 seconden" en "begin bij 12 seconden" begreep Kliplab niet, en bij "het moment begint pas na 8 seconden" maakte hij de clip langer. Nu knipt hij het begin eraf. Bij "niet posten" wijst Kliplab op Afkeuren.
+- [x] "Stop bij 25 seconden" en "begin bij 5 en stop bij 25 seconden" begreep Kliplab niet, en "stop na 25 seconden" haalde er een vast stukje af. Nu stopt de clip op die seconde en blijft het begin hetzelfde. Ook "zoom is goed maar te vaak" werkt.
+- [x] Bij "ondertitels hoger" en "webcam half in beeld" zegt Kliplab nu wat wel kan.
+- [x] Koos je Opnieuw maken met alleen "top" of "ziet er goed uit", dan maakte Kliplab toch een andere versie. Nu blijft de clip zoals hij was, met uitleg erbij.
+- [ ] Ondertitels hoger of lager zetten kan nog niet.
+- [ ] Nog niet begrepen: "van 5 tot 25 seconden" (wordt een clip van ongeveer 25 seconden) en "vanaf 25 seconden is het saai".
+- [ ] Nakijken op de pc: het meelezen is niet getest met een echte Twitch-chat.
 
 ## 3. Afwerking
 

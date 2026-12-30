@@ -5,11 +5,13 @@
 # Zo komt de titel tot stand:
 #  1. Een zin die in de clip gezegd wordt (uit de ondertitels), zoals clipkanalen dat doen: "Nee, niet SCHIETEN!".
 #     Alleen hele zinnen die Whisper zeker verstond, zonder scheldwoorden, niet te lang en niet alleen "uh ja".
-#     Het belangrijkste woord (kernwoord of uitroep) in hoofdletters.
+#     En alleen een zin waar iets in zit: een uitroep, een vraag of een sterk woord. Een vlakke zin ("Naar links
+#     draaien.") wordt geen titel. Het belangrijkste woord (kernwoord of uitroep) in hoofdletters.
 #  2. Geen bruikbare zin: een titel die past bij wat er gebeurt (de soort moment uit de momentzoeker: dood met
 #     reactie, lachen of gillen, praten met andere spelers, druk gesprek), soms met de game erin.
-# Elke titel is anders dan de titels die al in de clipsmap staan; per clip ligt de keuze vast (zelfde clip =
-# zelfde titel), zodat opnieuw maken niet steeds iets anders geeft.
+# Zolang het kan is elke titel anders dan de titels die al in de clipsmap staan. Zijn ze allemaal gebruikt, dan komt de
+# titel terug die het langst geleden is. Per clip ligt de keuze vast (zelfde clip = zelfde titel), zodat opnieuw maken
+# niet steeds iets anders geeft.
 
 $script:OudeVasteTitel = 'Weer een moment uit de stream!'
 
@@ -19,7 +21,11 @@ $script:TitelVul = @('uh', 'uhm', 'eh', 'ehm', 'ehh', 'hm', 'hmm', 'mm', 'mmm', 
     'dit', 'er', 'in', 'op', 'te', 'van', 'met', 'om', 'aan', 'ook', 'wel', 'nog', 'al', 'toch', 'even', 'gewoon', 'he', 'hè', 'hé')
 # Woorden waar een clipper op let (uitroepen, schrik).
 $script:TitelSterk = @('help', 'dood', 'wow', 'omg', 'boem', 'nooit', 'kapot', 'rennen', 'ren', 'schiet', 'schieten', 'nee', 'neee',
-    'nooo', 'jaaa', 'wat', 'waarom', 'hoe', 'wie', 'stop', 'wacht', 'weg', 'snel', 'auto', 'gek', 'serieus', 'echt')
+    'nooo', 'jaaa', 'wat', 'waarom', 'hoe', 'wie', 'stop', 'wacht', 'weg', 'snel', 'gek', 'serieus', 'echt',
+    'doodgemaakt', 'doodgeschoten', 'neergeschoten', 'ontploft', 'ergste', 'raar', 'bizar', 'bang', 'ruzie', 'grap')
+# Sterke woorden die in een gewone zin niets zeggen. Ze maken van een vlakke zin geen titel ("Ja, dat is wat ik wist.")
+# en komen niet in hoofdletters ("Dat is WAT ik wist").
+$script:TitelZacht = @('wat', 'waarom', 'hoe', 'wie', 'echt', 'weg', 'snel')
 
 # Een zin die hierop eindigt is niet af ("Het is een ultra hardcore server en."). De tweede lijst telt alleen als er
 # ook geen ! of ? achter staat ("Ga je mee of?" is wel af). Niet in de lijst: woorden waar een gewone zin op kan
@@ -65,7 +71,8 @@ $script:TitelSjablonen = [ordered]@{
         'Dit liep NIET goed af', 'Eén seconde niet opletten...', 'Hoe ging dit zo snel mis?!', 'De reactie zegt genoeg',
         'Daar ging het helemaal mis', 'Wie zag dit aankomen?', 'Dit had niemand verwacht', 'Zo snel kan het gaan in {game}',
         '{game} kent geen genade', 'Van rustig naar game over in seconden', 'Even niet opgelet en BAM',
-        'Dit ging net iets te snel', 'Welke fout zie jij?', 'Zo wil je {game} niet spelen')
+        'Dit ging net iets te snel', 'Welke fout zie jij?', 'Zo wil je {game} niet spelen', 'En toen was het voorbij',
+        'Dit was het plan niet', 'Wat ging hier mis?')
     'lachen of gillen' = @(
         'Hier kwam niemand meer bij', 'Probeer niet te lachen', 'Wie gilt hier zo hard?!', 'Dit gelach is besmettelijk',
         'Waarom was dit ZO grappig?', 'Niet normaal hoe hard hier gelachen werd', 'Het geluid van pure paniek',
@@ -75,22 +82,89 @@ $script:TitelSjablonen = [ordered]@{
         'Wat zei die speler nou?!', 'Toen een vreemde ons aansprak...', 'Praten met onbekenden in {game}',
         'Deze medespeler had iets te zeggen', 'Wie is deze speler?!', 'Een random speler komt erbij',
         'Dit gesprek had niemand verwacht', 'Spelers ontmoeten in {game}', 'Zo reageer je op een vreemde',
-        'Onverwacht bezoek in {game}', 'Wat moet je hier nou op zeggen?')
+        'Onverwacht bezoek in {game}', 'Wat moet je hier nou op zeggen?', 'Wie kom je allemaal tegen in {game}?',
+        'Even kletsen met een onbekende', 'Zou jij deze speler vertrouwen?')
     'druk gesprek met elkaar' = @(
         'Overleggen? Nou, zo dus', 'Teamwork op z''n best... of niet', 'Wie heeft er hier gelijk?',
         'Dit gesprek ging alle kanten op', 'Ruzie of teamwork? Zeg het maar', 'Zo maak je een plan in {game}',
         'Samen {game} spelen, zo gaat dat', 'Iedereen praat, niemand luistert', 'Het plan was zo goed...',
-        'Dit was niet de afspraak', 'Eerlijk, wie heeft hier gelijk?')
+        'Dit was niet de afspraak', 'Eerlijk, wie heeft hier gelijk?', 'Overleg zoals alleen wij dat doen',
+        'Aan wiens kant sta jij?', 'Zo gaat overleg bij ons')
     'algemeen' = @(
         'Dit moment wil je niet missen', 'Wacht tot je dit ziet', 'Hier ging het helemaal los', 'Kijk tot het einde...',
         'Dit gebeurt er als wij {game} spelen', 'Een typisch {game}-moment', 'Zo gaat het er hier aan toe',
         'Dit verwacht je niet in {game}', 'Gewoon weer een normale dag in {game}', 'Dit moest gedeeld worden',
-        'Had jij dit zien aankomen?', 'Dit moet je gezien hebben', 'Dit was niet de bedoeling')
+        'Had jij dit zien aankomen?', 'Dit moet je gezien hebben', 'Dit was niet de bedoeling',
+        'Wat zou jij gedaan hebben?', 'En toen gebeurde dit', 'Dit krijg je als wij samen gamen', 'Zeg jij het maar...')
     # Geen lach of gil gehoord: een titel die niets belooft wat de clip niet laat zien.
     'rustig' = @(
         'Zomaar een stukje {game}', 'Wat zou jij hier doen?', 'Zo spelen wij {game}', 'Kijk even met ons mee',
         'Een rustig moment in {game}', 'Hoe had jij dit gedaan?', 'Even meekijken met de stream', 'Tussendoor in {game}',
-        'Wat vind jij hiervan?', 'Herken je dit?', 'Een stukje uit onze stream', 'Dit hoort er ook bij')
+        'Wat vind jij hiervan?', 'Herken je dit?', 'Een stukje uit onze stream', 'Dit hoort er ook bij',
+        'Zo ziet een avondje {game} eruit', 'Wat zou jouw volgende stap zijn?', 'Gewoon samen {game} spelen',
+        'Kijk je even mee?', 'Zou jij dit ook zo doen?', 'Samen achter dezelfde game',
+        'Wat zouden jullie kiezen?')
+}
+# Hookteksten zonder Claude: per soort moment en per soort hooktekst. Zo weet Kliplab welke soort hooktekst een clip kreeg
+# en leert het welke soort in de eerste 3 seconden werkt. Net als bij de titels alleen beloftes die bij het moment kloppen.
+$script:HookTeksten = @{
+    'dood met reactie' = @{
+        vraag      = @('Wie zag dit aankomen?', 'Hoe ging dit zo snel mis?', 'Welke fout zie jij?', 'Wat ging hier mis?', 'Had jij dit overleefd?')
+        schok      = @('Dit liep NIET goed af', 'En toen was het over', 'Even niet opgelet en BAM', 'Daar ging het helemaal mis', 'Van rustig naar game over')
+        uitspraak  = @('{game} kent geen genade', 'Zo wil je {game} niet spelen', 'Dit was gewoon oneerlijk', 'De reactie zegt genoeg', 'Dit telt niet, vinden wij')
+        herkenning = @('Als je één seconde niet oplet', 'Elke gamer kent dit moment', 'Als het nét goed leek te gaan', 'Zo snel kan het gaan in {game}', 'Als je te zelfverzekerd wordt')
+    }
+    'lachen of gillen' = @{
+        vraag      = @('Waarom was dit ZO grappig?', 'Wie gilt hier zo hard?', 'Hou jij het droog?', 'Hoor je dit gelach?', 'Wat gebeurde hier nou?')
+        schok      = @('Hier kwam niemand meer bij', 'Volume omlaag voor deze', 'Dit klinkt als pure chaos', 'Hier ging iedereen stuk', 'Dit gelach stopte niet meer')
+        uitspraak  = @('Probeer niet te lachen', 'Dit gelach is besmettelijk', 'Niemand houdt het hier droog', 'Zo klinkt {game} bij ons', 'Harder lachen kan bijna niet')
+        herkenning = @('Als je niet meer kunt stoppen', 'Als je samen de slappe lach krijgt', 'Zo klinkt gamen met z''n allen', 'Als de buren je horen gamen', 'Iedereen kent zo''n lachbui')
+    }
+    'praten met anderen' = @{
+        vraag      = @('Wat zei die speler nou?', 'Wie is deze speler?', 'Wat zou jij terugzeggen?', 'Kun je deze speler vertrouwen?', 'Wat moet je hier op zeggen?')
+        schok      = @('Toen sprak iemand ons aan', 'Onverwacht bezoek in {game}', 'Dit gesprek had niemand verwacht', 'En ineens praat er iemand mee')
+        uitspraak  = @('Deze speler had iets te zeggen', 'Vreemden maken {game} leuker', 'Zo reageer je op een vreemde', 'Praten helpt soms echt')
+        herkenning = @('Als een vreemde begint te praten', 'Als iemand je microfoon hoort', 'Zo ontmoet je mensen in {game}', 'Elke gamer kent zo''n speler')
+    }
+    'druk gesprek met elkaar' = @{
+        vraag      = @('Wie heeft hier gelijk?', 'Ruzie of teamwork?', 'Wat was het plan ook alweer?', 'Bij wie hoor jij?', 'Luistert er hier iemand?')
+        schok      = @('Dit was NIET de afspraak', 'Iedereen praat, niemand luistert', 'Dit gesprek ging alle kanten op', 'Het plan hield niet lang stand')
+        uitspraak  = @('Teamwork op z''n best... of niet', 'Overleggen? Zo dus', 'Een plan maken kunnen we niet', 'Samen {game} spelen is een vak')
+        herkenning = @('Als niemand naar je luistert', 'Als iedereen de leiding heeft', 'Zo gaat overleg in {game}', 'Als het plan al vergeten is', 'Elk team heeft dit gesprek')
+    }
+    'algemeen' = @{
+        vraag      = @('Had jij dit zien aankomen?', 'Wat zou jij hier doen?', 'Wat vind jij hiervan?', 'Hoe had jij dit gedaan?')
+        schok      = @('Dit was niet de bedoeling', 'Dit verwacht je niet in {game}', 'Dit ging anders dan gedacht')
+        uitspraak  = @('Dit moest gedeeld worden', 'Dit moment wil je niet missen', 'Zo spelen wij {game}')
+        herkenning = @('Een typisch {game}-moment', 'Gewoon weer een dag in {game}', 'Zo gaat het er hier aan toe', 'Herken je dit?')
+    }
+    # Geen lach of gil gehoord: niets beloven wat de clip niet laat zien. Een schok past hier dus nooit.
+    'rustig' = @{
+        vraag      = @('Wat zou jij hier doen?', 'Hoe had jij dit gedaan?', 'Wat vind jij hiervan?', 'Kijk je even mee?')
+        uitspraak  = @('Zo spelen wij {game}', 'Dit hoort er ook bij', 'Rustig aan kan ook in {game}')
+        herkenning = @('Herken je dit?', 'Een rustig moment in {game}', 'Zo ziet gamen er meestal uit')
+    }
+}
+# Kies een hooktekst: @{ Tekst; HookSoort }. Is er bij dit moment geen tekst (meer) van de gevraagde soort, dan de volgende
+# soort. $gebruikt: sleutels die niet terug mogen komen. $liever: sleutels om te mijden als dat kan (clips die klaarstaan).
+function Kliplab-HookTekst([string]$soort, [string]$hookSoort, [string]$game, [string]$naam, $gebruikt, $liever = @{}) {
+    $volg = @('vraag', 'schok', 'uitspraak', 'herkenning'); $i = [Math]::Max(0, [Array]::IndexOf($volg, $hookSoort))
+    if (-not $script:HookTeksten.ContainsKey($soort)) { $soort = 'algemeen' }
+    $g = ($game -replace '\s+', ' ').Trim(); $start = ClipTitel-Getal ($naam + ' hooktekst')
+    foreach ($streng in $true, $false) {
+        for ($k = 0; $k -lt 4; $k++) {
+            $hs = $volg[($i + $k) % 4]
+            # Eerst alle teksten van de gevraagde soort proberen, ook als een andere clip hem al heeft: de soort telt voor het meten.
+            if ($streng -and $k -gt 0) { break }
+            $l = @(@($script:HookTeksten[$soort][$hs]) | Where-Object { $_ -and ($g -or $_ -notmatch '\{game\}') } | ForEach-Object { $_.Replace('{game}', $g) })
+            for ($j = 0; $j -lt $l.Count; $j++) {
+                $t = $l[($start + $j) % $l.Count]; $s = ClipTitel-Sleutel $t
+                if ($gebruikt.ContainsKey($s) -or ($streng -and $liever.ContainsKey($s))) { continue }
+                return @{ Tekst = $t; HookSoort = $hs }
+            }
+        }
+    }
+    return $null
 }
 # De momentzoeker kan een clip "lachen of gillen" noemen terwijl er in de clip zelf geen lach of gil gehoord is
 # (keuze "rustig" uit viraal.py). Dan geen titel of hooktekst over een lachbui.
@@ -176,7 +250,10 @@ function ClipTitel-IsAf([string]$tekst) {
     return ($t -match '[!?]$' -or $script:TitelHalfEind -notcontains $eind)
 }
 
-# De beste zinnen om als titel te gebruiken, de beste eerst. Elke zin: Tekst (al opgemaakt) en Score.
+# De beste zinnen om als titel te gebruiken, de beste eerst. Elke zin: Tekst (al opgemaakt), Score en Pakkend.
+# Pakkend = er zit iets in waar iemand voor stopt: een uitroep, een vraag, een kernwoord of een sterk woord. Van de
+# titels van 24 tot en met 29 december was een groot deel een vlakke zin uit het gesprek ("Naar links draaien.",
+# "There's another one."). Die zegt een kijker die jullie niet kent niets, en is vaak ook nog verkeerd verstaan.
 function ClipTitel-Citaten($woorden, $kern) {
     $kl = @(@($kern) | ForEach-Object { ClipTitel-Vorm ([string]$_) } | Where-Object { $_ })
     $kand = @()
@@ -200,6 +277,7 @@ function ClipTitel-Citaten($woorden, $kern) {
         $uitroep = $tekst -match '!$'; $vraag = $tekst -match '\?$'
         # Een zin moet iets zeggen: twee eigen woorden, of een uitroep met een sterk woord ("Nee nee NEE!").
         if ($inhoud.Count -lt 2 -and -not ($uitroep -and $sterk.Count)) { continue }
+        $pakkend = [bool]($uitroep -or $vraag -or @($vormen | Where-Object { ($kl -contains $_ -or $script:TitelSterk -contains $_) -and $script:TitelZacht -notcontains $_ }).Count)
         $score = 0.0
         if ($uitroep) { $score += 3 } elseif ($vraag) { $score += 2 }
         $score += 2 * @($vormen | Where-Object { $kl -contains $_ } | Select-Object -Unique).Count
@@ -208,8 +286,8 @@ function ClipTitel-Citaten($woorden, $kern) {
         $score += 2 * ($zeker - 0.55)
         # Opmaak: hoofdletter vooraan, een woord in hoofdletters (eerst een kernwoord, anders een sterk woord).
         $groot = ''
-        foreach ($v in $vormen) { if ($kl -contains $v -and $v.Length -ge 3) { $groot = $v; break } }
-        if (-not $groot) { foreach ($v in $vormen) { if ($script:TitelSterk -contains $v -and $v.Length -ge 3) { $groot = $v; break } } }
+        foreach ($v in $vormen) { if ($kl -contains $v -and $v.Length -ge 3 -and $script:TitelZacht -notcontains $v) { $groot = $v; break } }
+        if (-not $groot) { foreach ($v in $vormen) { if ($script:TitelSterk -contains $v -and $v.Length -ge 3 -and $script:TitelZacht -notcontains $v) { $groot = $v; break } } }
         $delen = @()
         $gedaan = $false
         foreach ($r in $ruw) {
@@ -219,13 +297,13 @@ function ClipTitel-Citaten($woorden, $kern) {
         $op = ($delen -join ' ').Trim()
         $op = $op.Substring(0, 1).ToUpper() + $op.Substring(1)
         $op = $op.TrimEnd(',', ';', ':', '-', ' ')
-        $kand += [pscustomobject]@{ Tekst = $op; Score = [Math]::Round($score, 3) }
+        $kand += [pscustomobject]@{ Tekst = $op; Score = [Math]::Round($score, 3); Pakkend = $pakkend }
     }
     return , @($kand | Sort-Object -Property @{ Expression = 'Score'; Descending = $true }, @{ Expression = 'Tekst'; Descending = $false })
 }
 
 # Titels die al in de clipsmap staan (eerste regel van elke "- tekst.txt", ook in Gepost en de andere submappen,
-# behalve _Oude versies), als sleutels.
+# behalve _Oude versies), als sleutels. De waarde is wanneer de titel het laatst gebruikt is (ticks).
 # $behalve: de naam van de clip zelf (bij opnieuw maken telt zijn eigen oude titel niet mee).
 function Kliplab-GebruikteTitels([string]$map, [string]$behalve = '') {
     $set = @{}
@@ -236,8 +314,10 @@ function Kliplab-GebruikteTitels([string]$map, [string]$behalve = '') {
             foreach ($l in [IO.File]::ReadAllLines($f.FullName, [Text.Encoding]::UTF8)) {
                 $l = ($l.Trim([char]0xFEFF) -replace '#\S+', '').Trim()
                 if (-not $l -or $l -match '^YOUTUBE-TITEL') { continue }
-                $k = ClipTitel-Sleutel $l
-                if ($k) { $set[$k] = $true }
+                # Kliplab zette tot 1.35.2 "(deel 4)" achter een titel die al gebruikt was: dat is dezelfde titel.
+                foreach ($k in @((ClipTitel-Sleutel $l), (ClipTitel-Sleutel ($l -replace '\(deel \d+\)', ''))) | Select-Object -Unique) {
+                    if ($k -and (-not $set.ContainsKey($k) -or $set[$k] -lt $f.LastWriteTimeUtc.Ticks)) { $set[$k] = $f.LastWriteTimeUtc.Ticks }
+                }
                 break
             }
         } catch { }
@@ -245,9 +325,17 @@ function Kliplab-GebruikteTitels([string]$map, [string]$behalve = '') {
     return $set
 }
 
+# Een oplopend nummer voor "net gebruikt", ook als de klok van Windows even stilstaat (die telt in stapjes van 15 ms).
+$script:TitelTeller = [long]0
+function ClipTitel-Nu {
+    $script:TitelTeller = [Math]::Max([DateTime]::UtcNow.Ticks, $script:TitelTeller + 1)
+    return $script:TitelTeller
+}
+
 # De titel voor een clip. Geeft Titel (met emoji), Bron ('citaat' of 'soort') en Sleutel.
 # $gebruikt: hashtable met sleutels van titels die al bestaan (Kliplab-GebruikteTitels); de nieuwe titel komt
-# er meteen bij, zodat de volgende clip in dezelfde ronde weer iets anders krijgt.
+# er meteen bij, zodat de volgende clip in dezelfde ronde weer iets anders krijgt. De waarde is wanneer hij het laatst
+# gebruikt is; $true = liever nooit meer (Andere-Hook in maak-staand.ps1).
 function Kliplab-ClipTitel {
     param($Woorden, $Kern, [string]$Game = '', [string]$Soort = '', [string]$Naam = '', $Gebruikt = $null, [switch]$GeenCitaat)
     if ($null -eq $Gebruikt) { $Gebruikt = @{} }
@@ -256,6 +344,7 @@ function Kliplab-ClipTitel {
     # -GeenCitaat: voor de hooktekst in beeld. Wat er gezegd wordt staat al in de ondertitels, en een zin die
     # verkeerd verstaan is staat dan groot in beeld.
     foreach ($c in $(if ($GeenCitaat) { @() } else { ClipTitel-Citaten $Woorden $Kern })) {
+        if (-not $c.Pakkend) { continue }
         $t = '"' + $c.Tekst + '"'
         if (-not $Gebruikt.ContainsKey((ClipTitel-Sleutel $t))) { $kies = $t; $bron = 'citaat'; break }
     }
@@ -275,16 +364,20 @@ function Kliplab-ClipTitel {
         foreach ($t in $volgorde) {
             if (-not $Gebruikt.ContainsKey((ClipTitel-Sleutel $t))) { $kies = $t; break }
         }
-        # Alles al gebruikt: dezelfde titel met een volgnummer ("(deel 2)").
+        # Alles al gebruikt: de titel die het langst geleden gebruikt is. Geen "(deel 2)" erachter: dan zoekt een kijker
+        # naar deel 1, en dat bestaat niet.
         if (-not $kies) {
-            $basis = $volgorde[0]; $nr = 2
-            while ($Gebruikt.ContainsKey((ClipTitel-Sleutel ($basis + ' (deel ' + $nr + ')')))) { $nr++ }
-            $kies = $basis + ' (deel ' + $nr + ')'
+            $kies = $volgorde[0]; $oudste = [long]::MaxValue
+            foreach ($t in $volgorde) {
+                $w = $Gebruikt[(ClipTitel-Sleutel $t)]
+                $w = $(if ($w -is [bool]) { [long]::MaxValue } else { [long]$w })
+                if ($w -lt $oudste) { $oudste = $w; $kies = $t }
+            }
         }
         $bron = 'soort'
     }
     $sleutel = ClipTitel-Sleutel $kies
-    $Gebruikt[$sleutel] = $true
+    $Gebruikt[$sleutel] = ClipTitel-Nu
     return [pscustomobject]@{ Titel = ($kies + ' ' + $emoji); Bron = $bron; Sleutel = $sleutel }
 }
 

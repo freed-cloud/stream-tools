@@ -1,0 +1,587 @@
+# Nagemaakte gesprekken, elk over een onderwerp (gescheiden door ---). Voor tests/test_onderwerp.py.
+Pak jij die kist daar even.
+Ja die heb ik al.
+We moeten nog wel munitie hebben.
+Er ligt genoeg in de truck.
+---
+Weet je wat mijn moeder gisteren zei?
+Nou?
+Ze wil met kerst bij ons komen eten.
+Met kerst? Met hoeveel mensen dan?
+Met z'n twaalven.
+Twaalf mensen in dit huis? Dat meen je niet!
+Waar moeten die allemaal zitten dan?
+Ja op de trap zei ze.
+Dus nu moeten wij twaalf stoelen kopen.
+Ik ga gewoon niet open doen.
+---
+Kijk uit, daar zit iemand op het dak.
+Ik zie hem.
+Schiet dan!
+Hij is dood.
+---
+Deze weg is echt slecht joh.
+Ja rij eens wat rustiger.
+Ik rij maar dertig.
+---
+O ja, heb je de hond nog eten gegeven?
+Nee, dat zou jij doen.
+Nee dat had ik gezegd, jij doet de hond vandaag.
+Die hond zit daar dus al de hele dag zonder eten?
+Wacht, hij heeft de pizza opgegeten!
+De hele pizza? Van het aanrecht?
+Ja, de doos ligt op de grond.
+Dus de hond heeft vanavond pizza en wij hebben niks.
+---
+Moeten we hier links?
+Nee rechtdoor en dan bij de brug naar rechts.
+Oké, de brug.
+Daar is een benzinepomp, ik moet tanken.
+---
+Hoeveel geld heb jij nu?
+Ik heb bijna tienduizend.
+Dan kunnen we die auto kopen.
+Welke auto? Die rode?
+Ja die rode, die gaat driehonderd.
+Jij rijdt hem binnen vijf minuten in het water.
+Ik kan prima rijden.
+Vorige keer lag de auto ook in het water.
+Dat was de schuld van de bocht.
+Oké koop hem dan, maar ik ga niet mee rijden.
+---
+Wie zit er allemaal in de chat vanavond?
+Hoi Sandra, welkom.
+Sandra vraagt wat voor muziek dit is.
+Dat weet ik eigenlijk niet, gewoon een lijst.
+---
+Ik moet morgen vroeg op.
+Hoe laat dan?
+Zes uur, want ik heb die afspraak bij de tandarts.
+O ja, je kies.
+---
+Sst, ik hoor voetstappen.
+Waar?
+Boven ons, op de trap.
+Er staat iemand achter de deur!
+Doe het licht uit, snel.
+Hij komt naar beneden, ik hoor de trap kraken.
+Aaah! Het is gewoon de kat!
+Ik schrok me kapot van die stomme kat.
+---
+Zullen we zo even pauze nemen?
+Ja ik wil wel koffie.
+Dan zet ik koffie en dan gaan we daarna verder.
+---
+We gaan zo naar de volgende missie.
+Welke missie was dat?
+Die met de helikopter.
+Kan jij een helikopter vliegen dan?
+Ja tuurlijk kan ik dat.
+Je hangt in een boom!
+Dat hoort zo, dit is een landing.
+Een landing in een boom?
+De helikopter staat in brand, spring eruit!
+Ik had toch gezegd dat jij niet kan vliegen.
+---
+Mam, ik kan niet slapen.
+Ga maar weer naar bed schatje, mama komt zo.
+Ik heb dorst.
+Papa brengt een glas water.
+---
+Heb je die nieuwe serie al gezien?
+Nee, waar gaat die over?
+Over een man die zijn vrouw vergeet.
+Zijn vrouw vergeet? Waar dan?
+Bij het tankstation.
+Dat zou jij ook doen!
+Dat heb jij al gedaan, bij de Ikea.
+Ik stond daar een uur op de parkeerplaats.
+Ja maar ik ben toch teruggekomen.
+---
+Goed, we moeten nu naar het kamp.
+Pak je wapen en je rugzak.
+Er staan drie soldaten bij het hek.
+Ik neem de linker.
+---
+Ik heb nog twee kogels.
+Hier, ik gooi munitie naar je toe.
+Dank je.
+---
+Waarom ligt er eigenlijk een schoen in de koelkast?
+Wat?
+Er ligt een schoen in de koelkast.
+Dat is mijn schoen, die moest afkoelen.
+Waarom moet een schoen afkoelen?
+Omdat mijn voeten warm waren.
+Dat is het raarste wat ik ooit gehoord heb.
+---
+De chat zegt dat we moeten opslaan.
+Hoe sla je hier op?
+Met F5 geloof ik.
+Zo, het spel is opgeslagen.
+---
+Zullen we een huis bouwen hier?
+Ja, bij het water is mooi.
+Ik haal hout en jij haalt stenen.
+Hoeveel hout hebben we nodig?
+Vijftig stuks. Wat doe je nou?
+Ik hak per ongeluk ons huis om!
+Je hakt de muur weg!
+Het dak komt naar beneden.
+Drie uur bouwen en dan sloop jij het huis met een bijl.
+Dus we beginnen weer opnieuw.
+---
+Mijn telefoon gaat, het is je zus.
+Neem op dan.
+Ze vraagt of we zaterdag kunnen oppassen.
+---
+Wat eten we morgen?
+Ik dacht aan pasta.
+Alweer pasta?
+Vind je mijn pasta niet lekker dan?
+Eerlijk? Hij smaakt naar behang.
+Naar behang? Heb jij ooit behang gegeten?
+Nee maar zo smaakt het.
+Dan kook jij morgen lekker zelf.
+Nee nee, je pasta is heerlijk schat.
+---
+Links, links, links!
+Hij rijdt achter ons aan.
+Gooi een granaat uit het raam.
+Raak! De auto ontploft.
+---
+De politie zit achter ons.
+Hoeveel sterren hebben we?
+Vier sterren, we moeten van de weg af.
+Rij die steeg in.
+Het is een doodlopende steeg!
+Achteruit, achteruit!
+De politie blokkeert de weg.
+Handen omhoog dan maar.
+We zijn gearresteerd, en dat allemaal om een broodje.
+---
+Ik heb gisteren trouwens die film gekeken.
+Welke film?
+Die met de haai in de sneeuw.
+Slechtste film ooit.
+---
+Er zit een vijand in dat gebouw.
+Ik gooi een rookgranaat.
+Goed, ik ga naar binnen.
+---
+Heb jij de verjaardag van je vader in de agenda gezet?
+Wanneer is die dan?
+Vandaag!
+Vandaag? Hij is vandaag jarig?
+Ja en we hebben geen cadeau!
+Bel hem dan even op.
+Om elf uur 's avonds zeker.
+Hij wordt zeventig en zijn eigen zoon vergeet hem.
+---
+Waar is de medic?
+Ik bloed dood hier.
+Ik kom eraan met verband.
+---
+Wat een regen buiten.
+Ja het waait ook hard.
+Heb je de ramen dicht gedaan?
+Volgens mij staat het dakraam nog open.
+Het regent op ons bed!
+Het hele bed is nat!
+Haal een emmer, snel.
+En waar slapen we dan vannacht?
+Jij slaapt op de bank, want jij hebt het raam open gelaten.
+---
+Oké, volgende ronde begint.
+Welk team ben jij?
+Ik zit bij blauw.
+Dan moeten we de vlag pakken.
+---
+Ik heb een nieuw geweer gevonden.
+Is die beter dan je oude?
+Ja, deze schiet veel verder.
+---
+Moet je horen wat de juf vandaag vertelde.
+Over ons kind?
+Ja, hij had zijn boterhammen verkocht.
+Verkocht? Voor hoeveel?
+Twee euro per boterham!
+En aan wie dan?
+Aan de hele klas.
+Dat kind wordt later rijker dan wij.
+---
+Zie jij de brug al?
+Ja, daar voor ons.
+Onder de brug ligt een mijn.
+Eromheen lopen dus.
+---
+We hebben bijna geen benzine meer.
+Er is een pomp in het dorp.
+Hoe ver is dat?
+Twee kilometer.
+De auto stopt, we zijn leeg.
+Jij zei dat we het zouden halen!
+Dan moeten we duwen.
+Ik ga niet een auto door de woestijn duwen.
+Uitstappen en duwen, jij was de chauffeur.
+---
+Welkom in de stream, Kevin.
+Kevin vraagt hoe lang we al samen zijn.
+Vijftien jaar.
+Zestien jaar!
+---
+Kun je de muziek zachter zetten?
+Zo beter?
+Ja, dank je.
+---
+Kijk, een konijn.
+Ah wat lief.
+Niet schieten hoor.
+Ik heb hem al geschoten.
+Dat konijn deed helemaal niks!
+Het is eten, we hebben honger.
+Jij hebt een onschuldig konijntje vermoord.
+Je eet straks zelf ook gewoon mee.
+---
+Mijn microfoon kraakt een beetje.
+Steek de kabel er eens opnieuw in.
+Ja, nu is het geluid goed.
+---
+Doe jij de was morgen?
+Ik heb de was gisteren gedaan.
+Alles is roze geworden!
+Mijn witte shirts zijn roze!
+Roze staat je goed joh.
+Ik moet hiermee naar mijn werk.
+Er zat een rode sok bij de was.
+Dus door jouw sok loop ik nu in het roze.
+---
+Er komt een tank aan!
+Zoek dekking achter die muur.
+Heb jij een raket?
+Raak, de tank brandt.
+---
+Wie heeft de sleutel van deze deur?
+Jij had de sleutel.
+Nee, ik gaf hem aan jou.
+Ik heb geen sleutel.
+Hij ligt in de put.
+Heb jij de sleutel in de put gegooid?
+Ik dacht dat het een steen was.
+Nu zitten we voor altijd opgesloten in deze kelder.
+---
+Hoe laat komt de oppas zaterdag?
+Zeven uur.
+Dan kunnen we om acht uur in het restaurant zijn.
+---
+Zullen we morgen vissen?
+In het spel of in het echt?
+In het echt, bij de vijver.
+De vorige keer viel jij in het water.
+Dat was de wind!
+Er was helemaal geen wind.
+Ik stond te hengelen en toen trok die vis.
+Een vis van tien centimeter trok jou de vijver in.
+Het was een hele sterke vis.
+---
+Herladen, herladen!
+Ze komen van twee kanten.
+Ik dek de deur, jij het raam.
+---
+Pas op, er staat een beer.
+Waar dan?
+Achter die boom, rustig lopen.
+---
+Heb ik jou al verteld over de buurman?
+Nee, wat heeft hij gedaan?
+Hij heeft zijn schuur blauw geverfd.
+En nou?
+Hij heeft ook de helft van onze schuur gedaan!
+Onze schuur is half blauw?
+Ja, hij zei dat de verf op was.
+Ik ga morgen met hem praten over die verf.
+---
+We moeten een vuurtje maken voor de nacht.
+Heb jij lucifers?
+Ik heb hout en stenen.
+---
+Hoeveel levens heb je nog?
+Eentje maar.
+Blijf dan achter mij.
+De eindbaas komt eraan.
+Ik sla hem met een vis!
+Waarom vecht jij met een vis?
+Mijn zwaard is kapot gegaan.
+De eindbaas is dood, verslagen door een vis!
+---
+Iemand in de chat wil weten waar we wonen.
+Dat gaan we natuurlijk niet vertellen.
+Gewoon in Nederland.
+---
+De wifi doet het weer niet.
+Heb je de router al uitgezet?
+Dat heb ik drie keer gedaan.
+Dan moet je de provider bellen.
+Ik sta al een uur in de wacht!
+En ze draaien steeds hetzelfde liedje.
+Zit de stekker er wel in?
+De stekker lag op de grond.
+---
+Rechts van je, bij de container!
+Ik zie niks.
+Hij schiet met een sniper.
+---
+Onze dochter wil een paard.
+Een paard? In een rijtjeshuis?
+Ze zegt dat hij in de tuin kan slapen.
+Waar laat ik dan de barbecue?
+Jij denkt alleen maar aan de barbecue.
+Een paard past niet eens door de poort.
+Koop dan een cavia voor haar.
+---
+De boot vertrekt over een minuut.
+Spring erop!
+Ik val in het water.
+Zwem naar de ladder.
+---
+Ik heb honger gekregen van dit spel.
+Er staat nog soep.
+Welke soep?
+---
+Hoe land je dit vliegtuig?
+Je moet de wielen uitklappen.
+Welke knop is dat?
+Niet die knop, dat is de schietstoel!
+Ik vlieg door de lucht zonder vliegtuig!
+Het vliegtuig stort neer op het vliegveld.
+Volgende keer lees ik eerst de uitleg.
+---
+Vergeet je morgen de vuilnisbak niet?
+Welke moet er buiten?
+De groene bak.
+---
+Wie heeft er op de bank gezeten met chocola?
+Ik niet.
+Er zit een bruine vlek op het kussen.
+Dat is geen chocola.
+Wat is het dan?
+De kat had een ongelukje.
+Gadver, ik zit er middenin!
+---
+We krijgen een nieuwe opdracht binnen.
+We moeten een koffer stelen uit de bank.
+Dan hebben we een vluchtauto nodig.
+---
+Heb je de rekening van de garage gezien?
+Hoeveel is het?
+Achthonderd euro.
+Voor een lampje? Achthonderd euro voor een lampje?
+De remmen waren ook kapot.
+Dan ga ik voortaan op de fiets.
+---
+Wie heeft mijn oplader gepakt?
+Ik heb hem niet.
+Hij lag gisteren nog naast het bed.
+Kijk eens in je eigen tas.
+Oh.
+Zit hij in je tas?
+Ja, sorry.
+---
+Er loopt een zombie in de gang.
+Hoeveel kogels heb je nog?
+Geen, ik heb alleen een pan.
+Sla hem dan met die pan!
+Hij heeft mijn arm vast.
+Ik kom je helpen, hou vol.
+Te laat, ik ben zelf een zombie.
+---
+Zullen we volgend jaar naar Spanje?
+Daar is het veel te warm.
+Italië dan?
+Jij wil alleen maar naar Italië voor de pizza.
+Dat is een prima reden voor een vakantie.
+Ik wil gewoon een zwembad.
+Een zwembad en pizza, geregeld.
+---
+De baby van mijn collega heet Appel.
+Appel? Zoals het fruit?
+Ja, en zijn zusje heet Peer.
+Wie noemt zijn kind nou naar fruit?
+Straks komt er nog een Banaan.
+Arme kinderen op school.
+---
+We moeten de generator aanzetten.
+Waar staat die?
+In de kelder, maar het is daar donker.
+Neem een zaklamp mee.
+De batterijen zijn leeg.
+Dan lopen we op de tast.
+Ik ga dus echt niet als eerste die kelder in.
+---
+Jij snurkt trouwens echt heel hard.
+Ik snurk helemaal niet.
+Ik heb het opgenomen op mijn telefoon.
+Dat is een motor.
+Dat ben jij, met je mond open.
+Vannacht slaap jij op zolder.
+---
+Bouw een muur om de basis.
+Van hout of van steen?
+Steen, anders branden ze hem af.
+Ik heb twintig stenen.
+We hebben er honderd nodig.
+Dan gaan we eerst naar de mijn.
+In de mijn zitten spinnen.
+---
+Ik ben mijn trouwring kwijt.
+Wat? Sinds wanneer?
+Sinds het afwassen.
+Zit hij in de gootsteen?
+Ik hoor hem rammelen in de afvoer.
+Dan moet de loodgieter komen.
+Of je zoekt een nieuwe vrouw.
+---
+Hij heeft de bal! Schiet!
+Naast!
+Hoe kan je die nou missen, het doel was leeg.
+De keeper stond in de weg.
+Er stond geen keeper.
+Twee nul achter in de laatste minuut.
+We degraderen.
+---
+De buurvrouw klaagt over het lawaai.
+Alweer?
+Ze zegt dat wij te hard schreeuwen.
+Wij schreeuwen niet, wij praten enthousiast.
+Zeg dat maar tegen haar als ze voor de deur staat.
+Ze belt aan!
+Doe alsof we slapen.
+---
+Die draak is veel te sterk voor ons.
+Gebruik je magie.
+Mijn magie is op.
+Drink dan een drankje.
+Ik heb het verkeerde drankje gedronken, ik ben een kip.
+Een kip tegen een draak.
+De kip wint!
+---
+Ik heb een cijfer terug van mijn examen.
+En?
+Een vier.
+Had je wel geleerd?
+Ik had het boek onder mijn kussen gelegd.
+Dat werkt dus niet.
+Volgende week mag ik het examen opnieuw doen.
+---
+Wat zit er in deze kist?
+Een helm en een oud mes.
+Geef mij die helm.
+Jij hebt al een helm.
+Deze past beter bij mijn jas.
+Modeshow midden in een oorlog.
+---
+De wasmachine maakt een raar geluid.
+Alsof er een steen in zit.
+Heb je de zakken leeg gemaakt?
+Oeps, mijn sleutels zitten in mijn broek.
+De autosleutels ook?
+Die zijn nu heel schoon.
+---
+Pak de lift naar boven.
+De lift is kapot.
+Dan nemen we de trap.
+Twintig verdiepingen? Ben je gek.
+Beter dan wachten tot ze ons vinden.
+Ik ben buiten adem en we zijn pas op drie.
+---
+Mijn haar zit verkeerd vandaag.
+Ben je naar de kapper geweest?
+Nee, ik heb het zelf geknipt.
+Dat zie ik aan de achterkant.
+Is het zo erg?
+Zet maar een pet op.
+De hele stream met een pet op dan.
+---
+Zet je parachute open!
+Ik weet niet welke toets.
+Spatie!
+Te laat, ik lig in een weiland.
+Tussen de koeien.
+De koe kijkt me aan.
+Plat gevallen voor een publiek van koeien.
+---
+Je zus gaat verhuizen naar Groningen.
+Zo ver weg?
+Ze heeft daar een baan bij het ziekenhuis.
+Wanneer gaat ze verhuizen?
+Volgende maand, en wij moeten dozen tillen.
+Mijn rug doet nu al pijn.
+---
+Het schip zinkt!
+Waar zijn de reddingsboten?
+Er is er nog eentje.
+Vrouwen en kinderen eerst.
+Ik ben een kind van binnen.
+Pak een emmer en ga water scheppen.
+---
+Wat zal ik koken vanavond?
+Iets met kip.
+We hadden gisteren ook kip.
+Frietjes dan.
+Jij krijgt broccoli.
+Ik ben geen konijn.
+Broccoli is gezond, punt uit.
+---
+Er is een gat in het hek.
+Kunnen we erdoor kruipen?
+De bewaker loopt net weg.
+Nu, rennen!
+Mijn jas zit vast aan het hek.
+Laat die jas hangen!
+Nu weet de bewaker dat we binnen zijn.
+---
+Hoeveel volgers hebben we nu?
+Bijna duizend.
+Wat doen we bij duizend volgers?
+Dan ga jij een hete peper eten.
+Waarom ik?
+Dat heeft de chat gekozen.
+Ik ga stiekem mensen vragen om niet te volgen.
+---
+Ik heb een spin gezien in de badkamer.
+Hoe groot?
+Zo groot als mijn hand.
+Pak een glas en een papiertje.
+Pak jij hem maar, ik ga verhuizen.
+Hij is weg!
+Weg? Waar is die spin dan?
+---
+Vul de tank en check de banden.
+Deze race winnen we.
+Drie, twee, een, start!
+Je rijdt de verkeerde kant op.
+Dit is een kortere route.
+Je bent laatste.
+Rustig, de race duurt nog lang.
+---
+Mijn baas wil dat ik op zondag kom werken.
+Op zondag? Dat mag toch niet.
+Hij zegt dat het druk is.
+Krijg je dan dubbel betaald?
+Ik krijg een appeltaart.
+Zeg maar dat je ziek bent.
+---
+Kan jij dit slot openen?
+Ik heb een haarspeld nodig.
+Links draaien, voorzichtig.
+De haarspeld is gebroken.
+Dat was de laatste.
+Dan trap ik de deur gewoon in.
+De deur was helemaal niet op slot.
+---
+De kerstboom is omgevallen.
+Wie heeft dat gedaan?
+De kat zat bovenin.
+Alle ballen zijn kapot.
+Ik zei toch dat we een nepboom moesten nemen.
+Een nepboom valt ook om met een kat erin.

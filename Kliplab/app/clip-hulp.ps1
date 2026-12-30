@@ -14,6 +14,8 @@
 . (Join-Path $PSScriptRoot 'bijwerken.ps1')         # kijken of er een nieuwe Kliplab is
 . (Join-Path $PSScriptRoot 'storingen.ps1')         # waar het op vastloopt: te zien in Kliplab en op je telefoon
 . (Join-Path $PSScriptRoot 'verhaal.ps1')           # verhaal op Instagram als je gaat streamen
+. (Join-Path $PSScriptRoot 'chat.ps1')              # de chat meelezen als je live bent (voor de chat-hook)
+. (Join-Path $PSScriptRoot 'leren.ps1')             # welke soort momenten bij jouw kijkers werkt
 $std = Kliplab-Standaardmappen
 $cfg = $null
 try { $cfg = Get-Content -LiteralPath (Join-Path $env:APPDATA 'Kliplab\instellingen.json') -Raw -Encoding UTF8 | ConvertFrom-Json } catch { }
@@ -319,6 +321,10 @@ function Zoek-Momenten {
         if (Test-Path -LiteralPath $zwart) { $arg += ' --zwart "' + $zwart + '"' } else { $beeld = $false }
         if (Test-Path -LiteralPath $hud)   { $arg += ' --hud "' + $hud + '"' } else { $beeld = $false }
         $arg += ' --top 10'
+        # Wat bij jouw kijkers meer weergaven haalt, krijgt meer plek (geleerd.json, zie leren.ps1).
+        $vk = ''
+        try { $vk = Leer-Voorkeur (Get-Content -LiteralPath (Join-Path (Join-Path $env:APPDATA 'Kliplab') 'geleerd.json') -Raw -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json).slim } catch { }
+        if ($vk) { $arg += ' --voorkeur "' + $vk + '"'; Zeg ('Geleerd van je weergaven: ' + $vk + '.') }
         Zeg ('Momenten zoeken in ' + $naam + '... (dit duurt een paar minuten)')
         $uitF  = Join-Path $env:TEMP 'kliplab-momenten.json'
         $foutF = Join-Path $env:TEMP 'kliplab-momenten-fout.txt'
@@ -370,17 +376,50 @@ function Zoek-Momenten {
     }
 }
 
+# Je bent live: de chat van je kanaal meelezen (chat-luisteraar.ps1), zodat een clip waarin je op de chat reageert
+# dat bericht in beeld krijgt. Elke 5 minuten een teken dat je nog live bent. Is de clip-hulp langer bezig, dan kijkt het
+# meelezen zelf of je nog live bent; ben je dat niet, dan stopt het vanzelf.
+$chatCfgPad = Join-Path $env:APPDATA 'Kliplab\instellingen.json'
+$script:chatGemeld = $false
+function Volg-Chat {
+    $k = Chat-Kanaal $twitchKanaal
+    if (-not $k -or -not (Chat-Aan $chatCfgPad)) { return }
+    $map = Chat-Map $hulpData
+    New-Item -ItemType Directory -Force -Path $map | Out-Null
+    [IO.File]::WriteAllText((Chat-HartslagPad $map), (Get-Date).ToString('yyyy-MM-dd HH:mm:ss', $inv))
+    $draait = $false
+    try { $m = $null; $draait = [System.Threading.Mutex]::TryOpenExisting('Local\Kliplab-Chat', [ref]$m); if ($m) { $m.Dispose() } } catch { }
+    if ($draait) { return }
+    $ls = Join-Path $PSScriptRoot 'chat-luisteraar.ps1'
+    if (-not (Test-Path -LiteralPath $ls)) { return }
+    Start-Process -FilePath 'powershell.exe' -ArgumentList ('-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "{0}" -Kanaal "{1}" -Map "{2}" -HulpPid {3} -Opnames "{4}" -Instellingen "{5}" -KliplabServer "{6}"' -f $ls, $k, $map, $PID, ([string]$videos).TrimEnd('\'), $chatCfgPad, $kliplabServer) -WindowStyle Hidden
+    if (-not $script:chatGemeld) { $script:chatGemeld = $true; Zeg 'Chat: ik lees de chat van je stream mee, voor clips waarin je op een bericht reageert.' }
+}
+
+# Elke minuut, ook als je niet streamt: het vinkje uitgezet, dan stopt het meelezen meteen. En een keer per dag gaan
+# berichten ouder dan 30 dagen weg, ook als je niet meer live gaat of de chat-hook uit staat.
+$script:chatOpruimen = Get-Date
+function Bewaak-Chat {
+    $map = Chat-Map $hulpData
+    if (-not (Test-Path -LiteralPath $map)) { return }
+    if (-not (Chat-Aan $chatCfgPad)) { Chat-Stop $map }
+    if ((Get-Date) -ge $script:chatOpruimen) { $script:chatOpruimen = (Get-Date).AddDays(1); Chat-Opruimen $map }
+}
+
 function Volg-Twitch {
     # Tijdens het opnemen: elke 5 minuten de Twitch-categorie bewaren, zodat clips vanzelf de juiste game krijgen.
     if ((Get-Date) -lt $script:twitchVolgende -or -not $twitchKanaal) { return }
-    $bezig = @(Get-ChildItem -LiteralPath $videos -File -ErrorAction SilentlyContinue |
-        Where-Object { $_.Name -match '^\d{4}-\d{2}-\d{2} \d{2}-\d{2}-\d{2}\.(mp4|mkv|mov|flv|ts)$' -and $_.LastWriteTime -gt (Get-Date).AddMinutes(-3) })
-    if (-not $bezig.Count) { $script:twitchVolgende = (Get-Date).AddMinutes(1); return }
+    if (-not (Chat-Opname $videos)) { $script:twitchVolgende = (Get-Date).AddMinutes(1); return }
     $script:twitchVolgende = (Get-Date).AddMinutes(5)
     $g = Kliplab-VolgTwitch $hulpData $kliplabServer $twitchKanaal
+    if ($g) { try { Volg-Chat } catch { Zeg ('Fout bij het meelezen van de chat: ' + $_.Exception.Message) } }
     $s = $(if ($null -eq $g) { 'Twitch: game ophalen lukt nu niet.' } elseif (-not $g) { 'Twitch: je bent niet live.' } else { 'Twitch: je speelt ' + $g + '.' })
     if ($s -ne $script:laatsteTwitch) { $script:laatsteTwitch = $s; Zeg $s }
 }
+
+# Tussen de stappen door kijken of je live bent: het geluid uit een lange opname halen of clips maken duurt soms lang, en
+# dan begon het meelezen van de chat pas als alles klaar was. Volg-Twitch kijkt zelf hooguit een keer per minuut.
+function Kijk-Live { try { Volg-Twitch } catch { Zeg ('Fout bij Twitch: ' + $_.Exception.Message) } }
 
 # Clips keuren op je telefoon: keuzes ophalen, nieuwe clips sturen (zie telefoon.ps1). Alleen als het aan staat.
 $script:laatsteTelefoon = ''
@@ -559,6 +598,24 @@ function Volg-Update {
     Stuur-UpdateMelding 'Kliplab: nieuwe versie' $tekst
 }
 
+# TikTok-clips kiezen in de telefoonapp: koos je net iets, dan meteen uitvoeren; anders elk uur de lijst bijwerken met de
+# best bekeken Reels. Volg-Telefoon zet je keuzes in $script:TelefoonTikTok.
+$script:tikTokVolgende = (Get-Date).AddMinutes(2); $script:tikTokGezien = @{}
+function Volg-TikTok {
+    if (-not (Telefoon-Lees (Join-Path $env:APPDATA 'Kliplab')).Aan -and -not (Test-Path -LiteralPath (Join-Path (Kliplab-Gegevensmap 'Posten' 'ClipPoster') 'tiktok-telefoon.json'))) { return }
+    $nieuw = @($script:TelefoonTikTok | Where-Object { -not $script:tikTokGezien.ContainsKey($_) })
+    # Een TikTok-versie die net klaar is (maak-staand.ps1) gaat ook meteen naar je telefoon.
+    $nieuw += @(Get-ChildItem -LiteralPath (Join-Path $hulpData 'tiktok') -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -match ' - (tiktok\.mp4|niet\.txt)$' } |
+        ForEach-Object { $_.Name + '|' + $_.LastWriteTimeUtc.Ticks } | Where-Object { -not $script:tikTokGezien.ContainsKey($_) })
+    if (-not $nieuw.Count -and (Get-Date) -lt $script:tikTokVolgende) { return }
+    if (-not (Test-Path -LiteralPath (Join-Path (Kliplab-Gegevensmap 'Posten' 'ClipPoster') 'config.json'))) { return }      # posten is nog niet ingesteld
+    # Loopt de vorige ronde nog (uploaden kan even duren), dan de volgende minuut.
+    if ($script:tikTokProces -and -not $script:tikTokProces.HasExited) { return }
+    foreach ($n in $nieuw) { $script:tikTokGezien[$n] = $true }
+    $script:tikTokVolgende = (Get-Date).AddMinutes(60)
+    $script:tikTokProces = Start-Process -FilePath 'powershell.exe' -ArgumentList ('-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "{0}" -TikTokTelefoon' -f (Join-Path $PSScriptRoot 'ClipPoster.ps1')) -WindowStyle Hidden -PassThru
+}
+
 # Staat het posten stil? ClipPoster.ps1 -Bewaak kijkt dat na en stuurt hooguit een keer per dag een melding. De clip-hulp
 # start hem, want als de Windows-taak zelf niet meer draait, zegt die ook niets. Pas een uur na het opstarten (of nadat de
 # pc uit de slaapstand komt): dan heeft de taak eerst de kans gehad om een gemiste posttijd in te halen.
@@ -667,7 +724,9 @@ Write-Host ''
 Zeg ('Gestart. ffmpeg: ' + $ffmpeg + ' - map met opnames: ' + $videos)
 try { Meld-Bijgewerkt } catch { Zeg ('Fout bij de melding over bijwerken: ' + $_.Exception.Message) }
 while ($true) {
-    try { Haal-Geluid; Zoek-Momenten; Knip-Momenten; Sorteer-Clips; Toon-Status } catch { Zeg ('Fout: ' + $_.Exception.Message) }
+    Kijk-Live
+    try { Haal-Geluid; Kijk-Live; Zoek-Momenten; Kijk-Live; Knip-Momenten; Sorteer-Clips; Toon-Status } catch { Zeg ('Fout: ' + $_.Exception.Message) }
+    Kijk-Live
     try {
         if (Test-Path -LiteralPath $staandScript) {
             # Python van de momenten-zoeker: daarmee maakt maak-staand de sterke start en de ondertitels.
@@ -675,8 +734,10 @@ while ($true) {
             & $staandScript -Ffmpeg $ffmpeg -Ffprobe $ffprobe -Python $py
         }
     } catch { Zeg ('Fout bij staande clips: ' + $_.Exception.Message) }
-    try { Volg-Twitch } catch { Zeg ('Fout bij Twitch: ' + $_.Exception.Message) }
+    Kijk-Live
+    try { Bewaak-Chat } catch { Zeg ('Fout bij het opruimen van de chat: ' + $_.Exception.Message) }
     try { Volg-Telefoon } catch { Zeg ('Fout bij clips keuren op je telefoon: ' + $_.Exception.Message) }
+    try { Volg-TikTok } catch { Zeg ('Fout bij TikTok kiezen op je telefoon: ' + $_.Exception.Message) }
     try { Volg-Verhaal } catch { Zeg ('Fout bij het verhaal op Instagram: ' + $_.Exception.Message) }
     try { Volg-Update } catch { Zeg ('Fout bij zoeken naar een nieuwe versie: ' + $_.Exception.Message) }
     try { Volg-Stilstand } catch { Zeg ('Fout bij kijken of het posten stilstaat: ' + $_.Exception.Message) }

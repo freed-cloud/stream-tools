@@ -9,7 +9,7 @@ Wel opgeslagen: Kliplab-accounts en, als je *Clips keuren op je telefoon* aanzet
 
 | Route | Wat |
 |---|---|
-| `GET /config` | Openbare ID's (Google client-ID, Instagram app-ID, TikTok client key; die laatste pas als `TIKTOK_CLIENT_SECRET` er ook staat) en of TikTok Direct Post al mag |
+| `GET /config` | Openbare ID's (Google client-ID, Instagram app-ID, TikTok client key; die laatste pas als `TIKTOK_CLIENT_SECRET` er ook staat) en `telefoon_tiktok` (de app heeft het tabblad TikTok) en of TikTok Direct Post al mag |
 | `POST /google/token`, `/google/refresh` | Google-code of refresh-token omruilen (redirect alleen 127.0.0.1) |
 | `POST /tiktok/token`, `/tiktok/refresh` | Idem voor TikTok (redirect `http://127.0.0.1:53682/tiktok/`) |
 | `GET /terug/instagram` | https-terugpagina voor Instagram, stuurt door naar 127.0.0.1:poort uit `state` |
@@ -62,7 +62,8 @@ Nog niet gebouwd (heeft e-mail versturen nodig): e-mailadres bevestigen en wacht
      redirect `https://kliplab.freddy-fdh.workers.dev/terug/instagram`, token dat niet verloopt, rechten om content te publiceren.
      Zet de configuratie-ID in `INSTAGRAM_CONFIG_ID` (wrangler.toml). Nieuwe Meta-apps kunnen de oudere Instagram Login niet meer instellen.
    - TikTok (Login Kit > Desktop): `http://127.0.0.1:53682/tiktok/`
-6. Twitch (welke game er live staat, voor `GET /twitch/game?login=<kanaal>`, en Twitch-clips maken uit opgeslagen
+6. Twitch (welke game er live staat, voor `GET /twitch/game?login=<kanaal>`, titel en labels voor de
+   Live-check via `GET /twitch/kanaal?login=<kanaal>`, en Twitch-clips maken uit opgeslagen
    uitzendingen via `POST /twitch/token` en `/twitch/refresh`): maak op https://dev.twitch.tv/console een app
    (categorie *Application Integration*, type *Confidential*, OAuth Redirect URL precies `http://localhost:53682/twitch/`).
    Zet de Client ID in `TWITCH_CLIENT_ID` (wrangler.toml of Variables) en `wrangler secret put TWITCH_CLIENT_SECRET`.

@@ -619,6 +619,16 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 - Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel). De Factcheckbot is niet getest met een echte sleutel of een echt WhatsApp-bericht.
 - Volgende beurt: Kliplab, daarna een agent, daarna ict-portfolio of privacytool (28 december).
 
+## 2026-12-30 (run 09:09)
+
+- Project: Kliplab, nieuwe branch `claude/verbeter-20261230-09`, los van #102.
+- Op de pc gelezen (alleen de map met clips, op verzoek gekoppeld): titels van 24 tot en met 29 december.
+- Gevonden: 54 van de 70 clips hebben een losse zin uit het gesprek als titel. Van de 53 die zijn bekeken zeggen er 30 een onbekende kijker niets. Hoofdletters stonden vaak op het verkeerde woord, en een titel die al gebruikt was kreeg "(deel 4)".
+- Veranderd: een vlakke zin wordt geen titel meer, hoofdletters op het woord waar het om gaat, geen "(deel 4)", en 20 nieuwe titels in de lijst. Geldt voor nieuwe clips.
+- Agents: opdrachten bekeken, niets aangepast. De eerdere voorstellen wachten nog op Freddy.
+- Kon niet: git of Kliplab draaien op de pc (geen opdrachtregel).
+- Volgende beurt: een agent, daarna Kliplab, daarna ict-portfolio of privacytool (28 december).
+
 ## 2026-12-29 (run 23:09)
 
 - Project: Kliplab, branch `claude/verbeter-20261228-11-clips` en pull request #85 (main 1.35.2 zit er nu in).
@@ -629,3 +639,79 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 - Agents: niets aangepast. De eerdere voorstellen wachten nog op Freddy.
 - Kon niet: git of Kliplab draaien op de pc (geen opdrachtregel). Het pauzescherm is getest met tesseract, niet met de tekstlezer van Windows.
 - Volgende beurt: een agent, daarna Kliplab, daarna ict-portfolio of privacytool (28 december).
+
+## 2026-12-30 (na antwoord van Freddy)
+
+- Project: Kliplab, nieuwe branch `claude/verbeter-20261230-00`. #85 en #99 zijn samengevoegd.
+- Gevraagd door Freddy: staat het spel bijna stil en zijn jullie te zien, dan de webcam groot in beeld. Gedaan voor nieuwe clips.
+- Gevonden bij het testen: de startscherm-controle uit #85 zei "niemand te zien" bij iemand die bijna stilzit. Zo'n clip zou ten onrechte Zwak worden. Hersteld, en Kliplab vindt de webcam nu ook als je stilzit.
+- Agents: niets aangepast.
+
+## 2026-12-30 (run 11:09)
+
+- Project: Kliplab, branch `claude/verbeter-20261230-11`, bovenop #105 (1.38.0). Volgens de beurt was een agent aan de beurt, maar #105 staat klaar om samen te voegen en was nog niet nagelopen.
+- Gevonden: de enige manier om de chat-hook uit te zetten ging verloren zodra Kliplab zijn instellingen bewaarde. Chatberichten bleven langer dan 30 dagen staan als je niet meer live ging. README, SECURITY.md en het privacyplaatje klopten niet meer met 1.38.0.
+- Veranderd: alle drie opgelost, met een vinkje bij Viraal > Clip-recept en nieuwe tests die op #105 mislukken.
+- De tests van #105 waren rood (5 fouten bij TikTok kiezen op je telefoon). Kliplab was niet stuk: twee tests uit #84 en #89 zaten elkaar in de weg. In #105 zelf intussen hersteld, dat zit ook in deze branch.
+- Agents: opdrachten bekeken, niets aangepast.
+- Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel). Niet getest met een echte Twitch-chat.
+- PowerShell 7 was deze keer wel op te halen in de cloud.
+- Volgende beurt: een agent, daarna Kliplab, daarna ict-portfolio of privacytool (28 december).
+
+## 2026-12-30 (run 13:09)
+
+- Project: freed-cloud.github.io, zelfde branch en pull request (21 in die repo). ict-portfolio en privacytool waren langer geleden, maar het privacybeleid moet kloppen voordat 1.38.0 uitkomt.
+- Gevonden: het privacybeleid noemde de toestemming `yt-analytics.readonly` niet, terwijl Kliplab die al in 1.30.0 vraagt. Ook SECURITY.md miste hem. Over het meelezen met de chat in 1.38.0 stond niets. De site ging nog over 1.30.0, terwijl 1.35.2 uit is.
+- Veranderd: privacybeleid versie 12 (Nederlands en Engels), Kliplab-pagina, handleiding en 12 schermafbeeldingen bij 1.35.2. Hier alleen SECURITY.md en dit logboek.
+- Agents: opdrachten bekeken, niets aangepast. De eerdere voorstellen wachten nog op Freddy.
+- Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel). Niet nodig voor deze run.
+- Volgende beurt: Kliplab, daarna een agent, daarna ict-portfolio of privacytool (28 december).
+
+## 2026-12-30 (run 15:09)
+
+- Project: Kliplab, zelfde branch en pull request (#106, bovenop #105). Er staan al meer dan 3 pull requests open, dus geen nieuwe.
+- Gevonden en nagespeeld met echte clips:
+  - Haalde je het chatbericht uit een clip, dan kwam het bij de volgende aanpassing terug, met de naam van de kijker.
+  - "Chatbericht weg", "niet langer dan 30 seconden" en "begin bij 12 seconden" begreep Kliplab niet. Bij "het moment begint pas na 8 seconden" maakte hij de clip langer in plaats van het begin eraf te knippen.
+- Veranderd: alle vier opgelost. Zet je de chat-hook uit, dan verdwijnt het bericht ook uit een clip die je daarna aanpast. Met nieuwe tests; drie ervan maken echte clips en mislukken op de vorige versie.
+- Nagelezen zonder fouten te vinden: het leren van wegswipers en kijktijd, en het kiezen van TikTok-clips op de telefoon.
+- Agents: opdracht van de Event-agent en IT-scout gezien, niets aangepast. De eerdere voorstellen wachten nog op Freddy.
+- Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel). Niet getest met een echte Twitch-chat.
+- Volgende beurt: een agent, daarna Kliplab, daarna ict-portfolio of privacytool (28 december).
+
+## 2026-12-30 (run 17:09)
+
+- Project: ict-portfolio, zelfde branch en pull request (1 in die repo).
+  - Gevonden: de pagina over Kliplab ging nog over 1.28.0, en zei dat TikTok "met een klik" gaat. De laatste stap doe je zelf in de TikTok-app. De open vraag over de TikTok-keuring staat beantwoord in `Kliplab/TIKTOK-AANVRAAG.md`.
+  - Veranderd: Kliplab 1.35.2, stand van de TikTok-keuring, 192 tests bij de Factcheckbot, en de tijdlijn.
+- Kliplab: geen code veranderd. Nagekeken: #106 bevat #105 helemaal, gaat samen met main, en alle tests zijn groen.
+- Privacytool: niets veranderd. Alle 38 tests geslaagd, pull request 1 gaat samen met main.
+- Agents: een agent was aan de beurt. Opdrachten bekeken, niets aangepast: de vorige voorstellen wachten nog op Freddy.
+- Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel). Niet nodig voor deze run.
+- Volgende beurt: Kliplab, daarna een agent, daarna privacytool (28 december).
+
+## 2026-12-30 (run 19:09)
+
+- Project: Kliplab, zelfde branch en pull request (#106, bovenop #105). Geen nieuwe, er staan er al meer dan 3 open.
+- Gevonden en nagespeeld: was de clip-hulp lang bezig, dan stopte het meelezen van de chat na 12 minuten terwijl je nog live was. Clips uit die tijd kregen dan nooit een chatbericht.
+- Veranderd: het meelezen kijkt dan zelf of je nog live bent en OBS opneemt. Het stopt nog steeds als je niet meer live bent, niet meer opneemt, het vinkje uitzet of Kliplab afsluit. De clip-hulp kijkt nu ook tussen lange stappen door of je live bent.
+- Agents: opdrachten bekeken, niets aangepast. De eerdere voorstellen wachten nog op Freddy.
+- Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel). Getest met een nagemaakte chatserver, niet met een echte Twitch-chat.
+- Volgende beurt: een agent, daarna Kliplab, daarna privacytool (28 december).
+
+## 2026-12-30 (run 21:09)
+
+- Project: Kliplab, zelfde branch en pull request (#106, bovenop #105). Geen nieuwe, er staan er al meer dan 3 open.
+- Gevonden en nagespeeld bij het keuren met een opmerking:
+  - "Stop bij 25 seconden" begreep Kliplab niet. Bij "stop na 25 seconden" haalde hij hooguit 4 seconden van het eind, en bij "knip hem af na 20 seconden" mocht hij ook het begin wegknippen.
+  - Opnieuw maken met alleen "top" of "ziet er goed uit" verving een clip waar je tevreden over was.
+- Veranderd: de clip stopt nu op de seconde die je noemt, met hetzelfde begin. Bij "top" maakt Kliplab niets nieuws en zegt hij waarom. "Zoom is goed maar te vaak" werkt, en bij "ondertitels hoger" en "webcam half in beeld" staat wat wel kan. Met nieuwe tests, ook met een echt gemaakte clip.
+- Agents: een agent was aan de beurt. Opdrachten bekeken, niets aangepast: de eerdere voorstellen wachten nog op Freddy.
+- Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel). Niet nodig voor deze run.
+- Volgende beurt: privacytool (28 december), daarna Kliplab, daarna een agent.
+
+## 2026-12-30 (nakijken van #106, 21:45)
+
+- De venstertest was een keer rood: na Link kopiëren was het klembord leeg. In een tweede run van dezelfde commit slaagde hij. Waarschijnlijk hield een ander programma het klembord even vast; dat staat niet in het log.
+- Gevonden: Kliplab probeerde kopiëren maar een keer, en zei bij TikTok dat de tekst op je klembord stond, ook als dat niet gelukt was.
+- Veranderd: Kliplab probeert het tot 10 keer, kijkt na of de tekst er staat, en zegt het als kopiëren niet lukte. Met 3 nieuwe tests.

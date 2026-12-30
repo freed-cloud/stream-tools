@@ -4,7 +4,7 @@ import { nepD1 } from './nep-d1.js';
 import { nepR2, nepKV } from './nep-r2.js';
 import { route } from '../src/index.js';
 import { totp } from '../src/account.js';
-import { leesRange, MAX_CLIPS, MAX_VIDEO_KV } from '../src/telefoon.js';
+import { leesRange, MAX_CLIPS, MAX_TIKTOK, MAX_VIDEO_KV } from '../src/telefoon.js';
 
 const sleutel = Buffer.alloc(32, 9).toString('base64');
 const base = 'https://kliplab.example';
@@ -37,6 +37,26 @@ test('zonder inloggen: 401; zonder R2: duidelijke 503 bij uploaden', async () =>
   assert.equal((await r.json()).error, 'opslag_niet_ingesteld');
   const l = await (await route(get('/telefoon/clips', s), env)).json();
   assert.equal(l.opslag, false);
+});
+
+test('TikTok: eigen lijst naast het keuren, alleen kiezen of overslaan', async () => {
+  const env = { DB: nepD1(), ACCOUNT_SLEUTEL: sleutel, CLIPS: nepR2() };
+  const s = await sessie(env);
+  assert.equal((await (await route(get('/config'), env)).json()).telefoon_tiktok, true);
+  const naam = 'TikTok 2026-12-19 20-01-02 m03';
+  await route(upload(NAAM, s), env);
+  assert.equal((await route(upload(naam, s, mp4(), { titel: 'Beste', doel: 'tiktok', plek: 1, ig: 1240, yt: 236, keer: 3.1 }), env)).status, 200);
+  const clips = async () => (await (await route(get('/telefoon/clips', s), env)).json()).clips;
+  const t = (await clips()).find((c) => c.naam === naam);
+  assert.deepEqual([t.info.doel, t.info.plek, t.info.ig, t.info.yt, t.info.keer], ['tiktok', 1, 1240, 236, 3.1]);
+  assert.equal((await clips()).find((c) => c.naam === NAAM).info.doel, undefined);
+  const kies = async (keuze) => (await route(post('/telefoon/keuze', { naam, keuze }, s), env)).status;
+  assert.equal(await kies('hook'), 400);
+  assert.equal(await kies('goed'), 200);
+  // Vol voor TikTok (20) staat los van de 80 om te keuren.
+  for (let i = 1; i < MAX_TIKTOK; i++) assert.equal((await route(upload('TikTok ' + i, s), env)).status, 200);
+  assert.equal((await route(upload('TikTok te veel', s), env)).status, 409);
+  assert.equal((await route(upload('Kliplab nog een', s), env)).status, 200);
 });
 
 test('opmerking bij het keuren: mee naar de pc, uitleg terug, weg bij een nieuwe versie', async () => {
@@ -78,6 +98,16 @@ test('opmerking bij het keuren: mee naar de pc, uitleg terug, weg bij een nieuwe
   assert.equal(c.opmerking, '');
   assert.equal(c.uitleg, '');
   assert.equal(c.status, 'keuren');
+  // De pc zegt daarna wat er in die nieuwe versie veranderd is. Een duim erbij haalt dat niet weg.
+  assert.equal(await kies({ keuze: 'opnieuw', opmerking: 'duurt te kort' }), 200);
+  o = await opdracht();
+  await route(upload(NAAM, s), env);
+  await route(post('/telefoon/klaar', { naam: NAAM, nr: o.nr, status: 'keuren', opmerking: 'duurt te kort', uitleg: 'Gedaan: van 30 naar 48 seconden.' }, s), env);
+  assert.equal(await kies({ keuze: 'terug', duim: 'op' }), 200);
+  c = await clip();
+  assert.equal(c.status, 'keuren');
+  assert.equal(c.opmerking, 'duurt te kort');
+  assert.equal(c.uitleg, 'Gedaan: van 30 naar 48 seconden.');
 });
 
 test('een tabel van voor 1.27 krijgt de nieuwe kolommen erbij, met behoud van de clips', async () => {

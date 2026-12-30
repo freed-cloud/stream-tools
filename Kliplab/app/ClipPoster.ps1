@@ -24,14 +24,15 @@
 # Voor een extra kanaal:                              ClipPoster.ps1 -Auto -Kanaal <naam>
 # Alleen kijken of het posten stilstaat (clip-hulp):  ClipPoster.ps1 -Bewaak
 # Weergaven bijwerken en de TikTok-inbox nakijken:   ClipPoster.ps1 -Cijfers
+# TikTok-clips kiezen in de telefoonapp:              ClipPoster.ps1 -TikTokTelefoon
 # Een filmpje als verhaal op Instagram zetten:        ClipPoster.ps1 -Verhaal <bestand.mp4>
 
-param([switch]$Auto, [switch]$Bewaak, [switch]$Cijfers, [switch]$Proef, [switch]$GeenVenster, [switch]$AlsModule, [string]$Kanaal = '', [string]$Verhaal = '')
+param([switch]$Auto, [switch]$Bewaak, [switch]$Cijfers, [switch]$TikTokTelefoon, [switch]$Proef, [switch]$GeenVenster, [switch]$AlsModule, [string]$Kanaal = '', [string]$Verhaal = '')
 
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 } catch { }
-$script:HasGui = -not ($Auto -or $Bewaak -or $Cijfers -or $GeenVenster -or $Verhaal)
+$script:HasGui = -not ($Auto -or $Bewaak -or $Cijfers -or $TikTokTelefoon -or $GeenVenster -or $Verhaal)
 # Los geopend (Kliplab.exe /poster of een oude snelkoppeling): het gewone Kliplab-venster openen, daar zit posten in.
 # Het oude losse venster is er alleen nog als Kliplab.exe ontbreekt en voor de tests.
 if ($script:HasGui -and -not $AlsModule -and -not $env:CLIPPOSTER_SCREENSHOT -and -not $env:CLIPPOSTER_TESTROOT) {
@@ -135,6 +136,7 @@ if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'kluis.ps1')) { . (Join-Path
 . (Join-Path $PSScriptRoot 'telefoon.ps1')   # laadt ook prive-controle.ps1 (je privélijst)
 . (Join-Path $PSScriptRoot 'verhaal.ps1')    # verhaal op Instagram als je gaat streamen
 . (Join-Path $PSScriptRoot 'tiktok-beste.ps1')   # de best bekeken clips met een klik naar TikTok
+. (Join-Path $PSScriptRoot 'leren.ps1')      # leren uit wegswipers, kijktijd en weergaven; wie kijkt er
 $script:TelefoonMap = $(if ($env:CLIPPOSTER_TESTROOT) { Join-Path (Join-Path $env:CLIPPOSTER_TESTROOT 'AppData') 'Kliplab' } else { Join-Path $env:APPDATA 'Kliplab' })
 
 function Write-Log([string]$t) {
@@ -142,6 +144,23 @@ function Write-Log([string]$t) {
     Begrens-Log $LogFile
     try { Add-Content -LiteralPath $LogFile -Value $line -Encoding UTF8 } catch { }
     if (-not $script:HasGui) { Write-Host $line }
+}
+
+# Tekst op het klembord. Windows laat maar een programma tegelijk toe: houdt een ander het net vast, dan een paar keer
+# opnieuw. Geeft $true als de tekst er echt op staat, zodat Kliplab nooit zegt dat iets gekopieerd is terwijl dat niet zo is.
+function Zet-Klembord([string]$tekst) {
+    if (-not $tekst) { return $false }
+    $kaal = { param($x) ([string]$x -replace '\s+', ' ').Trim() }
+    $fout = ''
+    for ($i = 0; $i -lt 10; $i++) {
+        if ($i) { Start-Sleep -Milliseconds 100 }
+        try {
+            Set-Clipboard -Value $tekst -ErrorAction Stop
+            if ((& $kaal (Get-Clipboard -Raw -ErrorAction Stop)) -eq (& $kaal $tekst)) { return $true }
+        } catch { $fout = $_.Exception.Message }
+    }
+    Write-Log ('Kopiëren naar het klembord lukte niet' + $(if ($fout) { ': ' + $fout } else { '.' }))
+    return $false
 }
 
 function Load-Json($path, $default) {
@@ -2750,7 +2769,7 @@ function New-UploadMeta([string]$title, [string]$text, [string]$privacy, $clip =
 # Viraal-gegevens bij de post bewaren: dan kunnen de cijfers later laten zien wat werkt.
 function Add-ClipGegevens($s, [string]$key) {
     $ci = Get-ClipInfo $key
-    if ($ci) { foreach ($n in 'score', 'label', 'soort', 'teaser', 'ondertitels', 'duur', 'hook', 'hooksoort', 'zoom', 'edits', 'stijl', 'opmaak', 'moment', 'gesprek', 'gemaakt', 'kliplab', 'menuWeg') { if ($ci.PSObject.Properties.Name -contains $n) { Set-Prop $s $n $ci.$n } } }
+    if ($ci) { foreach ($n in 'score', 'label', 'soort', 'teaser', 'ondertitels', 'duur', 'hook', 'hooksoort', 'zoom', 'edits', 'stijl', 'opmaak', 'moment', 'gesprek', 'gemaakt', 'kliplab', 'menuWeg', 'opening', 'signalen') { if ($ci.PSObject.Properties.Name -contains $n) { Set-Prop $s $n $ci.$n } } }
 }
 # Onthouden welke game aan de beurt was, zodat het om en om blijft (zie Get-Queue).
 function Set-GameBeurt([string]$game) {
@@ -3184,8 +3203,11 @@ function Update-CijfersWekelijks {
         $laatst = [string]$script:Cfg.CijfersDatum
         if ($laatst -and $laatst -ge (Get-Date).AddDays(-7).ToString('yyyy-MM-dd')) { return }
         $rows = @(Get-YouTubeStats)
+        Update-KijkLijnen $rows
         $bt = Update-BesteTijd $rows
-        $geleerd = @(Format-Geleerd (Update-Geleerd $rows))
+        $pub = Get-Publiek
+        $gel = Update-Geleerd $rows $pub
+        $geleerd = @(Format-Geleerd $gel)
         $tr = Update-Trends $rows
         if ($tr) { Write-Log ('Populaire Shorts bekeken van: ' + (@($tr.Keys) -join ', ') + '.') }
         Reload-Cfg; Set-Prop $script:Cfg 'CijfersDatum' (Get-Date -Format 'yyyy-MM-dd'); Save-Cfg
@@ -3198,6 +3220,9 @@ function Update-CijfersWekelijks {
         $ic = Get-InstaConclusie $rows; if ($ic) { $kort += ('Instagram: ' + ($ic.conclusie -join ' ')); Write-Log ('Conclusie Instagram: ' + ($ic.conclusie -join ' ')) }
         $bv = Get-BewerkingVergelijking $rows; if ($bv) { $kort += ('Bewerking: ' + ($bv.conclusie -join ' ')); Write-Log ('Oude tegen nieuwe bewerking: ' + ($bv.conclusie -join ' ')) }
         if ($bt) { $kort += ('Beste posttijd: ' + $bt + '.') }
+        $gedrag = @(@($gel.kijkgedrag.regels) | Where-Object { $_ }); foreach ($r in $gedrag) { Write-Log ('Kijkgedrag: ' + $r) }
+        $kort += $gedrag
+        $kort += @(@($gel.publiek.regels) | Where-Object { $_ } | ForEach-Object { 'Kijkers op ' + $_ })
         $kort += $geleerd
         if ((Get-KanaalProfiel).Doel -eq 'geld') {
             try {
@@ -3507,11 +3532,16 @@ function New-CijferRij([string]$key, $s, $v) {
         Titel = $(if ($v) { [string]$v.snippet.title } elseif ($ci -and [string]$ci.naam) { [string]$ci.naam } else { $key }); Game = $game; Uur = $uur; Dag = $dag
         Views = $(if ($v) { [int]$v.statistics.viewCount } else { 0 }); Likes = $(if ($v) { [int]$v.statistics.likeCount } else { 0 }); Id = $(if ($v) { [string]$v.id } else { '' })
         AnViews = 0; Engaged = 0; Procent = 0.0; Delen = 0; Abonnees = 0; KijkSom = 0.0; KijkViews = 0
+        IgWeg = -1.0                                                            # Instagram: % dat binnen 3 s wegswipet
+        YtGezien = 0; YtBleef = 0; YtKijk = 0.0; YtNa3 = -1.0; YtEind = -1.0; YtAfhaak = -1.0   # YouTube apart (kijklijn: Update-KijkLijnen)
+        Opening = $(if ($OpeningNamen.Contains([string](& $w 'opening'))) { [string](& $w 'opening') } else { '' })
+        Signalen = (& $w 'signalen')
         Soort = [string](& $w 'soort'); Label = [string](& $w 'label'); Score = $(if ($null -ne (& $w 'score') -and [string](& $w 'score') -ne '') { [int](& $w 'score') } else { -1 }); Gekozen = [bool]$s.gekozen
         Start = $(if (& $heeft 'teaser') { if (& $w 'teaser') { 'hoogtepunt eerst' } else { 'direct bij de actie' } } else { '' })
         Ondertitels = $(if (& $heeft 'ondertitels') { if (& $w 'ondertitels') { 'met ondertitels' } else { 'zonder ondertitels' } } else { '' })
-        Hooksoort = $(if ($HookSoortNamen -contains [string](& $w 'hooksoort')) { [string](& $w 'hooksoort') } else { '' })
-        Zoom = $(if (& $heeft 'zoom') { if ([int](& $w 'zoom') -gt 0) { 'met zoom' } else { 'zonder zoom' } } else { '' })
+        Hooksoort = $(if (($HookSoortNamen + 'chat') -contains [string](& $w 'hooksoort')) { [string](& $w 'hooksoort') } else { '' })   # chat = het chatbericht als hook (chat.ps1): telt mee in de vergelijking
+        # (Bij de opening 'gezicht' vervangt de webcam vaak de zoom: dan zegt "geen zoom" niets en telt de clip daar niet mee.)
+        Zoom = $(if ([string](& $w 'opening') -eq 'gezicht' -and [int](& $w 'zoom') -le 0) { '' } elseif (& $heeft 'zoom') { if ([int](& $w 'zoom') -gt 0) { 'met zoom' } else { 'zonder zoom' } } else { '' })
         Stijl = $(if ($StijlNamen -contains [string](& $w 'stijl')) { [string](& $w 'stijl') } else { '' })
         Opmaak = $(if ($OpmaakNamen.Contains([string](& $w 'opmaak'))) { [string](& $w 'opmaak') } else { '' })
         Moment = $(if ($MomentNamen.Contains([string](& $w 'moment'))) { [string](& $w 'moment') } else { '' })
@@ -3558,6 +3588,7 @@ function Get-YouTubeStats {
                         $x = $an[[string]$v.id]
                         $row.AnViews = $x.Views; $row.Engaged = $x.Engaged; $row.Procent = $x.Procent; $row.Delen = $x.Delen; $row.Abonnees = $x.Abonnees
                         $row.KijkSom = [double]$x.Duur * [int]$x.Views; $row.KijkViews = [int]$x.Views
+                        $row.YtGezien = [int]$x.Views; $row.YtBleef = [int]$x.Engaged; $row.YtKijk = [double]$x.Duur
                     }
                     $rows.Add($row)
                 }
@@ -3571,8 +3602,112 @@ function Get-YouTubeStats {
     # Als array doorgeven: @(@(List)) geeft in PowerShell 7 "Argument types do not match", en dan telde Instagram nooit mee.
     $rij = $rows.ToArray()
     try { Add-InstaCijfers $rij } catch { Write-Log ('Instagram-cijfers: ' + $_.Exception.Message) }
+    try { Add-KijkLijnen $rij } catch { }
     try { Save-Cijfers $rij } catch { Write-Log ('Weergaven bewaren lukte niet: ' + $_.Exception.Message) }
     return $rij
+}
+
+# ---------------------------------------------------------------- waar haken ze af? (kijklijn per clip, YouTube)
+# YouTube geeft de kijklijn van een video per keer: een aanvraag per clip. Daarom alleen bij het wekelijks ophalen en bij
+# "Cijfers nu ophalen", voor de nieuwste 30 clips. Wat eruit komt blijft bewaard in kijklijnen.json. Heeft een clip te
+# weinig weergaven, dan geeft YouTube niets terug en leert Kliplab van "verder gekeken dan het begin".
+$KijkLijnMax = 30
+function Get-KijkLijnFile { return (Join-Path $script:AppDir 'kijklijnen.json') }
+function Lees-KijkLijnen {
+    try { $p = Get-KijkLijnFile; if (Test-Path -LiteralPath $p) { return (Get-Content -LiteralPath $p -Raw -Encoding UTF8 | ConvertFrom-Json) } } catch { }
+    return [pscustomobject]@{}
+}
+# Vult de bewaarde kijklijnen in bij de rijen.
+function Add-KijkLijnen($rows) {
+    $b = Lees-KijkLijnen
+    foreach ($r in @($rows)) {
+        if (-not $r -or -not [string]$r.Id) { continue }
+        $x = $b.PSObject.Properties[[string]$r.Id]
+        if ($x) { $r.YtNa3 = [double]$x.Value.na3; $r.YtEind = [double]$x.Value.eind; $r.YtAfhaak = [double]$x.Value.afhaak }
+    }
+}
+function Get-YouTubeKijkLijn([string]$token, [string]$id, [string]$van) {
+    $u = ('https://youtubeanalytics.googleapis.com/v2/reports?ids=channel%3D%3DMINE&startDate={0}&endDate={1}&metrics=audienceWatchRatio&dimensions=elapsedVideoTimeRatio&filters=video%3D%3D{2}' -f $van, (Get-Date).ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture), $id)
+    $r = Invoke-RestMethod -TimeoutSec 60 -Uri $u -Headers @{ Authorization = "Bearer $token" }
+    $uit = @(foreach ($p in @($r.rows)) { if ($null -ne $p) { , @([double]$p[0], [double]$p[1]) } })
+    return , $uit
+}
+function Update-KijkLijnen($rows) {
+    $doe = @(@($rows) | Where-Object { $_ -and [string]$_.Id -and [int]$_.YtGezien -ge 20 -and [double]$_.Oud -ge 2 -and [double]$_.Duur -ge 5 } | Sort-Object Oud | Select-Object -First $KijkLijnMax)
+    if (-not $doe.Count) { return }
+    try {
+        $token = Get-AccessToken; $b = Lees-KijkLijnen; $mis = 0; $n = 0
+        foreach ($r in $doe) {
+            # Na een maand verandert de lijn nauwelijks nog: dan is een keer genoeg.
+            if ([double]$r.Oud -gt 35 -and $b.PSObject.Properties[[string]$r.Id]) { continue }
+            try { $l = Leer-Kijklijn (Get-YouTubeKijkLijn $token ([string]$r.Id) (Get-Date).AddDays(-[math]::Ceiling([double]$r.Oud) - 2).ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)) ([double]$r.Duur); $mis = 0 }
+            catch { $mis++; if ($mis -ge 3) { Write-Log ('Kijklijn van YouTube: ' + (Get-AnalyticsUitleg $_)); break }; continue }
+            if ($l) { Set-Prop $b ([string]$r.Id) ([pscustomobject]@{ na3 = $l.Na3; eind = $l.Eind; afhaak = $l.AfhaakSec }); $n++ }
+        }
+        if ($n) { Save-Json (Get-KijkLijnFile) $b }
+        Add-KijkLijnen $rows
+    } catch { Write-Log ('Kijklijn van YouTube: ' + $_.Exception.Message) }
+}
+
+# ---------------------------------------------------------------- wie kijkt er?
+# Alleen totalen (leeftijdsgroep, geslacht, land), nooit wie iemand is: meer geven YouTube en Instagram niet.
+function Get-YouTubePubliek([string]$token) {
+    $inv = [Globalization.CultureInfo]::InvariantCulture
+    $basis = ('https://youtubeanalytics.googleapis.com/v2/reports?ids=channel%3D%3DMINE&startDate={0}&endDate={1}' -f (Get-Date).AddDays(-90).ToString('yyyy-MM-dd', $inv), (Get-Date).ToString('yyyy-MM-dd', $inv))
+    $haal = { param($rest) $r = Invoke-RestMethod -TimeoutSec 60 -Uri ($basis + $rest) -Headers @{ Authorization = "Bearer $token" }; , @(@($r.rows) | Where-Object { $null -ne $_ }) }
+    $uit = @{ leeftijd = @{}; geslacht = @{}; land = @{}; abonnee = $null }
+    try {
+        foreach ($p in (& $haal '&metrics=viewerPercentage&dimensions=ageGroup,gender')) {
+            $a = ([string]$p[0]) -replace '^age', '' -replace '-$', '+'; $g = @{ male = 'man'; female = 'vrouw' }[[string]$p[1]]; if (-not $g) { $g = 'anders' }
+            $uit.leeftijd[$a] = [double]$uit.leeftijd[$a] + [double]$p[2]; $uit.geslacht[$g] = [double]$uit.geslacht[$g] + [double]$p[2]
+        }
+    } catch { }
+    try {
+        $l = & $haal '&metrics=views&dimensions=country&sort=-views&maxResults=25'; $som = 0.0; foreach ($p in $l) { $som += [double]$p[1] }
+        if ($som -ge 20) { foreach ($p in $l) { $uit.land[[string]$p[0]] = 100 * [double]$p[1] / $som } }
+    } catch { }
+    try {
+        $l = & $haal '&metrics=views&dimensions=subscribedStatus'; $som = 0.0; $ja = 0.0
+        foreach ($p in $l) { $som += [double]$p[1]; if ([string]$p[0] -eq 'SUBSCRIBED') { $ja += [double]$p[1] } }
+        if ($som -ge 20) { $uit.abonnee = 100 * $ja / $som }
+    } catch { }
+    if (-not $uit.leeftijd.Count -and -not $uit.land.Count) { return $null }
+    return $uit
+}
+# Instagram geeft dit pas vanaf 100 volgers. Tot dan blijft Waarom gevuld, zodat je weet waarom er niets staat.
+$InstaPubliekVolgers = 100
+function Get-InstaPubliek([string]$token, $ki) {
+    $u = (Get-InstaBasis $ki) + '/' + $MetaVersie + '/' + [string]$ki.IgId
+    $volgers = [int](Invoke-RestMethod -TimeoutSec 30 -Uri $u -Body @{ fields = 'followers_count'; access_token = $token }).followers_count
+    if ($volgers -lt $InstaPubliekVolgers) { return @{ Waarom = ('laat pas vanaf {0} volgers zien wie er kijkt (je hebt er nu {1}).' -f $InstaPubliekVolgers, $volgers) } }
+    foreach ($metric in 'reached_audience_demographics', 'engaged_audience_demographics') {
+        $uit = @{ leeftijd = @{}; geslacht = @{}; land = @{}; abonnee = $null; Waarom = '' }
+        foreach ($b in @(@('age', 'leeftijd'), @('gender', 'geslacht'), @('country', 'land'))) {
+            try {
+                $r = Invoke-RestMethod -TimeoutSec 60 -Uri ($u + '/insights') -Body @{ metric = $metric; period = 'lifetime'; metric_type = 'total_value'; timeframe = 'this_month'; breakdown = $b[0]; access_token = $token }
+                $d = @(@(@($r.data)[0].total_value.breakdowns)[0].results | Where-Object { $_ }); $som = 0.0; foreach ($x in $d) { $som += [double]$x.value }
+                if ($som -le 0) { continue }
+                foreach ($x in $d) {
+                    $k = [string]@($x.dimension_values)[0]
+                    if ($b[0] -eq 'gender') { $k = @{ M = 'man'; F = 'vrouw' }[$k]; if (-not $k) { $k = 'onbekend' } }
+                    $uit[$b[1]][$k] = 100 * [double]$x.value / $som
+                }
+            } catch { }
+        }
+        if ($uit.leeftijd.Count -or $uit.land.Count) { return $uit }
+    }
+    return @{ Waarom = 'gaf deze maand nog geen gegevens over wie er kijkt (daar zijn 100 bereikte mensen voor nodig).' }
+}
+function Get-Publiek {
+    $yt = $null; $ig = $null; $waarom = ''
+    try { $yt = Get-YouTubePubliek (Get-AccessToken) } catch { }
+    try {
+        $token = Get-InstaToken
+        if ($token) { $ig = Get-InstaPubliek $token (Get-Koppeling $InstaFile); $waarom = [string]$ig.Waarom; if ($waarom) { $ig = $null } }
+    } catch { }
+    $r = @(Leer-Publiek $yt $ig $waarom)
+    if (-not $r.Count) { return $null }
+    return [ordered]@{ datum = (Get-Date).ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture); regels = $r }
 }
 
 # ---------------------------------------------------------------- Instagram-cijfers
@@ -3610,15 +3745,28 @@ function Reset-InstaMeting {
     Set-InstaMeetFout ''
     try { $c = Load-Json (Get-CijferFile) $null; if ($c) { Set-Prop $c 'datum' ''; Save-Json (Get-CijferFile) $c } } catch { }
 }
+# reels_skip_rate: hoeveel procent swipete binnen 3 seconden weg. Kent dit account dat cijfer niet, dan
+# vraagt Kliplab de rest van deze keer alleen de andere drie, zodat de weergaven altijd blijven werken.
+$InstaCijfersBasis = 'views,ig_reels_avg_watch_time,shares'
+$InstaCijfersAlles = $InstaCijfersBasis + ',reels_skip_rate'
+$script:InstaMetrics = $InstaCijfersAlles
 function Get-InstaReelCijfers([string]$token, [string]$basis, [string]$mediaId) {
-    $r = Invoke-RestMethod -TimeoutSec 60 -Uri ($basis + '/' + $MetaVersie + '/' + $mediaId + '/insights') -Body @{ metric = 'views,ig_reels_avg_watch_time,shares'; access_token = $token }
+    $u = $basis + '/' + $MetaVersie + '/' + $mediaId + '/insights'
+    try { $r = Invoke-RestMethod -TimeoutSec 60 -Uri $u -Body @{ metric = $script:InstaMetrics; access_token = $token } }
+    catch {
+        if ($script:InstaMetrics -eq $InstaCijfersBasis -or (Get-WebFout $_) -notmatch 'metric') { throw }
+        Write-Log ('Instagram geeft nog geen wegswipers voor dit account: ' + (Get-WebFout $_))
+        $script:InstaMetrics = $InstaCijfersBasis
+        $r = Invoke-RestMethod -TimeoutSec 60 -Uri $u -Body @{ metric = $script:InstaMetrics; access_token = $token }
+    }
     # Leeg: Instagram stuurt een lege lijst (geen 0) als er geen cijfers zijn.
-    $uit = @{ Views = 0; KijkSec = 0.0; Delen = 0; Leeg = $true }
+    $uit = @{ Views = 0; KijkSec = 0.0; Delen = 0; Leeg = $true; Weg = -1.0 }
     foreach ($m in @($r.data)) {
         $w = @($m.values)[0].value
         if ([string]$m.name -eq 'views' -and $null -ne $w) { $uit.Views = [int]$w; $uit.Leeg = $false }
         elseif ([string]$m.name -eq 'ig_reels_avg_watch_time') { $uit.KijkSec = [double]$w / 1000.0 }
         elseif ([string]$m.name -eq 'shares') { $uit.Delen = [int]$w }
+        elseif ([string]$m.name -eq 'reels_skip_rate' -and $null -ne $w) { $uit.Weg = [double]$w }
     }
     return $uit
 }
@@ -3630,6 +3778,7 @@ function Add-InstaCijfers($rows) {
     $token = Get-InstaToken
     if (-not $token) { return }
     $basis = Get-InstaBasis (Get-Koppeling $InstaFile)
+    $script:InstaMetrics = $InstaCijfersAlles
     # De nieuwste 100. Een Reel die je zelf van Instagram haalde geeft een fout: die overslaan. Geen toestemming, of
     # 3 fouten achter elkaar: stoppen.
     $mis = 0; $gelukt = $false
@@ -3647,6 +3796,7 @@ function Add-InstaCijfers($rows) {
         $duur = 0.0; if ($s.PSObject.Properties.Name -contains 'duur') { $duur = [double]$s.duur }
         if ($duur -le 0 -and $r.PSObject.Properties.Name -contains 'Duur') { $duur = [double]$r.Duur }
         $r.IgViews = $c.Views; $r.IgKijk = [math]::Round($c.KijkSec, 1); if ($r.PSObject.Properties.Name -contains 'IgDelen') { $r.IgDelen = $c.Delen }
+        if ($r.PSObject.Properties.Name -contains 'IgWeg') { $r.IgWeg = $c.Weg }
         # Samen met YouTube: hoeveel seconden er gemiddeld gekeken werd (zie Get-LengteStand).
         if ($c.Views -gt 0 -and $c.KijkSec -gt 0 -and $r.PSObject.Properties.Name -contains 'KijkSom') { $r.KijkSom += $c.KijkSec * $c.Views; $r.KijkViews += $c.Views }
         if ($c.Views -gt 0 -and $duur -gt 0) {
@@ -3654,6 +3804,9 @@ function Add-InstaCijfers($rows) {
             $r.AnViews += $c.Views; $r.Engaged += [int][math]::Round($c.Views * $deel)
         }
     }
+    # Meta zegt "percentage" maar noemt geen voorbeeld. Zijn alle waarden hooguit 1, dan is het een deel (0,35 = 35%).
+    $weg = @($metInsta | Where-Object { $_.PSObject.Properties.Name -contains 'IgWeg' -and [double]$_.IgWeg -ge 0 })
+    if (@($weg | Where-Object { [double]$_.IgWeg -gt 0 }).Count -and -not @($weg | Where-Object { [double]$_.IgWeg -gt 1 }).Count) { foreach ($r in $weg) { $r.IgWeg = 100 * [double]$r.IgWeg } }
 }
 
 # ---------------------------------------------------------------- conclusie: pak je views op Instagram, en met wat?
@@ -3872,7 +4025,7 @@ function Get-LengteStand($rows) {
 }
 # Leert uit de cijfers welke soort hooktekst en zoom kijkers het best vasthouden en welke lengte het best loopt, en bewaart dat in
 # geleerd.json. Het maken van clips leest dat en kiest dan vaker wat werkt (en blijft af en toe iets anders proberen).
-function Update-Geleerd($rows) {
+function Update-Geleerd($rows, $publiek = $null) {
     $g = [ordered]@{
         datum = (Get-Date).ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)
         clips = @(@($rows) | Where-Object { [int]$_.AnViews -gt 0 }).Count
@@ -3883,6 +4036,8 @@ function Update-Geleerd($rows) {
         opmaak = (Get-Leerstand $rows 'Opmaak' @($OpmaakNamen.Keys))
         hashtags = (Get-HashtagStand $rows)
         soort = (Get-KanaalProfiel).Onderwerp
+        slim = (Leer-Alles $rows)                # opening, hooktekst, momenten en signalen (leren.ps1)
+        kijkgedrag = (Leer-Kijkgedrag $rows)     # hoe lang kijken ze, en waar gaat het mis
     }
     # Per game de beste clipstijl (alleen games met genoeg clips per stijl); maak-staand gebruikt die voor die game.
     $perGame = [ordered]@{}
@@ -3908,6 +4063,8 @@ function Update-Geleerd($rows) {
         # Oude tegen nieuwe bewerking: de nieuwe vergelijking, of (geen cijfers nu) de vorige.
         $bv = Get-BewerkingVergelijking $rows
         if ($bv) { $g['bewerking'] = $bv } elseif ($oud -and $oud.bewerking) { $g['bewerking'] = $oud.bewerking }
+        # Wie er kijkt wordt niet elke keer opgehaald: anders de vorige keer.
+        if ($publiek) { $g['publiek'] = $publiek } elseif ($oud -and $oud.publiek) { $g['publiek'] = $oud.publiek }
         Save-GeleerdBestand $g
     } catch { Write-Log ('Geleerd bewaren lukte niet: ' + $_.Exception.Message) }
     return $g
@@ -3919,8 +4076,11 @@ function Format-Geleerd($g) {
     # Hooktekst en zoom horen bij clips die Kliplab zelf knipt; bij eigen video's (bijvoorbeeld uitleg) niet.
     $prof = Get-KanaalProfiel
     if ($prof.Clips) {
-        $h = $g.hooksoort
-        if ($h.beste) { $regels.Add(('Hooktekst: de soort "{0}" houdt kijkers het best vast ({1}% bleef kijken). Kliplab gebruikt die nu bij ongeveer 3 van de 4 clips.' -f $h.beste, $h.groepen[$h.beste].bleef)) }
+        $h = $g.hooksoort; $sl = $g.slim
+        if ($sl) { foreach ($r in @(Leer-Tekst $sl)) { $regels.Add($r) } }
+        # Zijn er cijfers over de eerste 3 seconden, dan kiest Kliplab de hooktekst daarop (de regel staat dan hierboven).
+        if ($sl -and [int]$sl.hook.metingen -gt 0) { }
+        elseif ($h.beste) { $regels.Add(('Hooktekst: de soort "{0}" houdt kijkers het best vast ({1}% bleef kijken). Kliplab gebruikt die nu bij ongeveer 3 van de 4 clips.' -f $h.beste, $h.groepen[$h.beste].bleef)) }
         else {
             $nu = @($h.groepen.Keys | ForEach-Object { $_ + ' ' + $h.groepen[$_].clips }) -join ', '
             $regels.Add(('Hooktekst: Kliplab wisselt nog tussen 4 soorten. Nodig: per soort {0} clips met cijfers{1}.' -f $h.nodig, $(if ($nu) { ' (nu: ' + $nu + ')' } else { '' })))
@@ -4108,6 +4268,17 @@ function Format-Stats($rows) {
         [void]$sb.AppendLine(); [void]$sb.AppendLine('Oude tegen nieuwe bewerking (Kliplab 1.22 en later):')
         foreach ($r in $bv.conclusie) { [void]$sb.AppendLine('  ' + $r) }
     }
+    $gel = Update-Geleerd $rows
+    if (@($gel.kijkgedrag.regels).Count) {
+        [void]$sb.AppendLine(); [void]$sb.AppendLine('Hoe lang kijken ze?')
+        foreach ($r in $gel.kijkgedrag.regels) { [void]$sb.AppendLine('  ' + $r) }
+        if (@($gel.kijkgedrag.clips).Count) { [void]$sb.AppendLine('  Je laatste clips:') }
+        foreach ($c in $gel.kijkgedrag.clips) { [void]$sb.AppendLine(('    {0} ({1}): {2}' -f $c.titel, $c.platform, $c.tekst)) }
+    }
+    if ($gel['publiek'] -and @($gel.publiek.regels).Count) {
+        [void]$sb.AppendLine(); [void]$sb.AppendLine('Wie kijkt er?')
+        foreach ($r in $gel.publiek.regels) { [void]$sb.AppendLine('  ' + $r) }
+    }
     $advies = New-Object System.Collections.Generic.List[string]
     $metAn = @($rows | Where-Object { [int]$_.AnViews -gt 0 })
     if ($metAn.Count) {
@@ -4172,7 +4343,7 @@ function Format-Stats($rows) {
     }
     else { [void]$sb.AppendLine('Advies volgt zodra er per posttijd minstens 3 clips zijn (na ongeveer een week automatisch posten).') }
     foreach ($a in $advies) { [void]$sb.AppendLine('  ' + $a) }
-    $geleerd = @(Format-Geleerd (Update-Geleerd $rows))
+    $geleerd = @(Format-Geleerd $gel)
     if ($geleerd.Count) {
         [void]$sb.AppendLine(); [void]$sb.AppendLine('Wat Kliplab hiervan leert (gebruikt bij de volgende clips):')
         foreach ($r in $geleerd) { [void]$sb.AppendLine('  ' + $r) }
@@ -4256,9 +4427,10 @@ function Get-NextTikTokSlot {
 
 if ($Auto) { Invoke-AutoPost; return }
 if ($Bewaak) { [void](Invoke-Stilstand); return }
-if ($Cijfers) {
+if ($Cijfers -or $TikTokTelefoon) {
     try { [void](Update-TikTokInbox) } catch { Write-Log ('TikTok-inbox nakijken: ' + $_.Exception.Message) }
     try { Update-CijfersDagelijks } catch { Write-Log ('Weergaven bijwerken lukte niet: ' + $_.Exception.Message) }
+    if ($TikTokTelefoon) { try { $tt = Sync-TikTokTelefoon; if ($tt) { Write-Log $tt } } catch { Write-Log ('TikTok kiezen op je telefoon: ' + $_.Exception.Message) } }
     return
 }
 if ($Verhaal) { [void](Invoke-VerhaalPost $Verhaal); return }
@@ -5294,7 +5466,7 @@ function Show-Socials {
         $t.Location = New-Object System.Drawing.Point(20, ($y + 20)); $t.Size = New-Object System.Drawing.Size(500, 28); $t.ReadOnly = $true
         Set-Input $t; $t.Text = $uri; $parent.Controls.Add($t)
         $b = New-Btn $parent 'Kopiëren' 528 ($y + 19) 120 30 $Kleur.Input $null
-        $b.Tag = $uri; $b.Add_Click({ param($s, $e) Set-Clipboard -Value ([string]$s.Tag) })
+        $b.Tag = $uri; $b.Add_Click({ param($s, $e) $s.Text = $(if (Zet-Klembord ([string]$s.Tag)) { 'Gekopieerd' } else { 'Lukt niet' }) })
         [void]$script:EigenCtl.Add($t); [void]$script:EigenCtl.Add($b)
     }
 
@@ -5416,11 +5588,13 @@ function Show-Socials {
 }
 
 # ---------------------------------------------------------------- knoppen (ook gebruikt door Kliplab)
+# Geeft een zin terug over waar de tekst staat: op het klembord, of (als dat niet lukte) in het tekstbestand.
 function Prepare-TikTok($c) {
-    $tt = Get-TikTokTekst $c
-    if ($tt) { Set-Clipboard -Value $tt }
+    $kb = Zet-Klembord (Get-TikTokTekst $c)
     Start-Process explorer.exe -ArgumentList ('/select,"{0}"' -f $c.Mp4)
     Start-Process 'https://www.tiktok.com/tiktokstudio/upload'
+    if ($kb) { return 'De tekst staat op je klembord: plak hem met Ctrl+V.' }
+    return 'De tekst kopiëren lukte niet: open het tekstbestand naast de video en kopieer hem daar.'
 }
 # Deze functies verwachten dat het venster Set-Status, Refresh-List en Get-Selected heeft (de Clip-poster
 # zelf, of de pagina Posten in Kliplab).
@@ -5442,7 +5616,7 @@ function Invoke-PostTikTok {
         }
         Refresh-List; return
     }
-    Prepare-TikTok $c; Set-Status 'Tekst staat op je klembord en de video is geselecteerd in Verkenner. Sleep de video naar TikTok en plak de tekst (Ctrl+V).'
+    $waar = Prepare-TikTok $c; Set-Status ('De video is geselecteerd in Verkenner: sleep hem naar TikTok. ' + $waar)
 }
 function Invoke-PostInsta { $c = Get-Selected; if ($c -and (Vraag-Prive $c)) { [void](Show-InstaPost $c); Refresh-List } }
 function Invoke-Socials { Show-Socials; Refresh-List }
@@ -5466,10 +5640,10 @@ function Invoke-TikTokRonde {
             elseif ($i -lt $todo.Count -and [System.Windows.Forms.MessageBox]::Show('Doorgaan met de volgende clip?', 'TikTok-ronde', 'YesNo') -ne 'Yes') { break }
             continue
         }
-        Prepare-TikTok $c
+        $waar = Prepare-TikTok $c
         $slot = Get-NextTikTokSlot
         $plan = if ($slot) { ("Plan hem in TikTok in op: {0}  (bij 'Inplannen' onderaan de uploadpagina)." -f $slot.ToString('dddd d MMMM HH:mm', [Globalization.CultureInfo]'nl-NL')) } else { 'TikTok kan maar 10 dagen vooruit plannen: post deze gewoon meteen.' }
-        $vraag = ("Clip {0} van {1}: {2}`n`nDe tekst staat op je klembord en de video is geselecteerd in Verkenner.`nSleep de video naar TikTok en plak de tekst (Ctrl+V).`n{3}`n`nJa = staat op TikTok, door naar de volgende`nNee = deze overslaan`nAnnuleren = stoppen" -f $i, $todo.Count, $c.Title, $plan)
+        $vraag = ("Clip {0} van {1}: {2}`n`nDe video is geselecteerd in Verkenner: sleep hem naar TikTok.`n{4}`n{3}`n`nJa = staat op TikTok, door naar de volgende`nNee = deze overslaan`nAnnuleren = stoppen" -f $i, $todo.Count, $c.Title, $plan, $waar)
         $a = [System.Windows.Forms.MessageBox]::Show($vraag, 'TikTok-ronde', 'YesNoCancel')
         if ($a -eq 'Cancel') { break }
         if ($a -eq 'Yes') {
@@ -5522,6 +5696,9 @@ function Show-Cijfers {
     try {
         Set-Status 'Cijfers ophalen bij YouTube...'
         $rows = @(Get-YouTubeStats)
+        Set-Status 'Kijken hoe lang en wie er kijkt...'
+        Update-KijkLijnen $rows
+        [void](Update-Geleerd $rows (Get-Publiek))
         [void](Update-BesteTijd $rows)
         $gb = Lees-GeleerdBestand; $td = ''
         if ($gb -and $gb.trends) { $td = @($gb.trends.PSObject.Properties | ForEach-Object { [string]$_.Value.datum } | Sort-Object)[0] }
@@ -5691,7 +5868,7 @@ function Show-TelefoonKeuren {
         $lblSt.Text = $(if ($chkAan.Checked) { 'Aan. Je pc stuurt de clips uit de wachtrij binnen een paar minuten naar je telefoon.' } else { 'Uit. Clips gaan weer zonder keuring de wachtrij in; wat je afkeurde blijft eruit. Binnen een paar minuten zijn ze van je telefoon weg.' })
     })
     $chkVoor.Add_Click({ & $bewaar; & $ververs })
-    $btnKopie.Add_Click({ try { Set-Clipboard -Value $link; $lblSt.Text = 'De link staat op je klembord.' } catch { $lblSt.Text = $link } })
+    $btnKopie.Add_Click({ $lblSt.Text = $(if (Zet-Klembord $link) { 'De link staat op je klembord.' } else { 'Kopiëren lukte niet. De link is: ' + $link }) })
     $btnOpen.Add_Click({ try { Start-Process $link } catch { } })
     $btnStuur.Add_Click({
         $ok = $false
@@ -5750,8 +5927,7 @@ function Get-PriveTekst {
 }
 function Show-Telefoon {
     $topic = [string]$script:Cfg.NtfyTopic
-    $msg = "Meldingen op je telefoon:`n`n1. Installeer de gratis app 'ntfy' (Play Store / App Store).`n2. Tik op + en abonneer je op dit onderwerp:`n`n      $topic`n`n3. Klik hierna op OK: dan stuurt $($MerkDe) een testmelding.`n`nJe krijgt een melding bij elke post, als iets mislukt, als posten op pauze gaat en als de wachtrij leeg is.`n(Het onderwerp staat ook op je klembord. Houd het geheim: iedereen die het kent kan je meldingen lezen.)"
-    Set-Clipboard -Value $topic
+    $msg = "Meldingen op je telefoon:`n`n1. Installeer de gratis app 'ntfy' (Play Store / App Store).`n2. Tik op + en abonneer je op dit onderwerp:`n`n      $topic`n`n3. Klik hierna op OK: dan stuurt $($MerkDe) een testmelding.`n`nJe krijgt een melding bij elke post, als iets mislukt, als posten op pauze gaat en als de wachtrij leeg is.`n($(if (Zet-Klembord $topic) { 'Het onderwerp staat ook op je klembord. ' })Houd het geheim: iedereen die het kent kan je meldingen lezen.)"
     [System.Windows.Forms.MessageBox]::Show($msg, 'Telefoon') | Out-Null
     if (Send-PhoneCore ($Merk + ': testmelding') ('Het werkt! Vanaf nu krijg je hier meldingen van ' + $MerkDe + '.')) {
         Set-Prop $script:Cfg 'TelefoonIngesteld' $true; Save-Cfg
@@ -6174,7 +6350,7 @@ $timer.Add_Tick({
     Set-Status $msg
     if ($out -like 'OK|*' -and $msg -notlike 'LET OP*' -and $script:JobThenTikTok) {
         if (Test-TikTokGekoppeld) { if (Show-TikTokPost $c) { $msg += "`nOok op TikTok gezet." } }
-        else { Prepare-TikTok $c; $msg += "`n`nTikTok staat klaar: sleep de video naar de uploadpagina en plak de tekst (Ctrl+V). Daarna: 'Staat op TikTok'." }
+        else { $waar = Prepare-TikTok $c; $msg += "`n`nTikTok staat klaar: sleep de video naar de uploadpagina. $waar Daarna: 'Staat op TikTok'." }
         Reload-State
         if ((Test-InstaGekoppeld) -and -not [string](Get-State $c.Key).instagram) { if (Show-InstaPost $c) { $msg += "`nOok op Instagram gezet." } }
         if ($c.TikTok -and (Test-Path -LiteralPath $c.Mp4)) { try { Move-ToGepost $c } catch { } }

@@ -38,6 +38,7 @@ export async function route(request, env, doFetch = fetch) {
   if (request.method === 'GET' && p === '/config') return json(publicConfig(env));
   if (request.method === 'GET' && p === '/terug/instagram') return instagramTerug(url);
   if (request.method === 'GET' && p === '/twitch/game') return twitchGame(url, env, doFetch);
+  if (request.method === 'GET' && p === '/twitch/kanaal') return twitchKanaal(url, env, doFetch);
   if (request.method !== 'POST') return json({ error: 'not_found' }, 404);
 
   const body = await readBody(request);
@@ -91,6 +92,8 @@ export async function route(request, env, doFetch = fetch) {
 export function publicConfig(env) {
   return {
     versie: 1,
+    // De telefoonapp heeft een tabblad TikTok (clips uitkiezen). Een pc stuurt die clips pas als dit er staat.
+    telefoon_tiktok: true,
     google_client_id: env.GOOGLE_CLIENT_ID || '',
     // Meta-app-ID en de configuratie-ID van "API setup with Unified login" (Facebook Login for Business).
     instagram_app_id: env.INSTAGRAM_APP_ID || '',
@@ -169,6 +172,40 @@ async function twitchGame(url, env, doFetch) {
     return json({ live: !!s, game: s ? String(s.game_name || '') : '', game_id: s ? String(s.game_id || '') : '', started_at: s ? String(s.started_at || '') : '' });
   }
   return json({ error: 'twitch_fout', error_description: 'Twitch gaf geen toegang.' }, 502);
+}
+
+// Hoe staat een kanaal er op Twitch voor: titel, categorie, labels voor gevoelige inhoud en de titels van de laatste
+// uitzendingen (nieuwste eerst). De Live-check kijkt daarnaar voor je live gaat. Alleen openbare gegevens; er wordt niets opgeslagen.
+async function twitchKanaal(url, env, doFetch) {
+  const login = String(url.searchParams.get('login') || '').trim().toLowerCase().replace(/^[@#]/, '');
+  if (!/^[a-z0-9_]{3,25}$/.test(login)) return fout('invalid_request', 'login (Twitch-kanaalnaam) klopt niet.');
+  if (!env.TWITCH_CLIENT_ID || !env.TWITCH_CLIENT_SECRET) return json({ error: 'niet_ingesteld', error_description: 'Twitch is nog niet ingesteld op de Kliplab-server.' }, 503);
+  let token = await twitchAppToken(env, doFetch);
+  const haal = async (pad) => {
+    for (let poging = 0; ; poging++) {
+      const r = await doFetch('https://api.twitch.tv/helix/' + pad, { headers: { 'Client-Id': env.TWITCH_CLIENT_ID, Authorization: `Bearer ${token}` } });
+      if (r.status === 401 && poging === 0) {                // token verlopen: een keer een nieuwe halen
+        token = await twitchAppToken(env, doFetch, true);
+        if (token) continue;
+      }
+      const j = await r.json().catch(() => ({}));
+      return { ok: r.ok, status: r.status, data: Array.isArray(j.data) ? j.data : [] };
+    }
+  };
+  const mis = (status) => json({ error: 'twitch_fout', error_description: `Twitch gaf code ${status}.` }, 502);
+  if (!token) return json({ error: 'twitch_fout', error_description: 'Twitch gaf geen toegang (controleer TWITCH_CLIENT_ID en TWITCH_CLIENT_SECRET).' }, 502);
+  const u = await haal('users?login=' + encodeURIComponent(login));
+  if (!u.ok) return mis(u.status);
+  if (!u.data.length) return json({ gevonden: false });
+  const id = encodeURIComponent(String(u.data[0].id));
+  const [k, v] = await Promise.all([haal('channels?broadcaster_id=' + id), haal('videos?type=archive&first=5&user_id=' + id)]);
+  if (!k.ok || !k.data.length) return mis(k.status);
+  const c = k.data[0];
+  return json({
+    gevonden: true, titel: String(c.title || ''), game: String(c.game_name || ''),
+    labels: (Array.isArray(c.content_classification_labels) ? c.content_classification_labels : []).map((l) => String(l && l.id ? l.id : l)),
+    vorige: v.data.map((x) => String(x.title || '')),        // geen opgeslagen uitzendingen: leeg
+  });
 }
 
 async function proxyForm(doFetch, target, fields) {

@@ -25,7 +25,7 @@ try {
 } catch { }
 
 # ---------- paden ----------
-$KliplabVersie = '1.35.2'
+$KliplabVersie = '1.38.0'
 $app     = $PSScriptRoot                                           # programmabestanden
 . (Join-Path $app 'onderdelen.ps1')                                # standaardmappen, ffmpeg en Python zoeken
 . (Join-Path $app 'kliplab-namen.ps1')                             # alles heet Kliplab (clips, gegevens, taak)
@@ -45,6 +45,8 @@ function Standaard-Instellingen {
         Kanaal     = ''
         Omschrijving = ''
         Hashtags   = ''
+        Doelgroep  = ''           # voor wie de clips zijn (maak-staand.ps1 geeft dit mee aan de AI)
+        Zoekwoorden = ''          # woorden waarop die kijkers zoeken, met komma's
         Watermerk  = $true
         OpnameMap  = $m.OpnameMap
         DataMap    = $m.DataMap
@@ -57,6 +59,7 @@ function Standaard-Instellingen {
         # Viraal (maak-staand.ps1 en de Clip-poster lezen deze ook)
         SterkeStart = $true
         Hooktekst  = $true
+        ChatHook   = $true        # reageer je op je Twitch-chat, dan komt dat bericht in beeld (chat.ps1); vinkje bij Viraal > Clip-recept
         Ondertitels = $true
         AutoZoom   = $true        # op het hoogtepunt even inzoomen op het spelbeeld
         HookSoort  = 'wissel'     # soort hooktekst: wissel (om en om, om te leren wat werkt) of vraag/schok/uitspraak/herkenning
@@ -68,6 +71,7 @@ function Standaard-Instellingen {
         MinScore   = 30
         LangsteClip = 60          # de langste staande clip (35, 45 of 60 s); korter als het moment niet meer nodig heeft
         OndertitelModel = ''
+        ClaudeModel = ''          # ander model voor je Claude-sleutel (alleen met de hand in instellingen.json); leeg = het gewone model
         OpnieuwGevraagd = ''      # versie waarbij al gevraagd is of de wachtrij opnieuw gemaakt mag worden
         NamenOmgezet = $false     # oude clipnamen "Replay ..." zijn omgezet naar "Kliplab ..." (kliplab-namen.ps1)
         Animaties  = $true        # beweging in het venster (kaarten die oplichten, hover); uit bij Instellingen > Deze pc
@@ -82,7 +86,10 @@ function Geleerd-Tekst {
     try { $p = Join-Path $cfgMap 'geleerd.json'; if (Test-Path -LiteralPath $p) { $g = Get-Content -LiteralPath $p -Raw -Encoding UTF8 | ConvertFrom-Json } } catch { }
     if (-not $g -or -not $g.hooksoort) { return 'Kliplab leert van je views op Instagram en YouTube welke soort hooktekst en zoom kijkers het best vasthouden. Dat begint zodra er cijfers zijn (een keer per week).' }
     $t = 'Geleerd uit ' + [int]$g.clips + ' clips (' + [string]$g.datum + '): '
-    if ([string]$g.hooksoort.beste) { $t += 'hooktekst "' + [string]$g.hooksoort.beste + '" werkt het best' } else { $t += 'nog te weinig clips per soort hooktekst (' + [int]$g.hooksoort.nodig + ' nodig)' }
+    # Met cijfers over de eerste 3 seconden kiest Kliplab daarop (leren.ps1); dat staat er dan los bij.
+    $slim = $g.PSObject.Properties['slim'] -and $g.slim -and [int]$g.slim.hook.metingen -gt 0
+    if ($slim) { $t += $(if ([string]$g.slim.hook.beste) { 'hooktekst "' + [string]$g.slim.hook.beste + '" houdt in de eerste seconden de meeste mensen vast' } else { 'nog geen soort hooktekst die duidelijk beter werkt' }) }
+    elseif ([string]$g.hooksoort.beste) { $t += 'hooktekst "' + [string]$g.hooksoort.beste + '" werkt het best' } else { $t += 'nog te weinig clips per soort hooktekst (' + [int]$g.hooksoort.nodig + ' nodig)' }
     if ([string]$g.zoom.beste) { $t += ', ' + [string]$g.zoom.beste + ' werkt beter' }
     if ($g.stijl -and [string]$g.stijl.beste) { $t += ', clipstijl "' + [string]$g.stijl.beste + '" werkt het best' }
     if ($g.opmaak -and [string]$g.opmaak.beste) { $t += ', opmaak "' + @{ gesplitst = 'webcam boven, spel onder'; heel = 'heel streambeeld'; webcam = 'webcam groot' }[[string]$g.opmaak.beste] + '" werkt het best' }
@@ -1757,7 +1764,7 @@ $script:lTtKop = Regel $ttLinks (Label-Maak 'Beste clip voor TikTok' $fBasis $cZ
 $script:lTtTitel = Regel $ttLinks (Label-Maak '' $fKop $cTekst)
 $script:lTtInfo = Regel $ttLinks (Label-Maak '' $fKlein $cZacht)
 $script:knopTt = Knop 'Naar TikTok' 'hoofd' { Doe-TikTok }
-$script:knopTtKijk = Knop 'Afspelen' 'gewoon' { if ($script:TtClip) { [void](Speel-Clip ([string]$script:TtClip.Mp4)) } }
+$script:knopTtKijk = Knop 'Afspelen' 'gewoon' { if ($script:TtClip) { [void](Speel-Clip ([string](Use-TikTokVersie $script:TtClip).Mp4)) } }
 $script:knopTtNee = Knop 'Overslaan' 'gewoon' { if ($script:TtClip) { Set-TikTokNee $script:TtClip; $script:TtMelding = ''; Ververs-Wachtrij -Nu } }
 $ttKnoppen = New-Object System.Windows.Forms.FlowLayoutPanel
 $ttKnoppen.FlowDirection = 'LeftToRight'; $ttKnoppen.WrapContents = $false; $ttKnoppen.AutoSize = $true; $ttKnoppen.AutoSizeMode = 'GrowAndShrink'
@@ -1774,7 +1781,7 @@ function Toon-TikTok($beste) {
     $knopTt.Text = $(if ($klaar) { 'Naar TikTok' } else { 'TikTok koppelen' })
     foreach ($k in @($knopTt, $knopTtKijk, $knopTtNee)) { $k.Visible = [bool]$b; $k.Enabled = $true }
     if ($b) {
-        $lTtTitel.Text = [string]$b.Clip.Title
+        $lTtTitel.Text = [string](Use-TikTokVersie $b.Clip).Title
         $lTtInfo.Text = $(if ($script:TtMelding) { $script:TtMelding } elseif ($klaar) { Get-TikTokBesteTekst $b } else { (Get-TikTokBesteTekst $b) + ' Eerst een keer koppelen, daarna is het een klik per clip.' })
     } else { $lTtTitel.Text = 'Alles staat op TikTok of in je TikTok-inbox.'; $lTtInfo.Text = $script:TtMelding }
     $kTikTok.Visible = [bool]($b -or $script:TtMelding)
@@ -2651,6 +2658,7 @@ function Invoke-Keuren([string]$keuze) {
         terug = 'Deze clip staat weer bij Te keuren.'
     }[$keuze]
     if ($uitleg) { $tekst += "`r`n" + $uitleg }
+    if ($keuze -eq 'opnieuw' -and $st -ne 'bezig') { $tekst = $uitleg }   # je lijkt tevreden: er komt geen nieuwe versie
     Refresh-List
     Set-Status $tekst
     $script:Wacht.Laatst = [datetime]::MinValue   # Overzicht: de tegels bij de volgende keer opnieuw lezen
@@ -2906,7 +2914,7 @@ foreach ($mi in @($miHook, $miRustig, $miTerug)) { $mi.Available = $false }
 $rijClip = Knoppenrij @($knopGoed, $knopAf, $knopAanpassen, $knopAlleen)
 # Wat kan er beter? Gaat mee met de knop die je daarna kiest (Goedkeuren, Afkeuren of iets bij Aanpassen).
 $script:OpmVan = ''
-$script:lOpm = Regel $kClip (Label-Maak 'Wat kan beter? Bijv. korter, ondertitels groter' $fKlein $cZacht)
+$script:lOpm = Regel $kClip (Label-Maak 'Wat kan beter? Bijv. stopt te vroeg, ondertitels groter' $fKlein $cZacht)
 $lOpm.Margin = '0,4,0,0'; $lOpm.Visible = $false
 $script:tbOpm = New-Object System.Windows.Forms.TextBox
 $tbOpm.ForeColor = $cTekst; $tbOpm.Font = $fBasis; Mooi-Invoer $tbOpm
@@ -3148,7 +3156,7 @@ function Post-Rest($c) {
         Reload-State; $st = Get-State $c.Key
         if (-not $st.tiktok) {
             if (Test-TikTokGekoppeld) { if (Show-TikTokPost $c) { $msg += $(if ($c.TikTok) { 'Ook op TikTok gezet.' } else { 'Staat in je TikTok-inbox: maak hem af in de TikTok-app.' }) } }
-            else { Prepare-TikTok $c; $msg += 'TikTok staat klaar: sleep de video naar de uploadpagina en plak de tekst (Ctrl+V). Daarna: Clips > Posten > Staat al op TikTok.' }
+            else { $waar = Prepare-TikTok $c; $msg += 'TikTok staat klaar: sleep de video naar de uploadpagina. ' + $waar + ' Daarna: Clips > Posten > Staat al op TikTok.' }
         }
         Reload-State; $st = Get-State $c.Key
         $c.Gepost = [bool]([string]$st.youtube); $c.TikTok = [bool]$st.tiktok
@@ -3417,6 +3425,8 @@ Veld $kInstKanaal 'OndertitelNamen' 'Namen in ondertitels' 'Medespelers, kijkers
 Veld $kInstKanaal 'Kanaal' 'Kanaalnaam' 'Je Twitch-naam, zonder @. Komt als @naam en #naam bij je clips.' $false
 Veld $kInstKanaal 'Omschrijving' 'Over jullie stream' 'Een zin voor de AI die de teksten schrijft, bijvoorbeeld "een gezellige gamestream met vrienden".' $false
 Veld $kInstKanaal 'Hashtags' 'Vaste hashtags' 'Komen onder elke clip als de AI geen tekst maakt, bijvoorbeeld #gaming #twitch.' $false
+Veld $kInstKanaal 'Doelgroep' 'Voor wie zijn je clips?' 'Wie moet stoppen met scrollen? Bijvoorbeeld "Nederlandse gamers die Arma Reforger spelen". De AI schrijft de tekst dan zo dat die kijker ziet dat de clip voor hem is.' $false
+Veld $kInstKanaal 'Zoekwoorden' 'Woorden waarop je kijkers zoeken' 'Met een komma ertussen, bijvoorbeeld "arma reforger nederlands, grappige game momenten". De AI gebruikt ze alleen als ze bij de clip passen.' $false
 Veld $kInstKanaal 'Games' 'Games die je speelt' 'Gescheiden door komma. Hiermee sorteer je clips per game.' $false
 $script:chkWatermerk = Nieuw-Vinkje 'Kanaalnaam in beeld zetten (@kanaal onderin elke staande clip)' $cTekst
 [void](Regel $kInstKanaal $chkWatermerk)
@@ -3453,6 +3463,8 @@ $cmbLengte.Font = $fBasis; $cmbLengte.Width = 640; $cmbLengte.Margin = '0,0,0,8'
 function Gekozen-Lengte { if ($cmbLengte.SelectedIndex -ge 0) { return [int](@($LengteKeuzes.Keys)[$cmbLengte.SelectedIndex]) } else { return 60 } }
 $script:chkHook = Nieuw-Vinkje 'Hooktekst groot in beeld in de eerste 3 seconden (met een Claude-sleutel bedacht door Claude, anders de titel)' $cTekst
 [void](Regel $kInstViraal $chkHook)
+$script:chkChat = Nieuw-Vinkje 'Chatbericht in beeld: reageer je op je Twitch-chat, dan staat dat bericht met de naam van de kijker in de clip (Kliplab leest de chat mee als je live bent)' $cTekst
+[void](Regel $kInstViraal $chkChat)
 $script:chkOnder = Nieuw-Vinkje 'Ondertitels in beeld, woord voor woord (op deze pc, eenmalig ongeveer 3 GB download)' $cTekst
 [void](Regel $kInstViraal $chkOnder)
 $script:chkZoom = Nieuw-Vinkje 'Auto-zoom: op het hoogtepunt zoomt het spelbeeld even in (1 van de 5 clips zonder, om te vergelijken)' $cTekst
@@ -3582,7 +3594,7 @@ $kOpslaan = Knop 'Opslaan' 'hoofd' {
     $n.Watermerk = [bool]$chkWatermerk.Checked
     $n.SterkeStart = [bool]$chkSterk.Checked; $n.Hooktekst = [bool]$chkHook.Checked; $n.Ondertitels = [bool]$chkOnder.Checked; $n.AutoZoom = [bool]$chkZoom.Checked
     $n.ClipStijl = $(if ($cmbStijl.SelectedIndex -ge 0) { @($StijlKeuzes.Keys)[$cmbStijl.SelectedIndex] } else { 'automatisch' })
-    $n.StiltesKnippen = [bool]$chkStiltes.Checked
+    $n.StiltesKnippen = [bool]$chkStiltes.Checked; $n.ChatHook = [bool]$chkChat.Checked
     $n.LangsteClip = Gekozen-Lengte
     $n.ProBewerking = [bool]$chkPro.Checked
     $ms = 0
@@ -3590,7 +3602,7 @@ $kOpslaan = Knop 'Opslaan' 'hoofd' {
     $n.MinScore = $ms
     # Instellingen die niet op deze pagina staan, blijven zoals ze waren.
     # (Ook NamenOmgezet, Venster en UpdateOvergeslagen: die gingen voor 1.18.0 bij elke keer Opslaan verloren.)
-    foreach ($k in 'OndertitelModel', 'OpnieuwGevraagd', 'ObsGekoppeld', 'HookSoort', 'Opmaak', 'BeeldKijken', 'Animaties', 'NamenOmgezet', 'Venster', 'UpdateOvergeslagen', 'VanzelfBijwerken') { $n[$k] = $Inst[$k] }
+    foreach ($k in 'OndertitelModel', 'ClaudeModel', 'OpnieuwGevraagd', 'ObsGekoppeld', 'HookSoort', 'Opmaak', 'BeeldKijken', 'Animaties', 'NamenOmgezet', 'Venster', 'UpdateOvergeslagen', 'VanzelfBijwerken') { $n[$k] = $Inst[$k] }
     foreach ($k in 'OpnameMap', 'DataMap', 'AiMap', 'F9Map', 'SocialsMap') {
         if (-not $n[$k]) { Meld ('Vul een map in bij ' + $k + '.'); return }
         if ($n[$k] -match '[*?"<>|]') { Meld ('Deze map kan niet: ' + $n[$k]); return }
@@ -3616,7 +3628,7 @@ function Vul-Velden {
     $cmbStijl.SelectedIndex = $si
     $li = [array]::IndexOf(@($LengteKeuzes.Keys), [string]$Inst.LangsteClip); if ($li -lt 0) { $li = $LengteKeuzes.Count - 1 }
     $cmbLengte.SelectedIndex = $li
-    $chkStiltes.Checked = [bool]$Inst.StiltesKnippen
+    $chkStiltes.Checked = [bool]$Inst.StiltesKnippen; $chkChat.Checked = [bool]$Inst.ChatHook
     $chkPro.Checked = [bool]$Inst.ProBewerking
     # Wijkt een van de andere mappen af van de standaard, laat ze dan meteen zien.
     $std = Standaard-Instellingen
@@ -3660,7 +3672,7 @@ $pViraal = Nieuwe-Pagina 'Viraal'
 $script:viraalRol = Scroll-Vlak $pViraal 1
 $viraalRol.Padding = '0,0,8,16'
 # 1. Clip-recept: de kaart met de viraal-instellingen (gemaakt bij Instellingen hierboven) staat hier.
-$script:ViraalVinkjes = @($chkSterk, $chkHook, $chkOnder, $chkZoom, $chkStiltes, $chkPro)
+$script:ViraalVinkjes = @($chkSterk, $chkHook, $chkChat, $chkOnder, $chkZoom, $chkStiltes, $chkPro)
 function Ververs-Recept {
     $aan = @($ViraalVinkjes | Where-Object { $_.Checked }).Count
     $si = [Math]::Max(0, $cmbStijl.SelectedIndex)
@@ -3684,7 +3696,7 @@ $cmbLengte.Add_SelectedIndexChanged({ Recept-Gewijzigd })
 $velden['MinScore'].Add_TextChanged({ Recept-Gewijzigd })
 # Alleen het recept bewaren (de rest van Instellingen blijft zoals hij in het bestand staat). Kliplab hoeft
 # niet opnieuw te starten: de clip-hulp leest de instellingen bij elke nieuwe clip, de wachtrij via Zet-MinScore.
-$script:ReceptSleutels = @('SterkeStart', 'Hooktekst', 'Ondertitels', 'AutoZoom', 'ClipStijl', 'StiltesKnippen', 'ProBewerking', 'MinScore', 'LangsteClip')
+$script:ReceptSleutels = @('SterkeStart', 'Hooktekst', 'ChatHook', 'Ondertitels', 'AutoZoom', 'ClipStijl', 'StiltesKnippen', 'ProBewerking', 'MinScore', 'LangsteClip')
 function Bewaar-Recept([switch]$Stil) {
     $ms = 0
     if (-not [int]::TryParse(([string]$velden['MinScore'].Text).Trim(), [ref]$ms) -or $ms -lt 0 -or $ms -gt 100) {
@@ -3694,7 +3706,7 @@ function Bewaar-Recept([switch]$Stil) {
     $n = Lees-Instellingen
     $n.SterkeStart = [bool]$chkSterk.Checked; $n.Hooktekst = [bool]$chkHook.Checked; $n.Ondertitels = [bool]$chkOnder.Checked; $n.AutoZoom = [bool]$chkZoom.Checked
     $n.ClipStijl = $(if ($cmbStijl.SelectedIndex -ge 0) { @($StijlKeuzes.Keys)[$cmbStijl.SelectedIndex] } else { 'automatisch' })
-    $n.StiltesKnippen = [bool]$chkStiltes.Checked; $n.ProBewerking = [bool]$chkPro.Checked; $n.MinScore = $ms; $n.LangsteClip = Gekozen-Lengte
+    $n.StiltesKnippen = [bool]$chkStiltes.Checked; $n.ChatHook = [bool]$chkChat.Checked; $n.ProBewerking = [bool]$chkPro.Checked; $n.MinScore = $ms; $n.LangsteClip = Gekozen-Lengte
     try { Bewaar-Instellingen $n } catch { Meld ('Opslaan lukte niet: ' + $_.Exception.Message); return $false }
     foreach ($k in $ReceptSleutels) { $Inst[$k] = $n[$k] }
     Zet-MinScore $ms
@@ -3724,6 +3736,20 @@ function Ververs-Viraal {
     # Haalt de nieuwe bewerking (1.22 en later) meer views dan de oude? En de conclusie over Instagram.
     if ($script:posterGeladen) { try { $gi = Lees-GeleerdBestand; if ($gi -and $gi.bewerking) { $lt = 'Oude tegen nieuwe bewerking (' + [string]$gi.bewerking.datum + '): ' + (@($gi.bewerking.conclusie) -join ' ') + "`r`n`r`n" + $lt } } catch { } }
     if ($script:posterGeladen) { try { $gi = Lees-GeleerdBestand; if ($gi -and $gi.instagram) { $lt = 'Instagram (' + [string]$gi.instagram.datum + '): ' + (@($gi.instagram.conclusie) -join ' ') + "`r`n`r`n" + $lt } } catch { } }
+    # Hoe lang kijken ze, waar gaat het mis, wie kijkt er en welke opening werkt (leren.ps1).
+    if ($script:posterGeladen) {
+        try {
+            $gi = Lees-GeleerdBestand; $deel = @()
+            if ($gi -and $gi.kijkgedrag -and @($gi.kijkgedrag.regels).Count) {
+                $deel += 'Hoe lang kijken ze? ' + (@($gi.kijkgedrag.regels) -join ' ')
+                $lc = @(@($gi.kijkgedrag.clips) | Where-Object { $_ } | Select-Object -First 4 | ForEach-Object { '- ' + [string]$_.titel + ' (' + [string]$_.platform + '): ' + [string]$_.tekst })
+                if ($lc.Count) { $deel += 'Je laatste clips:' + "`r`n" + ($lc -join "`r`n") }
+            }
+            if ($gi -and $gi.publiek -and @($gi.publiek.regels).Count) { $deel += 'Wie kijkt er? ' + (@($gi.publiek.regels) -join ' ') }
+            if ($gi -and $gi.slim) { $deel += (@(Leer-Tekst $gi.slim) -join "`r`n") }
+            if ($deel.Count) { $lt = ($deel -join "`r`n`r`n") + "`r`n`r`n" + $lt }
+        } catch { }
+    }
     # Wat je bij het keuren typte (telefoon-geleerd.json).
     if ($script:posterGeladen) { try { $wr = Wens-Regel (Get-Content -LiteralPath (Join-Path $script:TelefoonMap 'telefoon-geleerd.json') -Raw -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json); if ($wr) { $lt += "`r`n`r`n" + $wr } } catch { } }
     $lViraalLeer.Text = $lt

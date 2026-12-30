@@ -234,6 +234,13 @@ class Zoeker(unittest.TestCase):
         g = [{"start": 5.0, "duur": 20.0, "moment_begin": 15.0, "moment_eind": 20.0},
              {"start": 40.0, "duur": 20.0, "moment_begin": 50.0, "moment_eind": 55.0},
              {"start": 300.0, "duur": 25.0, "moment_begin": 310.0, "moment_eind": 320.0}]
+        # Voorkeur uit de cijfers: meer van wat werkt, maar elke soort blijft meedoen. Zonder voorkeur verandert er niets.
+        q = {"lachen of gillen": 3, "dood met reactie": 3, "praten met anderen": 2, "druk gesprek met elkaar": 2}
+        self.assertEqual(z.met_voorkeur(q, list(q), z.lees_voorkeur("")), (q, list(q)))
+        self.assertEqual(z.lees_voorkeur("lachen of gillen=1.40,onzin,praten met anderen=x"), {"lachen of gillen": 1.4})
+        nq, nv = z.met_voorkeur(q, list(q), z.lees_voorkeur("lachen of gillen=1.40,praten met anderen=0.70"))
+        self.assertEqual((nq["lachen of gillen"], nq["praten met anderen"], nq["dood met reactie"]), (4, 1, 3))
+        self.assertEqual((nv[0], nv[-1]), ("lachen of gillen", "praten met anderen"))
         z.verruim(g, 12, 12, 330)
         self.assertEqual([(x["start"], x["duur"]) for x in g], [(0.0, 37.0), (28.0, 44.0), (288.0, 42.0)])
         h = [{"start": 5.0, "duur": 20.0, "moment_begin": 15.0, "moment_eind": 20.0},
@@ -653,6 +660,160 @@ class LevendigeStukken(unittest.TestCase):
             rij[i] = 0.6
         self.assertEqual(viraal.levendige_stukken(rij), [(10, 19), (45, 46)])
         self.assertEqual(viraal.levendige_stukken([0.1] * 50), [])
+
+
+class StukAanpassen(unittest.TestCase):
+    """Opnieuw maken met een opmerking: het stuk van de vorige versie langer, korter of verschoven (pas_aan)."""
+    def setUp(self):
+        # 100 s: praten van 10 tot 90 s met pauzes, het hoogtepunt op 40 s, na 60 s wordt er nog gelachen.
+        self.sp = [100 <= i < 900 and i % 40 < 34 for i in range(1000)]
+        self.interesse = [1.0 if 390 <= i < 410 or 620 <= i < 640 else (0.1 if s else 0.0) for i, s in enumerate(self.sp)]
+
+    def pas(self, **k):
+        return viraal.pas_aan(self.interesse, self.sp, (300, 550), 400, **k)
+
+    def test_niets_gevraagd_niets_veranderd(self):
+        self.assertEqual(self.pas(), (300, 550))
+
+    def test_langer_gaat_naar_waar_nog_iets_gebeurt(self):
+        s, e = self.pas(doel=370)
+        self.assertGreaterEqual(e, 640)                         # de lach op 62 s zit erin
+        self.assertGreaterEqual(e - s, 355)
+
+    def test_na_en_voor(self):
+        s, e = self.pas(doel=350, kant="na")
+        self.assertEqual(s, 300)
+        self.assertGreaterEqual(e, 640)
+        s, e = self.pas(doel=350, kant="voor")
+        self.assertEqual(e, 550)
+        self.assertLessEqual(s, 215)
+
+    def test_doorlopen_tot_het_gesprek_stopt(self):
+        self.assertGreater(self.pas(doel=350, kant="na", door=80)[1], self.pas(doel=350, kant="na")[1])
+
+    def test_seconden_eraf(self):
+        s, e = self.pas(voor=-40)
+        self.assertTrue(330 <= s <= 350 and e == 550, (s, e))
+        s, e = self.pas(na=-50)
+        self.assertTrue(s == 300 and 490 <= e <= 512, (s, e))
+
+    def test_korter_houdt_het_hoogtepunt(self):
+        s, e = self.pas(doel=150)
+        self.assertTrue(s <= 400 < e and 130 <= e - s <= 160, (s, e))
+
+    def test_niet_buiten_de_opname_en_niet_te_lang(self):
+        s, e = self.pas(doel=950, maxf=580)
+        self.assertLessEqual(e - s, 580)
+        self.assertTrue(0 <= s <= 400 < e <= 1000)
+        s, e = viraal.pas_aan(self.interesse, self.sp, (900, 1000), None, doel=300, kant="na")
+        self.assertTrue(e == 1000 and s <= 705, (s, e))         # erna is er niets meer: dan ervoor
+
+
+@unittest.skipUnless(HEEFT_NUMPY, "numpy ontbreekt")
+class OnderwerpInDeClip(unittest.TestCase):
+    """Langer en nieuwe clips volgen het onderwerp van het gesprek; bij "saai filmpje" denkt Kliplab zelf na."""
+    REGELS = ["Pak je wapen, de vijand komt eraan.", "Mijn munitie is op.", "Schiet dan met het andere wapen.",
+              "De kerstboom is omgevallen.", "Wie heeft de kerstboom omgegooid?", "De kat zat bovenin de boom.",
+              "Alle ballen van de kerstboom zijn kapot.", "Moeten we dan een nieuwe kerstboom kopen?", "Ja, een boom zonder kat.",
+              "De vijand schiet weer met granaten!", "Ren naar de helikopter!", "De soldaat heeft een zwaar wapen."]
+
+    def setUp(self):
+        self.ow, self.k = viraal.onderwerp_kennis()
+        self.assertIsNotNone(self.k)
+        self.w, self.z, t = [], [], 5.0
+        for i, r in enumerate(self.REGELS):
+            t += 1.5 if i in (3, 9) else 0.5
+            a = t
+            for x in r.split():
+                self.w.append({"w": x, "s": round(t, 2), "e": round(t + 0.35, 2), "p": 0.9})
+                t += 0.4
+            self.z.append((int(a * 10), int(t * 10)))
+        self.n = int(t * 10) + 50
+
+    def an(self, *lach):
+        it = [0.0] * self.n
+        for a, b in lach:
+            it[a:b] = [0.8] * (b - a)
+        sp = gepraat(self.n, *self.z)
+        return {"interesse": it, "sp": sp, "laag": [0.0] * self.n, "hoog": [0.0] * self.n}
+
+    def test_heel_onderwerp(self):
+        kern = (self.z[5][0], self.z[6][1])
+        r = viraal.heel_onderwerp(self.ow, self.k, self.w, kern, "vrij", 600, self.n)
+        self.assertIn(r["start"], (self.z[3][0] - 2, self.z[3][0], self.z[4][0] - 2))      # hoogstens een zin ernaast
+        self.assertAlmostEqual(r["eind"], self.z[8][1], delta=6)
+        self.assertTrue(r["af"])
+        self.assertIn("kerstboom", r["over"])
+        na = viraal.heel_onderwerp(self.ow, self.k, self.w, kern, "na", 600, self.n)
+        self.assertEqual((na["start"], na["eind"]), (kern[0], r["eind"]))
+        krap = viraal.heel_onderwerp(self.ow, self.k, self.w, kern, "vrij", kern[1] - kern[0] + 30, self.n)
+        self.assertFalse(krap["af"])
+        self.assertLessEqual(krap["eind"] - krap["start"], kern[1] - kern[0] + 30)
+
+    def test_nieuwe_clip_stopt_als_het_onderwerp_klaar_is(self):
+        an = self.an((self.z[5][0], self.z[5][0] + 10))
+        plan = {"start": self.z[4][0], "eind": self.z[7][0], "teaser": None, "piek": self.z[5][0] + 5, "keuze": "direct", "kracht": 0.8}
+        p = viraal.rond_af(self.ow, self.k, plan, self.w, an["interesse"], 600)
+        self.assertEqual(p["start"], plan["start"])                 # begint al vlak voor het hoogtepunt
+        self.assertAlmostEqual(p["eind"], self.z[8][1], delta=6)
+        self.assertEqual(viraal.rond_af(self.ow, self.k, plan, self.w, an["interesse"], 600, 0, 0)["eind"], plan["eind"])
+        self.assertLessEqual(viraal._lengte(viraal.rond_af(self.ow, self.k, plan, self.w, an["interesse"], 100)), 100)
+
+    def test_saai_begin_gaat_eraf(self):
+        an = self.an((self.z[8][0], self.z[9][0]))
+        oud = (self.z[1][0], self.z[8][1] + 4)
+        s, e, red = viraal.denk_na(an, self.w, oud, 600)
+        self.assertGreater(s, oud[0] + 15, red)
+        self.assertTrue(any(r.startswith("begin:") for r in red), red)
+
+    def test_niets_beters_dan_blijft_het_stuk(self):
+        an = self.an((self.z[3][0], self.z[8][1] + 4))
+        oud = (self.z[3][0], self.z[8][1] + 4)
+        self.assertEqual(viraal.denk_na(an, self.w, oud, 600), (oud[0], oud[1], []))
+
+    def test_sterker_stuk_vlakbij(self):
+        an = self.an((self.z[10][0], self.z[11][1]))
+        s, e, red = viraal.denk_na(an, self.w, (self.z[3][0], self.z[8][1]), 600)
+        self.assertTrue(s < self.z[11][0] and e > self.z[10][1], (s, e, red))
+        self.assertEqual(red, ["ander"])
+
+    def test_zonder_woorden(self):
+        an = self.an()
+        self.assertEqual(viraal.denk_na(an, [], (50, 200), 600)[2], [])
+        self.assertIsNone(viraal.heel_onderwerp(self.ow, self.k, [], (50, 200), "vrij", 600, self.n))
+
+
+class TestOpening(unittest.TestCase):
+    """Drie openingen (leren.ps1): eerst het hoogtepunt, of beginnen vlak voor het moment."""
+    def plan(self, a, b, **k):
+        return viraal.kies_stuk(bult(600, a, b), [0.0] * 600, **k)
+
+    def test_direct_begint_vlak_voor_het_moment(self):
+        for a, b in ((300, 330), (40, 70)):
+            p = self.plan(a, b, opening="direct")
+            self.assertIsNone(p["teaser"])
+            self.assertLessEqual(p["begin_moment"] - p["start"], 20)
+            self.assertGreaterEqual(p["eind"] - p["start"], 100)
+            self.assertEqual(viraal.welke_opening(p), "direct")
+
+    def test_hoogtepunt_ook_als_het_moment_vroeg_is(self):
+        p = self.plan(50, 80, opening="hoogtepunt")
+        self.assertIsNotNone(p["teaser"])
+        self.assertEqual(viraal.welke_opening(p), "hoogtepunt")
+        # Begint het verhaal toch al vlak voor het hoogtepunt, dan zou je hetzelfde twee keer zien.
+        q = self.plan(5, 25, opening="hoogtepunt")
+        self.assertIsNone(q["teaser"])
+        self.assertEqual(viraal.welke_opening(q), "direct")
+
+    def test_zonder_hoogtepunt_geen_opening(self):
+        p = viraal.kies_stuk([0.05] * 600, [0.0] * 600, opening="direct")
+        self.assertEqual(viraal.welke_opening(p), "")
+
+    def test_zin_schuift_het_begin_bij_direct_maar_weinig(self):
+        w = [{"w": "Dit", "s": 26.0, "e": 26.5}, {"w": "duurt", "s": 26.6, "e": 29.0}, {"w": "lang.", "s": 29.1, "e": 30.0}]
+        plan = {"start": 288, "eind": 400, "teaser": None, "piek": 310, "begin_moment": 300, "keuze": "direct"}
+        self.assertEqual(viraal.op_zinnen(plan, w, 580, 600, 15)["start"], 288)
+        self.assertLess(viraal.op_zinnen(plan, w, 580, 600)["start"], 288)
 
 
 if __name__ == "__main__":
