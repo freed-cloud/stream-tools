@@ -2712,6 +2712,69 @@ Check $geweigerd 'andere sleutel (andere pc of account): geweigerd'
 Remove-Item -Recurse -Force $kd -ErrorAction SilentlyContinue
 Remove-Item Env:CLIPPOSTER_TESTROOT
 
+"== Chat-hook (het chatbericht waar je op reageert in beeld)"
+foreach ($cb in 'chat.ps1', 'chat-luisteraar.ps1') {
+    $cbPad = Join-Path (Join-Path (Join-Path $repo 'Kliplab') 'app') $cb
+    $t=$null;$e=$null; [void][System.Management.Automation.Language.Parser]::ParseFile($cbPad,[ref]$t,[ref]$e)
+    Check ($e.Count -eq 0) "$cb syntax ($($e.Count) fouten)"
+}
+& {
+    . (Join-Path $repo 'Kliplab/app/maak-staand.ps1') -AlleenFuncties -Ffmpeg 'ffmpeg' -Ffprobe 'ffprobe'
+    $cr = Chat-Regel '@badge-info=;color=#1E90FF;display-name=Piet_Jan;emotes=;tmi-sent-ts=1798620000000;user-id=1 :piet_jan!piet_jan@piet_jan.tmi.twitch.tv PRIVMSG #testkanaal :hoe word ik net zo goed als jij?'
+    Check ($cr -and $cr.Naam -eq 'Piet_Jan' -and $cr.Kleur -eq '1E90FF' -and $cr.Tekst -eq 'hoe word ik net zo goed als jij?' -and $cr.Tijd.Kind -eq 'Utc' -and $cr.Tijd.Year -eq 2026) 'chatregel van Twitch gelezen (naam, kleur, tekst, tijd)'
+    Check ($null -eq (Chat-Regel ':tmi.twitch.tv 001 justinfan123 :Welcome, GLHF!') -and $null -eq (Chat-Regel 'PING :tmi.twitch.tv') -and $null -eq (Chat-Regel '')) 'andere regels van de server zijn geen chatbericht'
+    $cz = Chat-Regel ':kijker!kijker@kijker.tmi.twitch.tv PRIVMSG #testkanaal :zonder tags' ([datetime]'2026-12-30T10:00:00Z').ToUniversalTime()
+    Check ($cz -and $cz.Naam -eq 'kijker' -and $cz.Kleur -eq '' -and $cz.Tijd.Hour -eq 10) 'chatregel zonder tags: naam uit de regel, tijd van nu'
+    Check ((Chat-Kanaal '@PlayingParentsNL') -eq 'playingparentsnl' -and (Chat-Kanaal 'a b" -x') -eq '' -and (Chat-Kanaal '') -eq '') 'kanaalnaam: alleen letters, cijfers en _'
+    $cMap = Join-Path ([IO.Path]::GetTempPath()) ('kliplab-chat-' + [guid]::NewGuid().ToString('N'))
+    $t0 = ([datetime]'2026-12-29T23:59:50Z').ToUniversalTime()
+    $cb = @(
+        [pscustomobject]@{ Tijd = $t0.AddSeconds(-60); Naam = 'TeVroeg'; Kleur = ''; Tekst = 'waarom rijdt die vrachtwagen zo hard?' }
+        [pscustomobject]@{ Tijd = $t0.AddSeconds(-20); Naam = 'Nightbot'; Kleur = ''; Tekst = 'Volg het kanaal voor meer vrachtwagen clips' }
+        [pscustomobject]@{ Tijd = $t0.AddSeconds(-12); Naam = 'Sanne'; Kleur = 'FF0000'; Tekst = 'hallo allemaal' }
+        [pscustomobject]@{ Tijd = $t0.AddSeconds(-8); Naam = 'Piet_Jan'; Kleur = '0000FF'; Tekst = 'rij die vrachtwagen eens van de brug af' }
+        [pscustomobject]@{ Tijd = $t0.AddSeconds(15); Naam = 'Laat'; Kleur = ''; Tekst = 'haha die vrachtwagen ligt in het water' }
+        [pscustomobject]@{ Tijd = $t0.AddSeconds(40); Naam = 'TeLaat'; Kleur = ''; Tekst = 'vrachtwagen brug water vrachtwagen' }
+    )
+    foreach ($b in $cb) { Chat-Schrijf $cMap $b }
+    Check (@(Get-ChildItem -LiteralPath $cMap -File).Count -eq 2) 'berichten bewaard per dag (UTC)'
+    $terug = Chat-Lees $cMap $t0.AddSeconds(-45) $t0.AddSeconds(30)
+    Check ($terug.Count -eq 4 -and $terug[0].Naam -eq 'Nightbot' -and $terug[3].Naam -eq 'Laat' -and $terug[2].Tekst -eq 'rij die vrachtwagen eens van de brug af') 'berichten teruglezen tussen twee tijden, ook over middernacht'
+    $gz = 'Oke Piet Jan wil dat ik die vrachtwagen van de brug af rij. Daar gaan we dan. Nee nee nee!'
+    $k1 = Chat-Kies (Chat-Lees $cMap $t0.AddSeconds(-90) $t0.AddSeconds(60)) $gz $t0 $t0.AddSeconds(30) 'testkanaal'
+    Check ($k1 -and $k1.Naam -eq 'Piet_Jan' -and $k1.Raak -ge 2) 'het bericht waar je op reageert gekozen (niet de bot, niet te vroeg, niet te laat)'
+    Check ($null -eq (Chat-Kies $cb 'We gaan even tanken en dan door naar de stad.' $t0 $t0.AddSeconds(30) 'testkanaal')) 'gaat de clip nergens over uit de chat: geen chatbericht'
+    Check ($null -eq (Chat-Kies $cb $gz $t0 $t0.AddSeconds(30) 'piet_jan')) 'een bericht van de streamer zelf telt niet'
+    $vraag = @([pscustomobject]@{ Tijd = $t0.AddSeconds(-5); Naam = 'Kim'; Kleur = ''; Tekst = 'welke auto is dat?' })
+    Check ((Chat-Kies $vraag 'Dit is de nieuwe auto die ik gekocht heb.' $t0 $t0.AddSeconds(20)).Naam -eq 'Kim' -and $null -eq (Chat-Kies @([pscustomobject]@{ Tijd = $t0.AddSeconds(-5); Naam = 'Kim'; Kleur = ''; Tekst = 'mooie auto zeg' }) 'Dit is de nieuwe auto die ik gekocht heb.' $t0 $t0.AddSeconds(20))) 'een vraag telt al bij 1 hetzelfde woord, een losse opmerking pas bij 2'
+    $nee = { param($t, $n = 'Kim') -not (Chat-Geschikt ([pscustomobject]@{ Naam = $n; Tekst = $t })) }
+    Check ((& $nee '!discord') -and (& $nee 'kijk op www.voorbeeld.nl voor gratis skins') -and (& $nee 'ok') -and (& $nee ('lang ' * 40)) -and (& $nee 'wat een kanker spel is dit') -and (& $nee 'leuke stream vandaag' 'StreamElements') -and (Chat-Geschikt ([pscustomobject]@{ Naam = 'Kim'; Tekst = 'leuke stream vandaag' }))) 'opdrachten, links, bots, grove en te korte of te lange berichten komen niet in beeld'
+    Check ((Chat-AssKleur 'FFAA00' 'x') -eq '00AAFF' -and (Chat-AssKleur '' 'Kim') -eq (Chat-AssKleur '' 'kim') -and (Chat-AssKleur '' 'Kim') -match '^[0-9A-F]{6}$') 'kleur van de naam voor ASS (BBGGRR), zonder eigen kleur een vaste kleur per naam'
+    $donker = Chat-AssKleur '000080' 'x'
+    $lum = 0.299 * [Convert]::ToInt32($donker.Substring(4, 2), 16) + 0.587 * [Convert]::ToInt32($donker.Substring(2, 2), 16) + 0.114 * [Convert]::ToInt32($donker.Substring(0, 2), 16)
+    Check ($lum -ge 140) "donkere naamkleur lichter gemaakt (helderheid $([Math]::Round($lum)))"
+    $rg = @(Chat-Regels 'Piet_Jan' 'rij die vrachtwagen eens van de brug af en kijk wat er gebeurt')
+    Check ($rg.Count -ge 2 -and $rg[0].StartsWith('Piet_Jan: ') -and -not @($rg | ? { $_.Length -gt 30 }).Count) "chatbericht in regels van hoogstens 30 tekens ($($rg -join ' | '))"
+    $rl = @(Chat-Regels 'Kim' (('woord ' * 60).Trim()))
+    Check ($rl.Count -eq 4 -and $rl[3].EndsWith('...')) 'heel lang bericht: 4 regels en dan ...'
+    $w = @([pscustomobject]@{ w = 'Oke'; s = 0.5; e = 0.8 }, [pscustomobject]@{ w = 'vrachtwagen'; s = 1.0; e = 1.6 })
+    $lay = Bepaal-Layout ([pscustomobject]@{ X = 1258; Y = 608; W = 658; H = 354 })
+    $ac = Maak-Ass $w 'Piet_Jan: rij die vrachtwagen eens van de brug af' 3.2 $lay 'Arial Black' $ClipStijlen['reactie'] $null $null $false 18.0 $k1
+    Check ($ac -match 'Style: Chat,Arial Black' -and $ac -match ('Dialogue: 1,0:00:00\.00,0:00:18\.00,Chat,.*\\pos\(540,' + $lay.HookY + '\).*\{\\1c&H[0-9A-F]{6}&\}Piet_Jan\{\\1c&HFFFFFF&\}: rij die')) 'chatbericht in beeld: naam in kleur, tekst wit, de hele clip'
+    Check ($ac -notmatch ',Hook,' -and $ac -notmatch 'HookKlein' -and ([regex]::Matches($ac, ',Onder,')).Count -eq 2) 'met een chatbericht geen gewone hooktekst erbij; ondertitels blijven'
+    $ap = Maak-Ass $w 'Piet_Jan: rij die vrachtwagen eens van de brug af' 3.2 $lay 'Arial Black' $ClipStijlen['reactie'] $null $null $true 18.0 $k1
+    Check ($ap -match ',Chat,' -and $ap -notmatch 'Dialogue: [^\r\n]*,HookKlein,' -and $ap -match ',Balk,') 'Pro met chatbericht: geen dubbele titel, wel de voortgangsbalk'
+    $az = Maak-Ass $w 'Hook' 3.2 $lay 'Arial Black' $ClipStijlen['reactie'] $null $null $false 18.0
+    Check ($az -eq (Maak-Ass $w 'Hook' 3.2 $lay 'Arial Black' $ClipStijlen['reactie'] $null $null $false 18.0 $null) -and $az -notmatch 'Chat') 'zonder chatbericht: tekst precies zoals het was'
+    $oud = Join-Path $cMap 'chat 2026-01-01.txt'; [IO.File]::WriteAllText($oud, 'x'); (Get-Item -LiteralPath $oud).LastWriteTime = (Get-Date).AddDays(-40)
+    Chat-Opruimen $cMap
+    Check (-not (Test-Path -LiteralPath $oud) -and @(Get-ChildItem -LiteralPath $cMap -File).Count -eq 2) 'chat ouder dan 30 dagen wordt weggegooid'
+    Remove-Item -LiteralPath $cMap -Recurse -Force -ErrorAction SilentlyContinue
+}
+$msChat = [IO.File]::ReadAllText((Join-Path $repo 'Kliplab/app/maak-staand.ps1')); $chChat = [IO.File]::ReadAllText((Join-Path $repo 'Kliplab/app/clip-hulp.ps1'))
+Check ($msChat -match "Uit-CfgAan 'ChatHook' \`$true" -and $msChat -match "hookSoort = 'chat'" -and $msChat -match '-not \$nieuweHook' -and $msChat -match 'chat = \$\(if \(\$chat -and \$assNaam\)') 'maak-staand: chat-hook staat aan, is uit te zetten, wijkt voor "andere hook" en staat in info.json'
+Check ($chChat -match 'function Volg-Chat' -and $chChat -match 'if \(\$g\) \{ try \{ Volg-Chat \}' -and $chChat -match 'chat-luisteraar\.ps1') 'clip-hulp: chat meelezen alleen als je live bent'
+
 "== Twitch-clips (rekenwerk: tijden, uitzending, titel)"
 $twSrc = Join-Path (Join-Path (Join-Path $repo 'Kliplab') 'app') 'twitch-clips.ps1'
 $t=$null;$e=$null; [void][System.Management.Automation.Language.Parser]::ParseFile($twSrc,[ref]$t,[ref]$e)

@@ -54,6 +54,7 @@ try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::
 . (Join-Path $PSScriptRoot 'beeld-opmaak.ps1')      # kijken wat er op de webcam gebeurt, en de opmaak kiezen
 . (Join-Path $PSScriptRoot 'opmerking.ps1')         # wat je bij het keuren typte (wensen)
 . (Join-Path $PSScriptRoot 'storingen.ps1')         # waar het op vastloopt: te zien in Kliplab en op je telefoon
+. (Join-Path $PSScriptRoot 'chat.ps1')              # het chatbericht waar je op reageert als hook in beeld
 # (KLIPLAB_TESTROOT is alleen voor testen: dan staan alle mappen daaronder.)
 if ($env:KLIPLAB_TESTROOT) {
     $v = Join-Path $env:KLIPLAB_TESTROOT 'Videos'
@@ -85,6 +86,7 @@ $claudeModel = Uit-Cfg 'ClaudeModel' 'claude-sonnet-5-5'
 # Viraal (instelbaar op de pagina Instellingen van Kliplab; standaard alles aan).
 $sterkeStart = Uit-CfgAan 'SterkeStart' $true
 $hookAan     = Uit-CfgAan 'Hooktekst' $true
+$chatHookAan = Uit-CfgAan 'ChatHook' $true               # reageer je op de chat, dan is dat bericht de hook (chat.ps1)
 $ondertitelsAan = Uit-CfgAan 'Ondertitels' $true
 $autoZoom    = Uit-CfgAan 'AutoZoom' $true
 $stiltesKnippen = Uit-CfgAan 'StiltesKnippen' $true    # dode stukken (lang stil, niets te beleven) uit de clip knippen
@@ -1078,7 +1080,9 @@ function Maak-Paginas($woorden, [int]$maxWoorden = 3, [int]$maxTekens = 16) {
 # $kern: kernwoorden (kleine letters); die staan in de kernkleur van de stijl en springen groter op.
 # $pro (Pro-bewerking, met $duur = lengte van de clip): de hooktekst blijft daarna klein op de naad staan, en
 # onder het spelbeeld loopt een voortgangsbalk mee (kijkers zien dat de clip kort is en kijken hem af).
-function Maak-Ass($woorden, [string]$hook, [double]$hookTot, $lay, [string]$font, $stijl = $null, $eerder = $null, $kern = $null, [bool]$pro = $false, [double]$duur = 0) {
+# $chat = het chatbericht waar de clip over gaat (chat.ps1): dan staat dat bericht in beeld in plaats van de hooktekst,
+# de hele clip lang, zoals een bericht in de Twitch-chat (naam in kleur, tekst wit, donker vak).
+function Maak-Ass($woorden, [string]$hook, [double]$hookTot, $lay, [string]$font, $stijl = $null, $eerder = $null, $kern = $null, [bool]$pro = $false, [double]$duur = 0, $chat = $null) {
     if (-not $stijl) { $stijl = $ClipStijlen['klassiek'] }
     $kernLijst = @(); if ($stijl.Kern -and $kern) { $kernLijst = @($kern) }
     $nl = "`r`n"
@@ -1099,10 +1103,22 @@ function Maak-Ass($woorden, [string]$hook, [double]$hookTot, $lay, [string]$font
         [void]$sb.Append('Style: HookKlein,' + $font + ',' + (& $hg 42) + ',&H00FFFFFF,&H00FFFFFF,&H00000000,&HA0000000,-1,0,0,0,100,100,1,0,3,10,0,5,80,80,0,1' + $nl)
         [void]$sb.Append('Style: Balk,' + $font + ',20,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,0,0,7,0,0,0,1' + $nl)
     }
+    $chatRegels = @(); if ($chat -and [string]$chat.Tekst) { $chatRegels = @(Chat-Regels (Ass-Tekst ([string]$chat.Naam)) (Ass-Tekst ([string]$chat.Tekst))) }
+    if ($chatRegels.Count) { [void]$sb.Append('Style: Chat,' + $font + ',' + (& $hg 46) + ',&H00FFFFFF,&H00FFFFFF,&H00241A18,&H00241A18,-1,0,0,0,100,100,0,0,3,18,0,5,60,60,0,1' + $nl) }
     if ($eerder) { [void]$sb.Append('Style: Eerder,' + $font + ',50,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,-1,0,0,0,100,100,2,0,3,14,0,5,80,80,0,1' + $nl) }
     [void]$sb.Append($nl + '[Events]' + $nl + 'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text' + $nl)
     $h = Ass-Tekst $hook
-    if ($h -and $hookTot -gt 0) {
+    if ($chatRegels.Count) {
+        # Het chatbericht: de naam in de kleur van de kijker, daarna de tekst. Blijft de hele clip staan.
+        $naamDeel = Ass-Tekst ([string]$chat.Naam)
+        $eerste = [string]$chatRegels[0]
+        if ($eerste.StartsWith($naamDeel + ':')) { $eerste = '{\1c&H' + (Chat-AssKleur ([string]$chat.Kleur) ([string]$chat.Naam)) + '&}' + $naamDeel + '{\1c&HFFFFFF&}' + $eerste.Substring($naamDeel.Length) }
+        $ct = (@($eerste) + @($chatRegels | Select-Object -Skip 1)) -join '\N'
+        $chatTot = $(if ($duur -gt 1) { $duur } else { [Math]::Max($hookTot, 4.0) })
+        $popC = ''; if ($stijl.Pop) { $popC = '\fscx115\fscy115\t(0,160,\fscx100\fscy100)' }
+        [void]$sb.Append('Dialogue: 1,' + (Ass-Tijd 0) + ',' + (Ass-Tijd $chatTot) + ',Chat,,0,0,0,,{\q2\pos(540,' + $lay.HookY + ')\fad(120,0)' + $popC + '}' + $ct + $nl)
+    }
+    elseif ($h -and $hookTot -gt 0) {
         $popH = ''; if ($stijl.Pop) { $popH = '\fscx130\fscy130\t(0,160,\fscx100\fscy100)' }
         [void]$sb.Append('Dialogue: 1,' + (Ass-Tijd 0) + ',' + (Ass-Tijd $hookTot) + ',Hook,,0,0,0,,{\pos(540,' + $lay.HookY + ')\fad(120,250)' + $popH + '}' + $h + $nl)
         # Pro: daarna blijft de hooktekst klein staan (zoals de titelbalk bij grote clipaccounts).
@@ -2272,12 +2288,33 @@ foreach ($clip in @($nieuw | Sort-Object @{ Expression = { Poging-Aantal $poging
         Zeg ('  Zou ' + $(if ($clip.Opnieuw) { 'opnieuw ' } else { '' }) + 'maken: ' + $doel + ' (' + $planTekst + ', ' + [Math]::Round($nieuweDuur) + ' s, ' + $camTekst + ', viraal-score ' + $score + ', stijl ' + $stijlNaam + ', opmaak ' + $opmaak + $(if ($momentSoort) { ' (moment: ' + $momentSoort + ')' } else { '' }) + $(if (@($plan.Webcam).Count) { ', webcam naar voren op ' + ((@($plan.Webcam) | ForEach-Object { (T $_.Van) + '-' + (T $_.Tot) + ' s (' + $_.Soort + ')' }) -join ' en ') } else { '' }) + ', ' + $woorden.Count + ' woorden ondertitel' + $(if ($plan.Slowmo) { ', slow motion op ' + (T $plan.Slowmo[0]) + ' s' } else { '' }) + $(if (@($plan.Bas).Count) { ', bas op ' + ((@($plan.Bas) | ForEach-Object { T $_ }) -join ' en ') + ' s' } else { '' }) + $(if ($loopEinde) { ', loop-einde' } else { '' }) + $(if ($geknipt -gt 0) { ', ' + @($plan.Knip).Count + ' dode stukken eruit (' + (T ([Math]::Round($geknipt, 1))) + ' s)' } else { '' }) + $(if ($kern.Count) { ', kernwoorden: ' + ($kern -join ' ') } else { '' }) + $(if ($hook) { ', hook (' + $hookSoort + '): ' + $hook } else { '' }) + $(if (@($plan.Zoom).Count) { ', zoom op ' + ((@($plan.Zoom) | ForEach-Object { (T $_[0]) + '-' + (T $_[1]) + ' s' }) -join ' en ') } else { '' }) + $(if ($pro) { ', pro: ' + (Pro-Tekst $plan) } else { '' }) + ')')
         continue
     }
+    # Chat-hook: reageer je in deze clip op een bericht uit je Twitch-chat, dan komt dat bericht in beeld in plaats van
+    # een bedachte hooktekst (chat.ps1). Vraag je bij het keuren om een andere hook, dan komt de gewone hooktekst terug.
+    $chat = $null
+    if ($chatHookAan -and $hookAan -and -not $nieuweHook) {
+        try {
+            $cm = Twitch-MomentTijd $clip $mi $plan $piekOrig ([double]$a.Duur)
+            if ($cm) {
+                $cVan = Twitch-IsoTijd $cm.van; $cTot = Twitch-IsoTijd $cm.tot
+                $priveL = $null; try { $priveL = Prive-Lees $cfgMap } catch { }
+                if ($cVan -and $cTot) { $chat = Chat-Kies (Chat-Lees (Chat-Map $hulp) $cVan.AddSeconds(-$ChatVoorSec) $cTot) $gezegd $cVan $cTot $kanaal $priveL }
+            }
+        } catch { $chat = $null }
+        # Opnieuw gemaakt en het chatbestand is al opgeruimd: het bericht van de vorige versie blijft.
+        if (-not $chat -and $oudInfo -and $oudInfo.PSObject.Properties.Name -contains 'chat' -and $oudInfo.chat -and [string]$oudInfo.chat.tekst) {
+            $chat = [pscustomobject]@{ Naam = [string]$oudInfo.chat.naam; Kleur = [string]$oudInfo.chat.kleur; Tekst = [string]$oudInfo.chat.tekst }
+        }
+        if ($chat) {
+            $hook = ([string]$chat.Naam) + ': ' + ([string]$chat.Tekst); $hookSoort = 'chat'; $kritiek = $null
+            Zeg ('  Chat-hook: het bericht van ' + $chat.Naam + ' komt in beeld ("' + $chat.Tekst + '").')
+        }
+    }
     # Hooktekst en ondertitels (alleen als ffmpeg ze kan tekenen).
     $assNaam = ''
     if (($hook -or $woorden.Count) -and (Heeft-Libass)) {
         if (-not $script:fontNaam) { $script:fontNaam = Zet-Lettertype }
         $hookTot = [Math]::Min(4.0, [Math]::Max(3.0, $teaserLen + 1.5))
-        $ass = Maak-Ass $woorden $hook $hookTot (Plan-Layout $plan $cam $pro) $script:fontNaam $stijl $eerder $kern $pro $nieuweDuur
+        $ass = Maak-Ass $woorden $hook $hookTot (Plan-Layout $plan $cam $pro) $script:fontNaam $stijl $eerder $kern $pro $nieuweDuur $chat
         [IO.File]::WriteAllText((Join-Path $werk 'onder.ass'), $ass, (New-Object System.Text.UTF8Encoding($false)))
         $assNaam = 'onder.ass'
     } elseif ($hook -or $woorden.Count) { Zeg '  Deze ffmpeg kan geen tekst in beeld zetten (libass ontbreekt): de clip komt er zonder hooktekst en ondertitels.' }
@@ -2367,6 +2404,7 @@ foreach ($clip in @($nieuw | Sort-Object @{ Expression = { Poging-Aantal $poging
         nakijken = @($(if ($vi -and $vi.nakijken) { $vi.nakijken })); nakijkCheck = $(if ($vi -and $vi.PSObject.Properties.Name -contains 'nakijken') { $script:NakijkVersie } else { 0 })
         keuze = $(if ($vi) { [string]$vi.keuze } else { '' }); gemaakt = (Get-Date).ToString('yyyy-MM-dd HH:mm', $inv); kliplab = (Get-KliplabVersie)
         twitch = $twitch
+        chat = $(if ($chat -and $assNaam) { [ordered]@{ naam = [string]$chat.Naam; kleur = [string]$chat.Kleur; tekst = [string]$chat.Tekst } } else { $null })
         rustig = [bool]$rustig; telefoon = $telKeuze; ronde = $telRonde
         opmaak = $opmaak; moment = $momentSoort; wensen = $wt
         beeld = @(@($(if ($beeld) { $beeld.momenten })) | Where-Object { $_ } | ForEach-Object { [ordered]@{ soort = [string]$_.soort; van = [double]$_.van; tot = [double]$_.tot } })
