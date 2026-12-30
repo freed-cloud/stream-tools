@@ -619,6 +619,16 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 - Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel). De Factcheckbot is niet getest met een echte sleutel of een echt WhatsApp-bericht.
 - Volgende beurt: Kliplab, daarna een agent, daarna ict-portfolio of privacytool (28 december).
 
+## 2026-12-30 (run 09:09)
+
+- Project: Kliplab, nieuwe branch `claude/verbeter-20261230-09`, los van #102.
+- Op de pc gelezen (alleen de map met clips, op verzoek gekoppeld): titels van 24 tot en met 29 december.
+- Gevonden: 54 van de 70 clips hebben een losse zin uit het gesprek als titel. Van de 53 die zijn bekeken zeggen er 30 een onbekende kijker niets. Hoofdletters stonden vaak op het verkeerde woord, en een titel die al gebruikt was kreeg "(deel 4)".
+- Veranderd: een vlakke zin wordt geen titel meer, hoofdletters op het woord waar het om gaat, geen "(deel 4)", en 20 nieuwe titels in de lijst. Geldt voor nieuwe clips.
+- Agents: opdrachten bekeken, niets aangepast. De eerdere voorstellen wachten nog op Freddy.
+- Kon niet: git of Kliplab draaien op de pc (geen opdrachtregel).
+- Volgende beurt: een agent, daarna Kliplab, daarna ict-portfolio of privacytool (28 december).
+
 ## 2026-12-29 (run 23:09)
 
 - Project: Kliplab, branch `claude/verbeter-20261228-11-clips` en pull request #85 (main 1.35.2 zit er nu in).
