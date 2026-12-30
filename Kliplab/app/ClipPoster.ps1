@@ -3510,7 +3510,7 @@ function New-CijferRij([string]$key, $s, $v) {
         Soort = [string](& $w 'soort'); Label = [string](& $w 'label'); Score = $(if ($null -ne (& $w 'score') -and [string](& $w 'score') -ne '') { [int](& $w 'score') } else { -1 }); Gekozen = [bool]$s.gekozen
         Start = $(if (& $heeft 'teaser') { if (& $w 'teaser') { 'hoogtepunt eerst' } else { 'direct bij de actie' } } else { '' })
         Ondertitels = $(if (& $heeft 'ondertitels') { if (& $w 'ondertitels') { 'met ondertitels' } else { 'zonder ondertitels' } } else { '' })
-        Hooksoort = $(if ($HookSoortNamen -contains [string](& $w 'hooksoort')) { [string](& $w 'hooksoort') } else { '' })
+        Hooksoort = $(if (($HookSoortNamen + 'chat') -contains [string](& $w 'hooksoort')) { [string](& $w 'hooksoort') } else { '' })   # chat = het chatbericht als hook (chat.ps1): telt mee in de vergelijking
         Zoom = $(if (& $heeft 'zoom') { if ([int](& $w 'zoom') -gt 0) { 'met zoom' } else { 'zonder zoom' } } else { '' })
         Stijl = $(if ($StijlNamen -contains [string](& $w 'stijl')) { [string](& $w 'stijl') } else { '' })
         Opmaak = $(if ($OpmaakNamen.Contains([string](& $w 'opmaak'))) { [string](& $w 'opmaak') } else { '' })

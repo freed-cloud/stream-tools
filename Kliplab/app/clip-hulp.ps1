@@ -14,6 +14,7 @@
 . (Join-Path $PSScriptRoot 'bijwerken.ps1')         # kijken of er een nieuwe Kliplab is
 . (Join-Path $PSScriptRoot 'storingen.ps1')         # waar het op vastloopt: te zien in Kliplab en op je telefoon
 . (Join-Path $PSScriptRoot 'verhaal.ps1')           # verhaal op Instagram als je gaat streamen
+. (Join-Path $PSScriptRoot 'chat.ps1')              # de chat meelezen als je live bent (voor de chat-hook)
 $std = Kliplab-Standaardmappen
 $cfg = $null
 try { $cfg = Get-Content -LiteralPath (Join-Path $env:APPDATA 'Kliplab\instellingen.json') -Raw -Encoding UTF8 | ConvertFrom-Json } catch { }
@@ -370,6 +371,26 @@ function Zoek-Momenten {
     }
 }
 
+# Je bent live: de chat van je kanaal meelezen (chat-luisteraar.ps1), zodat een clip waarin je op de chat reageert
+# dat bericht in beeld krijgt. Elke 5 minuten een teken dat je nog live bent; zonder dat teken stopt het meelezen vanzelf.
+$chatHookAan = -not ($cfg -and ($cfg.PSObject.Properties.Name -contains 'ChatHook') -and $null -ne $cfg.ChatHook -and -not [bool]$cfg.ChatHook)
+$script:chatGemeld = $false
+function Volg-Chat {
+    $k = Chat-Kanaal $twitchKanaal
+    if (-not $chatHookAan -or -not $k) { return }
+    $map = Chat-Map $hulpData
+    New-Item -ItemType Directory -Force -Path $map | Out-Null
+    [IO.File]::WriteAllText((Chat-HartslagPad $map), (Get-Date).ToString('yyyy-MM-dd HH:mm:ss', $inv))
+    Chat-Opruimen $map
+    $draait = $false
+    try { $m = $null; $draait = [System.Threading.Mutex]::TryOpenExisting('Local\Kliplab-Chat', [ref]$m); if ($m) { $m.Dispose() } } catch { }
+    if ($draait) { return }
+    $ls = Join-Path $PSScriptRoot 'chat-luisteraar.ps1'
+    if (-not (Test-Path -LiteralPath $ls)) { return }
+    Start-Process -FilePath 'powershell.exe' -ArgumentList ('-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "{0}" -Kanaal "{1}" -Map "{2}"' -f $ls, $k, $map) -WindowStyle Hidden
+    if (-not $script:chatGemeld) { $script:chatGemeld = $true; Zeg 'Chat: ik lees de chat van je stream mee, voor clips waarin je op een bericht reageert.' }
+}
+
 function Volg-Twitch {
     # Tijdens het opnemen: elke 5 minuten de Twitch-categorie bewaren, zodat clips vanzelf de juiste game krijgen.
     if ((Get-Date) -lt $script:twitchVolgende -or -not $twitchKanaal) { return }
@@ -378,6 +399,7 @@ function Volg-Twitch {
     if (-not $bezig.Count) { $script:twitchVolgende = (Get-Date).AddMinutes(1); return }
     $script:twitchVolgende = (Get-Date).AddMinutes(5)
     $g = Kliplab-VolgTwitch $hulpData $kliplabServer $twitchKanaal
+    if ($g) { try { Volg-Chat } catch { Zeg ('Fout bij het meelezen van de chat: ' + $_.Exception.Message) } }
     $s = $(if ($null -eq $g) { 'Twitch: game ophalen lukt nu niet.' } elseif (-not $g) { 'Twitch: je bent niet live.' } else { 'Twitch: je speelt ' + $g + '.' })
     if ($s -ne $script:laatsteTwitch) { $script:laatsteTwitch = $s; Zeg $s }
 }
