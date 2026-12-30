@@ -38,16 +38,18 @@ PER_SEC = 10              # de planning werkt in stapjes van 0,1 s
 VERZINSELS = (
     "amara.org", "ondertiteling", "ondertiteld door", "ondertitels door", "bedankt voor het kijken",
     "bedankt voor het luisteren", "dank je wel voor het kijken", "tv gelderland", "abonneer",
-    "like en subscribe", "www.", ".com", "copyright", "muziek speelt", "[muziek]", "(muziek)",
+    "like en subscribe", "www.", ".com", "copyright", "muziek speelt", "[muziek]", "(muziek)", "zang en muziek",
 )
 # Woorden die niet in een gezinsvriendelijke ondertitel horen (worden k*** in plaats van weggelaten,
 # zodat de ondertitel gelijk blijft lopen met wat je hoort). Ook samenstellingen die ermee beginnen.
 # (Niet als begin: "hoer" en "flikker", anders worden ook "hoera" en "flikkeren" afgeplakt.)
-SCHELD_BEGIN = ("kanker", "kut", "tering", "tyfus", "fuck", "godverdom", "klootzak", "mongool")
+SCHELD_BEGIN = ("kanker", "kut", "tering", "tyfus", "fuck", "godverdom", "klootzak", "mongool",
+                "faggot", "nigger", "nigga", "nikker", "retard", "spleetog", "spleetoog")
 # Deze komen ook midden in een woord voor ("motherfucking", "gefuckt", "bullshit").
 SCHELD_MIDDEN = ("fuck", "shit", "kanker", "godverdom")
 SCHELD_HEEL = {"godver", "kk", "kkr", "shit", "lul", "kolere", "pleuris", "fck", "wtf", "hoer", "hoeren",
-               "flikker", "flikkers", "bitch", "bitches", "asshole", "assholes", "cunt", "cunts"}
+               "flikker", "flikkers", "bitch", "bitches", "asshole", "assholes", "cunt", "cunts",
+               "whore", "whores", "fag", "fags", "tranny", "trannys", "neger", "negers", "kaffer", "kaffers"}
 
 
 # ----------------------------------------------------------------------------- geluid
@@ -853,7 +855,8 @@ def plak_af(woord):
 
 
 # Uitspraken die je zelf moet horen voordat een clip online mag: discriminatie, bedreiging, misbruik en
-# privegegevens. Dit is een vangnet op losse woorden, geen oordeel: Kliplab gooit niets weg en zegt alleen
+# privegegevens. "Homo" en "gay" tellen alleen als scheldwoord ("ultra homo", "homo dingen"), niet als iemand het
+# gewoon over zichzelf of een ander heeft. Dit is een vangnet op losse woorden, geen oordeel: Kliplab gooit niets weg en zegt alleen
 # "nakijken". Bedreiging telt alleen tegen "je" of "jou"; "ik schiet hem neer" gaat in een game over het spel.
 _GROEP = (r"(?:marokk?aa?n\w*|mocro'?s?|tur(?:k|ken|kse?)|jo(?:o?d|den|odse?)|moslims?|islamiet\w*|buitenlanders?|"
           r"allochton\w*|asielzoekers?|zwart(?:e|en|jes?)|chine(?:es|zen)|pol(?:en|akken?)|pool|surinam\w*|"
@@ -862,8 +865,10 @@ _NARE = r"(?:kanker|kut|tering|tyfus|kk|vieze?|vuile?|smerige?|stomme?|rot|fucki
 NAKIJKEN = (
     ("discriminatie", re.compile(
         r"\b(?:nikkers?|neger(?:s|tjes?)?|nigg(?:er|a|ah|uh)s?|zandnegers?|spleeto(?:og|gen)|roetmop\w*|"
-        r"kaffers?|makak\w*|faggots?|retards?|heil hitler|sieg heil|hitlergroet)\b"
+        r"kaffers?|makak\w*|faggot\w*|fags?|retards?|heil hitler|sieg heil|hitlergroet)\b"
         r"|\b" + _NARE + r"[ -]?" + _GROEP + r"\b"
+        r"|\b(?:ultra|super|mega|zo|so|wat een|stelletje|(?:je|jij) bent een?) (?:homo'?s?|gay)\b"
+        r"|\bhomo[ -]?(?:ding\w*|gedoe|gedrag|gay|streken)\b"
         r"|\b(?:alle|die|weg met(?: de)?) " + _GROEP + r" (?:moeten|zijn allemaal|horen|dood|weg|vergas\w*)\b"
         r"|\bjoden? (?:aan het |aan 't )?(?:gas|vergas\w*)\b")),
     ("bedreiging", re.compile(
@@ -887,6 +892,10 @@ def nakijken(tekst):
     t = re.sub(r"[^\w' -]+", " ", (tekst or "").lower())
     t = re.sub(r"\s+", " ", t)
     return [soort for soort, patroon in NAKIJKEN if patroon.search(t)]
+
+
+# Ophogen als NAKIJKEN verandert: dan worden clips die al klaarstaan opnieuw nagekeken (prive-controle.ps1).
+NAKIJK_VERSIE = 1
 
 
 # Wat er echt gezegd is, met de tijd: voor nakijken() en de privélijst. Gaat nooit naar buiten, ook niet naar info.json.
@@ -1101,6 +1110,7 @@ def main():
     ap.add_argument("--sterk", action="store_true")
     ap.add_argument("--ondertitels", action="store_true")
     ap.add_argument("--luister", action="store_true")   # alleen uitschrijven wat er gezegd wordt (privélijst)
+    ap.add_argument("--nakijken", action="store_true")  # video = een tekstbestand: zit er een uitspraak in om na te kijken?
     ap.add_argument("--model", default=GROOT_MODEL)
     ap.add_argument("--taal", default="nl")
     ap.add_argument("--prompt", default="")
@@ -1126,6 +1136,14 @@ def main():
     ap.add_argument("--precies", action="store_true")   # doel is de lengte zonder de dode stukken die eruit gaan
     ap.add_argument("--ffmpeg", default="ffmpeg")
     a = ap.parse_args()
+
+    if a.nakijken:
+        try:
+            with open(a.video, encoding="utf-8-sig") as f:
+                print(json.dumps({"nakijken": nakijken(f.read())}))
+        except Exception as e:
+            print(json.dumps({"fout": "tekst lezen mislukt: %s" % type(e).__name__}))
+        return
 
     S = max(0.0, a.start)
     duur = a.eind - S if a.eind > S else 0.0

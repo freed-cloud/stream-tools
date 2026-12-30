@@ -22,6 +22,7 @@ Nagekeken op de pc (21 december, alleen gelezen): 237 staande clips in `Clips vo
 - [x] Draait alleen de clip-hulp, dan zag niemand een nieuwe versie. De clip-hulp kijkt nu ook, en stuurt een melding op de telefoon (een keer, na 3 dagen weer).
 - [x] Twee clips van hetzelfde moment (minstens 30 procent overlap): alleen de sterkste gaat vanzelf online, de andere staat bij Overgeslagen met de reden. Zelf goedgekeurd gaat altijd door. Uit te zetten met `OverlapOverslaan` in config.json.
 - [ ] Keuze van Freddy: overlappende clips samenvoegen tot een langere clip? Kan uit de originelen (F9-clips), maar is meer werk.
+- [ ] Freddy: werk Kliplab bij. De clips van 28 december 11:00 zijn nog gemaakt met 1.25.0 (staat in hun `info.json`), terwijl 1.26.0 en 1.28.0 klaarstaan.
 - [x] Bijgewerkt: de clips van 24 december zijn gemaakt met Kliplab 1.25.0 (staat in hun `info.json`).
 - [ ] Freddy: op Instellingen > Koppelingen > Clips keuren op je telefoon het vinkje kiezen.
 - [ ] Telefoon toont geen filmpjes: volgens de pc staan er 80 clips op de server (vol, status "keuren"). Aan de kant van de pc is het dus in orde. Nakijken: is de server op Cloudflare bijgewerkt na pull request #63 (`wrangler deploy`), en wat ziet Freddy precies in de app?
@@ -78,7 +79,14 @@ Nagekeken op de pc (21 december, alleen gelezen): 237 staande clips in `Clips vo
 - [x] Twitch-clips: "Request rate limited" telde als fout van de clip, en na 3 fouten maakt Kliplab hem nooit meer. Op de pc 90 keer gebeurd sinds 20 december. Nu wacht Kliplab 20 seconden, en stopt anders tot de volgende posttijd.
 
 - [x] Uitspraken die je eerst zelf moet horen (discriminatie, bedreiging, misbruik, privegegevens): zo'n clip gaat niet vanzelf online, ook niet met een hoge score. Kliplab verwijdert niets. Gevraagd door Freddy op 24 december.
-- [ ] Clips van voor deze versie hebben dat veld niet. Ze krijgen het pas als ze opnieuw gemaakt worden.
+- [x] Clips die al klaarstonden hadden die controle niet en gingen dus gewoon online. Gevonden op 28 december in een klaarstaande clip met label Goed. Nu beluistert de clip-hulp ze alsnog, een per ronde, eerst wat vanzelf online kan. Alleen als ondertitels aan staan.
+- [x] Discriminerende scheldwoorden stonden voluit in de ondertitels, ook van nieuwe clips. Nu afgeplakt. "Homo" en "gay" als scheldwoord tellen mee bij de controle.
+- [ ] Tot een klaarstaande clip beluisterd is, kan hij nog online gaan (met opzet, anders staat de wachtrij na het bijwerken uren stil). Freddy: liever wachten tot alles beluisterd is?
+- [x] Lukte het beluisteren 3 keer niet, dan ging de clip zonder controle online en zei Kliplab niets. Nu noemt Controle van de wachtrij die clips. Ze worden niet tegengehouden: dat hoort bij de keuze hierboven.
+- [x] Clips van alleen het pauze- of startscherm van de stream ("Be right back", "Stream starting soon"). Op 26 december 3 stuks, waarvan een met score 100. Ze worden niet meer gemaakt, en klaarstaande worden Zwak.
+- [x] Een startscherm in sierletters (kerstscherm "Starting soon", clip van 29 december moment 03, score 100) leest de tekstlezer niet. Bij nieuwe clips kijkt Kliplab nu ook of het beeld stilstaat terwijl er niemand te zien is. Zo'n clip wordt Zwak.
+- [ ] Klaarstaande clips worden daar niet op nagekeken: in een klare clip staat de webcam soms half in beeld, en dan zou een stil gesprek ten onrechte Zwak worden (gemeten op 74 echte clips). Freddy: keur 29 december moment 03 zelf af.
+- [ ] Nakijken op de pc of de tekstlezer van Windows het pauzescherm ook leest (hier getest met tesseract).
 - [ ] Het is een woordenlijst: hij mist wat de spraakherkenning verkeerd verstaat en begrijpt geen context.
 
 - [x] Internet weg tijdens het uploaden naar YouTube: Kliplab begon bij de volgende posttijd opnieuw, ook als de video al helemaal binnen was. De clip kon dan dubbel online komen. Nu vraagt Kliplab eerst na wat er binnen is en stuurt alleen de rest.
@@ -105,9 +113,13 @@ Nagekeken op de pc (21 december, alleen gelezen): 237 staande clips in `Clips vo
 - [x] Mislukt *Opnieuw maken* van een clip, dan staat de reden bij de clip in Kliplab en op de telefoon. Ging het wisselen mis, dan verdween de clip uit de wachtrij; nu komt de oude versie terug (29 december).
 - [ ] Freddy: `wrangler deploy` in de map `server` na het samenvoegen, anders staat die reden alleen in Kliplab en niet op de telefoon.
 - [x] Vanzelf bijwerken (1.31.0): stond het Kliplab-venster of OBS dagen open, dan kwam er nooit een nieuwe versie en stond dat alleen in het logboek. Na een dag staat de reden nu op Overzicht en een keer op de telefoon.
+- [x] Instagram (#98, 720p) nagelopen: zegt Instagram pas na het uploaden dat verwerken niet lukte (status ERROR), dan kwam de kleinere versie er niet. Nu wel.
+- [x] Een clip die wel op YouTube kwam en niet op Instagram, en die Kliplab niet meer probeert (3 keer mislukt, of na 3 dagen nog niet gelukt), stond nergens in Kliplab. Nu staat hij met de reden bij Controle van de wachtrij.
+- [ ] Nakijken met het echte account: geeft Instagram die status ERROR echt bij zware clips? Alleen nagebootst. Gemeten is tot nu toe alleen de weigering tijdens het uploaden.
 - [ ] Nakijken op de pc: vanzelf bijwerken is alleen nagespeeld, niet met een echte installatie op de pc van Freddy.
 - [ ] Freddy: de pc draaide op 28 december om 11:08 nog 1.25.0 (staat in `info.json` van de clips van 27 december). Vanzelf bijwerken zit er pas vanaf 1.31.0 in, dus de eerste keer moet met de hand. 1.31.0 en 1.35.0 stonden op 28 december om 23:30 nog niet bij de releases, 1.30.0 was de nieuwste.
-- [ ] In een clip van 27 december (moment 02) staat de webcam half in beeld en niet in een eigen vak: het kader is roze, en 1.25.0 zoekt alleen oranje. 1.35.0 moet dit oplossen. Nakijken met een echte clip.
+- [x] In een clip van 27 december (moment 02) staat de webcam half in beeld en niet in een eigen vak: het kader is roze, en 1.25.0 zoekt alleen oranje. Nagekeken op 29 december: `webcam.py` van 1.35.2 vindt het roze kader in 4 van 4 geteste spelclips van die dag, en ook de grote webcam van het praatscherm.
+- [ ] Freddy: de clips van 29 december 22:40 zijn nog gemaakt met 1.30.0 (staat in `info.json`), terwijl 1.35.2 klaarstaat. In 4 van de 10 staat de webcam daardoor half in beeld. Werk Kliplab een keer met de hand bij; pas vanaf 1.31.0 gaat het vanzelf.
 
 ## 3. Afwerking
 
@@ -130,7 +142,7 @@ Nagekeken op de pc (21 december, alleen gelezen): 237 staande clips in `Clips vo
 - [x] Verhaal vooraf kon dubbel online komen (clip-hulp start opnieuw tijdens het plaatsen, of Instagram geeft geen antwoord). Nu niet meer.
 - [x] Lukt een verhaal niet, of kan Kliplab niet zien of je live bent, dan staat de reden op Overzicht en een keer op de telefoon.
 - [x] Een eigen foto die niet te lezen is werd steeds opnieuw gekozen. Nu neemt Kliplab de volgende.
-- [ ] Stond de clip-hulp uit tussen een uur en 5 minuten voor de start, dan komt er geen verhaal en zegt Kliplab dat niet.
+- [x] Stond de clip-hulp uit tussen een uur en 5 minuten voor de start (of was hij te lang bezig met clips), dan kwam er geen verhaal en zei Kliplab dat niet. Nu staat het op Overzicht en een keer op de telefoon. Ook een ontbrekende ffmpeg of een starttijd die niet te lezen is staat daar nu, en niet meer elke minuut in het logboek.
 - [ ] Nakijken op de pc: het venster Verhaal op Instagram is niet bekeken (de tests openen het niet). Staan de vinkjes, het tijdvak en de knoppen goed, ook met grotere letters in Windows?
 - [ ] Nakijken met het echte account: plaatsen als verhaal is alleen nagebootst getest. Instagram laat het alleen toe bij een zakelijk account. Welk soort account heeft playingparentsnl?
 - [ ] Nakijken: komt het plaatje als bijlage aan in de ntfy-app op de telefoon, en is delen naar Instagram vandaar makkelijk genoeg?

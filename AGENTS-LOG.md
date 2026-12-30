@@ -459,6 +459,27 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 - Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel). Niet getest met het echte Instagram.
 - Volgende beurt: een agent (Vacature-agent of Socials), daarna Kliplab, daarna Factcheckbot (26 december).
 
+## 2026-12-28 (run 11:10)
+
+- Project: Kliplab, branch `claude/verbeter-20261228-11-clips`. Tegelijk draaide er nog een run, die maakte #84.
+- De mappen op de pc waren weer niet vanzelf gekoppeld, maar zijn op verzoek gekoppeld (alleen lezen). Bekeken: 34 klaarstaande clips van 25 tot en met 27 december, van de meeste ook de ondertitels.
+- Gevonden: een clip met label Goed die niet online mag door wat er in de ondertitels staat (meteen gemeld aan Freddy), 3 clips van alleen het pauze- of startscherm (een met score 100), en de pc draait nog 1.25.0.
+- Veranderd: klaarstaande clips worden alsnog gecontroleerd op uitspraken, discriminerende scheldwoorden worden afgeplakt, en het pauzescherm telt als menu. Nieuwe tests.
+- Agents: deze run geen agent aangepast.
+- Kon niet: git of Kliplab draaien op de pc (geen opdrachtregel). Het beluisteren zelf is getest zonder spraakmodel.
+
+## 2026-12-28 (run 17:09)
+
+- Agent: Vacature-agent. **Voorstel, niet doorgevoerd.** Een geplande run mag een andere taak niet wijzigen zonder bericht van Freddy. Dat is eerder steeds geweigerd, dus niet opnieuw geprobeerd. De nieuwe tekst staat in het bericht van deze run (niet hier, want deze repo is openbaar) en vervangt het voorstel van 26 december.
+  - Gevonden: dezelfde vragen komen bij bijna elke vacature terug en klaargezet werk blijft liggen. Een waarschuwing in de opdracht klopt niet meer. Twee zoekstappen leveren al weken niets op of zoeken op de verkeerde plek.
+  - Veiligheidsregels blijven ongewijzigd.
+- Project: Kliplab, zelfde branch en pull request (#85).
+  - Gevonden: lukte het beluisteren van een klaarstaande clip 3 keer niet, dan ging hij zonder controle online en zei Kliplab niets.
+  - Veranderd: Controle van de wachtrij noemt die clips. Met tests.
+  - #84, #85 en #86 opnieuw samengevoegd in een proefkopie, nu met 1.29.0 erbij: geen conflicten.
+- Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel).
+- Volgende beurt: Kliplab, daarna privacytool of freed-cloud.github.io (27 december), daarna een agent (IT-scout Venlo is het langst geleden).
+
 ## 2026-12-27 (run 23:09)
 
 - Agent: Socials: weekrapport en groeitips. **Voorstel, niet doorgevoerd.** Een geplande run mag een andere taak niet wijzigen zonder bericht van Freddy. Dat is eerder steeds geweigerd, dus niet opnieuw geprobeerd. De nieuwe tekst staat in het bericht van deze run en vervangt het voorstel van 26 december.
@@ -555,3 +576,56 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 - Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel).
 - Nagekeken: #96 botst met #84 (`kliplab.yml` en `RELEASE.md`). #89 en #92 botsen met main.
 - Volgende beurt: een agent (IT-scout Venlo is het langst geleden), daarna Kliplab, daarna welkom-terug (27 december).
+
+## 2026-12-29 (run 15:09)
+
+- Project: Kliplab, nieuwe branch `claude/verbeter-20261229-15` (#84 is vandaag samengevoegd).
+- Gevonden: kwam de clip-hulp tussen een uur en 5 minuten voor de start niet aan het verhaal toe (pc uit, slaapstand, of te lang bezig met clips), dan kwam er geen verhaal en stond dat nergens. Ontbrak ffmpeg of was de starttijd niet te lezen, dan stond dat elke minuut in het logboek en niet in Kliplab.
+- Veranderd: beide staan nu op Overzicht en gaan een keer naar de telefoon. Zette je het verhaal pas na het tijdvak aan, dan komt er geen melding. Met nieuwe tests.
+- Main was op 28 december om 23:55 rood door een test die vlak voor middernacht mislukt (5 minuten later was het al de volgende dag). Kliplab zelf was niet stuk. De test is hersteld.
+- Agent: IT-scout Venlo was aan de beurt, niets aangepast. Hij heeft sinds het voorstel van 27 december niet gedraaid (volgende run: zaterdag 2 januari), dus er is niets nieuws. Alle eerdere voorstellen wachten nog op Freddy.
+- Kon niet: PowerShell ophalen in de cloud (geen toegang), dus alleen getest via de GitHub-tests. De mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel).
+- Volgende beurt: welkom-terug (27 december), daarna Kliplab, daarna een agent.
+
+## 2026-12-29 (run 17:09)
+
+- Project: welkom-terug, zelfde branch en pull request (1 in die repo).
+  - Gevonden en nagespeeld: kwam de tablet uit slaapstand, dan stond de vorige gast (of het beheer) nog open. Een openstaande vraag "Weet je zeker" hield de automatische uitlog tegen. Mijn gegevens zei "alles", maar toonde alleen het aantal bestellingen. Een verkeerde tik op Afgehandeld was niet terug te draaien.
+  - Veranderd: alle vier opgelost, teksten beter leesbaar, 3 schermafbeeldingen vernieuwd. 8 nieuwe tests, 46 in totaal, allemaal geslaagd.
+- Kliplab: geen code veranderd. Dit logboek staat in #99; die gaat nog samen met main (1.35.2).
+- Agents: niets aangepast. De eerdere voorstellen wachten nog op Freddy.
+- Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel).
+- Volgende beurt: Kliplab, daarna een agent, daarna factcheckbot (27 december).
+
+## 2026-12-29 (run 19:09)
+
+- Project: Kliplab, zelfde branch en pull request (#99). Main (1.35.2) zit nu in de branch, zonder conflicten.
+- Gevonden bij het nalopen van #98 (lange clips op Instagram):
+  - Zegt Instagram pas na het uploaden dat verwerken niet lukte (status ERROR), dan stuurde Kliplab de kleinere versie niet.
+  - Een clip die na 3 pogingen of 3 dagen niet op Instagram kwam, stond nergens in Kliplab. Na 3 pogingen kreeg je alleen een melding op je telefoon, na 3 dagen helemaal niets.
+- Veranderd: ook bij status ERROR volgt nu de kleinere versie. Controle van de wachtrij noemt de clips die niet op Instagram kwamen, met de reden, tot 2 weken terug. Kliplab post ze niet uit zichzelf alsnog. Met nieuwe tests.
+- Agents: niets aangepast. De eerdere voorstellen wachten nog op Freddy.
+- Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel). Niet getest met het echte Instagram.
+- Volgende beurt: een agent, daarna Kliplab, daarna factcheckbot (27 december).
+- Nagekeken: #96 en #97 botsen met main (onder meer `Stream-app.ps1` en het versienummer). #85 gaat samen met deze branch.
+
+## 2026-12-29 (run 21:09)
+
+- Project: Factcheckbot, zelfde branch en pull request (3 in die repo).
+  - Gevonden en nagespeeld: had Perplexity even een storing, dan kreeg de gebruiker meteen een excuusbericht. Van een bericht boven de 2000 tekens werd alleen het eerste deel gecheckt, zonder dat te zeggen. Zette de AI zelf een bronnenlijst onder de uitleg, dan telden die bronnen ook als bewijs. Bij een link tussen haakjes bleef er "(zie" staan.
+  - Veranderd: alle vier opgelost, README bijgewerkt. 20 nieuwe tests, 192 in totaal, allemaal geslaagd.
+- Kliplab: geen code veranderd. Nagekeken of de open pull requests samengaan met main (1.35.2): #85, #86, #95 en #99 wel, #89, #92, #96 en #97 botsen.
+- Agents: opdrachten bekeken, niets aangepast. De eerdere voorstellen wachten nog op Freddy.
+- Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel). De Factcheckbot is niet getest met een echte sleutel of een echt WhatsApp-bericht.
+- Volgende beurt: Kliplab, daarna een agent, daarna ict-portfolio of privacytool (28 december).
+
+## 2026-12-29 (run 23:09)
+
+- Project: Kliplab, branch `claude/verbeter-20261228-11-clips` en pull request #85 (main 1.35.2 zit er nu in).
+- De mappen op de pc waren weer niet vanzelf gekoppeld, maar zijn op verzoek gekoppeld (alleen lezen). Bekeken: de 10 clips van vanavond, en 74 clips gemeten op beweging.
+- Gevonden: moment 03 van 29 december toont alleen het kerstscherm "Starting soon", met score 100 en label Top. De tekstlezer mist de sierletters, dus #85 zou hem ook doorlaten. In 4 van de 10 clips staat de webcam half in beeld, want de pc draait nog 1.30.0.
+- Veranderd: bij nieuwe clips kijkt Kliplab ook of het beeld stilstaat terwijl er niemand te zien is. Zo'n clip wordt Zwak, met de reden erbij. Klaarstaande clips worden hier niet op nagekeken: dat gaf te veel kans op een vergissing.
+- Nagekeken: 1.35.2 vindt het nieuwe roze webcamkader wel.
+- Agents: niets aangepast. De eerdere voorstellen wachten nog op Freddy.
+- Kon niet: git of Kliplab draaien op de pc (geen opdrachtregel). Het pauzescherm is getest met tesseract, niet met de tekstlezer van Windows.
+- Volgende beurt: een agent, daarna Kliplab, daarna ict-portfolio of privacytool (28 december).

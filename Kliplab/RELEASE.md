@@ -2,32 +2,27 @@
 
 **Installeren:** download `Kliplab-Setup.exe` hieronder en dubbelklik. Geen beheerdersrechten nodig. Een eerdere versie van Kliplab wordt netjes bijgewerkt; je instellingen en koppelingen blijven staan.
 
-**Nieuw in 1.37.0: Kliplab snapt wat je bij een clip typt, en doet het ook**
-- *Typ zoals je praat:* bij het keuren kun je gewone zinnen typen, ook met typefouten. "Dit filmpje is maar 30 seconden maar dit moment duurde later" betekent nu: maak hem langer. Eerder herkende Kliplab alleen vaste woorden, en dan gebeurde er niets met je tekst.
-- *Seconden tellen mee:* "maak er 45 seconden van", "haal de eerste 3 seconden eraf" of "10 seconden langer" doet Kliplab precies zo, op een seconde of wat na.
-- *Echt langer:* is het stukje video van de clip te kort, dan knipt Kliplab een groter stuk uit de hele opname van die stream. Is de opname weg, dan maakt hij de clip zo lang als kan en zegt hij waarom het niet langer werd.
-- *Volgt het gesprek:* Kliplab luistert waar een gesprek over gaat, waar dat onderwerp begint en waar het klaar is. Typ je alleen "langer", dan wordt de clip zo lang als het onderwerp duurt (hoogstens 60 seconden), met de conclusie erbij. Nieuwe clips stoppen ook waar het onderwerp klaar is, als dat er vlakbij ligt.
-- *Denkt zelf na:* typ je alleen "saai filmpje" of "kan beter" en kies je *Opnieuw maken*, dan zoekt Kliplab zelf wat er beter kan: een traag begin of een saaie staart eraf, het gesprek afmaken, of een sterker stuk vlakbij. Je krijgt een andere versie met een andere stijl en hooktekst, en ziet wat hij veranderde. Zat er niets beters in, dan zegt hij dat.
-- *Je ziet wat er gebeurd is:* bij de nieuwe versie staat jouw opmerking met eronder bijvoorbeeld "Gedaan: van 30 naar 48 seconden". Begrijpt Kliplab iets niet of kan het niet, dan staat dat er eerlijk bij, met een voorbeeld van hoe het wel kan. Op je telefoon zie je dit zodra ook de Kliplab-server is bijgewerkt.
-- Kliplab begrijpt niet elke zin en raadt het begin en eind van een onderwerp niet altijd goed. Werkt zonder Claude, alles op je eigen pc.
-
-**Ook in 1.37.0: TikTok-lijst en Instagram-weergaven**
+**Nieuw in 1.35.2: TikTok-lijst en Instagram-weergaven**
 - *Geen toestemming voor je Instagram-weergaven?* Dat stond alleen in het logboek. Nu staat het op *Overzicht*, bij *Controle van de wachtrij*, op de TikTok-kaart en een keer op je telefoon, met wat je moet doen.
 - *Niet afgemaakt in TikTok:* een clip die je naar je TikTok-inbox stuurde en niet afmaakte, verdween uit de lijst. Na een week staat hij er weer, met uitleg. Staat hij toch al op TikTok, dan stuurt Kliplab hem niet nog een keer.
 - *Inbox vol?* Heb je clips net afgemaakt in de TikTok-app, dan ziet Kliplab dat nu meteen. Eerst kon dat een uur duren.
 - *Wisselen van kanaal* kan niet meer tijdens het versturen naar TikTok. De clip werd anders bij het verkeerde kanaal afgevinkt.
 - *Verhaal op Instagram:* lukt plaatsen niet, dan staat de reden ook op Overzicht. Is een eigen foto niet te lezen, dan neemt Kliplab de volgende.
 
-**Ook in 1.37.0: je hoort het als bijwerken niet kan**
+**Ook nieuw in 1.35.2: lange clips komen weer op Instagram**
+- *Clips van rond een minuut:* Instagram geeft het verwerken na ongeveer een halve minuut op en weigerde zo'n clip elke keer. Lukt het twee keer niet, dan stuurt Kliplab nu een kleinere versie (720p, 30 beelden per seconde). Clips die gewoon lukken blijven in volle kwaliteit.
+- *Ook als je zelf post:* bij *Posten naar Instagram* probeert Kliplab het nu op dezelfde manier opnieuw.
+
+**Ook nieuw in 1.35.2: je hoort het als bijwerken niet kan**
 - *Staat het Kliplab-venster of OBS altijd open?* Dan werkte Kliplab zichzelf nooit bij en zag je dat nergens. Kan het na een dag nog steeds niet, dan staat de reden op *Overzicht* en krijg je een keer een melding op je telefoon.
 - *Begon je net te streamen tijdens het downloaden?* Dan probeert Kliplab het daarna elke 10 minuten opnieuw, in plaats van pas na 6 uur.
 
-**Ook in 1.37.0: een kapotte clip houdt de rest niet meer tegen**
+**Ook nieuw in 1.35.2: een kapotte clip houdt de rest niet meer tegen**
 - *Een beschadigde clip* (bijvoorbeeld omdat OBS of de pc uitviel) stopte het maken van alle clips, voorgoed. Nu gaan de andere clips gewoon door en probeert Kliplab de kapotte later nog eens.
 - *Volle schijf of iets anders mis?* Dan probeert Kliplab het vanzelf opnieuw, ook bij hele opnames. Eerst gaf hij na een mislukte poging op tot je hem opnieuw startte.
 - *Je ziet wat er misgaat:* op Overzicht bij *Waar staat het systeem?*, bij *Controle van de wachtrij* en een keer op je telefoon (als meldingen aan staan). Ook als er uit een stream geen clips komen omdat je microfoon niet te horen was.
 
-**Ook in 1.37.0: je ziet waarom een nieuwe versie er niet komt**
+**Ook nieuw in 1.35.2: je ziet waarom een nieuwe versie er niet komt**
 - *Hook wisselen, Effecten minder of Opnieuw maken lukt niet?* Dan staat de reden bij de clip, in Kliplab en op je telefoon. Eerst stond de clip gewoon weer bij *Te keuren*, zonder uitleg. Kliplab probeert het nu 3 keer.
 - *Je clip blijft in de wachtrij:* ging het wisselen op het laatste moment mis (bijvoorbeeld door een volle schijf), dan was de oude versie al weg. Nu zet Kliplab die terug, met je eigen titel en tekst.
 
@@ -78,6 +73,9 @@
 - *Geen cijfers is geen 0 weergaven:* heeft Instagram nog geen cijfers, dan wacht Kliplab en gaat de clip na 7 dagen gewoon door. Eerst werd hij afgekeurd.
 - *Ander Instagram-account gekoppeld?* Dan keurt Kliplab de geteste clips niet meer af, maar zegt hij in het logboek dat je Instagram opnieuw moet koppelen.
 - *Twee clips van hetzelfde moment:* haalt de ene de test niet, dan zet Kliplab de andere niet alsnog online. Hij staat bij *Overgeslagen* met de reden; zelf goedkeuren kan altijd.
+- *Uitspraken in clips die al klaarstaan:* Kliplab controleerde alleen nieuwe clips op mogelijk discriminerende uitspraken, bedreiging, misbruik en privégegevens. Nu krijgen ook de clips die er al stonden die controle, als ondertitels aan staan: een per ronde, eerst wat vanzelf online kan. Zit er iets in, dan staat de clip bij *Clips > Te keuren* met de reden. Lukt het beluisteren niet, dan staat dat bij *Controle van de wachtrij*.
+- *Discriminerende scheldwoorden* worden ook afgeplakt in de ondertitels van nieuwe clips, en "homo" of "gay" als scheldwoord telt mee bij de controle.
+- *Geen clips van je pauzescherm:* een clip met vooral "Be right back" of "Stream starting soon" in beeld wordt niet meer gemaakt. Staat er al een klaar, dan wordt hij Zwak en gaat hij niet vanzelf online. Ook een startscherm in sierletters, zoals je kerstscherm, wordt bij nieuwe clips herkend: het beeld staat stil en jullie zijn niet te zien.
 - *Keuren:* Kliplab begrijpt nu ook "slowmo weg", "eerste 5 seconden eraf", "laatste stuk mag weg" en "snellere start".
 
 **Nieuw in 1.28.0: eerst testen, dan pas posten**

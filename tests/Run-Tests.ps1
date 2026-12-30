@@ -764,8 +764,55 @@ Check ($pvH -and $pvH.Key -eq $pvC.Key) 'zonder privélijst wel'
 Reload-State; $script:Done.Remove($pvC.Key); Save-Status
 Check (@(Get-Queue @(Get-AllClips)).Count -eq $pvQ0) 'lijst leeggemaakt: alles zoals het was'
 Remove-Item -Recurse -Force (Join-Path $script:TelefoonMap 'gesproken'), (Prive-Pad $script:TelefoonMap), (Telefoon-Pad $script:TelefoonMap) -ErrorAction SilentlyContinue
+# Beluisteren lukte 3 keer niet: de clip blijft in de wachtrij, maar Kliplab zegt dat hij niet gecontroleerd is.
+$nbP = Prive-GesprokenPad $script:TelefoonMap $pvC.Mp4; New-Item -ItemType Directory -Force (Split-Path $nbP -Parent) | Out-Null
+[IO.File]::WriteAllText(($nbP + '.fout'), '2'); $nb2 = @((Get-Checks @(Get-AllClips)) -match 'niet gecontroleerd op uitspraken').Count
+[IO.File]::WriteAllText(($nbP + '.fout'), '3'); $nbA = @(Get-AllClips); $nb3 = @((Get-Checks $nbA) -match 'niet gecontroleerd op uitspraken')
+Check ($nb2 -eq 0 -and $nb3.Count -eq 1 -and $nb3[0] -match [regex]::Escape($pvN) -and @(Get-Queue $nbA).Key -contains $pvC.Key) 'beluisteren opgegeven: Controle van de wachtrij noemt de clip'
+Prive-BewaarGesproken $script:TelefoonMap $pvC.Mp4 'gewoon een potje'
+Check (@((Get-Checks @(Get-AllClips)) -match 'niet gecontroleerd op uitspraken').Count -eq 0) 'alsnog beluisterd: de melding is weg'
+Remove-Item -Recurse -Force (Join-Path $script:TelefoonMap 'gesproken')
 $pvMs = [IO.File]::ReadAllText((Join-Path $repo 'Kliplab/app/maak-staand.ps1'))
 Check ($pvMs -match 'Prive-BewaarGesproken \$cfgMap \$doel' -and $pvMs -match 'Prive-LuisterKlaar -CfgMap \$cfgMap') 'maak-staand bewaart wat er gezegd wordt en beluistert clips die klaarstaan'
+
+# Uitspraken in clips die al klaarstonden voordat Kliplab daarop controleerde.
+$usMap = Join-Path ([IO.Path]::GetTempPath()) 'kliplab-uitspraak-test'
+Remove-Item -Recurse -Force $usMap -ErrorAction SilentlyContinue
+$usS = Join-Path $usMap 'clips'; New-Item -ItemType Directory -Force $usS | Out-Null
+$usK = Join-Path $usMap 'nagekeken.txt'
+function Us-Clip([string]$n, [string]$label, [string]$extra = '') {
+    [IO.File]::WriteAllText((Join-Path $usS ($n + ' - staand.mp4')), 'x')
+    [IO.File]::WriteAllText((Join-Path $usS ($n + ' - info.json')), ('{"naam":"' + $n + '","score":64,"label":"' + $label + '","edits":["balken"]' + $extra + '}'))
+}
+function Us-Info([string]$n) { return [IO.File]::ReadAllText((Join-Path $usS ($n + ' - info.json'))) | ConvertFrom-Json }
+Us-Clip 'Kliplab 2026-12-27 20-00-00 moment 05' 'Goed'                    # fout, nog niet beluisterd
+Us-Clip 'Kliplab 2026-12-27 20-00-00 moment 09' 'Zwak'                    # gaat niet vanzelf online: als laatste
+Us-Clip 'Kliplab 2026-12-26 18-30-48 moment 01' 'Top'                     # al beluisterd, niets aan de hand
+Us-Clip 'Kliplab 2026-12-26 18-30-48 moment 02' 'Top'                     # al gepost
+Us-Clip 'Kliplab 2026-12-26 18-30-48 moment 03' 'Top'                     # zelf goedgekeurd
+Us-Clip 'Kliplab 2026-12-26 18-30-48 moment 04' 'Top' ',"nakijken":["bedreiging"],"nakijkCheck":0'   # reden van eerder blijft
+Us-Clip 'Kliplab 2026-12-25 12-00-00' 'Top'                               # beluisteren lukt niet
+Us-Clip 'Kliplab 2026-12-28 12-00-00' 'Top' (',"nakijken":[],"nakijkCheck":' + $script:NakijkVersie)   # nieuwe clip: al gecontroleerd
+[IO.File]::WriteAllText((Join-Path $usMap 'telefoon.json'), '{"Aan":true,"Clips":{"Kliplab 2026-12-26 18-30-48 moment 03":{"Status":"goed"}}}')
+foreach ($n in '01', '04') { Prive-BewaarGesproken $usMap (Join-Path $usS "Kliplab 2026-12-26 18-30-48 moment $n - staand.mp4") 'gewoon een potje' }
+$script:usGehoord = @()
+$usArg = @{ CfgMap = $usMap; Socials = $usS; KlaarPad = $usK; Gepost = @{ '2026-12-26 18-30-48 m02' = $true }
+    Luister = { param($p) $script:usGehoord += ((Split-Path $p -Leaf) -replace ' - staand\.mp4$', ''); if ($p -match '12-25') { return $null }; if ($p -match 'moment 05') { return 'dit is niet netjes' }; return '' }
+    Beoordeel = { param($p) if ([IO.File]::ReadAllText($p) -match 'niet netjes') { @{ Soorten = @('discriminatie') } } else { @{ Soorten = @() } } } }
+$us1 = @(Uitspraak-ControleerKlaar @usArg)
+Check ($script:usGehoord.Count -eq 1 -and $script:usGehoord[0] -like '*moment 05' -and @($us1 | Where-Object { $_.Gevonden -and $_.Naam -like '*12-27*moment 05' }).Count -eq 1) 'uitspraken: eerst de nieuwste clip die vanzelf online kan, een per ronde beluisteren'
+$usI = Us-Info 'Kliplab 2026-12-27 20-00-00 moment 05'
+Check ((Get-NakijkReden $usI) -match 'discriminatie' -and $usI.score -eq 64 -and @($usI.edits)[0] -eq 'balken') 'uitspraken: de clip gaat niet vanzelf online, de rest van de gegevens blijft'
+Check ((Us-Info 'Kliplab 2026-12-26 18-30-48 moment 01').nakijkCheck -eq $script:NakijkVersie -and (Get-NakijkReden (Us-Info 'Kliplab 2026-12-26 18-30-48 moment 01')) -eq '' -and (Get-NakijkReden (Us-Info 'Kliplab 2026-12-26 18-30-48 moment 04')) -match 'bedreiging') 'uitspraken: al beluisterd is meteen klaar, een eerdere reden blijft staan'
+1..6 | ForEach-Object { $null = @(Uitspraak-ControleerKlaar @usArg) }
+Check (@($script:usGehoord -like '*12-25*').Count -eq 3 -and $script:usGehoord[-1] -like '*moment 09' -and $script:usGehoord.Count -eq 5) "uitspraken: mislukt hooguit 3 keer, zwak als laatste ($($script:usGehoord -join ', '))"
+Check (-not ((Us-Info 'Kliplab 2026-12-26 18-30-48 moment 02').PSObject.Properties.Name -contains 'nakijkCheck') -and -not ((Us-Info 'Kliplab 2026-12-26 18-30-48 moment 03').PSObject.Properties.Name -contains 'nakijkCheck')) 'uitspraken: gepost en zelf goedgekeurd blijven zoals ze zijn'
+Check (Test-Path -LiteralPath $usK) 'uitspraken: daarna klaar'
+Us-Clip 'Kliplab 2026-12-28 13-00-00' 'Top'; $null = @(Uitspraak-ControleerKlaar @usArg)
+Check ($script:usGehoord[-1] -like '*12-28 13-00-00') 'uitspraken: komt er een clip bij zonder controle, dan kijkt Kliplab die ook na'
+Remove-Item -Recurse -Force $usMap -ErrorAction SilentlyContinue
+$usPy = [regex]::Match([IO.File]::ReadAllText((Join-Path $repo 'Kliplab/app/viraal.py')), '(?m)^NAKIJK_VERSIE = (\d+)').Groups[1].Value
+Check ($usPy -eq [string]$script:NakijkVersie -and $pvMs -match 'Uitspraak-ControleerKlaar -CfgMap' -and $pvMs -match '\$script:py -and \$ondertitelsAan') 'uitspraken: versie gelijk aan viraal.py, en maak-staand doet de controle alleen met ondertitels aan'
 
 # Twee clips van hetzelfde moment (tijden van echte F9-clips van 22 december: ongeveer 5 seconden overlap).
 function Zet-Moment([string]$naam, [int]$score, [string]$van, [string]$tot) {
@@ -2473,9 +2520,25 @@ Check ([int]$script:Done['kans2'].instaPogingen -eq 2 -and -not @($ihMeld | ? { 
 Send-InstaAuto ($ihClips | ? Key -eq 'kans1') ([pscustomobject]@{ IgId = '1' })
 Check ([int]$script:Done['kans1'].instaPogingen -eq 3 -and @($ihMeld | ? { $_ -match 'opgegeven' -and $_ -match 'Clip kans1' }).Count -eq 1) 'na 3 keer: melding op de telefoon en niet meer proberen'
 Check ((Get-InstaHerkansing $ihClips '' $ihNu).Key -eq 'kans2') 'opgegeven clip komt niet meer terug'
+Check ([string]$script:Done['kans1'].instaFout -eq 'container maken: Er is een time-out opgetreden') 'de reden van de mislukte post is bewaard'
+# Controle van de wachtrij noemt wat Kliplab niet meer vanzelf op Instagram zet: opgegeven, of na 3 dagen niet gelukt.
+Save-Koppeling $InstaFile ([pscustomobject]@{ Soort = 'instagram'; IgId = '1'; Auto = $true })
+$ihT = Get-InstaGemistTekst $ihClips $ihNu
+Check ($ihT -match '^3 clips staan' -and $ihT -match '"Clip kans1" \(container maken: Er is een time-out opgetreden\)' -and $ihT -match '"Clip vaak" \(de reden staat in het logboek\)' -and $ihT -match '"Clip oud"') "controle zegt welke clips niet op Instagram staan en waarom ($ihT)"
+Check ($ihT -notmatch 'Clip (kans2|klaar|nooit|weg)"') 'niet: komt nog aan de beurt, al gelukt of nooit geprobeerd'
+Check ((Get-InstaGemistTekst $ihClips $ihNu.AddDays(20)) -eq '') 'na 2 weken noemt Kliplab ze niet meer'
+Save-Koppeling $InstaFile ([pscustomobject]@{ Soort = 'instagram'; IgId = '1'; Auto = $false })
+Check ((Get-InstaGemistTekst $ihClips $ihNu) -eq '') 'vanzelf naar Instagram staat uit: geen melding'
+$ihK = Get-InstaFoutKort 'FOUT|Instagram kreeg de video niet verwerkt, ook niet in een kleinere versie. uploaden gaf 400: {"debug_info":{"type":"ProcessingFailedError"}}'
+Check ($ihK -eq 'Instagram kreeg de video niet verwerkt, ook niet in een kleinere versie') "de reden is zonder technische tekst ($ihK)"
 $InstaJob = { 'OK|1799|https://www.instagram.com/reel/abc/' }
 Send-InstaAuto ($ihClips | ? Key -eq 'kans2') ([pscustomobject]@{ IgId = '1' })
+Check ([string]$script:Done['kans2'].instaFout -eq '') 'gelukt: de reden is weer weg'
 Check ([string]$script:Done['kans2'].instagram -eq '1799' -and $null -eq (Get-InstaHerkansing $ihClips '' $ihNu)) 'gelukt: Instagram-id bewaard, niets meer te herkansen'
+$script:Done['kans2'].instagram = ''
+$InstaJob = { 'OK|1800|https://www.instagram.com/reel/def/|proef|klein' }
+Send-InstaAuto ($ihClips | ? Key -eq 'kans2') ([pscustomobject]@{ IgId = '1' })
+Check ([string]$script:Done['kans2'].instagram -eq '1800' -and $script:Done['kans2'].proef -and @($ihMeld | ? { $_ -match 'reel/def' -and $_ -match '720p' }).Count -eq 1) 'kleinere versie als proefreel: onthouden, en de melding zegt dat hij in 720p staat'
 $InstaJob = $ihJob; $script:Done = $ihDone
 Remove-Item function:Save-Status, function:Reload-State, function:Get-InstaToken, function:Send-Phone -ErrorAction SilentlyContinue
 Remove-Item -Recurse -Force $ihMap -ErrorAction SilentlyContinue
@@ -2554,6 +2617,26 @@ try {
     $o = Ig 'ig-toch-zonder'; Check ($o -eq 'OK|geplaatst|') "Instagram: Reel staat er, nummer niet gevonden ($o)"
     $o = Ig 'ig-nee'; Check ($o -like 'FOUT|publiceren:*' -and (Up-Stand 'ig-nee').online -eq 0) "Instagram: echt niet geplaatst: mislukt ($o)"
     function IgP([string]$scenario) { return [string](& $InstaJob 'token' '77' $upVid 'Lachen!' $true 'v25.0' ($upUrl + '/' + $scenario) 0 '' $true | Select-Object -Last 1) }
+    # Te zwaar voor Instagram: eerst nog een keer hetzelfde, daarna een kleinere versie (720p, 30 beelden per seconde).
+    function IgZ([string]$scenario, [string]$video = $upVid, [string]$ff = '') { return [string](& $InstaJob 'token' '77' $video 'Lachen!' $true 'v25.0' ($upUrl + '/' + $scenario) 0 '' $false $ff | Select-Object -Last 1) }
+    $o = IgZ 'ig-even'; $s = Up-Stand 'ig-even'
+    Check ($o -eq 'OK|1799|https://www.instagram.com/reel/abc/' -and $s.ruploads -eq 2 -and $s.publiceer -eq 1) "Instagram: verwerken mislukt een keer, daarna gewoon in volle kwaliteit ($o)"
+    $o = IgZ 'ig-kapot'; Check ($o -like 'FOUT|uploaden gaf 400*unauthorized*' -and (Up-Stand 'ig-kapot').ruploads -eq 1) "Instagram: een andere fout wordt niet herhaald ($o)"
+    $o = IgZ 'ig-zonder'; Check ($o -like 'FOUT|*zonder ffmpeg*' -and (Up-Stand 'ig-zonder').publiceer -eq 0) "Instagram: te zwaar en geen ffmpeg: duidelijke melding ($o)"
+    $igFf = [string](Find-Ffmpeg)
+    if ($igFf) {
+        $igVid = Join-Path $upMap "zware clip 'test'.mp4"; $igTmp = [IO.Path]::GetTempPath()
+        & $igFf -nostdin -y -v error -f lavfi -i 'testsrc=s=1080x1920:r=60:d=1' -f lavfi -i 'sine=d=1' -c:v libx264 -preset ultrafast -pix_fmt yuv420p -c:a aac $igVid
+        $o = IgZ 'ig-zwaar' $igVid $igFf; $s = Up-Stand 'ig-zwaar'
+        Check ($o -eq 'OK|1799|https://www.instagram.com/reel/abc/|klein' -and $s.ruploads -eq 3 -and $s.publiceer -eq 1) "Instagram: te zwaar, de kleinere versie wordt geplaatst, een keer ($o)"
+        $igInfo = & { $ErrorActionPreference = 'Continue'; & $igFf -nostdin -hide_banner -i (Join-Path $upMap 'ontvangen.mp4') 2>&1 | Out-String }   # Windows PowerShell 5.1 ziet stderr als fout
+        Check ($igInfo -match '720x1280' -and $igInfo -match '\b30 fps' -and $igInfo -match 'Audio: aac') 'Instagram: de kleinere versie is 720x1280, 30 beelden per seconde, met geluid'
+        $o = IgZ 'ig-status' $igVid $igFf; $s = Up-Stand 'ig-status'
+        Check ($o -eq 'OK|1799|https://www.instagram.com/reel/abc/|klein' -and $s.ruploads -eq 3 -and $s.publiceer -eq 1) "Instagram: verwerken mislukt pas na het uploaden (status ERROR): ook dan de kleinere versie ($o)"
+        $o = IgZ 'ig-nooit' $igVid $igFf; $s = Up-Stand 'ig-nooit'
+        Check ($o -like 'FOUT|*ook niet in een kleinere versie*' -and $s.ruploads -eq 3 -and $s.publiceer -eq 0) "Instagram: ook de kleinere versie lukt niet: niets geplaatst ($o)"
+        Check (-not @(Get-ChildItem -LiteralPath $igTmp -Filter 'kliplab-insta-*.mp4').Count) 'Instagram: de tijdelijke kleinere versie is opgeruimd'
+    } else { '  (geen ffmpeg: kleinere versie voor Instagram niet getest)' }
     $o = IgP 'ig-proef'; $s = Up-Stand 'ig-proef'
     Check ($o -eq 'OK|1799|https://www.instagram.com/reel/abc/|proef' -and ($s.proef | ConvertFrom-Json).graduation_strategy -eq 'SS_PERFORMANCE' -and -not $s.feed) "Instagram: als proefreel ($o)"
     $o = IgP 'ig-geenproef'; $s = Up-Stand 'ig-geenproef'
@@ -3020,6 +3103,9 @@ $mnRij = 'All Community Official Favorite Recently played You are waiting in the
 Check (Menu-IsMenu $mnRij) 'wachtrij van een server: menu'
 Check (Menu-IsMenu 'YOU ARE WAITIN Position in queue 11') 'wachtrij half gelezen: nog steeds menu'
 Check (-not (Menu-IsMenu 'we stonden in de wachtrij van de server')) 'praten over een wachtrij (ondertitel): geen menu'
+# Zoals gelezen op echte clips van 26 december (pauze- en startscherm; de ene had score 100).
+Check ((Menu-IsMenu "@Instagram playingparentsnl !samen`nBE RIGHT`n`nBACK`nTAKING SHORT BREAK, STAY TUNED!") -and (Menu-IsMenu "STREAM 00:00`nSTARTING`nSOON`nWELCOME TO THE STREAM!")) 'pauzescherm en startscherm van de stream: menu'
+Check (-not (Menu-IsMenu 'ik ben zo terug, right back at you, we gaan zo starten')) 'praten over een pauze (ondertitel): geen menu'
 $mnKaart = 'Tyrone AMBER Military Hospital NEW YORK Gravette VESPER Montignac VIRGINIA Entre-Deux CALIFORNIA Villeneuve CHICAGO'
 Check ((Menu-IsKaart $mnKaart) -and -not (Menu-IsMenu $mnKaart)) 'landkaart met veel plaatsen: kaart, geen menu'
 Check (Menu-IsKaart 'Meaux PRINCETON Crabapple Bay 034 035 036 037 038 039 040') 'ingezoomde kaart: herkend aan de coordinaten'
@@ -3067,10 +3153,24 @@ Mc-Clip 'Kliplab 2026-12-19 22-22-16' 87 'Top'                # F9-clip met de l
 }
 $mcA = Mc-Info 'Kliplab 2026-12-20 20-06-50 moment 01'; $mcF = Mc-Info 'Kliplab 2026-12-19 22-22-16'; $mcB = Mc-Info 'Kliplab 2026-12-24 00-08-56 moment 10'
 Check ($mcA.score -eq 40 -and $mcA.label -eq 'Zwak' -and $mcA.scoreVoorCheck -eq 93 -and (Get-ZwakReden $mcA) -match 'wachtrij' -and @($mcA.edits)[0] -eq 'balken' -and $mcA.twitch.van) 'wachtrijclip is Zwak met de reden, de rest van de gegevens blijft'
-Check ($mcF.score -eq 87 -and $mcF.menuCheck -eq 1 -and $msLos -match "Soort -eq 'F9-clip'") 'zelf geknipte F9-clip met de landkaart: score blijft'
+Check ($mcF.score -eq 87 -and $mcF.menuCheck -eq $script:MenuCheckVersie -and $msLos -match "Soort -eq 'F9-clip'") 'zelf geknipte F9-clip met de landkaart: score blijft'
 Check ($mcB.score -eq 40 -and (Get-ZwakReden $mcB) -match 'landkaart') 'kaartclip is Zwak met de reden'
 Check ((Mc-Info 'Kliplab 2026-12-20 20-06-50 moment 02').score -eq 94 -and (Mc-Info 'Kliplab 2026-12-20 20-06-50 moment 09').score -eq 35 -and (Mc-Info 'Kliplab 2026-12-24 01-00-00').score -eq 88) 'al gepost, al zwak of niet te lezen: score blijft'
 Remove-Item -Recurse -Force $mcMap -ErrorAction SilentlyContinue
+# Startscherm in sierletters (niet te lezen): herkend doordat het beeld stilstaat en er niemand te zien is.
+& {
+    . (Join-Path $repo 'Kliplab/app/maak-staand.ps1') -AlleenFuncties -Ffmpeg 'ffmpeg' -Ffprobe 'ffprobe'
+    $script:py = 'python'; $hulp = Join-Path ([IO.Path]::GetTempPath()) 'kliplab-bestaat-niet'
+    function Zeg([string]$t) { }
+    function Start-Tool { return [pscustomobject]@{ Code = 0; Uit = $script:SsUit; Fout = '' } }
+    function Ss-Meet([string]$json) { $script:SsUit = $json; $script:SsCam = Zoek-WebcamGezicht 'x.mp4' 30 'Kliplab 2026-12-29 16-49-02 moment 03'; return $script:stilScherm }
+    Check ((Ss-Meet '{"cam": null, "bron": "", "niemand": true, "stil": 0.97}') -eq 0.97 -and $null -eq $script:SsCam) 'startscherm: beeld staat stil en er is niemand te zien'
+    Check ((Ss-Meet '{"cam": null, "bron": "", "niemand": false, "stil": 0.97}') -eq 0) 'stil beeld met iemand voor de camera: geen startscherm'
+    Check ((Ss-Meet '{"cam": [1300, 608, 612, 342], "bron": "gezicht"}') -eq 0 -and $script:SsCam.X -eq 1300) 'webcam gevonden: geen startscherm'
+    Check ((Ss-Meet '{"cam": null, "fout": "ImportError"}') -eq 0 -and (Ss-Meet '') -eq 0) 'kijken lukte niet: geen startscherm'
+}
+Check ($msLos -match '\$stilDeel -ge \$script:StilGrens' -and $msLos -match 'stilDeel = \$\(if \(\$clip\.Soort -eq ''F9-clip''\) \{ 0\.0 \}' -and $msLos -match 'stil = \$stilDeel') 'maak-staand: startscherm wordt Zwak, zelf geknipte F9-clips niet'
+Check ((Get-ZwakReden ([pscustomobject]@{ menu = 0; kaart = 0; stil = 0.97; gesprek = '9' })) -match 'start- of pauzescherm' -and (Get-ZwakReden ([pscustomobject]@{ menu = 0; kaart = 0; stil = 0; gesprek = '3' })) -match 'gesprek') 'startscherm: Kliplab zegt waarom de clip niet online gaat'
 $mp1 = Menu-Plan ([bool[]]@($true, $true, $true, $false, $false, $false, $false, $false, $false, $false)) 100 110 105.0
 Check ($mp1.Start -eq 103 -and $mp1.Weg -eq 3 -and $mp1.Deel -eq 0) "menu aan het begin: 3 s eraf ($($mp1.Start), $($mp1.Deel))"
 $mp2 = Menu-Plan ([bool[]]@($true, $true, $true, $false, $false, $false, $false, $false, $false, $false)) 100 110 101.0
@@ -3084,7 +3184,7 @@ Check ($mp5.Start -eq 0 -and $mp5.Deel -eq 0.25) 'menu alleen in het midden: nie
 Check ((Menu-Plan ([bool[]]@()) 0 10 $null).Deel -eq 0) 'niets gemeten: niets veranderd'
 # maak-staand gebruikt het: menu-stuk aan het begin eraf, vooral menu = overslaan, veel menu = Zwak.
 $msTekst = [IO.File]::ReadAllText((Join-Path (Join-Path (Join-Path $repo 'Kliplab') 'app') 'maak-staand.ps1'))
-Check ($msTekst -match "menu-herkenning\.ps1" -and $msTekst -match 'Menu-Teksten \$Ffmpeg' -and $msTekst -match "vooral menu, laadscherm of wachtrij in beeld" -and $msTekst -match '\$kaartDeel -ge \$script:KaartGrens -and \$score -gt 40' -and $msTekst -match 'Menu-ControleerKlaar -Socials \$socials' -and $msTekst -match '\$menuDeel -ge 0\.25 -and \$score -gt 40') 'maak-staand: menu-check zit in het maken van een clip'
+Check ($msTekst -match "menu-herkenning\.ps1" -and $msTekst -match 'Menu-Teksten \$Ffmpeg' -and $msTekst -match "vooral menu, laadscherm, wachtrij of pauzescherm in beeld" -and $msTekst -match '\$kaartDeel -ge \$script:KaartGrens -and \$score -gt 40' -and $msTekst -match 'Menu-ControleerKlaar -Socials \$socials' -and $msTekst -match '\$menuDeel -ge 0\.25 -and \$score -gt 40') 'maak-staand: menu-check zit in het maken van een clip'
 # Op Windows met tekstlezer: echt lezen. Een filmpje van 3 s met het PS5-menu en 3 s spelbeeld zonder tekst.
 $mnFf = Get-Command ffmpeg -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
 if ([Environment]::OSVersion.Platform -eq 'Win32NT' -and $mnFf -and (GameTekst-Start)) {
@@ -3934,7 +4034,9 @@ $rtT = Telefoon-Lees $script:TelefoonMap; $rtT.Aan = $true; Telefoon-Bewaar $scr
 
 "== Een melding per dag"
 $script:PhoneLog = @()
-[void](Invoke-Stilstand $rtNu); [void](Invoke-Stilstand $rtNu.AddMinutes(5))
+# 5 minuten verschil, maar wel op dezelfde dag: vlak voor middernacht is 5 minuten later al de volgende dag.
+$rtZelfde = $(if ($rtNu.AddMinutes(5).Date -eq $rtNu.Date) { $rtNu.AddMinutes(5) } else { $rtNu.AddMinutes(-5) })
+[void](Invoke-Stilstand $rtNu); [void](Invoke-Stilstand $rtZelfde)
 Check (@($script:PhoneLog).Count -eq 1 -and @($script:PhoneLog)[0] -match 'er wordt niets gepost: Er is sinds') "een melding op de telefoon: $(@($script:PhoneLog)[0])"
 [void](Invoke-Stilstand $rtNu.AddDays(1))
 Check (@($script:PhoneLog).Count -eq 2) 'de volgende dag weer een'
@@ -4191,6 +4293,7 @@ else {
     # Zonder foto en zonder clips werkt het ook (effen achtergrond), en zonder meldingen staat het plaatje in de map.
     Remove-Item -LiteralPath $vhEigen -Force; Get-ChildItem -LiteralPath $vhSoc -File | Remove-Item -Force
     Remove-Item -LiteralPath (Verhaal-StandPad $vhCfg) -Force
+    $vs = Verhaal-LeesStand $vhCfg; $vs.vooraf = '2026-12-30 21:00'; Verhaal-BewaarStand $vhCfg $vs      # het verhaal vooraf is geweest
     $r = Verhaal-Ronde -CfgMap $vhCfg -SocialsMap $vhSoc -ClipMappen @($vhAi) -Kanaal 'playingparentsnl' -Ffmpeg $vhFfmpeg -Plaats $null -Stuur { param($j, $t, $x) $false } -IsLive { [pscustomobject]@{ Live = $true; Gestart = 'x' } } -Nu ([datetime]'2026-12-30 21:10') -AppMap $vhApp
     Check ($r -match 'staat klaar in' -and @(Get-ChildItem -LiteralPath $vhKlaar -Filter 'verhaal-live-20261230-2110.jpg').Count -eq 1) "zonder foto, clips en meldingen: plaatje staat klaar in de map ($r)"
     "== Verhaal: niets mislukt stil en niets gaat dubbel online"
@@ -4215,6 +4318,32 @@ else {
     $r = Verhaal-Ronde @vhBasis -Kanaal 'x_y_z' -Plaats { param($m) 'OK|1' } -IsLive { $null } -Nu ([datetime]'2027-01-03 20:10')
     Check ($r -match 'staat op Instagram.*overgeslagen: a-kapot\.jpg\.$') "alleen een kapotte foto: toch een verhaal, met effen achtergrond ($r)"
     Remove-Item -LiteralPath (Join-Path $vhFoto 'a-kapot.jpg') -Force
+    # De clip-hulp stond uit in het uur voor de start: dat zegt Kliplab een keer, en het verdwijnt na het volgende verhaal.
+    $vhPad = Verhaal-CfgPad $vhCfg
+    (Get-Item -LiteralPath $vhPad).LastWriteTime = [datetime]'2027-01-01'; $script:vhSt = @{}
+    $r = Verhaal-Ronde @vhBasis -Kanaal 'x_y_z' -Plaats { throw 'mag niet' } -IsLive { $null } -Nu ([datetime]'2027-01-04 20:56')
+    Check ($r -match 'stream van 04-01 21:00 kwam er geen verhaal' -and $r -match 'tussen 20:00 en 20:55' -and $script:vhSt['verhaal:vooraf'] -eq $r) "clip-hulp stond uit: Kliplab zegt dat het verhaal gemist is ($r)"
+    Check ((Verhaal-LeesStand $vhCfg).vooraf -eq '2027-01-04 21:00' -and (Verhaal-Ronde @vhBasis -Kanaal 'x_y_z' -IsLive { $null } -Nu ([datetime]'2027-01-04 21:03')) -eq '') 'gemist verhaal: een keer gemeld, niet elke minuut'
+    [void](Verhaal-Ronde @vhBasis -Kanaal 'x_y_z' -Plaats { param($m) 'OK|1' } -IsLive { $null } -Nu ([datetime]'2027-01-05 20:10'))
+    Check ($script:vhSt['verhaal:vooraf'] -eq '') 'volgende verhaal lukt: melding over het gemiste verhaal weg'
+    $vc = Verhaal-Lees $vhCfg; $vs = Verhaal-LeesStand $vhCfg; $vd = [datetime]'2027-01-06'; $vEerder = [datetime]'2027-01-01'
+    Check ($null -eq (Verhaal-Gemist $vc $vs $vd.AddHours(20.5) $vEerder) -and $null -eq (Verhaal-Gemist $vc $vs $vd.AddHours(12) $vEerder)) 'tijdvak nog niet voorbij: niets gemist'
+    Check ($null -ne (Verhaal-Gemist $vc $vs $vd.AddHours(23.9) $vEerder) -and $null -eq (Verhaal-Gemist $vc $vs $vd.AddHours(24.1) $vEerder)) 'gemist: melden tot 3 uur na de start, daarna niet meer'
+    Check ($null -eq (Verhaal-Gemist $vc $vs $vd.AddHours(21.5) $vd.AddHours(21.4))) 'verhaal net pas aangezet: niets gemist'
+    $vc.Vooraf = $false; Check ($null -eq (Verhaal-Gemist $vc $vs $vd.AddHours(21.5) $vEerder)) 'verhaal vooraf staat uit: niets gemist'
+    $vc.Vooraf = $true; $vc.Dagen = @(1); Check ($null -eq (Verhaal-Gemist $vc $vs $vd.AddHours(21.5) $vEerder)) 'geen streamdag: niets gemist'
+    # Start na middernacht: het tijdvak ligt dan op de dag ervoor.
+    $vc.Dagen = @(0, 1, 2, 3, 4, 5, 6); $vc.Starttijd = '23:30'
+    Check ((Verhaal-Gemist $vc $vs $vd.AddHours(24.5) $vEerder) -eq $vd.AddHours(23.5)) 'start om 23:30: ook na middernacht nog gemeld'
+    # Zonder ffmpeg of met een onleesbare starttijd kan er geen verhaal komen: zichtbaar in Kliplab, niet elke minuut in het logboek.
+    $vhZonder = $vhBasis.Clone(); $vhZonder.Ffmpeg = ''
+    Check ((Verhaal-Ronde @vhZonder -Kanaal 'x_y_z' -IsLive { $null } -Nu ([datetime]'2027-01-06 12:00')) -eq '' -and $script:vhSt['verhaal:basis'] -match 'ffmpeg ontbreekt') 'ffmpeg ontbreekt: Kliplab zegt het'
+    [void](Vh-Cfg $true 'negen'); [void](Verhaal-Ronde @vhBasis -Kanaal 'x_y_z' -IsLive { $null } -Nu ([datetime]'2027-01-06 12:00'))
+    Check ($script:vhSt['verhaal:basis'] -match 'starttijd klopt niet') 'starttijd niet te lezen: Kliplab zegt het'
+    [void](Vh-Cfg $true); [void](Verhaal-Ronde @vhBasis -Kanaal 'x_y_z' -IsLive { $null } -Nu ([datetime]'2027-01-06 12:00'))
+    Check ($script:vhSt['verhaal:basis'] -eq '') 'weer in orde: melding weg'
+    Remove-Item -LiteralPath (Verhaal-StandPad $vhCfg) -Force
+    $vs = Verhaal-LeesStand $vhCfg; $vs.vooraf = '2027-01-04 21:00'; Verhaal-BewaarStand $vhCfg $vs      # het verhaal vooraf is geweest
     # Kan Kliplab niet zien of je live bent, dan zegt hij dat na een half uur, en het verdwijnt als Twitch weer antwoordt.
     $script:vhSt = @{}; $vnu = [datetime]'2027-01-04 21:00'
     for ($i = 0; $i -lt 14; $i++) { [void](Verhaal-Ronde @vhBasis -Kanaal 'x_y_z' -IsLive { $null } -Nu $vnu.AddMinutes(2 * $i)) }

@@ -108,6 +108,19 @@ function Verhaal-MoetVooraf($cfg, $stand, [datetime]$nu) {
     }
     return $null
 }
+# Is het verhaal vooraf gemist? Geeft de starttijd van die stream, of $null. Dat kan als de clip-hulp in het hele tijdvak
+# niet toe kwam aan het verhaal: pc uit of in slaapstand, of te lang bezig met clips maken. Tot 3 uur na de start; daarna
+# heb je er niets meer aan. $Ingesteld = wanneer de instellingen voor het laatst bewaard zijn: zette je het verhaal pas aan
+# (of veranderde je de tijd) toen het tijdvak al bijna voorbij was, dan is er niets gemist.
+function Verhaal-Gemist($cfg, $stand, [datetime]$nu, [datetime]$Ingesteld) {
+    if (-not $cfg.Aan -or -not $cfg.Vooraf) { return $null }
+    foreach ($s in @(Verhaal-Starts $cfg $nu)) {
+        if ($nu -lt $s.AddMinutes(-5) -or $nu -gt $s.AddHours(3)) { continue }
+        if ([string]$stand.vooraf -eq $s.ToString('yyyy-MM-dd HH:mm', $VerhaalInv) -or $Ingesteld -gt $s.AddMinutes(-7)) { continue }
+        return $s
+    }
+    return $null
+}
 # Mag Kliplab nu bij Twitch kijken of je live bent? Rond je starttijd (een half uur ervoor tot 6 uur erna), of als
 # OBS aan het opnemen is. Zo vraagt hij het niet de hele dag elke minuut.
 function Verhaal-LiveVenster($cfg, [datetime]$nu, [bool]$opname = $false) {
@@ -401,9 +414,12 @@ function Verhaal-Ronde {
     # Staat het (deels) uit, dan hoort er ook geen melding over te blijven staan.
     if (-not $cfg.Aan -or -not $cfg.Vooraf) { & $meld 'verhaal:vooraf' '' }
     if (-not $cfg.Aan -or -not $cfg.Live) { & $meld 'verhaal:live' '' }
-    if (-not $cfg.Aan) { return '' }
-    if ($null -eq (Verhaal-Tijd ([string]$cfg.Starttijd))) { return 'Verhaal: de starttijd klopt niet (Instellingen > Koppelingen > Verhaal op Instagram).' }
-    if (-not $Ffmpeg) { return 'Verhaal: ffmpeg ontbreekt, er kan geen verhaal gemaakt worden.' }
+    # Kan er helemaal geen verhaal komen, dan staat dat in Kliplab en niet elke minuut in het logboek.
+    $basis = ''
+    if ($cfg.Aan -and $null -eq (Verhaal-Tijd ([string]$cfg.Starttijd))) { $basis = 'Verhaal op Instagram: de starttijd klopt niet, dus er komt geen verhaal. Vul hem opnieuw in bij Instellingen > Koppelingen > Verhaal op Instagram.' }
+    elseif ($cfg.Aan -and -not $Ffmpeg) { $basis = 'Verhaal op Instagram: ffmpeg ontbreekt, dus er kan geen verhaal gemaakt worden.' }
+    & $meld 'verhaal:basis' $basis
+    if (-not $cfg.Aan -or $basis) { return '' }
     $stand = Verhaal-LeesStand $CfgMap
     $klaar = Verhaal-KlaarMap $cfg
     $adres = 'twitch.tv/' + (Verhaal-Kanaalnaam $Kanaal).ToLower()
@@ -438,6 +454,19 @@ function Verhaal-Ronde {
         $waar = $(if ($gestuurd) { 'Het plaatje is naar je telefoon gestuurd.' } else { 'Het plaatje staat in ' + $klaar + '.' })
         & $meld 'verhaal:vooraf' ('Verhaal op Instagram zetten lukte niet: {0}. {1}' -f $reden, $waar)
         return ('Verhaal vooraf op Instagram zetten lukte niet: {0}. {1}{2}' -f $reden, $waar, $foto)
+    }
+
+    # Het tijdvak is voorbij en er is niets geprobeerd: een keer zeggen, met de datum erbij (de melding blijft staan).
+    $ingesteld = [datetime]::MinValue
+    try { $ingesteld = (Get-Item -LiteralPath (Verhaal-CfgPad $CfgMap) -ErrorAction Stop).LastWriteTime } catch { }
+    $gemist = Verhaal-Gemist $cfg $stand $Nu $ingesteld
+    if ($null -ne $gemist) {
+        $stand.vooraf = $gemist.ToString('yyyy-MM-dd HH:mm', $VerhaalInv)
+        Verhaal-BewaarStand $CfgMap $stand
+        $tekst = 'Verhaal op Instagram: voor de stream van {0} kwam er geen verhaal vooraf. Kliplab kwam er tussen {1} en {2} niet aan toe: de pc stond uit of in slaapstand, of Kliplab was nog bezig met clips maken. Deel zelf een verhaal als je dat wilt.' -f `
+            $gemist.ToString('dd-MM HH:mm', $VerhaalInv), $gemist.AddMinutes(-[int]$cfg.MinutenVooraf).ToString('HH:mm', $VerhaalInv), $gemist.AddMinutes(-5).ToString('HH:mm', $VerhaalInv)
+        & $meld 'verhaal:vooraf' $tekst
+        return $tekst
     }
 
     # 2. Ga je live: het live-verhaal naar je telefoon. Hooguit om de 2 minuten kijken.

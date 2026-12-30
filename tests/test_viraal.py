@@ -353,12 +353,18 @@ class Ondertitels(unittest.TestCase):
         self.assertEqual(viraal.plak_af("Bullshit!"), "B*******!")
         self.assertEqual(viraal.plak_af("gefuckt"), "g******")
         self.assertEqual(viraal.plak_af("bitch,"), "b****,")
-        for gewoon in ("luister", "hoeraatje", "assistent", "Shotgun", "Kijkuit"):
+        # Discriminerende woorden ook.
+        self.assertEqual(viraal.plak_af("faggot"), "f*****")
+        self.assertEqual(viraal.plak_af("Negers!"), "N*****!")
+        for gewoon in ("luister", "hoeraatje", "assistent", "Shotgun", "Kijkuit", "negeren", "homo", "fagot"):
             self.assertEqual(viraal.plak_af(gewoon), gewoon)
 
     def test_nakijken(self):
         for zin, soort in (("Ja die kutmarokkanen weer", "discriminatie"), ("Wat een vieze homo!", "discriminatie"),
-                           ("Sieg Heil!", "discriminatie"), ("ik ga je vermoorden", "bedreiging"),
+                           ("Sieg Heil!", "discriminatie"), ("wat een homo gedoe", "discriminatie"),
+                           ("die is super gay", "discriminatie"), ("jij bent een homo!", "discriminatie"),
+                           ("that is so gay", "discriminatie"), ("you fag", "discriminatie"),
+                           ("ik ga je vermoorden", "bedreiging"),
                            ("Ik weet waar je woont.", "bedreiging"), ("I'm gonna kill you", "bedreiging"),
                            ("die pedo weer", "misbruik"), ("mijn wachtwoord is", "privegegevens"),
                            ("bel 06-12 34 56 78", "privegegevens")):
@@ -367,12 +373,13 @@ class Ondertitels(unittest.TestCase):
     def test_gewone_spelpraat_is_niet_nakijken(self):
         for zin in ("Ik schiet hem neer!", "Schiet hem dood, schiet hem dood", "Die zwarte auto daar", "kut, ik ben dood",
                     "Hij is Pools en hij is aardig", "Ik maak je blij", "ik ga je helpen", "we vliegen over de Turkse grens",
-                    "Er zit een bom onder die auto", "homo's zijn welkom hier", "", "ik pak je zo wel terug"):
+                    "Er zit een bom onder die auto", "homo's zijn welkom hier", "ik ben homo en trots", "hij is gay en getrouwd", "", "ik pak je zo wel terug"):
             self.assertEqual(viraal.nakijken(zin), [], zin)
 
     def test_verzinsels(self):
         self.assertTrue(viraal.is_verzinsel(" Ondertiteling door de Amara.org gemeenschap"))
         self.assertTrue(viraal.is_verzinsel("Bedankt voor het kijken!"))
+        self.assertTrue(viraal.is_verzinsel("ZANG EN MUZIEK"))
         self.assertFalse(viraal.is_verzinsel("Kijk uit, daar komt hij!"))
 
     def test_woorden_uit_segmenten(self):
@@ -472,6 +479,17 @@ class EchtGeluid(unittest.TestCase):
         self.assertEqual(self.draai("--sterk", "--ondertitels", env=env)["gezegd"], verwacht)
         self.assertEqual(self.draai("--luister", env=env), {"gezegd": verwacht})
         self.assertNotIn("gezegd", self.draai("--sterk"))       # niet uitgeschreven: niet bekend
+
+    def test_nakijken_van_een_tekstbestand(self):
+        # Voor clips die al klaarstaan: wat er gezegd wordt staat al in een bestand op de pc.
+        pad = os.path.join(self.map, "gezegd.txt")
+        for tekst, verwacht in (("wat een homo gedoe", ["discriminatie"]), ("gewoon een potje", []), ("", [])):
+            with open(pad, "w", encoding="utf-8") as f:
+                f.write(tekst)
+            r = subprocess.run([sys.executable, PAD, pad, "--nakijken"], capture_output=True, text=True)
+            self.assertEqual(json.loads(r.stdout), {"nakijken": verwacht})
+        r = subprocess.run([sys.executable, PAD, pad + "-weg", "--nakijken"], capture_output=True, text=True)
+        self.assertIn("fout", json.loads(r.stdout))
 
     def test_luisteren_zonder_model_is_niet_stil(self):
         # Lukt het uitschrijven niet, dan mag dat niet lijken op een clip waarin niets gezegd wordt.
