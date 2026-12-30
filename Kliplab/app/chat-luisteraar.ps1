@@ -1,13 +1,16 @@
 ﻿# Kliplab - leest tijdens het streamen de chat van je Twitch-kanaal mee en bewaart de berichten (zie chat.ps1).
 # Alleen lezen: zonder inloggen, zonder iets in de chat te zetten. De clip-hulp start dit vanzelf als je live bent
-# en zet elke paar minuten een teken in Hulp\Chat\live.txt. Komt dat teken 12 minuten niet meer, dan stopt dit vanzelf.
+# en zet elke paar minuten een teken in Hulp\Chat\live.txt. Komt dat teken niet omdat de clip-hulp lang bezig is, dan kijkt
+# dit zelf of je nog live bent en opneemt (Chat-Verleng). Is er 12 minuten geen teken, dan stopt dit vanzelf.
 #
 # Gebruik:  chat-luisteraar.ps1 -Kanaal playingparentsnl -Map "<DataMap>\Hulp\Chat"
 
-param([string]$Kanaal, [string]$Map, [int]$StopNaMinuten = 12, [string]$Server = 'irc.chat.twitch.tv', [int]$Poort = 6697)
+param([string]$Kanaal, [string]$Map, [int]$StopNaMinuten = 12, [string]$Server = 'irc.chat.twitch.tv', [int]$Poort = 6697,
+    [int]$HulpPid = 0, [string]$Opnames = '', [string]$Instellingen = '', [string]$KliplabServer = '')
 
 $ErrorActionPreference = 'Continue'
 . (Join-Path $PSScriptRoot 'chat.ps1')
+. (Join-Path $PSScriptRoot 'game-herkenning.ps1')   # Kliplab-VolgTwitch: ben je live, en met welke game?
 $k = Chat-Kanaal $Kanaal
 if (-not $k -or -not $Map) { exit 1 }
 
@@ -19,9 +22,20 @@ if (-not $heeftSlot) { exit 0 }
 
 New-Item -ItemType Directory -Force -Path $Map | Out-Null
 $hartslag = Chat-HartslagPad $Map
+if ($Opnames -match '^[A-Za-z]:$') { $Opnames += '\' }      # opnames direct op een schijf (D:\)
+$isLive = { [bool](Kliplab-VolgTwitch (Split-Path $Map -Parent) $KliplabServer $k) }
+$script:volgendeKijk = Get-Date
 function Nog-Live {
     $f = Get-Item -LiteralPath $hartslag -ErrorAction SilentlyContinue
-    return ($f -and ((Get-Date) - $f.LastWriteTime).TotalMinutes -lt $StopNaMinuten)
+    if (-not $f) { return $false }
+    $oud = ((Get-Date) - $f.LastWriteTime).TotalMinutes
+    # Het teken is te laat (normaal komt het elke 5 minuten): zelf kijken, hooguit een keer per minuut.
+    if ($oud -ge $StopNaMinuten / 2 -and $oud -lt $StopNaMinuten -and (Get-Date) -ge $script:volgendeKijk) {
+        $script:volgendeKijk = (Get-Date).AddMinutes(1)
+        if (Chat-Verleng $Map $Instellingen $HulpPid $Opnames $isLive) { return $true }
+        return (Test-Path -LiteralPath $hartslag)
+    }
+    return ($oud -lt $StopNaMinuten)
 }
 
 $wacht = 5

@@ -3078,6 +3078,23 @@ foreach ($cb in 'chat.ps1', 'chat-luisteraar.ps1') {
         . ([scriptblock]::Create($bcAst.Extent.Text)); Bewaak-Chat
         Check (-not (Test-Path -LiteralPath $bcOud) -and (Test-Path -LiteralPath $bcNieuw) -and -not (Test-Path -LiteralPath (Chat-HartslagPad $bcMap))) 'chat-hook uit: oude berichten gaan toch na 30 dagen weg en het meelezen stopt'
     } else { Check $false 'clip-hulp: Bewaak-Chat ontbreekt' }
+    # De clip-hulp is lang bezig (geluid uit een grote opname, clips maken): het meelezen houdt zichzelf aan zolang je live bent.
+    $cvMap = Join-Path $cMap 'verleng'; $cvOpn = Join-Path $cMap 'opnames'; New-Item -ItemType Directory -Force -Path $cvMap, $cvOpn | Out-Null
+    $cvTeken = Chat-HartslagPad $cvMap; $cvCfg = Join-Path $cMap 'inst-verleng.json'; $cvOpname = Join-Path $cvOpn '2026-12-30 19-05-11.mkv'
+    $cvOud = { [IO.File]::WriteAllText($cvTeken, 'x'); (Get-Item -LiteralPath $cvTeken).LastWriteTime = (Get-Date).AddMinutes(-8) }
+    $cvVers = { ((Get-Date) - (Get-Item -LiteralPath $cvTeken).LastWriteTime).TotalMinutes -lt 1 }
+    $script:cvGevraagd = 0; $cvLive = { $script:cvGevraagd++; $true }
+    [IO.File]::WriteAllText($cvCfg, '{"ChatHook":true}'); [IO.File]::WriteAllText($cvOpname, 'x')
+    . $cvOud; Check ((Chat-Verleng $cvMap $cvCfg $PID $cvOpn $cvLive) -and (. $cvVers)) 'chat: clip-hulp lang bezig en je bent live, dan leest Kliplab door'
+    . $cvOud; Check (-not (Chat-Verleng $cvMap $cvCfg $PID $cvOpn { $false }) -and -not (. $cvVers)) 'chat: niet meer live, dan stopt het meelezen'
+    Check (-not (Chat-Verleng $cvMap $cvCfg $PID $cvOpn { throw 'geen internet' }) -and -not (. $cvVers)) 'chat: niet te zien of je live bent, dan geen nieuw teken'
+    $script:cvGevraagd = 0
+    Check (-not (Chat-Verleng $cvMap $cvCfg 0 $cvOpn $cvLive) -and -not (Chat-Verleng $cvMap $cvCfg 2147483000 $cvOpn $cvLive)) 'chat: clip-hulp afgesloten, dan stopt het meelezen'
+    [IO.File]::WriteAllText($cvCfg, '{"ChatHook":false}'); Check (-not (Chat-Verleng $cvMap $cvCfg $PID $cvOpn $cvLive)) 'chat: vinkje uit, dan stopt het meelezen'
+    [IO.File]::WriteAllText($cvCfg, '{"ChatHook":true}'); (Get-Item -LiteralPath $cvOpname).LastWriteTime = (Get-Date).AddMinutes(-5)
+    Check (-not (Chat-Verleng $cvMap $cvCfg $PID $cvOpn $cvLive) -and -not (Chat-Verleng $cvMap $cvCfg $PID '' $cvLive)) 'chat: OBS neemt niet meer op, dan stopt het meelezen'
+    (Get-Item -LiteralPath $cvOpname).LastWriteTime = Get-Date; Remove-Item -LiteralPath $cvTeken -Force
+    Check (-not (Chat-Verleng $cvMap $cvCfg $PID $cvOpn $cvLive) -and -not (Test-Path -LiteralPath $cvTeken) -and $script:cvGevraagd -eq 0) 'chat: weggehaald teken komt niet terug, en Kliplab vraagt dan ook niets op'
     Remove-Item -LiteralPath $cMap -Recurse -Force -ErrorAction SilentlyContinue
 }
 # Een instelling die maak-staand of de clip-hulp leest, moet Kliplab kennen: anders gooit hij hem weg zodra hij zijn eigen
@@ -3090,6 +3107,10 @@ Check ($saLeest.Count -ge 10 -and $saMist.Count -eq 0) ('elke instelling die het
 $msChat = [IO.File]::ReadAllText((Join-Path $repo 'Kliplab/app/maak-staand.ps1')); $chChat = [IO.File]::ReadAllText((Join-Path $repo 'Kliplab/app/clip-hulp.ps1'))
 Check ($msChat -match "Uit-CfgAan 'ChatHook' \`$true" -and $msChat -match "hookSoort = 'chat'" -and $msChat -match '-not \$nieuweHook' -and $msChat -match 'chat = \$\(if \(\$chat -and \$assNaam\)') 'maak-staand: chat-hook staat aan, is uit te zetten, wijkt voor "andere hook" en staat in info.json'
 Check ($chChat -match 'function Volg-Chat' -and $chChat -match 'if \(\$g\) \{ try \{ Volg-Chat \}' -and $chChat -match 'chat-luisteraar\.ps1') 'clip-hulp: chat meelezen alleen als je live bent'
+$clChat = [IO.File]::ReadAllText((Join-Path $repo 'Kliplab/app/chat-luisteraar.ps1'))
+$clMist = @([regex]::Matches([regex]::Match($chChat, '-File "\{0\}" -Kanaal[^'']+').Value, ' -([A-Z]\w+)') | ForEach-Object { $_.Groups[1].Value } | Where-Object { $_ -ne 'File' -and $clChat -notmatch ('\]\$' + $_ + '\b') })
+Check ($chChat -match '-HulpPid \{3\}' -and $clMist.Count -eq 0) ('clip-hulp: geeft het meelezen door wat het nodig heeft (onbekend: ' + ($clMist -join ', ') + ')')
+Check ([regex]::Matches($chChat, '(?m)^    Kijk-Live\r?$').Count -eq 3 -and $chChat -match 'Haal-Geluid; Kijk-Live; Zoek-Momenten; Kijk-Live;') 'clip-hulp: kijkt ook tussen lange stappen door of je live bent'
 
 "== Twitch-clips (rekenwerk: tijden, uitzending, titel)"
 $twSrc = Join-Path (Join-Path (Join-Path $repo 'Kliplab') 'app') 'twitch-clips.ps1'

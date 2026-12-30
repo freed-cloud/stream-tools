@@ -105,6 +105,28 @@ function Chat-Stop([string]$map) {
     if ($map) { Remove-Item -LiteralPath (Chat-HartslagPad $map) -Force -ErrorAction SilentlyContinue }
 }
 
+# Neemt OBS nu op? Een opname heet "2026-12-30 19-05-11.mkv" en is de laatste 3 minuten nog gegroeid.
+function Chat-Opname([string]$opnames, [datetime]$nu = (Get-Date)) {
+    if (-not $opnames) { return $false }
+    return [bool]@(Get-ChildItem -LiteralPath $opnames -File -ErrorAction SilentlyContinue |
+        Where-Object { $_.Name -match '^\d{4}-\d{2}-\d{2} \d{2}-\d{2}-\d{2}\.(mp4|mkv|mov|flv|ts)$' -and $_.LastWriteTime -gt $nu.AddMinutes(-3) }).Count
+}
+
+# De clip-hulp zet elke 5 minuten een teken dat je live bent. Is hij lang bezig (geluid uit een grote opname halen, een
+# clip maken), dan blijft dat teken uit terwijl je gewoon streamt. Dan kijkt het meelezen zelf of je nog live bent.
+# Alleen als het vinkje aan staat, de clip-hulp nog draait en OBS opneemt. $isLive = scriptblock die kijkt of je live bent.
+# Geeft $true als het teken vernieuwd is.
+function Chat-Verleng([string]$map, [string]$cfgPad, [int]$hulpPid, [string]$opnames, [scriptblock]$isLive) {
+    $teken = Chat-HartslagPad $map
+    if (-not (Test-Path -LiteralPath $teken) -or -not (Chat-Aan $cfgPad)) { return $false }
+    if ($hulpPid -le 0 -or -not (Get-Process -Id $hulpPid -ErrorAction SilentlyContinue)) { return $false }
+    if (-not (Chat-Opname $opnames)) { return $false }
+    try { if (-not (& $isLive)) { return $false } } catch { return $false }
+    # Alleen de tijd bijwerken: is het teken intussen weggehaald (vinkje uit), dan komt het niet terug.
+    try { [IO.File]::SetLastWriteTime($teken, (Get-Date)) } catch { return $false }
+    return $true
+}
+
 # Oude chatbestanden weggooien (ouder dan 30 dagen).
 function Chat-Opruimen([string]$map, [datetime]$nu = (Get-Date)) {
     if (-not $map -or -not (Test-Path -LiteralPath $map)) { return }

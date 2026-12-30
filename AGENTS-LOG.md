@@ -689,3 +689,12 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 - Agents: een agent was aan de beurt. Opdrachten bekeken, niets aangepast: de vorige voorstellen wachten nog op Freddy.
 - Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel). Niet nodig voor deze run.
 - Volgende beurt: Kliplab, daarna een agent, daarna privacytool (28 december).
+
+## 2026-12-30 (run 19:09)
+
+- Project: Kliplab, zelfde branch en pull request (#106, bovenop #105). Geen nieuwe, er staan er al meer dan 3 open.
+- Gevonden en nagespeeld: was de clip-hulp lang bezig, dan stopte het meelezen van de chat na 12 minuten terwijl je nog live was. Clips uit die tijd kregen dan nooit een chatbericht.
+- Veranderd: het meelezen kijkt dan zelf of je nog live bent en OBS opneemt. Het stopt nog steeds als je niet meer live bent, niet meer opneemt, het vinkje uitzet of Kliplab afsluit. De clip-hulp kijkt nu ook tussen lange stappen door of je live bent.
+- Agents: opdrachten bekeken, niets aangepast. De eerdere voorstellen wachten nog op Freddy.
+- Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel). Getest met een nagemaakte chatserver, niet met een echte Twitch-chat.
+- Volgende beurt: een agent, daarna Kliplab, daarna privacytool (28 december).

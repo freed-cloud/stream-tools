@@ -135,7 +135,8 @@ Nagelopen: 1.38.0 (#105, alles wat openstond samen), 30 december:
 - [x] README, SECURITY.md en het plaatje "Wat blijft op je pc" noemden de chat, de Reels op het tabblad TikTok en de Live-check via de server niet.
 - [ ] Freddy: versie 12 van het privacybeleid staat klaar in pull request 21 van freed-cloud.github.io. Samenvoegen voordat 1.38.0 uitkomt.
 - [ ] Freddy: namen van kijkers komen vanzelf in beeld en online. Zo laten (staat standaard aan), of pas nadat je de clip hebt gekeurd?
-- [ ] Duurt het maken van een clip tijdens een stream langer dan 12 minuten, dan stopt het meelezen van de chat tot de clip klaar is. Berichten uit die tijd ontbreken.
+- [x] Was de clip-hulp langer dan 12 minuten bezig (geluid uit een grote opname halen, clips maken), dan stopte het meelezen van de chat terwijl je gewoon live was. Nu kijkt het meelezen zelf of je nog live bent en opneemt, en de clip-hulp kijkt ook tussen de stappen door.
+- [ ] Duurt een enkele stap lang en ga je juist dan live, dan begint het meelezen pas na die stap.
 - [x] Zette je de chat-hook uit en paste je daarna een clip aan die al een chatbericht had, dan bleef dat bericht als gewone hooktekst staan. Nu krijgt de clip een gewone hooktekst.
 - [x] Haalde je een chatbericht uit een clip (andere hook), dan kwam het bij de volgende aanpassing ("iets korter") terug, met de naam van de kijker. Nu blijft het weg, ook bij opnieuw maken vanaf de pc.
 - [x] "Chatbericht weg" of "de naam van die kijker moet weg" begreep Kliplab niet bij het keuren. Nu wel, alleen voor die clip.
