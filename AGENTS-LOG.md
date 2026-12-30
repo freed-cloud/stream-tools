@@ -629,3 +629,10 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 - Agents: niets aangepast. De eerdere voorstellen wachten nog op Freddy.
 - Kon niet: git of Kliplab draaien op de pc (geen opdrachtregel). Het pauzescherm is getest met tesseract, niet met de tekstlezer van Windows.
 - Volgende beurt: een agent, daarna Kliplab, daarna ict-portfolio of privacytool (28 december).
+
+## 2026-12-30 (na antwoord van Freddy)
+
+- Project: Kliplab, nieuwe branch `claude/verbeter-20261230-00`. #85 en #99 zijn samengevoegd.
+- Gevraagd door Freddy: staat het spel bijna stil en zijn jullie te zien, dan de webcam groot in beeld. Gedaan voor nieuwe clips.
+- Gevonden bij het testen: de startscherm-controle uit #85 zei "niemand te zien" bij iemand die bijna stilzit. Zo'n clip zou ten onrechte Zwak worden. Hersteld, en Kliplab vindt de webcam nu ook als je stilzit.
+- Agents: niets aangepast.

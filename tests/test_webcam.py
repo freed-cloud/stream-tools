@@ -63,6 +63,14 @@ class Vinden(unittest.TestCase):
         cam = (1258, 608, 640, 354)
         self.assertEqual(webcam.zoek(stream(cam, stil=True), gezicht(cam)), (None, ""))
 
+    def test_iemand_die_bijna_stilzit(self):
+        cam = (1258, 608, 640, 354)
+        rij = stream(cam, (200, 60, 150), stil=True)
+        for i, b in enumerate(rij):                     # alleen het licht verandert een beetje
+            x, y, w, h = cam
+            b[y + 8:y + h - 8, x + 8:x + w - 8] += 2 * (i % 2)
+        self.klopt(cam, webcam.zoek(rij, gezicht(cam))[0])
+
     def test_personage_dat_rondloopt_telt_niet(self):
         gez = [[(200 + 200 * i, 500, 60, 80, 0.9)] for i in range(8)]
         self.assertEqual(webcam.zoek(stream(), gez), (None, ""))

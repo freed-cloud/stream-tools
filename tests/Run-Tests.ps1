@@ -1314,6 +1314,8 @@ $env:KLIPLAB_TESTROOT = $kroot
     Check ($oa['heel'] -ge 160 -and $oa['gesplitst'] -ge 60 -and -not $oa['webcam']) "actie in het spel: meestal heel streambeeld, nooit webcam groot (heel $($oa['heel']), gesplitst $($oa['gesplitst']))"
     Check ($og['webcam'] -ge 160 -and $og.Count -eq 3) "gesprek: meestal webcam groot ($($og['webcam']) van 300)"
     Check ($os['gesplitst'] -ge 160) "samen op de webcam: meestal gesplitst, met de zoom op het moment zelf ($($os['gesplitst']) van 300)"
+    Check ((Tel-Opmaak 'stil')['webcam'] -eq 300) 'spel staat stil: altijd de webcam groot'
+    Check (-not (Tel-Opmaak 'stil' $false)['webcam'] -and (Kies-Opmaak 'x' 'stil' $true $true 'webcam') -eq 'gesplitst') 'spel staat stil: zonder iemand geen webcam groot, en Opnieuw maken geeft een andere opmaak'
     Check (-not (Tel-Opmaak 'gesprek' $false)['webcam']) 'niemand achter de webcam: nooit webcam groot'
     Check ((Kies-Opmaak 'x' '' $true $true) -eq 'gesplitst') 'niet naar het beeld kunnen kijken: de gewone opmaak'
     Check ((Kies-Opmaak 'x' 'gesprek' $true $true 'webcam') -ne 'webcam' -and (Kies-Opmaak 'x' 'actie' $true $true 'heel') -eq 'gesplitst') 'Opnieuw maken: een andere opmaak dan eerst'
@@ -1325,9 +1327,14 @@ $env:KLIPLAB_TESTROOT = $kroot
     Remove-Item -LiteralPath (Join-Path $kCfg 'geleerd.json'); $script:geleerd = $null
     [IO.File]::WriteAllText((Join-Path $kCfg 'telefoon-geleerd.json'), '{"rustiger":false,"beste_opmaak":"gesplitst","aantal":12}'); $script:telGeleerd = $null
     Check ((Tel-Opmaak 'actie')['gesplitst'] -ge 160) 'wat je op je telefoon goedkeurt gaat voor'
+    Check ((Tel-Opmaak 'stil')['webcam'] -eq 300) 'spel staat stil: de webcam blijft groot, ook als je meestal iets anders goedkeurt'
     Remove-Item -LiteralPath (Join-Path $kCfg 'telefoon-geleerd.json') -Force; $script:telGeleerd = $null
     $bm = { param($soort, $gez, $spel) [pscustomobject]@{ momenten = @($(if ($soort) { [pscustomobject]@{ soort = $soort; van = 1.0; tot = 3.0; x = 0.4; breedte = 0.5 } })); clip = [pscustomobject]@{ gezicht = $gez; spel = $spel; x = 0.5; breedte = 0.6 } } }
     Check ((Moment-Soort (& $bm 'samen' 1 2) $true) -eq 'samen' -and (Moment-Soort (& $bm '' 1 2) $true) -eq 'gesprek' -and (Moment-Soort (& $bm 'reactie' 1 2) $false) -eq 'reactie' -and (Moment-Soort (& $bm '' 1 12) $false) -eq 'actie' -and (Moment-Soort (& $bm '' 1 2) $false) -eq 'gewoon' -and (Moment-Soort $null $true) -eq '') 'soort moment: samen, gesprek, reactie, actie, gewoon of onbekend'
+    $bs = & $bm '' 1 1; $bs.clip | Add-Member -NotePropertyName stil -NotePropertyValue 0.9
+    $bl = & $bm '' 0.1 1; $bl.clip | Add-Member -NotePropertyName stil -NotePropertyValue 0.9
+    $bb = & $bm '' 1 1; $bb.clip | Add-Member -NotePropertyName stil -NotePropertyValue 0.6
+    Check ((Moment-Soort $bs $true) -eq 'stil' -and (Moment-Soort $bs $false) -eq 'stil' -and (Moment-Soort $bl $true) -ne 'stil' -and (Moment-Soort $bb $true) -eq 'gesprek') 'soort moment: spel staat stil, alleen als er iemand te zien is'
     $oc = [pscustomobject]@{ X = 1258; Y = 608; W = 658; H = 354 }
     $us = Webcam-Uitsnede $oc 0.1 0.2; $ub = Webcam-Uitsnede $oc 0.5 1.0
     Check ($us.Hoog -eq 1080 -and $us.Links -eq 0 -and $ub.Hoog -lt 600 -and [Math]::Abs($ub.Breed - $ub.Bw) -lt 3) "uitsnede van de webcam: een persoon vierkant, allebei in beeld breder ($($us.Hoog) en $($ub.Hoog) hoog)"

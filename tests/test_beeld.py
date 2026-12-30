@@ -116,6 +116,20 @@ class Beweging(unittest.TestCase):
         self.assertGreater(max(beeld.beweging(film)), 5.0)
 
 
+class Stilstand(unittest.TestCase):
+    def test_stil_spel(self):
+        film = np.full((60, 72, 96), 80, np.uint8)
+        film[::2, 5:9, 5:9] = 200                       # een lampje knippert
+        self.assertEqual(beeld.stilstand(film), 1.0)
+
+    def test_actie_en_half_stil(self):
+        ruis = np.random.default_rng(1).integers(0, 255, (55, 72, 96)).astype(np.uint8)
+        self.assertEqual(beeld.stilstand(ruis), 0.0)
+        half = np.concatenate([ruis[:27], np.repeat(ruis[27:28], 28, 0)])
+        self.assertTrue(0.4 < beeld.stilstand(half) < 0.6)
+        self.assertEqual(beeld.stilstand(ruis[:4]), 0.0)
+
+
 class Hulpjes(unittest.TestCase):
     def test_dubbel_gevonden_gezicht_telt_een_keer(self):
         # midden x, midden y, breed, hoog, zekerheid

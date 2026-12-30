@@ -85,6 +85,9 @@ Nagekeken op de pc (21 december, alleen gelezen): 237 staande clips in `Clips vo
 - [x] Lukte het beluisteren 3 keer niet, dan ging de clip zonder controle online en zei Kliplab niets. Nu noemt Controle van de wachtrij die clips. Ze worden niet tegengehouden: dat hoort bij de keuze hierboven.
 - [x] Clips van alleen het pauze- of startscherm van de stream ("Be right back", "Stream starting soon"). Op 26 december 3 stuks, waarvan een met score 100. Ze worden niet meer gemaakt, en klaarstaande worden Zwak.
 - [x] Een startscherm in sierletters (kerstscherm "Starting soon", clip van 29 december moment 03, score 100) leest de tekstlezer niet. Bij nieuwe clips kijkt Kliplab nu ook of het beeld stilstaat terwijl er niemand te zien is. Zo'n clip wordt Zwak.
+- [x] Die controle zag iemand die bijna stilzit aan voor "niemand te zien" (fout uit #85). En `webcam.py` vond de webcam dan niet: 5 van 7 nagebouwde beelden misten hem, nu 0 van 7.
+- [x] Keuze van Freddy (30 december): staat het spel bijna stil en zijn jullie te zien, dan komt de webcam groot in beeld.
+- [ ] Nakijken met een echte opname: de stille clips zijn nagebouwd uit klare clips. Is de grens (70% van de clip) goed gekozen?
 - [ ] Klaarstaande clips worden daar niet op nagekeken: in een klare clip staat de webcam soms half in beeld, en dan zou een stil gesprek ten onrechte Zwak worden (gemeten op 74 echte clips). Freddy: keur 29 december moment 03 zelf af.
 - [ ] Nakijken op de pc of de tekstlezer van Windows het pauzescherm ook leest (hier getest met tesseract).
 - [ ] Het is een woordenlijst: hij mist wat de spraakherkenning verkeerd verstaat en begrijpt geen context.
