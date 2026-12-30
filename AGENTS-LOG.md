@@ -657,3 +657,12 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 - Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel). Niet getest met een echte Twitch-chat.
 - PowerShell 7 was deze keer wel op te halen in de cloud.
 - Volgende beurt: een agent, daarna Kliplab, daarna ict-portfolio of privacytool (28 december).
+
+## 2026-12-30 (run 13:09)
+
+- Project: freed-cloud.github.io, zelfde branch en pull request (21 in die repo). ict-portfolio en privacytool waren langer geleden, maar het privacybeleid moet kloppen voordat 1.38.0 uitkomt.
+- Gevonden: het privacybeleid noemde de toestemming `yt-analytics.readonly` niet, terwijl Kliplab die al in 1.30.0 vraagt. Ook SECURITY.md miste hem. Over het meelezen met de chat in 1.38.0 stond niets. De site ging nog over 1.30.0, terwijl 1.35.2 uit is.
+- Veranderd: privacybeleid versie 12 (Nederlands en Engels), Kliplab-pagina, handleiding en 12 schermafbeeldingen bij 1.35.2. Hier alleen SECURITY.md en dit logboek.
+- Agents: opdrachten bekeken, niets aangepast. De eerdere voorstellen wachten nog op Freddy.
+- Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel). Niet nodig voor deze run.
+- Volgende beurt: Kliplab, daarna een agent, daarna ict-portfolio of privacytool (28 december).
