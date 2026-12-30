@@ -10,7 +10,7 @@
 #     het ook echt over hebt (dezelfde woorden als in de ondertitels). Is er geen bericht dat past, dan krijgt
 #     de clip de gewone hooktekst. Liever geen chatbericht dan een verkeerd chatbericht.
 # Dit bestand heeft alleen rekenwerk; het meelezen zelf staat in chat-luisteraar.ps1. Werkt zonder Claude.
-# Uitzetten: "ChatHook": false in de instellingen.
+# Uitzetten: het vinkje Chatbericht in beeld bij Viraal > Clip-recept (ChatHook in instellingen.json).
 
 $ChatBewaarDagen = 30
 $ChatVoorSec = 45.0      # zo lang voor het begin van de clip kan het bericht gestuurd zijn
@@ -29,6 +29,12 @@ $ChatGrof = '(?i)(kanker|kkr|tering|tyfus|tyfes|hoer|slet|mongool|fuck|bitch|nig
 # Kleuren van Twitch voor kijkers die zelf geen kleur kozen.
 $ChatKleuren = @('FF4A4A', '4A8CFF', '2ECC71', 'E67E22', 'FF7F50', '9ACD32', 'FF69B4', '5F9EA0', '1E90FF', 'DAA520', 'D2691E', 'B388FF', '00E5C3', 'FF8A65', '8BC34A')
 
+# Staat de chat-hook aan? Elke keer opnieuw uit instellingen.json gelezen: het vinkje bij Viraal werkt dan meteen, zonder
+# dat de clip-hulp opnieuw hoeft te starten. Niet te lezen of nog nooit gekozen: aan.
+function Chat-Aan([string]$cfgPad) {
+    try { $j = [IO.File]::ReadAllText($cfgPad, [Text.Encoding]::UTF8) | ConvertFrom-Json; if ($j.PSObject.Properties.Name -contains 'ChatHook' -and $null -ne $j.ChatHook -and -not [bool]$j.ChatHook) { return $false } } catch { }
+    return $true
+}
 function Chat-Map([string]$hulp) { return (Join-Path $hulp 'Chat') }
 function Chat-HartslagPad([string]$map) { return (Join-Path $map 'live.txt') }
 function Chat-DagPad([string]$map, [datetime]$utc) { return (Join-Path $map ('chat ' + $utc.ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture) + '.txt')) }
@@ -92,6 +98,11 @@ function Chat-Lees([string]$map, [datetime]$van, [datetime]$tot) {
         }
     }
     return , @($uit | Sort-Object Tijd)
+}
+
+# Het meelezen stoppen: zonder het teken dat je live bent stopt chat-luisteraar.ps1 binnen een halve minuut.
+function Chat-Stop([string]$map) {
+    if ($map) { Remove-Item -LiteralPath (Chat-HartslagPad $map) -Force -ErrorAction SilentlyContinue }
 }
 
 # Oude chatbestanden weggooien (ouder dan 30 dagen).

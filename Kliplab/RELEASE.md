@@ -15,7 +15,7 @@
 - *Reageer je op je Twitch-chat?* Dan staat dat bericht in de clip, op de plek van de hooktekst: de naam in de kleur van de kijker, de tekst wit, de hele clip lang. De kijker ziet meteen waar het over gaat.
 - *Alleen als het klopt:* Kliplab kiest een bericht dat vlak voor of tijdens de clip kwam en waar je het ook echt over hebt. Is er geen bericht dat past, dan krijgt de clip de gewone hooktekst.
 - *Wat niet in beeld komt:* bots, opdrachten zoals !discord, links, grove berichten, alles van je privélijst en je eigen berichten.
-- *Meelezen:* Kliplab leest de chat alleen mee als je live bent, zonder in te loggen. De berichten blijven op je pc en gaan na 30 dagen weg. Uitzetten kan met "ChatHook": false in de instellingen; een knop is er nog niet.
+- *Meelezen:* Kliplab leest de chat alleen mee als je live bent, zonder in te loggen. De berichten blijven op je pc en gaan na 30 dagen weg. Uitzetten kan bij *Viraal > Clip-recept* met het vinkje *Chatbericht in beeld*; het meelezen stopt dan binnen een paar minuten.
 - Vraag je bij het keuren om een andere hook, dan komt de gewone hooktekst terug. Werkt zonder Claude.
 
 **Ook nieuw in 1.38.0: gebeurt er niets in het spel, dan komen jullie groot in beeld**

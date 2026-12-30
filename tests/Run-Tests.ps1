@@ -3017,8 +3017,35 @@ foreach ($cb in 'chat.ps1', 'chat-luisteraar.ps1') {
     $oud = Join-Path $cMap 'chat 2026-01-01.txt'; [IO.File]::WriteAllText($oud, 'x'); (Get-Item -LiteralPath $oud).LastWriteTime = (Get-Date).AddDays(-40)
     Chat-Opruimen $cMap
     Check (-not (Test-Path -LiteralPath $oud) -and @(Get-ChildItem -LiteralPath $cMap -File).Count -eq 2) 'chat ouder dan 30 dagen wordt weggegooid'
+    # Uitzetten: het vinkje werkt meteen, en het meelezen stopt omdat het teken "live" weg is.
+    $cCfg = Join-Path $cMap 'instellingen.json'
+    $aanLeeg = Chat-Aan $cCfg
+    [IO.File]::WriteAllText($cCfg, '{ "Hooktekst": true }'); $aanOud = Chat-Aan $cCfg
+    [IO.File]::WriteAllText($cCfg, '{ "ChatHook": false }'); $uit = -not (Chat-Aan $cCfg)
+    [IO.File]::WriteAllText($cCfg, '{ "ChatHook": true }'); $aan = Chat-Aan $cCfg
+    Check ($aanLeeg -and $aanOud -and $uit -and $aan) 'chat-hook aan of uit: elke keer uit de instellingen gelezen, nooit gekozen is aan'
+    [IO.File]::WriteAllText((Chat-HartslagPad $cMap), 'x'); Chat-Stop $cMap
+    Check (-not (Test-Path -LiteralPath (Chat-HartslagPad $cMap)) -and @(Get-ChildItem -LiteralPath $cMap -Filter 'chat *.txt' -File).Count -eq 2) 'chat-hook uit: het meelezen stopt, bewaarde berichten blijven staan tot ze 30 dagen oud zijn'
+    # De echte Bewaak-Chat uit de clip-hulp: opruimen gebeurt ook als de chat-hook uit staat en je niet live bent.
+    $bcAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $repo 'Kliplab/app/clip-hulp.ps1'), [ref]$null, [ref]$null).Find({ param($x) $x -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $x.Name -eq 'Bewaak-Chat' }, $true)
+    if ($bcAst) {
+        $hulpData = Join-Path $cMap 'Hulp'; $bcMap = Chat-Map $hulpData; New-Item -ItemType Directory -Force -Path $bcMap | Out-Null
+        $chatCfgPad = $cCfg; [IO.File]::WriteAllText($cCfg, '{ "ChatHook": false }'); $script:chatOpruimen = Get-Date
+        $bcOud = Join-Path $bcMap 'chat 2026-01-01.txt'; $bcNieuw = Join-Path $bcMap 'chat 2026-12-30.txt'
+        foreach ($f in $bcOud, $bcNieuw, (Chat-HartslagPad $bcMap)) { [IO.File]::WriteAllText($f, 'x') }
+        (Get-Item -LiteralPath $bcOud).LastWriteTime = (Get-Date).AddDays(-40)
+        . ([scriptblock]::Create($bcAst.Extent.Text)); Bewaak-Chat
+        Check (-not (Test-Path -LiteralPath $bcOud) -and (Test-Path -LiteralPath $bcNieuw) -and -not (Test-Path -LiteralPath (Chat-HartslagPad $bcMap))) 'chat-hook uit: oude berichten gaan toch na 30 dagen weg en het meelezen stopt'
+    } else { Check $false 'clip-hulp: Bewaak-Chat ontbreekt' }
     Remove-Item -LiteralPath $cMap -Recurse -Force -ErrorAction SilentlyContinue
 }
+# Een instelling die maak-staand of de clip-hulp leest, moet Kliplab kennen: anders gooit hij hem weg zodra hij zijn eigen
+# instellingen bewaart (dat gebeurde met ChatHook en ClaudeModel).
+$saDef = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $repo 'Kliplab/app/Stream-app.ps1'), [ref]$null, [ref]$null).Find({ param($x) $x -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $x.Name -eq 'Standaard-Instellingen' }, $true)
+$saKent = @([regex]::Matches($saDef.Extent.Text, '(?m)^\s+([A-Za-z]+)\s*=') | ForEach-Object { $_.Groups[1].Value })
+$saLeest = @(foreach ($f in 'maak-staand.ps1', 'clip-hulp.ps1') { [regex]::Matches([IO.File]::ReadAllText((Join-Path $repo ('Kliplab/app/' + $f))), "Uit-Cfg(?:Aan)? '([A-Za-z]+)'") | ForEach-Object { $_.Groups[1].Value } }) | Sort-Object -Unique
+$saMist = @($saLeest | Where-Object { $saKent -notcontains $_ })
+Check ($saLeest.Count -ge 10 -and $saMist.Count -eq 0) ('elke instelling die het maken van clips leest blijft bewaard in Kliplab (ontbreekt: ' + ($saMist -join ', ') + ')')
 $msChat = [IO.File]::ReadAllText((Join-Path $repo 'Kliplab/app/maak-staand.ps1')); $chChat = [IO.File]::ReadAllText((Join-Path $repo 'Kliplab/app/clip-hulp.ps1'))
 Check ($msChat -match "Uit-CfgAan 'ChatHook' \`$true" -and $msChat -match "hookSoort = 'chat'" -and $msChat -match '-not \$nieuweHook' -and $msChat -match 'chat = \$\(if \(\$chat -and \$assNaam\)') 'maak-staand: chat-hook staat aan, is uit te zetten, wijkt voor "andere hook" en staat in info.json'
 Check ($chChat -match 'function Volg-Chat' -and $chChat -match 'if \(\$g\) \{ try \{ Volg-Chat \}' -and $chChat -match 'chat-luisteraar\.ps1') 'clip-hulp: chat meelezen alleen als je live bent'
@@ -3832,7 +3859,7 @@ Check ($bron -match 'StiltesKnippen = \$true' -and $bron -match '\$n\.StiltesKni
 $saAst = [System.Management.Automation.Language.Parser]::ParseFile($sa, [ref]$null, [ref]$null)
 $recept = $saAst.Find({ param($x) $x -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $x.Name -eq 'Bewaar-Recept' }, $true)
 $receptTekst = $(if ($recept) { $recept.Body.Extent.Text } else { '' })
-$receptMis = @('SterkeStart', 'Hooktekst', 'Ondertitels', 'AutoZoom', 'ClipStijl', 'StiltesKnippen', 'ProBewerking', 'MinScore', 'LangsteClip' | Where-Object { $receptTekst -notmatch ('\$n\.' + $_ + '\s*=') })
+$receptMis = @('SterkeStart', 'Hooktekst', 'ChatHook', 'Ondertitels', 'AutoZoom', 'ClipStijl', 'StiltesKnippen', 'ProBewerking', 'MinScore', 'LangsteClip' | Where-Object { $receptTekst -notmatch ('\$n\.' + $_ + '\s*=') })
 Check ($recept -and $receptMis.Count -eq 0 -and $receptTekst -notmatch 'herstart|\.Close\(' -and $receptTekst -match 'Lees-Instellingen' -and $receptTekst -match 'Zet-MinScore') ('Viraal > Recept opslaan bewaart het hele recept (ontbreekt: ' + ($receptMis -join ', ') + ') vanuit het bestand, zonder herstart')
 Check ($bron -match "'Posten', 'Viraal', 'Instellingen'\) \{" -and $bron -match "'Viraal' \{ Ververs-Viraal \}" -and $bron -match "'D3' = 'Viraal'") 'tabblad Viraal staat in het menu (tussen Clips en Instellingen), ververst bij openen en heeft Ctrl+3'
 # 1.25.0: minder knoppen. Vier tabbladen (de pagina Posten heet Clips), Viraal zonder eigen cliplijst, geen Bladeren-knoppen.

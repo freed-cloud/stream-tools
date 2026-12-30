@@ -128,6 +128,17 @@ Nagekeken op de pc (21 december, alleen gelezen): 237 staande clips in `Clips vo
 - [x] In een clip van 27 december (moment 02) staat de webcam half in beeld en niet in een eigen vak: het kader is roze, en 1.25.0 zoekt alleen oranje. Nagekeken op 29 december: `webcam.py` van 1.35.2 vindt het roze kader in 4 van 4 geteste spelclips van die dag, en ook de grote webcam van het praatscherm.
 - [ ] Freddy: de clips van 29 december 22:40 zijn nog gemaakt met 1.30.0 (staat in `info.json`), terwijl 1.35.2 klaarstaat. In 4 van de 10 staat de webcam daardoor half in beeld. Werk Kliplab een keer met de hand bij; pas vanaf 1.31.0 gaat het vanzelf.
 
+Nagelopen: 1.38.0 (#105, alles wat openstond samen), 30 december:
+
+- [x] De chat-hook was alleen uit te zetten met `"ChatHook": false` in instellingen.json, en Kliplab gooide die regel weg zodra hij zijn eigen instellingen bewaarde. Dan las hij de chat weer mee. Nu een vinkje bij Viraal > Clip-recept, dat meteen werkt. `ClaudeModel` had dezelfde fout. Een test controleert nu dat elke instelling die het maken van clips leest ook bewaard blijft.
+- [x] Chatberichten gingen alleen na 30 dagen weg zolang je live ging met de chat-hook aan. Nu elke dag, ook als hij uit staat.
+- [x] README, SECURITY.md en het plaatje "Wat blijft op je pc" noemden de chat, de Reels op het tabblad TikTok en de Live-check via de server niet.
+- [ ] Freddy: het privacybeleid op freddydenhaan.com (versie 11) noemt die drie ook niet, en ook niet wie er kijkt (leeftijd, geslacht, land). Bijwerken voordat 1.38.0 uitkomt.
+- [ ] Freddy: namen van kijkers komen vanzelf in beeld en online. Zo laten (staat standaard aan), of pas nadat je de clip hebt gekeurd?
+- [ ] Duurt het maken van een clip tijdens een stream langer dan 12 minuten, dan stopt het meelezen van de chat tot de clip klaar is. Berichten uit die tijd ontbreken.
+- [ ] Zet je de chat-hook uit en pas je daarna een clip aan die al een chatbericht had, dan blijft dat bericht als gewone hooktekst staan. Hook wisselen haalt het weg.
+- [ ] Nakijken op de pc: het meelezen is niet getest met een echte Twitch-chat.
+
 ## 3. Afwerking
 
 - [x] README, SECURITY.md en het plaatje "Wat blijft op je pc, wat gaat online" noemden Clips keuren op je telefoon niet. De README zei zelfs dat alleen geposte clips online gaan. Nu staat erin wat er naar de server gaat en wanneer het weer weg is. De bron van het plaatje staat in `docs/img/bron`.

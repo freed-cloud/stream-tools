@@ -895,7 +895,7 @@ finally {
 # en de populaire Shorts, met precies 1 knop (Cijfers nu ophalen).
 try {
     Toon-Pagina 'Viraal'; [System.Windows.Forms.Application]::DoEvents()
-    if (-not $lRecept.Text -or $lRecept.Text -notmatch 'van de 6 viraal-functies staan aan') { $script:klikFouten.Add('Viraal: de regel bovenaan het clip-recept ontbreekt ("' + $lRecept.Text + '")') }
+    if (-not $lRecept.Text -or $lRecept.Text -notmatch 'van de 7 viraal-functies staan aan') { $script:klikFouten.Add('Viraal: de regel bovenaan het clip-recept ontbreekt ("' + $lRecept.Text + '")') }
     if (-not $lViraalLeer.Text -or -not $lViraalTrend.Text) { $script:klikFouten.Add('Viraal: Wat werkt of Populaire Shorts is leeg') }
     else { $script:klikRegels.Add('VIRAAL     recept: ' + $lRecept.Text + ' | geleerd: ' + (($lViraalLeer.Text -replace '\s+', ' ').Trim()) + ' | ' + (($lViraalTijd.Text -replace '\s+', ' ').Trim())) }
     $vk = @(Alle-Knoppen $paginas['Viraal'])
@@ -939,6 +939,13 @@ try {
     $Inst.ProBewerking = $wasPro; Vul-Velden; $proTerug = ([bool]$chkPro.Checked -eq $wasPro)
     if (-not $proGelezen -or -not $proTerug) { $script:klikFouten.Add('Instellingen: het vinkje Pro-bewerking volgt de instellingen niet') }
     else { $script:klikRegels.Add('INSTELLING het vinkje Pro-bewerking volgt de instellingen') }
+    # Chatbericht in beeld: standaard aan, het vinkje volgt de instelling, en uit moet bewaard blijven.
+    $wasChat = [bool]$Inst.ChatHook
+    $Inst.ChatHook = $false; Vul-Velden; $chatUit = -not $chkChat.Checked
+    $Inst.ChatHook = $wasChat; Vul-Velden
+    if (-not $wasChat -or -not $chatUit -or -not $chkChat.Checked) { $script:klikFouten.Add('Viraal: het vinkje Chatbericht in beeld volgt de instelling niet') }
+    else { $script:klikRegels.Add('INSTELLING het vinkje Chatbericht in beeld volgt de instelling (standaard aan)') }
+    $chkChat.Checked = $false
     $cmbStijl.SelectedIndex = [array]::IndexOf($stijlSleutels, 'chaos'); $chkStiltes.Checked = $false; $chkPro.Checked = $true; $cmbLengte.SelectedIndex = 1
     $velden['OndertitelNamen'].Text = 'Tadek, Tarek = Tadek'
     [System.Windows.Forms.Application]::DoEvents()
@@ -954,8 +961,8 @@ try {
     $wasHerstart = $script:herstart
     $rOk = Bewaar-Recept
     $rJ = Get-Content -LiteralPath $cfgPad -Raw -Encoding UTF8 | ConvertFrom-Json
-    if (-not $rOk -or [string]$rJ.ClipStijl -ne 'chaos' -or $rJ.StiltesKnippen -ne $false -or $rJ.ProBewerking -ne $true -or [int]$rJ.LangsteClip -ne 45 -or [string]$Inst.ClipStijl -ne 'chaos' -or $script:herstart -ne $wasHerstart -or -not $form.Visible) {
-        $script:klikFouten.Add(('Viraal: Recept opslaan bewaart het recept niet goed (ClipStijl={0}, StiltesKnippen={1}, ProBewerking={2}, herstart={3})' -f $rJ.ClipStijl, $rJ.StiltesKnippen, $rJ.ProBewerking, $script:herstart))
+    if (-not $rOk -or [string]$rJ.ClipStijl -ne 'chaos' -or $rJ.StiltesKnippen -ne $false -or $rJ.ChatHook -ne $false -or $rJ.ProBewerking -ne $true -or [int]$rJ.LangsteClip -ne 45 -or [string]$Inst.ClipStijl -ne 'chaos' -or $script:herstart -ne $wasHerstart -or -not $form.Visible) {
+        $script:klikFouten.Add(('Viraal: Recept opslaan bewaart het recept niet goed (ClipStijl={0}, StiltesKnippen={1}, ProBewerking={2}, herstart={3}, ChatHook={4})' -f $rJ.ClipStijl, $rJ.StiltesKnippen, $rJ.ProBewerking, $script:herstart, $rJ.ChatHook))
     } else { $script:klikRegels.Add('KLIK ok    Viraal > Recept opslaan: chaos, dode stukken uit en Pro-bewerking aan staan in instellingen.json, Kliplab blijft open') }
     $mWas = $velden['MinScore'].Text; $velden['MinScore'].Text = 'veel'
     $rFout = Bewaar-Recept; $velden['MinScore'].Text = $mWas

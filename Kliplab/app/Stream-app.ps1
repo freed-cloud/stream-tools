@@ -59,6 +59,7 @@ function Standaard-Instellingen {
         # Viraal (maak-staand.ps1 en de Clip-poster lezen deze ook)
         SterkeStart = $true
         Hooktekst  = $true
+        ChatHook   = $true        # reageer je op je Twitch-chat, dan komt dat bericht in beeld (chat.ps1); vinkje bij Viraal > Clip-recept
         Ondertitels = $true
         AutoZoom   = $true        # op het hoogtepunt even inzoomen op het spelbeeld
         HookSoort  = 'wissel'     # soort hooktekst: wissel (om en om, om te leren wat werkt) of vraag/schok/uitspraak/herkenning
@@ -70,6 +71,7 @@ function Standaard-Instellingen {
         MinScore   = 30
         LangsteClip = 60          # de langste staande clip (35, 45 of 60 s); korter als het moment niet meer nodig heeft
         OndertitelModel = ''
+        ClaudeModel = ''          # ander model voor je Claude-sleutel (alleen met de hand in instellingen.json); leeg = het gewone model
         OpnieuwGevraagd = ''      # versie waarbij al gevraagd is of de wachtrij opnieuw gemaakt mag worden
         NamenOmgezet = $false     # oude clipnamen "Replay ..." zijn omgezet naar "Kliplab ..." (kliplab-namen.ps1)
         Animaties  = $true        # beweging in het venster (kaarten die oplichten, hover); uit bij Instellingen > Deze pc
@@ -3460,6 +3462,8 @@ $cmbLengte.Font = $fBasis; $cmbLengte.Width = 640; $cmbLengte.Margin = '0,0,0,8'
 function Gekozen-Lengte { if ($cmbLengte.SelectedIndex -ge 0) { return [int](@($LengteKeuzes.Keys)[$cmbLengte.SelectedIndex]) } else { return 60 } }
 $script:chkHook = Nieuw-Vinkje 'Hooktekst groot in beeld in de eerste 3 seconden (met een Claude-sleutel bedacht door Claude, anders de titel)' $cTekst
 [void](Regel $kInstViraal $chkHook)
+$script:chkChat = Nieuw-Vinkje 'Chatbericht in beeld: reageer je op je Twitch-chat, dan staat dat bericht met de naam van de kijker in de clip (Kliplab leest de chat mee als je live bent)' $cTekst
+[void](Regel $kInstViraal $chkChat)
 $script:chkOnder = Nieuw-Vinkje 'Ondertitels in beeld, woord voor woord (op deze pc, eenmalig ongeveer 3 GB download)' $cTekst
 [void](Regel $kInstViraal $chkOnder)
 $script:chkZoom = Nieuw-Vinkje 'Auto-zoom: op het hoogtepunt zoomt het spelbeeld even in (1 van de 5 clips zonder, om te vergelijken)' $cTekst
@@ -3589,7 +3593,7 @@ $kOpslaan = Knop 'Opslaan' 'hoofd' {
     $n.Watermerk = [bool]$chkWatermerk.Checked
     $n.SterkeStart = [bool]$chkSterk.Checked; $n.Hooktekst = [bool]$chkHook.Checked; $n.Ondertitels = [bool]$chkOnder.Checked; $n.AutoZoom = [bool]$chkZoom.Checked
     $n.ClipStijl = $(if ($cmbStijl.SelectedIndex -ge 0) { @($StijlKeuzes.Keys)[$cmbStijl.SelectedIndex] } else { 'automatisch' })
-    $n.StiltesKnippen = [bool]$chkStiltes.Checked
+    $n.StiltesKnippen = [bool]$chkStiltes.Checked; $n.ChatHook = [bool]$chkChat.Checked
     $n.LangsteClip = Gekozen-Lengte
     $n.ProBewerking = [bool]$chkPro.Checked
     $ms = 0
@@ -3597,7 +3601,7 @@ $kOpslaan = Knop 'Opslaan' 'hoofd' {
     $n.MinScore = $ms
     # Instellingen die niet op deze pagina staan, blijven zoals ze waren.
     # (Ook NamenOmgezet, Venster en UpdateOvergeslagen: die gingen voor 1.18.0 bij elke keer Opslaan verloren.)
-    foreach ($k in 'OndertitelModel', 'OpnieuwGevraagd', 'ObsGekoppeld', 'HookSoort', 'Opmaak', 'BeeldKijken', 'Animaties', 'NamenOmgezet', 'Venster', 'UpdateOvergeslagen', 'VanzelfBijwerken') { $n[$k] = $Inst[$k] }
+    foreach ($k in 'OndertitelModel', 'ClaudeModel', 'OpnieuwGevraagd', 'ObsGekoppeld', 'HookSoort', 'Opmaak', 'BeeldKijken', 'Animaties', 'NamenOmgezet', 'Venster', 'UpdateOvergeslagen', 'VanzelfBijwerken') { $n[$k] = $Inst[$k] }
     foreach ($k in 'OpnameMap', 'DataMap', 'AiMap', 'F9Map', 'SocialsMap') {
         if (-not $n[$k]) { Meld ('Vul een map in bij ' + $k + '.'); return }
         if ($n[$k] -match '[*?"<>|]') { Meld ('Deze map kan niet: ' + $n[$k]); return }
@@ -3623,7 +3627,7 @@ function Vul-Velden {
     $cmbStijl.SelectedIndex = $si
     $li = [array]::IndexOf(@($LengteKeuzes.Keys), [string]$Inst.LangsteClip); if ($li -lt 0) { $li = $LengteKeuzes.Count - 1 }
     $cmbLengte.SelectedIndex = $li
-    $chkStiltes.Checked = [bool]$Inst.StiltesKnippen
+    $chkStiltes.Checked = [bool]$Inst.StiltesKnippen; $chkChat.Checked = [bool]$Inst.ChatHook
     $chkPro.Checked = [bool]$Inst.ProBewerking
     # Wijkt een van de andere mappen af van de standaard, laat ze dan meteen zien.
     $std = Standaard-Instellingen
@@ -3667,7 +3671,7 @@ $pViraal = Nieuwe-Pagina 'Viraal'
 $script:viraalRol = Scroll-Vlak $pViraal 1
 $viraalRol.Padding = '0,0,8,16'
 # 1. Clip-recept: de kaart met de viraal-instellingen (gemaakt bij Instellingen hierboven) staat hier.
-$script:ViraalVinkjes = @($chkSterk, $chkHook, $chkOnder, $chkZoom, $chkStiltes, $chkPro)
+$script:ViraalVinkjes = @($chkSterk, $chkHook, $chkChat, $chkOnder, $chkZoom, $chkStiltes, $chkPro)
 function Ververs-Recept {
     $aan = @($ViraalVinkjes | Where-Object { $_.Checked }).Count
     $si = [Math]::Max(0, $cmbStijl.SelectedIndex)
@@ -3691,7 +3695,7 @@ $cmbLengte.Add_SelectedIndexChanged({ Recept-Gewijzigd })
 $velden['MinScore'].Add_TextChanged({ Recept-Gewijzigd })
 # Alleen het recept bewaren (de rest van Instellingen blijft zoals hij in het bestand staat). Kliplab hoeft
 # niet opnieuw te starten: de clip-hulp leest de instellingen bij elke nieuwe clip, de wachtrij via Zet-MinScore.
-$script:ReceptSleutels = @('SterkeStart', 'Hooktekst', 'Ondertitels', 'AutoZoom', 'ClipStijl', 'StiltesKnippen', 'ProBewerking', 'MinScore', 'LangsteClip')
+$script:ReceptSleutels = @('SterkeStart', 'Hooktekst', 'ChatHook', 'Ondertitels', 'AutoZoom', 'ClipStijl', 'StiltesKnippen', 'ProBewerking', 'MinScore', 'LangsteClip')
 function Bewaar-Recept([switch]$Stil) {
     $ms = 0
     if (-not [int]::TryParse(([string]$velden['MinScore'].Text).Trim(), [ref]$ms) -or $ms -lt 0 -or $ms -gt 100) {
@@ -3701,7 +3705,7 @@ function Bewaar-Recept([switch]$Stil) {
     $n = Lees-Instellingen
     $n.SterkeStart = [bool]$chkSterk.Checked; $n.Hooktekst = [bool]$chkHook.Checked; $n.Ondertitels = [bool]$chkOnder.Checked; $n.AutoZoom = [bool]$chkZoom.Checked
     $n.ClipStijl = $(if ($cmbStijl.SelectedIndex -ge 0) { @($StijlKeuzes.Keys)[$cmbStijl.SelectedIndex] } else { 'automatisch' })
-    $n.StiltesKnippen = [bool]$chkStiltes.Checked; $n.ProBewerking = [bool]$chkPro.Checked; $n.MinScore = $ms; $n.LangsteClip = Gekozen-Lengte
+    $n.StiltesKnippen = [bool]$chkStiltes.Checked; $n.ChatHook = [bool]$chkChat.Checked; $n.ProBewerking = [bool]$chkPro.Checked; $n.MinScore = $ms; $n.LangsteClip = Gekozen-Lengte
     try { Bewaar-Instellingen $n } catch { Meld ('Opslaan lukte niet: ' + $_.Exception.Message); return $false }
     foreach ($k in $ReceptSleutels) { $Inst[$k] = $n[$k] }
     Zet-MinScore $ms

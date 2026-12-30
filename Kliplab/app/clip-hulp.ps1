@@ -378,15 +378,14 @@ function Zoek-Momenten {
 
 # Je bent live: de chat van je kanaal meelezen (chat-luisteraar.ps1), zodat een clip waarin je op de chat reageert
 # dat bericht in beeld krijgt. Elke 5 minuten een teken dat je nog live bent; zonder dat teken stopt het meelezen vanzelf.
-$chatHookAan = -not ($cfg -and ($cfg.PSObject.Properties.Name -contains 'ChatHook') -and $null -ne $cfg.ChatHook -and -not [bool]$cfg.ChatHook)
+$chatCfgPad = Join-Path $env:APPDATA 'Kliplab\instellingen.json'
 $script:chatGemeld = $false
 function Volg-Chat {
     $k = Chat-Kanaal $twitchKanaal
-    if (-not $chatHookAan -or -not $k) { return }
+    if (-not $k -or -not (Chat-Aan $chatCfgPad)) { return }
     $map = Chat-Map $hulpData
     New-Item -ItemType Directory -Force -Path $map | Out-Null
     [IO.File]::WriteAllText((Chat-HartslagPad $map), (Get-Date).ToString('yyyy-MM-dd HH:mm:ss', $inv))
-    Chat-Opruimen $map
     $draait = $false
     try { $m = $null; $draait = [System.Threading.Mutex]::TryOpenExisting('Local\Kliplab-Chat', [ref]$m); if ($m) { $m.Dispose() } } catch { }
     if ($draait) { return }
@@ -394,6 +393,16 @@ function Volg-Chat {
     if (-not (Test-Path -LiteralPath $ls)) { return }
     Start-Process -FilePath 'powershell.exe' -ArgumentList ('-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "{0}" -Kanaal "{1}" -Map "{2}"' -f $ls, $k, $map) -WindowStyle Hidden
     if (-not $script:chatGemeld) { $script:chatGemeld = $true; Zeg 'Chat: ik lees de chat van je stream mee, voor clips waarin je op een bericht reageert.' }
+}
+
+# Elke minuut, ook als je niet streamt: het vinkje uitgezet, dan stopt het meelezen meteen. En een keer per dag gaan
+# berichten ouder dan 30 dagen weg, ook als je niet meer live gaat of de chat-hook uit staat.
+$script:chatOpruimen = Get-Date
+function Bewaak-Chat {
+    $map = Chat-Map $hulpData
+    if (-not (Test-Path -LiteralPath $map)) { return }
+    if (-not (Chat-Aan $chatCfgPad)) { Chat-Stop $map }
+    if ((Get-Date) -ge $script:chatOpruimen) { $script:chatOpruimen = (Get-Date).AddDays(1); Chat-Opruimen $map }
 }
 
 function Volg-Twitch {
@@ -721,6 +730,7 @@ while ($true) {
         }
     } catch { Zeg ('Fout bij staande clips: ' + $_.Exception.Message) }
     try { Volg-Twitch } catch { Zeg ('Fout bij Twitch: ' + $_.Exception.Message) }
+    try { Bewaak-Chat } catch { Zeg ('Fout bij het opruimen van de chat: ' + $_.Exception.Message) }
     try { Volg-Telefoon } catch { Zeg ('Fout bij clips keuren op je telefoon: ' + $_.Exception.Message) }
     try { Volg-TikTok } catch { Zeg ('Fout bij TikTok kiezen op je telefoon: ' + $_.Exception.Message) }
     try { Volg-Verhaal } catch { Zeg ('Fout bij het verhaal op Instagram: ' + $_.Exception.Message) }

@@ -646,3 +646,13 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 - Gevraagd door Freddy: staat het spel bijna stil en zijn jullie te zien, dan de webcam groot in beeld. Gedaan voor nieuwe clips.
 - Gevonden bij het testen: de startscherm-controle uit #85 zei "niemand te zien" bij iemand die bijna stilzit. Zo'n clip zou ten onrechte Zwak worden. Hersteld, en Kliplab vindt de webcam nu ook als je stilzit.
 - Agents: niets aangepast.
+
+## 2026-12-30 (run 11:09)
+
+- Project: Kliplab, branch `claude/verbeter-20261230-11`, bovenop #105 (1.38.0). Volgens de beurt was een agent aan de beurt, maar #105 staat klaar om samen te voegen en was nog niet nagelopen.
+- Gevonden: de enige manier om de chat-hook uit te zetten ging verloren zodra Kliplab zijn instellingen bewaarde. Chatberichten bleven langer dan 30 dagen staan als je niet meer live ging. README, SECURITY.md en het privacyplaatje klopten niet meer met 1.38.0.
+- Veranderd: alle drie opgelost, met een vinkje bij Viraal > Clip-recept en nieuwe tests die op #105 mislukken.
+- Agents: opdrachten bekeken, niets aangepast.
+- Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel). Niet getest met een echte Twitch-chat.
+- PowerShell 7 was deze keer wel op te halen in de cloud.
+- Volgende beurt: een agent, daarna Kliplab, daarna ict-portfolio of privacytool (28 december).
