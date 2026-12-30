@@ -743,10 +743,10 @@ try {
     }
     # Afkeuren
     $c1 = & $kies 0
-    $tbOpm.Text = 'saai filmpje'
+    $tbOpm.Text = 'blauwe banaan'
     $knopAf.PerformClick(); [System.Windows.Forms.Application]::DoEvents()
     $st1 = $lPStatus.Text
-    if ($st1 -notmatch 'nog niets mee') { $script:klikFouten.Add('Posten: een opmerking die Kliplab niet begrijpt geeft geen eerlijke uitleg: ' + $st1) }
+    if ($st1 -notmatch 'Dit begreep Kliplab niet') { $script:klikFouten.Add('Posten: een opmerking die Kliplab niet begrijpt geeft geen eerlijke uitleg: ' + $st1) }
     $a1 = @(@(Get-AllClips) | Where-Object { [string]$_.Mp4 -eq [string]$c1.Mp4 })[0]
     if ([string](Telefoon-Lees $script:TelefoonMap).Clips.(Keur-Naam $c1).Status -ne 'afgekeurd' -or [string]$a1.Probleem -notmatch 'afgekeurd' -or $st1 -notmatch '^Afgekeurd') { $script:klikFouten.Add('Posten: Afkeuren werkt niet (melding "' + $st1 + '")') }
     else { $script:klikRegels.Add('KLIK ok    Posten > Afkeuren: gaat niet vanzelf online ("' + $st1 + '")') }

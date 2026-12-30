@@ -1,0 +1,150 @@
+# Zinnen die je bij het keuren kunt typen, met de wens die erbij hoort (zie opmerking.ps1, Lijkt-Op). Niets achter de
+# streep = geen wens. Zinnen die de vaste regels al herkennen hoeven hier niet in.
+is dit alles er was toch veel meer|lengte:1
+het leukste stuk zit er niet in|lengte:1
+waar is de rest gebleven|lengte:1
+jammer dat het zo kort is|lengte:1
+je hebt er veel te weinig van gebruikt|lengte:1
+er zat nog veel meer leuks bij|lengte:1
+hier had meer in gemoeten|lengte:1
+dit moment verdient meer tijd|lengte:1
+je hebt het belangrijkste weggelaten|lengte:1
+dit was een heel lang moment|lengte:1
+je ziet maar een klein stukje|lengte:1
+de helft van het verhaal is weg|lengte:1
+geef het wat meer ruimte|lengte:1
+niet alles staat erop|lengte:1
+gebruik een groter stuk van de opname|lengte:1
+te veel onzin ertussen|lengte:-1
+niemand kijkt dit helemaal uit|lengte:-1
+mensen haken af|lengte:-1
+er zit te veel in|lengte:-1
+snoei er wat van af|lengte:-1
+houd het kort|lengte:-1
+alleen het leukste stuk laten zien|lengte:-1
+dit kan veel compacter|lengte:-1
+het sleept zich voort|lengte:-1
+er zit geen vaart in|lengte:-1
+veel te veel geklets|lengte:-1
+snij hem doormidden|lengte:-1
+laat hem nog even doorlopen|einde:1
+we lagen daarna in een deuk en dat zie je niet|einde:1
+het grappigste kwam pas later|einde:1
+het leukste komt nog|einde:1
+je kapt ons af|einde:1
+ik was nog aan het woord|einde:1
+we waren nog niet klaar met lachen|einde:1
+ze reageert daarna nog heel grappig|einde:1
+de grap komt pas erna|einde:1
+geef hem aan het eind meer lucht|einde:1
+hij is al weg voor de lach|einde:1
+laat ons uitpraten|einde:1
+het beste stuk komt na het einde|einde:1
+het slot is overbodig|einde:-1
+na de lach mag hij stoppen|einde:-1
+stop direct na de grap|einde:-1
+het laatste stuk voegt niks toe|einde:-1
+het einde is een anticlimax|einde:-1
+eindig op het hoogtepunt|einde:-1
+hij kabbelt aan het eind door|einde:-1
+mensen weten niet wat er aan de hand is|begin:1
+je valt er zomaar in|begin:1
+zonder het stuk ervoor is het niet grappig|begin:1
+leg eerst uit wat er gebeurt|begin:1
+de opbouw ontbreekt|begin:1
+wat eraan voorafging is belangrijk|begin:1
+pak er een stuk van daarvoor bij|begin:1
+de vraag die ik stelde hoor je niet|begin:1
+de kijker mist hoe we daar kwamen|begin:1
+de intro is overbodig|begin:-1
+val meteen met de deur in huis|begin:-1
+ga direct naar het leuke stuk|begin:-1
+het komt traag op gang|begin:-1
+in het begin praten we alleen maar wat|begin:-1
+ik ben al weggeswiped voor het leuk wordt|begin:-1
+de aanloop mag eruit|begin:-1
+start bij de grap|begin:-1
+ik moet turen om het te lezen|tekst:1
+op mijn telefoon zijn de woorden niet te lezen|tekst:1
+de woorden zijn piepklein|tekst:1
+die letters nemen het hele scherm in|tekst:-1
+de woorden bedekken alles|tekst:-1
+de tekst zit voor onze gezichten|tekst:-1
+de woorden in beeld hoeven niet|ondertitels:-1
+ik wil geen tekst onderin|ondertitels:-1
+laat de ondertiteling achterwege|ondertitels:-1
+hij springt steeds naar voren|zoom:-1
+het beeld gaat steeds dichterbij en weer weg|zoom:-1
+laat het beeld gewoon stilstaan|zoom:-1
+ga op het grappige moment dichter op het gezicht|zoom:1
+zoom in als ze schrikt|zoom:1
+er gebeurt te veel in beeld|effecten:-1
+het lijkt wel kermis|effecten:-1
+ik krijg er hoofdpijn van|effecten:-1
+houd het simpel|effecten:-1
+minder show|effecten:-1
+het mag wilder|effecten:1
+gooi er wat meer spektakel in|effecten:1
+het is een beetje een saaie bewerking|effecten:1
+die klappen zijn te hard|geluid:-1
+dat bonkende geluid is vervelend|geluid:-1
+wat is dat voor raar geluid|geluid:-1
+zonder die extra geluiden|geluid:-1
+niet in slow motion|slowmo:-1
+waarom gaat het opeens zo langzaam|slowmo:-1
+gewoon op normale snelheid|slowmo:-1
+de herhaling in slowmo is niet nodig|slowmo:-1
+je ziet mij amper|webcam:1
+wij zijn belangrijker dan de game|webcam:1
+laat onze reactie groter zien|webcam:1
+ik wil onze koppen groot in beeld|webcam:1
+je ziet niks van de game|webcam:-1
+het gaat om wat er in het spel gebeurt|webcam:-1
+de webcam neemt te veel ruimte in|webcam:-1
+laat de hele stream zien|webcam:-1
+die kop erboven is niks|hookanders:1
+de zin in beeld klopt niet met wat er gebeurt|hookanders:1
+de tekst aan het begin is cringe|hookanders:1
+verzin een leukere zin voor bovenin|hookanders:1
+dat staat er zo dom boven|hookanders:1
+maak er iets anders van|stijlanders:1
+doe het eens op een andere manier|stijlanders:1
+ik vind deze stijl niks|stijlanders:1
+probeer iets nieuws|stijlanders:1
+geef hem een andere look|stijlanders:1
+de bewerking mag wat gekker|effecten:1
+de bewerking mag wel wat leuker|effecten:1
+je zit aan het eind alleen maar te kijken|einde:-1
+aan het eind viel er iets maar dat zie je niet|einde:1
+je moet eerst zien wat er aankomt|begin:1
+je ziet niet waarom we schrikken|begin:1
+waarom we lachen snap je zo niet|begin:1
+start pas als ze lacht|begin:-1
+geen idee gewoon beter|
+wat een geweldige clip|
+super grappig deze|
+lekker kort|
+dit is een leuk moment|
+niet mijn beste moment|
+saai moment|
+niet grappig|
+dit kan echt niet online|
+wat een lach zeg|
+helemaal goed zo|
+hier moest ik hard om lachen|
+wat gebeurt hier|
+ik snap deze clip wel|
+mooi stukje gameplay|
+gewoon posten|
+volgende|
+weet ik niet|
+muziek erbij|
+de stemmen zijn te zacht|
+het spel is te hard|
+mijn naam staat verkeerd|
+de ondertitels kloppen niet|
+de titel klopt niet|
+het beeld is donker|
+verkeerde game|
+dubbele clip|
+deze had je al gemaakt|

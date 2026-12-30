@@ -1,0 +1,4 @@
+taal-nl.npz: woordbetekenissen (40.000 Nederlandse woorden) waarmee Kliplab herkent of zinnen over hetzelfde gaan.
+Verkleinde bewerking van "Explosion fastText Vectors (cbow, OSCAR Common Crawl + Wikipedia)" uit nl_core_news_md 3.8.0
+van Explosion (https://spacy.io). Licentie van die woordvectoren: CC0 (publiek domein).
+Alles draait op je eigen pc: er gaat geen tekst naar internet.
