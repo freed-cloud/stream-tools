@@ -2658,6 +2658,7 @@ function Invoke-Keuren([string]$keuze) {
         terug = 'Deze clip staat weer bij Te keuren.'
     }[$keuze]
     if ($uitleg) { $tekst += "`r`n" + $uitleg }
+    if ($keuze -eq 'opnieuw' -and $st -ne 'bezig') { $tekst = $uitleg }   # je lijkt tevreden: er komt geen nieuwe versie
     Refresh-List
     Set-Status $tekst
     $script:Wacht.Laatst = [datetime]::MinValue   # Overzicht: de tegels bij de volgende keer opnieuw lezen

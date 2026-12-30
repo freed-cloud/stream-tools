@@ -4,7 +4,7 @@
 
 **Nieuw in 1.38.0: Kliplab snapt wat je bij een clip typt, en doet het ook**
 - *Typ zoals je praat:* bij het keuren kun je gewone zinnen typen, ook met typefouten. "Dit filmpje is maar 30 seconden maar dit moment duurde later" betekent nu: maak hem langer. Eerder herkende Kliplab alleen vaste woorden, en dan gebeurde er niets met je tekst.
-- *Seconden tellen mee:* "maak er 45 seconden van", "haal de eerste 3 seconden eraf" of "10 seconden langer" doet Kliplab precies zo, op een seconde of wat na.
+- *Seconden tellen mee:* "maak er 45 seconden van", "haal de eerste 3 seconden eraf", "stop bij 25 seconden" of "10 seconden langer" doet Kliplab precies zo, op een seconde of wat na.
 - *Echt langer:* is het stukje video van de clip te kort, dan knipt Kliplab een groter stuk uit de hele opname van die stream. Is de opname weg, dan maakt hij de clip zo lang als kan en zegt hij waarom het niet langer werd.
 - *Volgt het gesprek:* Kliplab luistert waar een gesprek over gaat, waar dat onderwerp begint en waar het klaar is. Typ je alleen "langer", dan wordt de clip zo lang als het onderwerp duurt (hoogstens 60 seconden), met de conclusie erbij. Nieuwe clips stoppen ook waar het onderwerp klaar is, als dat er vlakbij ligt.
 - *Denkt zelf na:* typ je alleen "saai filmpje" of "kan beter" en kies je *Opnieuw maken*, dan zoekt Kliplab zelf wat er beter kan: een traag begin of een saaie staart eraf, het gesprek afmaken, of een sterker stuk vlakbij. Je krijgt een andere versie met een andere stijl en hooktekst, en ziet wat hij veranderde. Zat er niets beters in, dan zegt hij dat.

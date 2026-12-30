@@ -698,3 +698,14 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 - Agents: opdrachten bekeken, niets aangepast. De eerdere voorstellen wachten nog op Freddy.
 - Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel). Getest met een nagemaakte chatserver, niet met een echte Twitch-chat.
 - Volgende beurt: een agent, daarna Kliplab, daarna privacytool (28 december).
+
+## 2026-12-30 (run 21:09)
+
+- Project: Kliplab, zelfde branch en pull request (#106, bovenop #105). Geen nieuwe, er staan er al meer dan 3 open.
+- Gevonden en nagespeeld bij het keuren met een opmerking:
+  - "Stop bij 25 seconden" begreep Kliplab niet. Bij "stop na 25 seconden" haalde hij hooguit 4 seconden van het eind, en bij "knip hem af na 20 seconden" mocht hij ook het begin wegknippen.
+  - Opnieuw maken met alleen "top" of "ziet er goed uit" verving een clip waar je tevreden over was.
+- Veranderd: de clip stopt nu op de seconde die je noemt, met hetzelfde begin. Bij "top" maakt Kliplab niets nieuws en zegt hij waarom. "Zoom is goed maar te vaak" werkt, en bij "ondertitels hoger" en "webcam half in beeld" staat wat wel kan. Met nieuwe tests, ook met een echt gemaakte clip.
+- Agents: een agent was aan de beurt. Opdrachten bekeken, niets aangepast: de eerdere voorstellen wachten nog op Freddy.
+- Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel). Niet nodig voor deze run.
+- Volgende beurt: privacytool (28 december), daarna Kliplab, daarna een agent.

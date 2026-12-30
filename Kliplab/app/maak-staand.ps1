@@ -571,7 +571,7 @@ function Vorig-Stuk([string]$pad, $mi) {
     if (-not $v) { return $null }
     return @{ Van = [double]$v.start; Tot = [double]$v.eind; Piek = $v.piek; Kracht = $v.piekkracht }
 }
-# Rekent uit wat er aan het stuk moet veranderen. $tijden: uit het briefje (duur, max, voor, na, erbij). $oud = het vorige stuk
+# Rekent uit wat er aan het stuk moet veranderen. $tijden: uit het briefje (duur, max, voor, na, erbij, stop). $oud = het vorige stuk
 # (begin, eind), $oudDuur = hoe lang de vorige clip was. Geeft @{ Voor; Na; Doel; Kant; Door; Precies; Wil } of $null (niets
 # aan het stuk veranderen).
 function Reken-Stuk($wensen, $tijden, [double]$lang, [double]$oudDuur) {
@@ -581,7 +581,8 @@ function Reken-Stuk($wensen, $tijden, [double]$lang, [double]$oudDuur) {
     $l = & $n 'lengte'; $b = & $n 'begin'; $e = & $n 'einde'
     $r = @{ Voor = 0.0; Na = 0.0; Doel = 0.0; Kant = 'vrij'; Door = 0.0; Precies = $false; Wil = 0.0 }
     if ($tijden['voor']) { $r.Voor = [double]$tijden['voor'] } elseif ($b -gt 0) { $r.Voor = 6.0 } elseif ($b -lt 0) { $r.Voor = - [Math]::Min(5.0, 0.2 * $lang) }
-    if ($tijden['na']) { $r.Na = [double]$tijden['na'] } elseif ($e -lt 0) { $r.Na = - [Math]::Min(4.0, 0.2 * $lang) }
+    # "Stop bij 25 seconden": wat daarna komt gaat eraf, geteld in de clip die je zag. Duurde die korter, dan niets.
+    if ($tijden['na']) { $r.Na = [double]$tijden['na'] } elseif ($tijden['stop']) { $r.Na = - [Math]::Max(0.0, $oudDuur - [double]$tijden['stop']) } elseif ($e -lt 0) { $r.Na = - [Math]::Min(4.0, 0.2 * $lang) }
     if ($e -gt 0) { $r.Kant = 'na' } elseif ($b -gt 0) { $r.Kant = 'voor' }
     $extra = 0.0
     if ($tijden['duur']) {
@@ -622,7 +623,7 @@ function Maak-Rek($clip, $mi, $oudInfo) {
     }
     $oudDuur = $(if ($oudInfo -and $oudInfo.duur) { [double]$oudInfo.duur } else { 0.0 })
     $s = Reken-Stuk $w $t ($tot - $van) $oudDuur
-    if (-not $s) { if (-not $vast -and -not $denk) { return $null }; $s = @{ Voor = 0.0; Na = 0.0; Doel = 0.0; Kant = 'vrij'; Door = 0.0; Precies = $false; Wil = 0.0 } }
+    if (-not $s) { if (-not $vast -and -not $denk -and -not ($t -and $t['stop'])) { return $null }; $s = @{ Voor = 0.0; Na = 0.0; Doel = 0.0; Kant = 'vrij'; Door = 0.0; Precies = $false; Wil = 0.0 } }
     $erbij = [Math]::Min(60.0, [Math]::Max(0.0, $s.Doel - ($tot - $van)))
     $nVan = $van - [Math]::Max(0.0, $s.Voor) - $(if ($s.Kant -ne 'na') { $erbij } else { 0 }) - 5
     $nTot = $tot + [Math]::Max(0.0, $s.Na) + $(if ($s.Kant -ne 'voor') { $erbij } else { 0 }) + $s.Door + 8
@@ -1915,7 +1916,7 @@ function Lees-Briefje([string]$pad) {
     $w = @{}
     if ($t -match '(?m)^\s*wens\s*=\s*([a-z0-9:,-]+)\s*$') { foreach ($x in ($Matches[1] -split ',')) { if ($x -match '^([a-z]+):(-?\d)$') { $w[$Matches[1]] = [int]$Matches[2] } } }
     $tijd = @{}
-    if ($t -match '(?m)^\s*tijd\s*=\s*([a-z0-9:,-]+)\s*$') { foreach ($x in ($Matches[1] -split ',')) { if ($x -match '^(duur|max|voor|na|erbij):(-?\d{1,3})$') { $tijd[$Matches[1]] = [int]$Matches[2] } } }
+    if ($t -match '(?m)^\s*tijd\s*=\s*([a-z0-9:,-]+)\s*$') { foreach ($x in ($Matches[1] -split ',')) { if ($x -match '^(duur|max|voor|na|erbij|stop):(-?\d{1,3})$') { $tijd[$Matches[1]] = [int]$Matches[2] } } }
     return [pscustomobject]@{ Pro = [bool]($t -match '(?m)^\s*pro\s*$'); Keuze = $k; Ronde = $r; Wensen = $w; Tijden = $tijd }
 }
 function Klaar-Opnieuw([string]$naam) {

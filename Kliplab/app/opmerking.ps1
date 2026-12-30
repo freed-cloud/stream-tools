@@ -110,6 +110,8 @@ function Opmerking-Normaal([string]$tekst) {
     $s = $s -replace '\b(?:een )?(4 sec)', '$1' -replace '\b(\d+) ?(?:sec\w*|s|tellen|tel)\b', '$1 seconden'
     $s = [regex]::Replace($s, '\b(\d) ?(?:min|minuut|minuten)\b(?: (?:en )?(\d+) seconden)?', { param($m) [string](60 * [int]$m.Groups[1].Value + $(if ($m.Groups[2].Success) { [int]$m.Groups[2].Value } else { 0 })) + ' seconden' })
     $s = [regex]::Replace($s, '\b(\d):(\d\d)\b', { param($m) [string](60 * [int]$m.Groups[1].Value + [int]$m.Groups[2].Value) + ' seconden' })
+    # "Stop bij 25", "begin bij 5 en stop bij 25 seconden": ook dat zijn seconden.
+    $s = $s -replace '\b((?:begin|beginnen|start|starten|stop|stoppen|eindig|eindigen) (?:maar |pas )?(?:bij|op|na|vanaf) \d{1,3})(?= ?(?:$|[,.!;]|(?:en|tot)\b))', '$1 seconden'
     $s = [regex]::Replace($s, '[a-z]{5,}', { param($m) Woord-Goed $m.Value })
     # "Dit moment duurde later": langer. ("Het begint later" blijft later.)
     $s = $s -replace '\b(duur\w*(?: \w+){0,3}) later\b', '$1 langer'
@@ -118,16 +120,25 @@ function Opmerking-Normaal([string]$tekst) {
 # ---------- tijden ----------
 # Seconden die je noemt. Geeft @{ Duur; Max; Voor; Na }: Duur = zo lang moet de clip worden (Max: hooguit), Voor en Na =
 # zoveel seconden erbij aan het begin en het eind (negatief = eraf). 0 = niet genoemd. Erbij = alleen "10 seconden langer".
+# Stop = op die seconde van de clip moet hij stoppen ("stop bij 25 seconden"). Dat is geen lengte: het stuk ervoor blijft.
 # "Maar 30 seconden" is geen wens voor 30 seconden: dan is de clip juist te kort.
 function Lees-Tijden([string]$tekst) {
     $s = (Opmerking-Normaal $tekst) -replace '\b(?:ook|iets|wel|graag|nog|zo\W?n|ongeveer|gewoon|echt|even|ietsje|de|het|er)\b', ' ' -replace '[^\w,.;!?]+', ' ' -replace '\s+', ' '
-    $uit = @{ Duur = 0; Max = $false; Voor = 0; Na = 0; Erbij = 0; TeKort = $false; TeLang = $false }
+    $uit = @{ Duur = 0; Max = $false; Voor = 0; Na = 0; Erbij = 0; Stop = 0; TeKort = $false; TeLang = $false }
+    $s = $s -replace '\bseconden en (?=(?:laat \w+ )?(?:stop|eindig|begin|start|knip|kap))', 'seconden, '
     foreach ($m in [regex]::Matches($s, '\b(\d{1,3}) seconden\b')) {
         $n = [int]$m.Groups[1].Value
         if ($n -lt 1 -or $n -gt 300) { continue }
         $voor = $s.Substring(0, $m.Index) -replace '^.*[.;!?,]', ''; $na = ($s.Substring($m.Index + $m.Length) -split '[.;!?,]')[0]
         $z = $voor + '#' + $na
         if ($voor -match '\b(?:sla|skip|laat)\b.*\beerste $') { $uit.Voor = -$n; continue }
+        # "Stop bij 25 seconden", "alles na 25 seconden mag weg", "begin bij 5 seconden tot 25 seconden". Niet bij "hij stopt al na
+        # 12 seconden" (dat is een klacht) of "stop na 10 seconden met zoomen".
+        $zs = ($voor -replace '^.*\b(?:en|maar)\b', '') + '#' + ($na -split '\b(?:en|maar)\b')[0]
+        if ($n -ge 8 -and $zs -notmatch '\b(?:niet|waarom|al|te|zoom\w*|inzoom\w*|ondertitel\w*|tekst|hook\w*|effect\w*|geluid\w*|muziek|webcam|chat\w*)\b' -and (
+                $voor -match '\b(?:stop|stoppen|eindig|eindigen|ophouden|klaar zijn|knip\w*|afknippen|kap|afkappen)(?: (?:maar|dan|gewoon|hem|m|clip|filmpje|af)){0,3} (?:bij|op|na|vanaf|rond) $' -or
+                ($voor -match '\b(?:na|vanaf) $' -and $na -match '^ (?:(?:mag|moet|kan|hij|ie|hem|clip|filmpje|alles|rest) ){0,3}(?:stoppen|eindigen|ophouden|afgelopen zijn|weg|eraf|eruit)\b') -or
+                $voor -match '\b(?:begin|start)\w* .*\bseconden tot $')) { $uit.Stop = $n; continue }
         # Eraf, weg, saai, gebeurt niks: aan het begin of het eind.
         $eraf = $na -match '^(?: \w+){0,4} (?:eraf|weg\w*|eruit|af|knippen|skippen|overslaan|saai|niks|niets|weinig|korter|minder|overbodig|onnodig|nutteloos|onzin)\b' -or $voor -match '\b(?:haal|knip|skip|zonder|minder)\b'
         if ($voor -match '\b(?:eerste|begin|start)(?: \w+)? $' -and $eraf) { $uit.Voor = -$n; continue }
@@ -277,6 +288,8 @@ $script:WensKanNiet = @(
     @('\b(?:hoor\w*|horen|verstaan|verstaanbaar|praat\w*|stem\w*|microfoon|gesprek)\b.*\b(?:niet|slecht|zacht|zachtjes|amper|nauwelijks|moeilijk)\b|\bte (?:zacht|stil)\b|\b(?:spel|game)\w* ?geluid\w*|\bgeluid (?:\w+ )?te hard\b', 'Stemmen en spelgeluid zitten samen in de opname, dus Kliplab kan ze niet los harder of zachter zetten. Dat regel je in OBS voor de volgende stream.'),
     @('\b(?:naam|namen|woord\w*|ondertitel\w*|tekst)\b.*\b(?:verkeerd\w*|fout\w*|klop\w* niet|niet klop\w*|spel\w*fout\w*|anders geschreven)\b|\bspelfout\w*|\btypefout\w*', 'Een naam of woord dat fout in de ondertitels staat, zet je goed bij Instellingen, in het vak Namen in ondertitels. Daarna schrijft Kliplab het goed.'),
     @('\b(?:gelijk|synchroon|sync)\b|\bloop\w*\b.*\b(?:voor|achter)\b', 'De tijd van de ondertitels kan Kliplab nog niet verschuiven.'),
+    @('\b(?:ondertitel\w*|tekst|letters)\b.*\b(?:hoger|lager|omhoog|omlaag|naar (?:boven|beneden)|in de weg|andere plek|verplaats\w*)\b', 'Ondertitels verplaatsen kan Kliplab nog niet, wel kleiner of groter maken: typ "ondertitels kleiner".'),
+    @('\b(?:webcam\w*|camera|cam|gezicht\w*|hoofd\w*)\b.*\b(?:half|halve|deels|afgesneden|afgeknipt|valt eraf|buiten beeld)\b|\b(?:half|halve)\b.*\b(?:webcam\w*|camera|cam|gezicht\w*|hoofd\w*)\b', 'Kliplab zoekt je webcam bij Opnieuw maken opnieuw. Staat hij dan nog half in beeld, typ dan "hele beeld laten zien".'),
     @('\btitel\w*', 'De titel los aanpassen kan Kliplab nog niet. Bij het posten op Instagram en TikTok kun je hem zelf veranderen.'),
     @('\b(?:verkeerde|andere|foute|geen) (?:game|spel)\b|\b(?:game|spel) klopt niet\b', 'De game kies je zelf op de pc: kies de clip bij Clips, dan Aanpassen > Game kiezen.'),
     @('\b(?:kleur\w*|donker\w*|licht\w*|helder\w*|contrast)\b', 'De kleuren en het licht kan Kliplab nog niet los aanpassen. Een andere stijl wel: typ "andere stijl".'),
@@ -288,6 +301,13 @@ function Opmerking-KanNiet([string]$tekst) {
     return ''
 }
 
+# "Top", "ziet er goed uit": je bent tevreden en vraagt niets. Alleen als er verder niets in staat.
+function Opmerking-Tevreden([string]$tekst) {
+    if (@(Lees-Opmerking $tekst).Count -or (Opmerking-KanNiet $tekst)) { return $false }
+    $s = ((Opmerking-Normaal $tekst) -replace '[^\p{L}\p{Nd}]+', ' ').Trim()
+    $goed = 'top|goed|goede|mooi|mooie|leuk|leuke|super|geweldig|geweldige|perfect|perfecte|prima|heerlijk|grappig|grappige|lachen|gaaf|vet|nice|goud|ok|oke|haha\w*'
+    return ($s -match "\b(?:$goed)\b" -and $s -match "^(?:(?:$goed|ziet|er|uit|zo|is|dit|dat|deze|hij|die|clip|filmpje|echt|heel|erg|een|gewoon|vind|ik|het|hem|wel|top|ding|gedaan|gemaakt|gelukt|super|hoor|man) ?)+$")
+}
 # "Saai filmpje", "kan beter": je vindt de clip niets, maar zegt niet waarom. Dan denkt Kliplab er zelf over na (denkna).
 $script:WensVaag = '\b(?:saai\w*|suf\w*|flauw\w*|slap|slecht\w*|stom\w*|waardeloos|vreselijk|verschrikkelijk|bagger|ruk|boeit|tegenvallend|valt tegen|langweilig|boring)\b|\b(?:niet|nooit) (?:\w+ ){0,2}(?:leuk\w*|grappig\w*|goed|spannend|boeiend\w*|interessant|bijzonder|beste|mooi\w*|top|sterk|geslaagd|gelukt)\b|\bgeen (?:\w+ )?(?:leuk\w*|goede?|grappig\w*|sterke?|mooie?|topper|succes)\b|\b(?:niks|niets) (?:aan|bijzonders|mee|van)\b|\bklopt (?:\w+ )?(?:niet|niks|niets)\b|\b(?:kan|kon|moet|mag|gewoon|veel) (?:\w+ )?beter\b|\bmaak\w*\b.*\bbeter\b|\bbedenk\b.*\b(?:iets|zelf|wat)\b'
 function Opmerking-Vaag([string]$tekst) {
@@ -356,7 +376,7 @@ function Lees-Opmerking([string]$tekst) {
     foreach ($w in @(Zin-Wensen $tekst)) { $o = ($w -split ':')[0]; if (-not $uit.Contains($o)) { $uit[$o] = $w } }
     # Een tijd is het duidelijkst, die wint.
     if ($t.Voor) { $uit['begin'] = 'begin:' + [Math]::Sign($t.Voor) }
-    if ($t.Na) { $uit['einde'] = 'einde:' + [Math]::Sign($t.Na) }
+    if ($t.Na) { $uit['einde'] = 'einde:' + [Math]::Sign($t.Na) } elseif ($t.Stop) { $uit['einde'] = 'einde:-1'; $uit.Remove('lengte') }
     if ($t.Erbij) { $uit['lengte'] = 'lengte:' + [Math]::Sign($t.Erbij) }
     elseif ($t.TeKort) { $uit['lengte'] = 'lengte:1' } elseif ($t.TeLang) { $uit['lengte'] = 'lengte:-1' }
     elseif ($t.Duur) { if ($t.Max -or $t.Duur -le 25) { $uit['lengte'] = 'lengte:-1' } else { $uit['lengte'] = 'lengte:1' } }
@@ -393,7 +413,7 @@ function Deel-Wensen([string]$tekst) {
                 foreach ($o in $open) { $w = Wens-Van $o ($o + ' ' + $z) $r; if ($w) { $uit[($w -split ':')[0]] = $w } }
             }
             # "Onze gezichten zijn het leukst, maak die groter": die = waar het net over ging.
-            if (-not $w -and $r -and $laatsteOw.Count -and ($z -match '\b(?:die|ze|deze)\b' -or $z -match $script:WensGroter -or $z -match $script:WensKleiner)) {
+            if (-not $w -and $r -and $laatsteOw.Count -and ($z -match '\b(?:die|ze|deze)\b' -or $z -match $script:WensGroter -or $z -match $script:WensKleiner -or $z -match '^(?:is |zijn |gebeurt |wel |alleen )*te (?:vaak|veel)$')) {
                 foreach ($o in $laatsteOw) { $w = Wens-Van $o ($o + ' ' + $z) $r; if ($w) { $uit[($w -split ':')[0]] = $w } }
             }
             if (-not $w) {
@@ -425,6 +445,7 @@ function Tijd-Tekst($t) {
     if ($t.Erbij) { $u += (& $sec $t.Erbij) + $(if ($t.Erbij -gt 0) { ' langer' } else { ' korter' }) }
     if ($t.Voor) { $u += (& $sec $t.Voor) + $(if ($t.Voor -gt 0) { ' eerder beginnen' } else { ' van het begin eraf' }) }
     if ($t.Na) { $u += (& $sec $t.Na) + $(if ($t.Na -gt 0) { ' langer doorgaan aan het eind' } else { ' van het eind eraf' }) }
+    elseif ($t.Stop) { $u += 'stoppen bij ' + (& $sec $t.Stop) }
     return ($u -join ', ')
 }
 # De wensen in gewone taal, met de tijd erbij als je die noemde (in plaats van "langere clips" dan "45 seconden lang").
@@ -433,20 +454,21 @@ function Wens-Uitgelegd($wensen, $t) {
     if ($t) {
         if ($t.Duur -or $t.Erbij) { $w = @($w | Where-Object { $_ -notlike 'lengte:*' }) }
         if ($t.Voor) { $w = @($w | Where-Object { $_ -notlike 'begin:*' }) }
-        if ($t.Na) { $w = @($w | Where-Object { $_ -notlike 'einde:*' }) }
+        if ($t.Na -or $t.Stop) { $w = @($w | Where-Object { $_ -notlike 'einde:*' }) }
     }
     return (@(@((Tijd-Tekst $t), (Wens-Tekst $w)) | Where-Object { $_ }) -join ', ')
 }
-# Voor het briefje aan maak-staand: "duur:45,max:1,voor:-4,na:10,erbij:15".
+# Voor het briefje aan maak-staand: "duur:45,max:1,voor:-4,na:10,erbij:15,stop:25".
 function Briefje-Tijden([string]$tekst) {
     $t = Lees-Tijden $tekst
-    return (@(foreach ($k in 'Duur', 'Voor', 'Na', 'Erbij') { if ($t[$k]) { $k.ToLowerInvariant() + ':' + $t[$k] } }) + $(if ($t.Duur -and $t.Max) { 'max:1' }) -join ',')
+    return (@(foreach ($k in 'Duur', 'Voor', 'Na', 'Erbij', 'Stop') { if ($t[$k]) { $k.ToLowerInvariant() + ':' + $t[$k] } }) + $(if ($t.Duur -and $t.Max) { 'max:1' }) -join ',')
 }
 function Wens-Tekst($wensen) { return (@(@($wensen) | Where-Object { $_ -and $script:WensNamen.Contains([string]$_) } | ForEach-Object { $script:WensNamen[[string]$_] }) -join ', ') }
 # Wat Kliplab met je opmerking doet, in gewone taal (op de pc onder de knoppen, op de telefoon bij de clip).
 function Opmerking-Uitleg([string]$tekst, $wensen, [string]$keuze) {
     if (-not ([string]$tekst).Trim()) { return '' }
     $opnieuw = 'hook', 'rustig', 'opnieuw' -contains $keuze
+    if ($keuze -eq 'opnieuw' -and (Opmerking-Tevreden $tekst)) { return 'Je lijkt tevreden, dus er is geen nieuwe versie gemaakt. Kies Goed als hij zo mag. Toch een andere versie? Kies Opnieuw maken zonder tekst, of typ wat er anders moet.' }
     $w = $(if ($opnieuw) { Wens-Uitgelegd $wensen (Lees-Tijden $tekst) } else { Wens-Tekst $wensen })
     if (@($wensen) -contains 'denkna:1') {
         if ($opnieuw) { return 'Je zegt niet wat er anders moet, dus Kliplab denkt er zelf over na en komt met een andere versie.' }
@@ -547,7 +569,9 @@ function Wens-Gedaan($wensen, [double]$oudDuur, [double]$nieuwDuur, [string]$red
         $o = [Math]::Round($oudDuur); $n = [Math]::Round($nieuwDuur)
         if ($o -eq $n) { $u += 'de clip is even lang gebleven (' + $n + ' seconden)' } else { $u += 'van ' + $o + ' naar ' + $n + ' seconden' }
     }
-    $rest = Wens-Tekst @($w | Where-Object { $_ -notmatch '^lengte:' })
+    # Even lang gebleven en alleen om minder gevraagd: dan is er niets van het begin of het eind af.
+    $niets = $lengte -and $oudDuur -gt 0 -and [Math]::Round($oudDuur) -eq [Math]::Round($nieuwDuur) -and -not @($w | Where-Object { $_ -match '^(?:lengte|begin|einde):[1-9]' }).Count
+    $rest = Wens-Tekst @($w | Where-Object { $_ -notmatch '^lengte:' -and -not ($niets -and $_ -match '^(?:begin|einde):') })
     if ($rest) { $u += $rest }
     $t = $(if ($u.Count) { 'Gedaan: ' + ($u -join ', ') + '.' } else { '' })
     if ($reden) { $t = ($t + ' ' + $reden).Trim() }

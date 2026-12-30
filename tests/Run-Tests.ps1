@@ -1414,6 +1414,8 @@ $env:KLIPLAB_TESTROOT = $kroot
     $r1 = Reken-Stuk @{ lengte = 2 } @{} 27.4 30; $r2 = Reken-Stuk @{ lengte = 2 } @{ duur = 45 } 27.4 30; $r3 = Reken-Stuk @{ begin = -2 } @{ voor = -4 } 27.4 30; $r4 = Reken-Stuk @{ einde = 2 } @{} 27.4 30
     Check ($r1.Wil -eq 42 -and $r1.Doel -gt 39 -and $r1.Door -gt 0 -and $r2.Doel -eq 45 -and $r2.Precies -and $r3.Voor -eq -4 -and -not $r3.Doel -and $r4.Kant -eq 'na' -and $r4.Doel -gt 33) 'langer (30 naar 42 s of meer), precies 45 s, eerste 4 s eraf, later stoppen'
     Check ($null -eq (Reken-Stuk @{ tekst = 2; lengte = 1 } @{} 27.4 30) -and $null -eq (Reken-Stuk @{ lengte = -2 } @{ duur = 40; max = 1 } 27.4 30)) 'grotere ondertitels, of "hooguit 40" bij een clip van 30 s: aan het stuk verandert niets'
+    $r5 = Reken-Stuk @{ einde = -2 } @{ stop = 25 } 27.4 30; $r6 = Reken-Stuk @{ begin = -2; einde = -2 } @{ voor = -5; stop = 25 } 27.4 30
+    Check ($r5.Na -eq -5 -and -not $r5.Voor -and -not $r5.Doel -and $r5.Wil -eq 25 -and $r6.Voor -eq -5 -and $r6.Na -eq -5 -and $r6.Wil -eq 20 -and $null -eq (Reken-Stuk @{ einde = -2 } @{ stop = 25 } 18 20)) 'stop bij 25 seconden: alleen het eind eraf, en niets als de clip al korter was'
     Check ((Rek-Reden @{ Wil = 90; Beperkt = '' } 58) -match '60 seconden' -and (Rek-Reden @{ Wil = 45; Beperkt = 'opname' } 38) -match 'opname' -and (Rek-Reden @{ Wil = 45; Beperkt = '' } 43) -eq '') 'lukt langer niet, dan zegt hij waarom'
     # Een lang woord met grote letters valt niet buiten beeld: dat ene stukje wordt kleiner.
     $script:clipWensen = @{ tekst = 2 }
@@ -1753,6 +1755,21 @@ if (-not $ffmpegCmd -or -not $ffprobeCmd -or -not $pyNumpy) {
     Check ($info5 -and $info5.stijl -eq $info3.stijl -and $info5.hook -eq $info3.hook -and $info5.hooksoort -eq $info3.hooksoort -and $info5.opmaak -eq $info3.opmaak -and $info5.wensen -eq 'kortere clips, grotere ondertitels') "opnieuw met een opmerking: zelfde stijl ($($info5.stijl)), hook ($($info5.hook)) en opmaak ($($info5.opmaak))"
     Check ([double]$info5.duur -lt [double]$info3.duur -and $gr3 -gt 0 -and $gr5 -eq [int][Math]::Round($gr3 * 1.3)) "en wel korter ($($info3.duur) -> $($info5.duur) s) met grotere ondertitels ($gr3 -> $gr5)"
     Check ($uit5 -match 'Volgens je opmerkingen bij het keuren: kortere clips, grotere ondertitels') 'het logboek noemt wat je vroeg'
+    # "Stop bij ... seconden": de clip stopt daar, het stuk ervoor blijft hetzelfde. Met een kniplijst, zoals bij elke echte
+    # AI-clip: dan staat in info.json welk stuk van de opname erin zit.
+    New-Item -ItemType Directory -Force -Path $kKnip | Out-Null; $stLijst = Join-Path $kKnip 'test-stop.txt'
+    [IO.File]::WriteAllText($stLijst, "100;30;$b02.mp4;lach;18;21;90`r`n")
+    $stMaak = { param([string[]]$regels)
+        Set-Content -LiteralPath (Join-Path $kOpn ($b02 + '.txt')) -Value $regels
+        $null = Invoke-Native $shell @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $staand, '-Ffmpeg', $ff, '-Ffprobe', $fp, '-Python', $pyNumpy, '-Max', '1')
+        return (Load-Json (Join-Path $kSoc ($b02 + ' - info.json')) $null)
+    }
+    $st0 = & $stMaak @('telefoon', 'keuze=wens', 'ronde=2', 'wens=lengte:2', 'tijd=duur:20')
+    $st1 = & $stMaak @('telefoon', 'keuze=wens', 'ronde=3', 'wens=einde:-2', 'tijd=stop:13')
+    Check ([double]$st0.duur -gt 17 -and [Math]::Abs([double]$st1.duur - 13) -le 1.5 -and $null -ne $st1.stuk.van -and [Math]::Abs([double]$st1.stuk.van - [double]$st0.stuk.van) -lt 0.2) "stop bij 13 seconden: van $($st0.duur) naar $($st1.duur) s, zelfde begin ($($st0.stuk.van) en $($st1.stuk.van))"
+    $st2 = & $stMaak @('telefoon', 'keuze=wens', 'ronde=4', 'wens=einde:-2', 'tijd=stop:25')
+    Check ([Math]::Abs([double]$st2.duur - [double]$st1.duur) -lt 0.3 -and [string]$st2.gedaan -match 'even lang gebleven' -and [string]$st2.gedaan -notmatch 'eerder stoppen') "stop bij 25 seconden bij een kortere clip: er verandert niets, en dat staat er ($($st2.gedaan))"
+    Remove-Item -LiteralPath $stLijst -Force
     # Chatbericht eruit gehaald: het komt bij een volgende aanpassing niet terug, ook al staat het nog in het chatbestand.
     $chWoorden = Join-Path $kroot 'woorden-chat.json'
     '[{"w":"Kijk","s":17.0,"e":17.3},{"w":"die","s":17.4,"e":17.6},{"w":"vrachtwagen","s":17.7,"e":18.2},{"w":"valt","s":18.3,"e":18.6},{"w":"van","s":18.7,"e":18.9},{"w":"de","s":18.9,"e":19.0},{"w":"brug!","s":19.1,"e":19.6}]' | Set-Content -LiteralPath $chWoorden -Encoding UTF8
@@ -4010,7 +4027,9 @@ Check ($opRegels.Count -gt 250 -and $opFout.Count -eq 0) "$($opRegels.Count) hel
 $opTijd = [ordered]@{
     'maak er 45 seconden van' = 'duur:45'; 'mag wel 45 sec zijn' = 'duur:45'; 'een minuut graag' = 'duur:60'; 'van 40 naar 25 seconden' = 'duur:25'; '20 seconden is genoeg' = 'duur:20,max:1'; 'max vijftien seconden' = 'duur:15,max:1'
     'nog 10 seconden langer' = 'erbij:10'; '5 seconden korter' = 'erbij:-5'; 'haal de eerste 4 seconden eraf' = 'voor:-4'; 'laatste 3 sec eraf' = 'na:-3'; 'begin 5 seconden eerder' = 'voor:5'; 'begin 3 seconden later' = 'voor:-3'; 'stop 3 seconden eerder' = 'na:-3'; 'laat hem 5 seconden later stoppen' = 'na:5'
-    'niet langer dan 30 seconden' = 'duur:30,max:1'; 'het moment begint pas na 8 seconden' = 'voor:-8'; 'begin bij 12 seconden' = 'voor:-12'; 'het begint na 10 seconden saai te worden' = ''; 'mooi begin na 3 seconden' = ''
+    'niet langer dan 30 seconden' = 'duur:30,max:1'; 'het moment begint pas na 8 seconden' = 'voor:-8'; 'begin bij 12 seconden' = 'voor:-12'
+    'stop bij 25 seconden' = 'stop:25'; 'stop bij 25' = 'stop:25'; 'knip hem af na 20 seconden' = 'stop:20'; 'alles na 25 seconden eraf' = 'stop:25'; 'begin bij 5 en stop bij 25 seconden' = 'voor:-5,stop:25'; 'begin bij 5 seconden tot 25 seconden' = 'voor:-5,stop:25'
+    'hij stopt al na 12 seconden' = ''; 'stop na 10 seconden met zoomen' = ''; 'de clip stopt na 20 seconden te vroeg' = ''; 'mag van 20 tot 30 seconden duren' = 'duur:30'; 'het begint na 10 seconden saai te worden' = ''; 'mooi begin na 3 seconden' = ''
     'dit filmpje is maar 30 seconden' = ''; 'hij duurt nu maar 12 sec' = ''; '30 seconden is te lang' = ''; 'eerste 5 seconden te veel zoom' = ''; 'top clip' = ''; '' = ''
 }
 $opFout = @(foreach ($z in $opTijd.Keys) { $r = Briefje-Tijden $z; if ($r -ne $opTijd[$z]) { "'$z' -> '$r'" } })
@@ -4020,6 +4039,10 @@ Check ((Opmerking-Uitleg 'chatbericht weg' $opChat 'opnieuw') -match '^Begrepen:
 $opK = @([pscustomobject]@{ Naam = 'a'; Keuze = 'opnieuw'; Wensen = @('chat:-1', 'tekst:1'); Hook = 'Kim: hoi'; Duur = 20 })
 Check (-not (Leer-Wensen $opK).Wensen.PSObject.Properties['chat'] -and -not @((Leer-Wensen $opK).MijdHooks).Count -and (Briefje-Wensen $opK 'a' @('lengte:-1')) -eq 'tekst:1,lengte:-2') 'chatbericht weg: telt niet mee voor andere clips'
 Check ((Opmerking-Uitleg 'deze niet posten' @() 'opnieuw') -match 'kies dan Afkeuren' -and (Opmerking-Uitleg 'deze niet posten' @() 'afkeuren') -match '^Afgekeurd') 'niet posten: Kliplab wijst op Afkeuren'
+Check ((Opmerking-Uitleg 'stop bij 25 seconden' @('einde:-1') 'opnieuw') -match '^Begrepen: stoppen bij 25 seconden\.' -and (Wens-Gedaan @('einde:-1') 30 25) -eq 'Gedaan: van 30 naar 25 seconden, eerder stoppen.' -and (Wens-Gedaan @('einde:-1', 'tekst:1') 20 20) -eq 'Gedaan: de clip is even lang gebleven (20 seconden), grotere ondertitels.') 'stop bij 25 seconden: uitleg klopt, ook als de clip al korter was'
+Check ((Opmerking-Uitleg 'ondertitels hoger' @() 'opnieuw') -match '^Ondertitels verplaatsen kan' -and (Opmerking-Uitleg 'de webcam staat half in beeld' @() 'opnieuw') -match 'zoekt je webcam.*hele beeld laten zien' -and (@(Lees-Opmerking 'hele beeld laten zien') -join '') -eq 'webcam:-1') 'ondertitels hoger, webcam half in beeld: Kliplab zegt wat wel kan'
+$opT = @(foreach ($z in 'top', 'Top!', 'ziet er goed uit', 'haha geweldig', 'leuk filmpje', 'perfect zo') { if (-not (Opmerking-Tevreden $z)) { $z } }) + @(foreach ($z in '', 'top maar iets korter', 'ziet er niet goed uit', 'niet goed', 'goed, muziek eronder', 'leuke bijnaam', 'doe maar iets leuks', 'saai', 'kan beter', 'mooier') { if (Opmerking-Tevreden $z) { $z } })
+Check (-not $opT.Count) "tevreden of niet$(if ($opT.Count) { ', behalve: ' + ($opT -join '; ') })"
 $opEcht = 'ik zie dat dit filmpje maar 30 seconden maar dit moment duurde later'
 Check ((Opmerking-Uitleg $opEcht @(Lees-Opmerking $opEcht) 'opnieuw') -match '^Begrepen: langere clips' -and (Opmerking-Uitleg 'maak er 45 seconden van' @('lengte:1') 'opnieuw') -match 'ongeveer 45 seconden lang') 'uitleg: wat hij begreep, met de tijd die je noemde'
 Check ((Opmerking-Uitleg 'zet er muziek onder' @() 'opnieuw') -match '^Muziek' -and (Opmerking-Uitleg 'je hoort ons niet' @() 'goed') -match 'OBS' -and (Opmerking-Uitleg 'blabla' @() 'opnieuw') -match 'begreep Kliplab niet.*andere versie' -and (Opmerking-Uitleg 'blabla' @() 'goed') -notmatch 'andere versie') 'uitleg: wat hij niet kan, en wat hij niet begreep, zegt hij eerlijk'
@@ -4202,6 +4225,15 @@ if (-not $nodeOk -or -not $ffT) {
         [void](Telefoon-PcKeuze $tCfg $tSoc $tHulp $namenT[0] 'opnieuw' 'minder zoom')
         $bO = Join-Path (Join-Path $tHulp 'opnieuw') ($namenT[0] + '.txt')
         Check ([IO.File]::ReadAllText($bO) -match 'keuze=wens' -and [IO.File]::ReadAllText($bO) -match 'wens=[a-z0-9:,-]*zoom:-2') 'opnieuw maken met een opmerking: het briefje vraagt alleen die verandering'
+        # Opnieuw maken met alleen "top": niets maken, de clip blijft te keuren, op de telefoon en op de pc.
+        $bT = Join-Path (Join-Path $tHulp 'opnieuw') ($namenT[2] + '.txt'); Remove-Item -LiteralPath $bT -ErrorAction SilentlyContinue
+        [void](Telefoon-PcKeuze $tCfg $tSoc $tHulp $namenT[2] 'terug'); & $doeO
+        & $kiesO $namenT[2] 'opnieuw' 'Ziet er goed uit'; & $doeO
+        $oT = @($clO | ? { $_.naam -eq $namenT[2] })[0]
+        Check ($oT.status -eq 'keuren' -and $oT.opmerking -eq 'Ziet er goed uit' -and $oT.uitleg -match '^Je lijkt tevreden' -and -not (Test-Path -LiteralPath $bT)) "opnieuw maken met 'ziet er goed uit' op de telefoon: geen nieuwe versie, wel uitleg ($($oT.status): $($oT.uitleg))"
+        [void](Telefoon-PcKeuze $tCfg $tSoc $tHulp $namenT[2] 'goed')
+        Check ((Telefoon-PcKeuze $tCfg $tSoc $tHulp $namenT[2] 'opnieuw' 'top') -eq 'goed' -and -not (Test-Path -LiteralPath $bT)) 'en op de pc: een goedgekeurde clip blijft goedgekeurd'
+        [void](Telefoon-PcKeuze $tCfg $tSoc $tHulp $namenT[2] 'afkeuren'); & $doeO
         [void](Telefoon-PcKeuze $tCfg $tSoc $tHulp $namenT[0] 'opnieuw' 'doe maar iets leuks')
         Check ([IO.File]::ReadAllText($bO) -match 'keuze=opnieuw' -and [IO.File]::ReadAllText($bO) -match 'wens=[a-z0-9:,-]*denkna:2') 'opnieuw maken met iets wat hij niet begrijpt: hij denkt zelf na over een andere versie'
         # De nieuwe versie is klaar: op de telefoon en de pc staat wat je vroeg en wat er veranderde.

@@ -141,8 +141,11 @@ Nagelopen: 1.38.0 (#105, alles wat openstond samen), 30 december:
 - [x] Haalde je een chatbericht uit een clip (andere hook), dan kwam het bij de volgende aanpassing ("iets korter") terug, met de naam van de kijker. Nu blijft het weg, ook bij opnieuw maken vanaf de pc.
 - [x] "Chatbericht weg" of "de naam van die kijker moet weg" begreep Kliplab niet bij het keuren. Nu wel, alleen voor die clip.
 - [x] "Niet langer dan 30 seconden" en "begin bij 12 seconden" begreep Kliplab niet, en bij "het moment begint pas na 8 seconden" maakte hij de clip langer. Nu knipt hij het begin eraf. Bij "niet posten" wijst Kliplab op Afkeuren.
-- [ ] Nog niet begrepen bij het keuren: "stop bij 25 seconden", "zoom is goed maar te vaak", "ondertitels hoger", "webcam half in beeld". Kliplab zegt dat eerlijk.
-- [ ] Kies je Opnieuw maken en typ je alleen "top" of "ziet er goed uit", dan zegt Kliplab dat hij het niet begrijpt en maakt hij een andere versie. Beter: eerst vragen of je Goed bedoelde?
+- [x] "Stop bij 25 seconden" en "begin bij 5 en stop bij 25 seconden" begreep Kliplab niet, en "stop na 25 seconden" haalde er een vast stukje af. Nu stopt de clip op die seconde en blijft het begin hetzelfde. Ook "zoom is goed maar te vaak" werkt.
+- [x] Bij "ondertitels hoger" en "webcam half in beeld" zegt Kliplab nu wat wel kan.
+- [x] Koos je Opnieuw maken met alleen "top" of "ziet er goed uit", dan maakte Kliplab toch een andere versie. Nu blijft de clip zoals hij was, met uitleg erbij.
+- [ ] Ondertitels hoger of lager zetten kan nog niet.
+- [ ] Nog niet begrepen: "van 5 tot 25 seconden" (wordt een clip van ongeveer 25 seconden) en "vanaf 25 seconden is het saai".
 - [ ] Nakijken op de pc: het meelezen is niet getest met een echte Twitch-chat.
 
 ## 3. Afwerking

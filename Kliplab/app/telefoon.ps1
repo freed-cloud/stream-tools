@@ -295,7 +295,7 @@ function Telefoon-Voorvertoning([string]$ffmpeg, [string]$bron, [string]$doel) {
 # wensen: wat je bij het keuren typte. Die tellen meteen, want dat is geen gok (Leer-Wensen in opmerking.ps1).
 function Telefoon-Leer([string]$cfgMap, $t) {
     $laatste = @(@($t.Keuzes) | Select-Object -Last 30)
-    $echte = @($laatste | Where-Object { $_.Keuze -ne 'terug' })
+    $echte = @($laatste | Where-Object { $_.Keuze -notin 'terug', 'tevreden' })
     $rustig = @($echte | Where-Object { $_.Keuze -eq 'rustig' }).Count
     $stijl = @{}; $hook = @{}; $opmaak = @{}; $opening = @{}
     foreach ($k in $echte) {
@@ -348,6 +348,11 @@ function Telefoon-VoerUit($t, [string]$naam, [string]$k, [string]$duim, [string]
         'afkeuren' { $c.Status = 'afgekeurd'; $c | Add-Member -NotePropertyName Gekeurd -NotePropertyValue (Get-Date).ToString('o') -Force; $status = 'afgekeurd'; $logRegel = 'afgekeurd: ' + $naam }
         # (Alleen een duim bij een clip die nog gekeurd wordt: laten staan wat Kliplab met je opmerking deed.)
         'terug'    { $blijft = ([string]$c.Status -eq 'keuren'); $c.Status = 'keuren'; $status = 'keuren' }
+        # "Opnieuw maken" met alleen "top" of "ziet er goed uit": niets maken, de clip blijft zoals hij was, met uitleg erbij.
+        { $_ -eq 'opnieuw' -and $opmerking -and (Opmerking-Tevreden $opmerking) } {
+            $k = 'tevreden'; if ('goed', 'afgekeurd' -notcontains [string]$c.Status) { $c.Status = 'keuren' }
+            $status = [string]$c.Status; $logRegel = 'niet opnieuw gemaakt, je lijkt tevreden: ' + $naam
+        }
         default {
             $opnieuwMap = Join-Path $HulpMap 'opnieuw'
             $c.Ronde = [int]$c.Ronde + 1
@@ -366,9 +371,9 @@ function Telefoon-VoerUit($t, [string]$naam, [string]$k, [string]$duim, [string]
     # Altijd zetten, ook leeg: anders blijft de opmerking bij een vorige versie van de clip staan.
     if (-not $blijft) {
         $c | Add-Member -NotePropertyName Opmerking -NotePropertyValue $opmerking -Force
-        $c | Add-Member -NotePropertyName Uitleg -NotePropertyValue $(if ($opmerking) { [string](Opmerking-Uitleg $opmerking $wensen $k) } else { '' }) -Force
+        $c | Add-Member -NotePropertyName Uitleg -NotePropertyValue $(if ($opmerking) { [string](Opmerking-Uitleg $opmerking $wensen $(if ($k -eq 'tevreden') { 'opnieuw' } else { $k })) } else { '' }) -Force
     }
-    if ($logRegel -and $opmerking) { $logRegel += ' (opmerking: ' + $(if ($wensen.Count) { Wens-Tekst $wensen } else { 'niet herkend, wel bewaard' }) + ')' }
+    if ($logRegel -and $opmerking) { $logRegel += ' (opmerking: ' + $(if ($wensen.Count) { Wens-Tekst $wensen } elseif ($k -eq 'tevreden') { $opmerking } else { 'niet herkend, wel bewaard' }) + ')' }
     $id = [guid]::NewGuid().ToString('N')
     $t.Keuzes = @(@($t.Keuzes) + @([pscustomobject]@{ Id = $id; Tijd = (Get-Date).ToString('yyyy-MM-dd HH:mm'); Naam = $naam; Keuze = $k; Duim = $duim
                 Stijl = [string]$info['stijl']; Hooksoort = [string]$info['hooksoort']; Opmaak = [string]$info['opmaak']; Rustig = [bool]$info['rustig']

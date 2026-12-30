@@ -15,6 +15,22 @@ niet langer dan 30 seconden|lengte:-1
 het moment begint pas na 8 seconden|begin:-1
 begin bij 12 seconden|begin:-1
 de zoom begint pas na 5 seconden|
+stop bij 25 seconden|einde:-1
+stop bij 25|einde:-1
+hij mag stoppen bij 25 seconden|einde:-1
+alles na 25 seconden mag weg|einde:-1
+begin bij 5 en stop bij 25 seconden|begin:-1 einde:-1
+stop bij 25 seconden en ondertitels groter|einde:-1 tekst:1
+ondertitels groter en stop bij 25 seconden|einde:-1 tekst:1
+niet stoppen bij 25 seconden|
+hij stopt al na 12 seconden|lengte:1
+stop na 10 seconden met zoomen|zoom:-1
+zoom is goed maar te vaak|zoom:-1
+zoom is leuk maar veel te vaak|zoom:-1
+ondertitels hoger|
+webcam half in beeld|
+ziet er goed uit|
+ziet er niet goed uit|denkna:1
 weg met die hooktekst|hookanders:1
 chatbericht weg|chat:-1
 dat chatbericht hoort er niet bij|chat:-1
