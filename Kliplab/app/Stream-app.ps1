@@ -3156,7 +3156,7 @@ function Post-Rest($c) {
         Reload-State; $st = Get-State $c.Key
         if (-not $st.tiktok) {
             if (Test-TikTokGekoppeld) { if (Show-TikTokPost $c) { $msg += $(if ($c.TikTok) { 'Ook op TikTok gezet.' } else { 'Staat in je TikTok-inbox: maak hem af in de TikTok-app.' }) } }
-            else { Prepare-TikTok $c; $msg += 'TikTok staat klaar: sleep de video naar de uploadpagina en plak de tekst (Ctrl+V). Daarna: Clips > Posten > Staat al op TikTok.' }
+            else { $waar = Prepare-TikTok $c; $msg += 'TikTok staat klaar: sleep de video naar de uploadpagina. ' + $waar + ' Daarna: Clips > Posten > Staat al op TikTok.' }
         }
         Reload-State; $st = Get-State $c.Key
         $c.Gepost = [bool]([string]$st.youtube); $c.TikTok = [bool]$st.tiktok

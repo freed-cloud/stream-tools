@@ -175,7 +175,7 @@ function Send-TikTokInboxStil($c, [scriptblock]$Wachten = $null, [switch]$Gewoon
     if ((Get-TikTokInboxTel) -ge $TikTokInboxMax) { return @{ Ok = $false; Tekst = (Get-TikTokUitleg 'spam_risk_too_many_pending_share') } }
     try { $token = Get-TikTokToken } catch { return @{ Ok = $false; Tekst = $_.Exception.Message } }
     $tt = Get-TikTokTekst $v
-    if ($tt -and $script:HasGui) { try { Set-Clipboard -Value $tt } catch { } }
+    $kb = $false; if ($tt -and $script:HasGui) { $kb = Zet-Klembord $tt }
     Write-Log ('TikTok: naar inbox ' + (Split-Path $v.Mp4 -Leaf))
     $out = Invoke-TikTokUpload $token $v.Mp4 $Wachten
     if ($out -match '^(OK|ONZEKER)\|(.+)$') { Set-TikTokBezig $c.Key $Matches[2]; $c.TikTokInbox = $true }
@@ -186,7 +186,7 @@ function Send-TikTokInboxStil($c, [scriptblock]$Wachten = $null, [switch]$Gewoon
     if ($out -like 'OK|*') {
         Write-Log 'TikTok: video staat in de inbox.'
         $tel = Send-PhoneTikTok $v.Title $tt
-        return @{ Ok = $true; Tekst = 'Staat in je TikTok-inbox. Open TikTok op je telefoon, tik op de melding en post.' + $(if ($tel) { ' De tekst staat in de melding van Kliplab.' } else { ' De tekst staat op je klembord.' }) }
+        return @{ Ok = $true; Tekst = 'Staat in je TikTok-inbox. Open TikTok op je telefoon, tik op de melding en post.' + $(if ($tel) { ' De tekst staat in de melding van Kliplab.' } elseif ($kb) { ' De tekst staat op je klembord.' } else { ' De tekst kopiëren lukte niet; hij staat bij de clip in Kliplab.' }) }
     }
     $f = $out -replace '^FOUT\|', ''; $u = Get-TikTokUitleg $f
     Write-Log ('TikTok: inbox mislukt: ' + $f)

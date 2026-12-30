@@ -709,3 +709,9 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 - Agents: een agent was aan de beurt. Opdrachten bekeken, niets aangepast: de eerdere voorstellen wachten nog op Freddy.
 - Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel). Niet nodig voor deze run.
 - Volgende beurt: privacytool (28 december), daarna Kliplab, daarna een agent.
+
+## 2026-12-30 (nakijken van #106, 21:45)
+
+- De venstertest was een keer rood: na Link kopiëren was het klembord leeg. In een tweede run van dezelfde commit slaagde hij. Waarschijnlijk hield een ander programma het klembord even vast; dat staat niet in het log.
+- Gevonden: Kliplab probeerde kopiëren maar een keer, en zei bij TikTok dat de tekst op je klembord stond, ook als dat niet gelukt was.
+- Veranderd: Kliplab probeert het tot 10 keer, kijkt na of de tekst er staat, en zegt het als kopiëren niet lukte. Met 3 nieuwe tests.

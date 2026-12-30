@@ -3361,6 +3361,19 @@ $script:tbKlaar = @('v1', 'pub5'); $script:tbMp4 = ''; $r = Send-TikTokInboxStil
 Check ($r.Ok -and -not $script:tbMp4 -and $script:Done[$tbK[4]].tiktok -and $b5.Clip.TikTok) 'staat al op TikTok: niet dubbel versturen, wel afvinken'
 Set-Item Function:Get-TikTokStatus $tbStatusEcht
 foreach ($k in 1..4) { $script:Done.Remove('vol' + $k) }; Save-Status
+# Klembord bezet door een ander programma: opnieuw proberen, en nooit zeggen dat het gelukt is als dat niet zo is.
+& {
+    function Start-Sleep { }
+    $kb = @{ Nu = ''; Bezet = 2; Stil = 0 }
+    function Set-Clipboard { [CmdletBinding()] param([string]$Value) if ($kb.Bezet -gt 0) { $kb.Bezet--; throw 'klembord bezet' }; if ($kb.Stil -gt 0) { $kb.Stil--; return }; $kb.Nu = $Value }
+    function Get-Clipboard { [CmdletBinding()] param([switch]$Raw) return $kb.Nu }
+    $kbT = "Titel hier`r`n`r`n#gta6"
+    Check ((Zet-Klembord $kbT) -eq $true -and $kb.Nu -eq $kbT) 'klembord even bezet: opnieuw geprobeerd en gekopieerd'
+    $kb.Nu = 'oud'; $kb.Stil = 1
+    Check ((Zet-Klembord $kbT) -eq $true -and $kb.Nu -eq $kbT) 'klembord nam de tekst niet aan zonder fout: ook opnieuw geprobeerd'
+    $kb.Nu = 'oud'; $kb.Bezet = 99
+    Check ((Zet-Klembord $kbT) -eq $false -and (Zet-Klembord '') -eq $false) 'klembord blijft bezet: Kliplab weet dat kopieren niet lukte'
+}
 # Afgemaakt in de TikTok-app: vanzelf afgevinkt en naar Gepost.
 function Get-TikTokStatus([string]$id) { return [pscustomobject]@{ status = $script:tbSt; fail_reason = '' } }
 $script:tbSt = 'SEND_TO_USER_INBOX'

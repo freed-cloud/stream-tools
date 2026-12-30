@@ -146,6 +146,23 @@ function Write-Log([string]$t) {
     if (-not $script:HasGui) { Write-Host $line }
 }
 
+# Tekst op het klembord. Windows laat maar een programma tegelijk toe: houdt een ander het net vast, dan een paar keer
+# opnieuw. Geeft $true als de tekst er echt op staat, zodat Kliplab nooit zegt dat iets gekopieerd is terwijl dat niet zo is.
+function Zet-Klembord([string]$tekst) {
+    if (-not $tekst) { return $false }
+    $kaal = { param($x) ([string]$x -replace '\s+', ' ').Trim() }
+    $fout = ''
+    for ($i = 0; $i -lt 10; $i++) {
+        if ($i) { Start-Sleep -Milliseconds 100 }
+        try {
+            Set-Clipboard -Value $tekst -ErrorAction Stop
+            if ((& $kaal (Get-Clipboard -Raw -ErrorAction Stop)) -eq (& $kaal $tekst)) { return $true }
+        } catch { $fout = $_.Exception.Message }
+    }
+    Write-Log ('Kopiëren naar het klembord lukte niet' + $(if ($fout) { ': ' + $fout } else { '.' }))
+    return $false
+}
+
 function Load-Json($path, $default) {
     if (Test-Path -LiteralPath $path) { try { return (Get-Content -LiteralPath $path -Raw -Encoding UTF8 | ConvertFrom-Json) } catch { } }
     return $default
@@ -5449,7 +5466,7 @@ function Show-Socials {
         $t.Location = New-Object System.Drawing.Point(20, ($y + 20)); $t.Size = New-Object System.Drawing.Size(500, 28); $t.ReadOnly = $true
         Set-Input $t; $t.Text = $uri; $parent.Controls.Add($t)
         $b = New-Btn $parent 'Kopiëren' 528 ($y + 19) 120 30 $Kleur.Input $null
-        $b.Tag = $uri; $b.Add_Click({ param($s, $e) Set-Clipboard -Value ([string]$s.Tag) })
+        $b.Tag = $uri; $b.Add_Click({ param($s, $e) $s.Text = $(if (Zet-Klembord ([string]$s.Tag)) { 'Gekopieerd' } else { 'Lukt niet' }) })
         [void]$script:EigenCtl.Add($t); [void]$script:EigenCtl.Add($b)
     }
 
@@ -5571,11 +5588,13 @@ function Show-Socials {
 }
 
 # ---------------------------------------------------------------- knoppen (ook gebruikt door Kliplab)
+# Geeft een zin terug over waar de tekst staat: op het klembord, of (als dat niet lukte) in het tekstbestand.
 function Prepare-TikTok($c) {
-    $tt = Get-TikTokTekst $c
-    if ($tt) { Set-Clipboard -Value $tt }
+    $kb = Zet-Klembord (Get-TikTokTekst $c)
     Start-Process explorer.exe -ArgumentList ('/select,"{0}"' -f $c.Mp4)
     Start-Process 'https://www.tiktok.com/tiktokstudio/upload'
+    if ($kb) { return 'De tekst staat op je klembord: plak hem met Ctrl+V.' }
+    return 'De tekst kopiëren lukte niet: open het tekstbestand naast de video en kopieer hem daar.'
 }
 # Deze functies verwachten dat het venster Set-Status, Refresh-List en Get-Selected heeft (de Clip-poster
 # zelf, of de pagina Posten in Kliplab).
@@ -5597,7 +5616,7 @@ function Invoke-PostTikTok {
         }
         Refresh-List; return
     }
-    Prepare-TikTok $c; Set-Status 'Tekst staat op je klembord en de video is geselecteerd in Verkenner. Sleep de video naar TikTok en plak de tekst (Ctrl+V).'
+    $waar = Prepare-TikTok $c; Set-Status ('De video is geselecteerd in Verkenner: sleep hem naar TikTok. ' + $waar)
 }
 function Invoke-PostInsta { $c = Get-Selected; if ($c -and (Vraag-Prive $c)) { [void](Show-InstaPost $c); Refresh-List } }
 function Invoke-Socials { Show-Socials; Refresh-List }
@@ -5621,10 +5640,10 @@ function Invoke-TikTokRonde {
             elseif ($i -lt $todo.Count -and [System.Windows.Forms.MessageBox]::Show('Doorgaan met de volgende clip?', 'TikTok-ronde', 'YesNo') -ne 'Yes') { break }
             continue
         }
-        Prepare-TikTok $c
+        $waar = Prepare-TikTok $c
         $slot = Get-NextTikTokSlot
         $plan = if ($slot) { ("Plan hem in TikTok in op: {0}  (bij 'Inplannen' onderaan de uploadpagina)." -f $slot.ToString('dddd d MMMM HH:mm', [Globalization.CultureInfo]'nl-NL')) } else { 'TikTok kan maar 10 dagen vooruit plannen: post deze gewoon meteen.' }
-        $vraag = ("Clip {0} van {1}: {2}`n`nDe tekst staat op je klembord en de video is geselecteerd in Verkenner.`nSleep de video naar TikTok en plak de tekst (Ctrl+V).`n{3}`n`nJa = staat op TikTok, door naar de volgende`nNee = deze overslaan`nAnnuleren = stoppen" -f $i, $todo.Count, $c.Title, $plan)
+        $vraag = ("Clip {0} van {1}: {2}`n`nDe video is geselecteerd in Verkenner: sleep hem naar TikTok.`n{4}`n{3}`n`nJa = staat op TikTok, door naar de volgende`nNee = deze overslaan`nAnnuleren = stoppen" -f $i, $todo.Count, $c.Title, $plan, $waar)
         $a = [System.Windows.Forms.MessageBox]::Show($vraag, 'TikTok-ronde', 'YesNoCancel')
         if ($a -eq 'Cancel') { break }
         if ($a -eq 'Yes') {
@@ -5849,7 +5868,7 @@ function Show-TelefoonKeuren {
         $lblSt.Text = $(if ($chkAan.Checked) { 'Aan. Je pc stuurt de clips uit de wachtrij binnen een paar minuten naar je telefoon.' } else { 'Uit. Clips gaan weer zonder keuring de wachtrij in; wat je afkeurde blijft eruit. Binnen een paar minuten zijn ze van je telefoon weg.' })
     })
     $chkVoor.Add_Click({ & $bewaar; & $ververs })
-    $btnKopie.Add_Click({ try { Set-Clipboard -Value $link; $lblSt.Text = 'De link staat op je klembord.' } catch { $lblSt.Text = $link } })
+    $btnKopie.Add_Click({ $lblSt.Text = $(if (Zet-Klembord $link) { 'De link staat op je klembord.' } else { 'Kopiëren lukte niet. De link is: ' + $link }) })
     $btnOpen.Add_Click({ try { Start-Process $link } catch { } })
     $btnStuur.Add_Click({
         $ok = $false
@@ -5908,8 +5927,7 @@ function Get-PriveTekst {
 }
 function Show-Telefoon {
     $topic = [string]$script:Cfg.NtfyTopic
-    $msg = "Meldingen op je telefoon:`n`n1. Installeer de gratis app 'ntfy' (Play Store / App Store).`n2. Tik op + en abonneer je op dit onderwerp:`n`n      $topic`n`n3. Klik hierna op OK: dan stuurt $($MerkDe) een testmelding.`n`nJe krijgt een melding bij elke post, als iets mislukt, als posten op pauze gaat en als de wachtrij leeg is.`n(Het onderwerp staat ook op je klembord. Houd het geheim: iedereen die het kent kan je meldingen lezen.)"
-    Set-Clipboard -Value $topic
+    $msg = "Meldingen op je telefoon:`n`n1. Installeer de gratis app 'ntfy' (Play Store / App Store).`n2. Tik op + en abonneer je op dit onderwerp:`n`n      $topic`n`n3. Klik hierna op OK: dan stuurt $($MerkDe) een testmelding.`n`nJe krijgt een melding bij elke post, als iets mislukt, als posten op pauze gaat en als de wachtrij leeg is.`n($(if (Zet-Klembord $topic) { 'Het onderwerp staat ook op je klembord. ' })Houd het geheim: iedereen die het kent kan je meldingen lezen.)"
     [System.Windows.Forms.MessageBox]::Show($msg, 'Telefoon') | Out-Null
     if (Send-PhoneCore ($Merk + ': testmelding') ('Het werkt! Vanaf nu krijg je hier meldingen van ' + $MerkDe + '.')) {
         Set-Prop $script:Cfg 'TelefoonIngesteld' $true; Save-Cfg
@@ -6332,7 +6350,7 @@ $timer.Add_Tick({
     Set-Status $msg
     if ($out -like 'OK|*' -and $msg -notlike 'LET OP*' -and $script:JobThenTikTok) {
         if (Test-TikTokGekoppeld) { if (Show-TikTokPost $c) { $msg += "`nOok op TikTok gezet." } }
-        else { Prepare-TikTok $c; $msg += "`n`nTikTok staat klaar: sleep de video naar de uploadpagina en plak de tekst (Ctrl+V). Daarna: 'Staat op TikTok'." }
+        else { $waar = Prepare-TikTok $c; $msg += "`n`nTikTok staat klaar: sleep de video naar de uploadpagina. $waar Daarna: 'Staat op TikTok'." }
         Reload-State
         if ((Test-InstaGekoppeld) -and -not [string](Get-State $c.Key).instagram) { if (Show-InstaPost $c) { $msg += "`nOok op Instagram gezet." } }
         if ($c.TikTok -and (Test-Path -LiteralPath $c.Mp4)) { try { Move-ToGepost $c } catch { } }
