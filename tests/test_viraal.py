@@ -234,6 +234,13 @@ class Zoeker(unittest.TestCase):
         g = [{"start": 5.0, "duur": 20.0, "moment_begin": 15.0, "moment_eind": 20.0},
              {"start": 40.0, "duur": 20.0, "moment_begin": 50.0, "moment_eind": 55.0},
              {"start": 300.0, "duur": 25.0, "moment_begin": 310.0, "moment_eind": 320.0}]
+        # Voorkeur uit de cijfers: meer van wat werkt, maar elke soort blijft meedoen. Zonder voorkeur verandert er niets.
+        q = {"lachen of gillen": 3, "dood met reactie": 3, "praten met anderen": 2, "druk gesprek met elkaar": 2}
+        self.assertEqual(z.met_voorkeur(q, list(q), z.lees_voorkeur("")), (q, list(q)))
+        self.assertEqual(z.lees_voorkeur("lachen of gillen=1.40,onzin,praten met anderen=x"), {"lachen of gillen": 1.4})
+        nq, nv = z.met_voorkeur(q, list(q), z.lees_voorkeur("lachen of gillen=1.40,praten met anderen=0.70"))
+        self.assertEqual((nq["lachen of gillen"], nq["praten met anderen"], nq["dood met reactie"]), (4, 1, 3))
+        self.assertEqual((nv[0], nv[-1]), ("lachen of gillen", "praten met anderen"))
         z.verruim(g, 12, 12, 330)
         self.assertEqual([(x["start"], x["duur"]) for x in g], [(0.0, 37.0), (28.0, 44.0), (288.0, 42.0)])
         h = [{"start": 5.0, "duur": 20.0, "moment_begin": 15.0, "moment_eind": 20.0},
@@ -774,6 +781,39 @@ class OnderwerpInDeClip(unittest.TestCase):
         an = self.an()
         self.assertEqual(viraal.denk_na(an, [], (50, 200), 600)[2], [])
         self.assertIsNone(viraal.heel_onderwerp(self.ow, self.k, [], (50, 200), "vrij", 600, self.n))
+
+
+class TestOpening(unittest.TestCase):
+    """Drie openingen (leren.ps1): eerst het hoogtepunt, of beginnen vlak voor het moment."""
+    def plan(self, a, b, **k):
+        return viraal.kies_stuk(bult(600, a, b), [0.0] * 600, **k)
+
+    def test_direct_begint_vlak_voor_het_moment(self):
+        for a, b in ((300, 330), (40, 70)):
+            p = self.plan(a, b, opening="direct")
+            self.assertIsNone(p["teaser"])
+            self.assertLessEqual(p["begin_moment"] - p["start"], 20)
+            self.assertGreaterEqual(p["eind"] - p["start"], 100)
+            self.assertEqual(viraal.welke_opening(p), "direct")
+
+    def test_hoogtepunt_ook_als_het_moment_vroeg_is(self):
+        p = self.plan(50, 80, opening="hoogtepunt")
+        self.assertIsNotNone(p["teaser"])
+        self.assertEqual(viraal.welke_opening(p), "hoogtepunt")
+        # Begint het verhaal toch al vlak voor het hoogtepunt, dan zou je hetzelfde twee keer zien.
+        q = self.plan(5, 25, opening="hoogtepunt")
+        self.assertIsNone(q["teaser"])
+        self.assertEqual(viraal.welke_opening(q), "direct")
+
+    def test_zonder_hoogtepunt_geen_opening(self):
+        p = viraal.kies_stuk([0.05] * 600, [0.0] * 600, opening="direct")
+        self.assertEqual(viraal.welke_opening(p), "")
+
+    def test_zin_schuift_het_begin_bij_direct_maar_weinig(self):
+        w = [{"w": "Dit", "s": 26.0, "e": 26.5}, {"w": "duurt", "s": 26.6, "e": 29.0}, {"w": "lang.", "s": 29.1, "e": 30.0}]
+        plan = {"start": 288, "eind": 400, "teaser": None, "piek": 310, "begin_moment": 300, "keuze": "direct"}
+        self.assertEqual(viraal.op_zinnen(plan, w, 580, 600, 15)["start"], 288)
+        self.assertLess(viraal.op_zinnen(plan, w, 580, 600)["start"], 288)
 
 
 if __name__ == "__main__":

@@ -15,6 +15,7 @@
 . (Join-Path $PSScriptRoot 'storingen.ps1')         # waar het op vastloopt: te zien in Kliplab en op je telefoon
 . (Join-Path $PSScriptRoot 'verhaal.ps1')           # verhaal op Instagram als je gaat streamen
 . (Join-Path $PSScriptRoot 'chat.ps1')              # de chat meelezen als je live bent (voor de chat-hook)
+. (Join-Path $PSScriptRoot 'leren.ps1')             # welke soort momenten bij jouw kijkers werkt
 $std = Kliplab-Standaardmappen
 $cfg = $null
 try { $cfg = Get-Content -LiteralPath (Join-Path $env:APPDATA 'Kliplab\instellingen.json') -Raw -Encoding UTF8 | ConvertFrom-Json } catch { }
@@ -320,6 +321,10 @@ function Zoek-Momenten {
         if (Test-Path -LiteralPath $zwart) { $arg += ' --zwart "' + $zwart + '"' } else { $beeld = $false }
         if (Test-Path -LiteralPath $hud)   { $arg += ' --hud "' + $hud + '"' } else { $beeld = $false }
         $arg += ' --top 10'
+        # Wat bij jouw kijkers meer weergaven haalt, krijgt meer plek (geleerd.json, zie leren.ps1).
+        $vk = ''
+        try { $vk = Leer-Voorkeur (Get-Content -LiteralPath (Join-Path (Join-Path $env:APPDATA 'Kliplab') 'geleerd.json') -Raw -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json).slim } catch { }
+        if ($vk) { $arg += ' --voorkeur "' + $vk + '"'; Zeg ('Geleerd van je weergaven: ' + $vk + '.') }
         Zeg ('Momenten zoeken in ' + $naam + '... (dit duurt een paar minuten)')
         $uitF  = Join-Path $env:TEMP 'kliplab-momenten.json'
         $foutF = Join-Path $env:TEMP 'kliplab-momenten-fout.txt'
