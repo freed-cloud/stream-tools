@@ -3266,6 +3266,9 @@ $cT = @(Get-AllClips | Where-Object { $_.Key -eq $tbK[3] })[0]; $cT.Gepost = $fa
 Check ((Test-NaarTikTok $cT) -and @(Get-TikTokBeste @($cT))[0].Ig -eq 500) 'test op Instagram gehaald: meteen in de TikTok-lijst, met de gemeten weergaven'
 $cT.Test = 'loopt'; Check (-not (Test-NaarTikTok $cT)) 'test op Instagram loopt nog: nog niet in de TikTok-lijst'
 
+# (Hierboven is $tbK[4] op TikTok afgevinkt. Voor het kiezen op de telefoon telt hij weer als nog niet verstuurd.)
+Reload-State; $s4 = Get-State $tbK[4]; $s4.tiktok = $false; Set-Prop $s4 'ttId' ''; Set-Prop $s4 'ttTijd' ''; Save-Status
+
 "== TikTok-clips uitkiezen in de telefoonapp"
 $ttNode = Get-Command node -ErrorAction SilentlyContinue
 if (-not $ttNode -or [version](((& node -v) -replace '^v', '') -replace '-.*$', '') -lt [version]'22.5') {
