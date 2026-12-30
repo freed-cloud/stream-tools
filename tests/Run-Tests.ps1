@@ -3282,9 +3282,6 @@ $script:tbKlaar = @('v1', 'pub5'); $script:tbMp4 = ''; $r = Send-TikTokInboxStil
 Check ($r.Ok -and -not $script:tbMp4 -and $script:Done[$tbK[4]].tiktok -and $b5.Clip.TikTok) 'staat al op TikTok: niet dubbel versturen, wel afvinken'
 Set-Item Function:Get-TikTokStatus $tbStatusEcht
 foreach ($k in 1..4) { $script:Done.Remove('vol' + $k) }; Save-Status
-# De testclip van hierboven staat nu "op TikTok". Terugzetten: de test van de telefoonapp hieronder kiest hem opnieuw.
-$s = Get-State $tbK[4]; $s.tiktok = $false; Set-Prop $s 'ttId' ''; Set-Prop $s 'ttTijd' ''; Save-Status
-Check ((Tb) -contains $tbK[4]) 'testclip teruggezet voor de telefoontest'
 # Afgemaakt in de TikTok-app: vanzelf afgevinkt en naar Gepost.
 function Get-TikTokStatus([string]$id) { return [pscustomobject]@{ status = $script:tbSt; fail_reason = '' } }
 $script:tbSt = 'SEND_TO_USER_INBOX'
@@ -3295,6 +3292,9 @@ Check ((Update-TikTokInbox) -eq 1 -and $script:Done[$tbK[2]].tiktok -and -not (T
 $cT = @(Get-AllClips | Where-Object { $_.Key -eq $tbK[3] })[0]; $cT.Gepost = $false; $cT.Test = 'goed'; $cT.TestViews = 500
 Check ((Test-NaarTikTok $cT) -and @(Get-TikTokBeste @($cT))[0].Ig -eq 500) 'test op Instagram gehaald: meteen in de TikTok-lijst, met de gemeten weergaven'
 $cT.Test = 'loopt'; Check (-not (Test-NaarTikTok $cT)) 'test op Instagram loopt nog: nog niet in de TikTok-lijst'
+
+# (Hierboven is $tbK[4] op TikTok afgevinkt. Voor het kiezen op de telefoon telt hij weer als nog niet verstuurd.)
+Reload-State; $s4 = Get-State $tbK[4]; $s4.tiktok = $false; Set-Prop $s4 'ttId' ''; Set-Prop $s4 'ttTijd' ''; Save-Status
 
 "== TikTok-clips uitkiezen in de telefoonapp"
 $ttNode = Get-Command node -ErrorAction SilentlyContinue

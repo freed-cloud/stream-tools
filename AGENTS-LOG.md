@@ -652,7 +652,7 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 - Project: Kliplab, branch `claude/verbeter-20261230-11`, bovenop #105 (1.38.0). Volgens de beurt was een agent aan de beurt, maar #105 staat klaar om samen te voegen en was nog niet nagelopen.
 - Gevonden: de enige manier om de chat-hook uit te zetten ging verloren zodra Kliplab zijn instellingen bewaarde. Chatberichten bleven langer dan 30 dagen staan als je niet meer live ging. README, SECURITY.md en het privacyplaatje klopten niet meer met 1.38.0.
 - Veranderd: alle drie opgelost, met een vinkje bij Viraal > Clip-recept en nieuwe tests die op #105 mislukken.
-- De tests van #105 waren rood (5 fouten bij TikTok kiezen op je telefoon). Kliplab was niet stuk: twee tests uit #84 en #89 zaten elkaar in de weg. Hersteld.
+- De tests van #105 waren rood (5 fouten bij TikTok kiezen op je telefoon). Kliplab was niet stuk: twee tests uit #84 en #89 zaten elkaar in de weg. In #105 zelf intussen hersteld, dat zit ook in deze branch.
 - Agents: opdrachten bekeken, niets aangepast.
 - Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel). Niet getest met een echte Twitch-chat.
 - PowerShell 7 was deze keer wel op te halen in de cloud.
