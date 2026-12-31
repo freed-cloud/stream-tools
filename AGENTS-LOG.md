@@ -747,3 +747,13 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 - Agents: een agent was aan de beurt. Opdrachten bekeken, niets aangepast: een geplande run mag dat niet zonder bericht van Freddy, en de eerdere voorstellen wachten nog.
 - Kon niet: git of Kliplab draaien op de pc (geen opdrachtregel). De originele opnames staan niet in de gekoppelde mappen.
 - Volgende beurt: welkom-terug of factcheckbot (kijk welke het langst geleden is), daarna Kliplab, daarna een agent.
+
+## 2026-12-31 (run 13:09)
+
+- Project: welkom-terug, zelfde branch en pull request (1 in die repo).
+- Gevonden: een naam op het beginscherm bleef staan voor de volgende gast als iemand wegliep. Een bestelling verdween na 90 seconden zonder waarschuwing. Bij het verwijderen van een profiel verdwenen de vaste wensen ("geen noten") stil bij de keuken, ook als die nog bezig was.
+- Veranderd: alle drie opgelost. De browser mag geen eerdere wensen of opmerkingen meer voorstellen, en Enter werkt in elk formulier. Met 9 nieuwe tests.
+- Kliplab: geen code veranderd. #110 was groen en gaat samen met main; alleen dit logboek is erbij gekomen.
+- Agents: opdrachten van de Event-agent en IT-scout gezien, niets aangepast.
+- Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel). Niet nodig voor deze run. Niet getest op een echte tablet.
+- Volgende beurt: Kliplab, daarna een agent, daarna factcheckbot (29 december).
