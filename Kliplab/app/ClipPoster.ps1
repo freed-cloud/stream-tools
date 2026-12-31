@@ -2506,7 +2506,12 @@ function Send-InstaVerhaal([string]$mp4, [int]$tel = 5) {
         try {
             $c = Invoke-RestMethod -TimeoutSec 60 -Method Post -Uri ($g + '/' + $igId + '/media') -ContentType 'application/x-www-form-urlencoded; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes(
                 ('media_type=STORIES&upload_type=resumable&access_token={0}' -f [Uri]::EscapeDataString($token))))
-        } catch { throw ('verhaal aanmaken: ' + (Get-ApiFout $_)) }
+        } catch {
+            # Helemaal geen antwoord: geen internet of Instagram is weg. De clip-hulp probeert het dan later opnieuw.
+            $antw = $null; try { $antw = $_.Exception.Response } catch { }
+            if (-not $antw -and -not [string]$_.ErrorDetails.Message -and $_.Exception.GetType().Name -in 'WebException', 'HttpRequestException', 'TaskCanceledException') { return ('FOUT|' + $VerhaalGeenNet + ': ' + (([string]$_.Exception.Message) -replace '[\r\n|]+', ' ')) }
+            throw ('verhaal aanmaken: ' + (Get-ApiFout $_))
+        }
         $id = [string]$c.id
         if (-not $id) { throw 'verhaal aanmaken: Instagram gaf geen nummer terug' }
         $uri = $(if ($c.uri) { [string]$c.uri } else { 'https://rupload.facebook.com/ig-api-upload/' + $MetaVersie + '/' + $id })

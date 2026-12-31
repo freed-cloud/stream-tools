@@ -7,6 +7,8 @@
 - *Je ziet wat er gebeurt:* na *Opslaan* staat er wanneer het volgende verhaal komt. Is het gekozen tijdstip vandaag al voorbij en moet je stream nog beginnen, dan komt het verhaal er meteen op.
 - *Geen dubbel verhaal:* verander je je starttijd nadat het verhaal er al op staat, dan komt er voor die stream geen tweede.
 - Je pc moet op dat tijdstip aan staan. Staat hij dan uit, dan komt het verhaal er alsnog op zodra hij aan gaat, tot 5 minuten voor je start.
+- *Geen internet op dat moment?* Dan probeert Kliplab het elke 10 minuten opnieuw, tot vlak voor je start.
+- *Al live?* Begin je eerder dan gepland, dan komt er geen verhaal meer dat je straks live gaat. Je krijgt wel gewoon het verhaal voor als je live bent.
 
 **Ook nieuw sinds 1.35.2 (1.38.0): Kliplab snapt wat je bij een clip typt, en doet het ook**
 - *Typ zoals je praat:* bij het keuren kun je gewone zinnen typen, ook met typefouten. "Dit filmpje is maar 30 seconden maar dit moment duurde later" betekent nu: maak hem langer. Eerder herkende Kliplab alleen vaste woorden, en dan gebeurde er niets met je tekst.
