@@ -43,6 +43,8 @@ $staandScript = Join-Path $PSScriptRoot 'maak-staand.ps1'          # staande 9:1
 $script:gameVolgende = Get-Date
 $script:twitchVolgende = Get-Date
 $twitchKanaal = Uit-Cfg 'Kanaal' ''
+# Staat elke microfoon op een eigen spoor (obs-sporen.ps1), dan gaan die sporen mee in de geknipte clip.
+$geluidMap = $(if (Uit-Cfg 'MicSporen' '') { '0:a' } else { '0:a:0' })
 $kliplabServer = $(if ($env:KLIPLAB_SERVER) { $env:KLIPLAB_SERVER.TrimEnd('/') } else { 'https://kliplab.freddy-fdh.workers.dev' })
 $script:python = $null
 $script:pyKlaar = $false
@@ -239,7 +241,7 @@ function Knip-Momenten {
             Zeg ('Knippen: ' + $naam)
             $tijdelijk = Join-Path $knippen ($naam + '.bezig.mp4')
             & $ffmpeg -hide_banner -loglevel error -y -ss $start.ToString($inv) -i $opname.FullName -t $duur.ToString($inv) `
-                -map 0:v:0 -map 0:a:0 -c:v libx264 -preset veryfast -crf 21 -maxrate 14M -bufsize 28M `
+                -map 0:v:0 -map $geluidMap -c:v libx264 -preset veryfast -crf 21 -maxrate 14M -bufsize 28M `
                 -c:a aac -b:a 192k -movflags +faststart $tijdelijk
             if ($LASTEXITCODE -eq 0 -and (Test-Path -LiteralPath $tijdelijk)) {
                 Move-Item -LiteralPath $tijdelijk -Destination $doel -Force
@@ -321,6 +323,9 @@ function Zoek-Momenten {
         if (Test-Path -LiteralPath $zwart) { $arg += ' --zwart "' + $zwart + '"' } else { $beeld = $false }
         if (Test-Path -LiteralPath $hud)   { $arg += ' --hud "' + $hud + '"' } else { $beeld = $false }
         $arg += ' --top 10'
+        # Ook luisteren wat er geroepen wordt (hoogstens een kwartier extra). In instellingen.json uit te zetten met
+        # MomentenLuisteren = false.
+        if (-not ($cfg -and $cfg.PSObject.Properties.Name -contains 'MomentenLuisteren' -and $cfg.MomentenLuisteren -eq $false)) { $arg += ' --luister' }
         # Wat bij jouw kijkers meer weergaven haalt, krijgt meer plek (geleerd.json, zie leren.ps1).
         $vk = ''
         try { $vk = Leer-Voorkeur (Get-Content -LiteralPath (Join-Path (Join-Path $env:APPDATA 'Kliplab') 'geleerd.json') -Raw -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json).slim } catch { }
@@ -366,6 +371,9 @@ function Zoek-Momenten {
             }
             $extra = ''
             if (-not $beeld) { $extra = ' (alleen op geluid gezocht, beeld ontbrak)' }
+            $roepers = @($ms | Where-Object { $_.uitroepen -and @($_.uitroepen).Count }).Count
+            if ([int]$j.geluisterd -gt 0) { $extra += (' (' + [string][int]$j.geluisterd + ' stukken beluisterd, in ' + $roepers + ' gekozen momenten wordt iets geroepen)') }
+            elseif ($j.luister_fout) { Zeg ('Luisteren naar uitroepen lukte niet, gekozen op geluid: ' + [string]$j.luister_fout) }
             Zeg ([string]$ms.Count + ' momenten gevonden in ' + $naam + $extra + '. Ze worden nu geknipt.')
         }
         $lijst = Join-Path $knippen ($naam + '.txt')
