@@ -444,7 +444,7 @@ function Volg-Telefoon {
     $script:laatsteTelefoon = $s
 }
 
-# Verhaal op Instagram als je gaat streamen (zie verhaal.ps1). Een uur voor je starttijd zet Kliplab er zelf een op
+# Verhaal op Instagram als je gaat streamen (zie verhaal.ps1). Op het gekozen tijdstip zet Kliplab er zelf een op
 # Instagram (via ClipPoster.ps1 -Verhaal, daar staat de koppeling); ga je live, dan gaat het plaatje naar je telefoon.
 # Staat uit tot je het aanzet bij Instellingen > Koppelingen > Verhaal op Instagram.
 function Volg-Verhaal {
