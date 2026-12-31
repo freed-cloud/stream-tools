@@ -6005,7 +6005,7 @@ function Show-Verhaal {
             $extra = ''; $wanneer = Verhaal-Volgende $n (Verhaal-LeesStand $script:TelefoonMap) (Get-Date)
             if ($wanneer) { $extra = ' ' + $wanneer }
             if ($n.Aan -and $n.Vooraf -and -not (Test-InstaGekoppeld)) { $extra = ' Instagram is nog niet gekoppeld.' }
-            elseif ($n.Aan -and $n.Live -and -not $script:Cfg.TelefoonIngesteld) { $extra = ' Meldingen op je telefoon staan nog niet aan.' }
+            elseif ($n.Aan -and $n.Live -and -not $script:Cfg.TelefoonIngesteld) { $extra += ' Meldingen op je telefoon staan nog niet aan.' }
             $lblSt.Text = 'Opgeslagen.' + $extra
         } catch { $lblSt.ForeColor = $Kleur.Amber; $lblSt.Text = 'Opslaan lukte niet: ' + $_.Exception.Message }
     })
