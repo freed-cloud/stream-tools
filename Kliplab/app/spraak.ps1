@@ -88,6 +88,12 @@ function Spraak-ReplayStuk($o, [double]$duur) {
     if ($eind - $van -lt 10) { return $null }
     return @($van, $eind)
 }
+# De replays (bestandsnamen) waar nog een clip uit moet komen.
+function Spraak-Replays([string]$hulp) {
+    foreach ($f in @(Get-ChildItem -LiteralPath (Spraak-Map $hulp) -File -Filter 'opdracht *.json' -ErrorAction SilentlyContinue)) {
+        try { $r = [string]([IO.File]::ReadAllText($f.FullName, [Text.Encoding]::UTF8) | ConvertFrom-Json).replay; if ($r) { ($r -split '[\\/]')[-1] } } catch { }
+    }
+}
 function Spraak-Regels([string]$hulp) { $p = Spraak-MomentenPad $hulp; if (Test-Path -LiteralPath $p) { return @([IO.File]::ReadAllLines($p) | Where-Object { $_ }) }; return @() }
 # De naam van de clip: "Kliplab <stream> moment 51". Zo hoort hij bij de stream, en kan alles wat bij een gevonden moment
 # kan ook hier (langer maken uit de opname, Twitch-clip). Zonder opname: "Replay <tijd>", zoals een F9-clip.

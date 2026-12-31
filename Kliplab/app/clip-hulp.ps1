@@ -283,8 +283,13 @@ function Knip-Spraak {
         if (-not $stuk) {
             if (-not $opname) {
                 if ($f.LastWriteTime -gt (Get-Date).AddMinutes(-10)) { continue }      # misschien schrijft OBS nog
-                Zeg ('Spraakcommando van ' + $begin.ToString('HH:mm') + ': er is geen replay en geen opname, dus geen clip.')
-                Meld-Storing $sleutel ('Geen clip van je spraakcommando om ' + $begin.ToString('HH:mm') + ': OBS bewaarde niets. Zet in OBS de replaybuffer aan (Instellingen > Uitvoer).') ''
+                if ($replay) {
+                    Zeg ('Spraakcommando van ' + $begin.ToString('HH:mm') + ': de replaybuffer liep nog maar net, dus te kort voor een clip.')
+                    Meld-Storing $sleutel ('Geen clip van je spraakcommando om ' + $begin.ToString('HH:mm') + ': de replaybuffer van OBS liep nog maar net. Wat er wel is, staat bij je F9-clips.') ''
+                } else {
+                    Zeg ('Spraakcommando van ' + $begin.ToString('HH:mm') + ': er is geen replay en geen opname, dus geen clip.')
+                    Meld-Storing $sleutel ('Geen clip van je spraakcommando om ' + $begin.ToString('HH:mm') + ': OBS bewaarde niets. Zet in OBS de replaybuffer aan (Instellingen > Uitvoer).') ''
+                }
                 Remove-Item -LiteralPath $f.FullName -Force; continue
             }
             if ($opname.LastWriteTime -gt (Get-Date).AddMinutes(-2) -or (Wordt-Opgenomen $opname)) { continue }      # na de stream
@@ -300,10 +305,17 @@ function Knip-Spraak {
         $duur = [double]$stuk[1] - [double]$stuk[0]
         Zeg ('Spraakcommando van ' + $begin.ToString('HH:mm') + ': clip van ' + [Math]::Round($duur) + ' seconden maken...')
         $codeer = $(if ($bron -eq $replay) { @('-c', 'copy') } else { @('-c:v', 'libx264', '-preset', 'veryfast', '-crf', '21', '-maxrate', '14M', '-bufsize', '28M', '-c:a', 'aac', '-b:a', '192k') })
-        $alles = @('-hide_banner', '-loglevel', 'error', '-y', '-ss', ([double]$stuk[0]).ToString('0.###', $inv), '-i', $bron, '-t', $duur.ToString('0.###', $inv), '-map', '0:v:0', '-map', '0:a:0') + $codeer + @('-movflags', '+faststart', $tijdelijk)
+        $alles = @('-hide_banner', '-loglevel', 'error', '-y', '-ss', ([double]$stuk[0]).ToString('0.###', $inv), '-i', $bron, '-t', $duur.ToString('0.###', $inv), '-map', '0:v:0', '-map', $geluidMap) + $codeer + @('-movflags', '+faststart', $tijdelijk)
         & $ffmpeg @alles
         if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $tijdelijk) -or (Get-Duur $tijdelijk) -lt 5) {
             Remove-Item -LiteralPath $tijdelijk -Force -ErrorAction SilentlyContinue
+            # Drie keer mislukt: de replay loslaten. Hij gaat dan naar de F9-clips, met alles wat er op staat.
+            if ($bron -eq $replay -and $pogingen.ContainsKey($sleutel) -and $pogingen[$sleutel].N -ge 2) {
+                Zeg 'Dat lukte weer niet. De hele replay gaat naar je F9-clips.'
+                Zet-Gelukt $sleutel
+                Meld-Storing $sleutel ('De clip van je spraakcommando om ' + $begin.ToString('HH:mm') + ' kon niet geknipt worden. De hele replay staat bij je F9-clips.') ''
+                Remove-Item -LiteralPath $f.FullName -Force; continue
+            }
             Zeg 'Dat lukte niet. Ik probeer het later opnieuw.'
             Zet-Mislukking $sleutel ('De clip van je spraakcommando om ' + $begin.ToString('HH:mm') + ' kon niet geknipt worden.') $f.FullName
             continue
@@ -317,7 +329,8 @@ function Knip-Spraak {
         Move-Item -LiteralPath $tijdelijk -Destination $doel -Force
         Remove-Item -LiteralPath $f.FullName -Force
         # Deze replay liet Kliplab zelf bewaren, alleen voor deze clip. Blijft hij staan, dan komt er nog een clip van.
-        if ($bron -eq $replay) { Remove-Item -LiteralPath $replay -Force -ErrorAction SilentlyContinue }
+        # (Ook als hij te kort was en de clip uit de opname komt: het staat daar allemaal in.)
+        if ($replay) { Remove-Item -LiteralPath $replay -Force -ErrorAction SilentlyContinue }
         Zet-Gelukt $sleutel
         Zeg ('Klaar: ' + $naam + '. De staande versie volgt.')
     }
@@ -325,7 +338,7 @@ function Knip-Spraak {
 
 # Luistert er iets naar je spraakcommando? Zo niet, en OBS staat open: starten. Het stopt zelf als OBS dichtgaat of het
 # vinkje uitgaat. De eerste keer worden de onderdelen opgehaald.
-$script:spraakVolgende = Get-Date; $script:spraakPoging = 0
+$script:spraakVolgende = Get-Date; $script:spraakPoging = 0; $script:spraakFoutSinds = $null
 function Volg-Spraak {
     if (-not (Spraak-Aan $chatCfgPad)) { Storing-Weg $hulpData 'spraak'; return }
     if ((Get-Date) -lt $script:spraakVolgende) { return }
@@ -343,6 +356,11 @@ function Volg-Spraak {
     }
     if (-not (Obs-Draait)) { return }
     $s = Spraak-Status $hulpData
+    # Werkt het luisteren niet, dan merk je dat pas als er geen clip komt. Daarom na 2 minuten een melding.
+    if ($s -and [string]$s.toestand -eq 'fout') {
+        if (-not $script:spraakFoutSinds) { $script:spraakFoutSinds = Get-Date }
+        elseif ($s.Leeft -and ((Get-Date) - $script:spraakFoutSinds).TotalMinutes -ge 2) { Storing-Zet $hulpData 'spraak' ('Het spraakcommando werkt nu niet. ' + [string]$s.tekst) }
+    } elseif ($s -and $s.Leeft) { $script:spraakFoutSinds = $null; Storing-Weg $hulpData 'spraak' }
     if ($s -and $s.Leeft) { return }
     $map = Spraak-Map $hulpData; New-Item -ItemType Directory -Force -Path $map | Out-Null
     $a = '-E -P "{0}" --lib "{1}" --model "{2}" --map "{3}" --instellingen "{4}" --obs "{5}"' -f (Join-Path $PSScriptRoot 'spraak.py'), (Join-Path $KliplabSpraakLib 'lib'), (Join-Path $KliplabSpraakLib 'model'), $map, $chatCfgPad, (Obs-WebsocketBestand)
@@ -354,7 +372,10 @@ function Volg-Spraak {
 function Sorteer-Clips {
     $clips = Get-ChildItem -LiteralPath $videos -File |
         Where-Object { $_.Name -match '^Replay .+\.mp4$' }   # OBS-replays houden hun OBS-naam ("Replay ...")
+    # Wacht er nog een spraakcommando op deze replay, dan blijft hij staan: anders komt er een clip met het commando erin.
+    $bezet = @(Spraak-Replays $hulpData)
     foreach ($c in $clips) {
+        if ($bezet -contains $c.Name) { continue }
         if ($c.LastWriteTime -gt (Get-Date).AddMinutes(-2)) { continue }    # wordt nog geschreven
         if ($c.Name -match ' moment \d{2}\.mp4$') { $map = $aiMap; $soort = 'AI-clips' } else { $map = $f9Map; $soort = 'F9-clips' }
         $doel = Join-Path $map $c.Name

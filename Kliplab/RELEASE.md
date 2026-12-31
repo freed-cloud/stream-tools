@@ -7,6 +7,8 @@
 - *Aanzetten:* vinkje *Spraakcommando* bij *Instellingen > Deze pc*. Het staat uit tot je het zelf aanzet. De eerste keer haalt Kliplab ongeveer 55 MB op.
 - *Je hoort of het lukte:* twee oplopende piepjes is gelukt, een lage toon is niet gelukt. Hoor je niets, dan verstond Kliplab je niet: zeg het nog een keer.
 - *Replaybuffer:* Kliplab zet die in OBS zelf aan als hij in OBS is ingesteld (*Instellingen > Uitvoer > Replaybuffer*). Dan is de clip er meteen. Zonder replaybuffer komt de clip na de stream uit je opname.
+- *Te korte replaybuffer:* staat die in OBS op 20 seconden, dan kan de clip geen 30 seconden worden. Kliplab zegt dat bij het vinkje. Zet hem in OBS op 40 seconden.
+- *Werkt het luisteren niet?* Dan staat dat op Overzicht en krijg je een melding, bijvoorbeeld als de microfoon niet opengaat. Valt OBS net weg als je het zegt, dan probeert Kliplab het nog 25 seconden en hoor je anders de lage toon.
 - *Privacy:* Kliplab luistert alleen als je streamt of opneemt, met de microfoons die in OBS staan. Alles gebeurt op je eigen pc: er wordt geen geluid bewaard of verstuurd. Werkt zonder Claude.
 - *Goed om te weten:* met harde gamegeluiden door je microfoon verstaat Kliplab het minder vaak. Praat dan wat dichter bij de microfoon.
 
@@ -37,7 +39,7 @@
 - *Je ziet wat er gebeurd is:* bij de nieuwe versie staat jouw opmerking met eronder bijvoorbeeld "Gedaan: van 30 naar 48 seconden". Begrijpt Kliplab iets niet of kan het niet, dan staat dat er eerlijk bij, met een voorbeeld van hoe het wel kan. Op je telefoon zie je dit zodra ook de Kliplab-server is bijgewerkt.
 - Kliplab begrijpt niet elke zin en raadt het begin en eind van een onderwerp niet altijd goed. Werkt zonder Claude, alles op je eigen pc.
 
-**Ook nieuw in 1.39.0: een nieuwe game streamen**
+**Ook nieuw in 1.41.0: een nieuwe game streamen**
 - *Kliplab noemt de game:* speel je iets dat nog niet in je lijst staat, dan zegt de melding welke game er op Twitch stond. Bij *Clips > Aanpassen > Game kiezen* zet je hem er met een klik bij, of je typt zelf een naam bij *Andere game*.
 - *Verkeerde game?* Kies je bij een clip een andere game, dan vervangt Kliplab de oude hashtag. Geldt je keuze voor de hele stream, dan gaat die voor wat er op Twitch stond.
 

@@ -35,6 +35,12 @@ Nagekeken op de pc (21 december, alleen gelezen): 237 staande clips in `Clips vo
 
 ## 2. Betrouwbaarheid
 
+- [x] #112 (1.40.0) en #113 (1.41.0) botsten: samengevoegd, samen met #114. Clips van het spraakcommando nemen nu ook de losse microfoonsporen mee.
+- [x] Spraakcommando: viel OBS weg bij het bewaren, dan was je clip weg zonder dat je iets hoorde. Nu 25 seconden opnieuw proberen, anders de lage toon.
+- [x] Spraakcommando: mislukte het knippen, dan ging de replay naar de F9-clips (met het commando erin) en zei Kliplab later dat OBS niets bewaarde. Nu blijft hij staan tot het lukt.
+- [x] Spraakcommando: werkt het luisteren niet, dan stond dat alleen op Instellingen. Nu ook op Overzicht en in een melding.
+- [x] Spraakcommando: na het sluiten van OBS bleef er een foutmelding staan, en de replaybuffer die Kliplab aanzette liep na de stream door.
+- [ ] Nakijken op de pc met echte OBS en echte microfoon: het spraakcommando, de lengte van de replaybuffer en Microfoons apart opnemen. Hier alleen nagebootst.
 - [x] 1.30.0 (#88) nagelopen: geen toestemming voor de Instagram-weergaven stond alleen in het logboek, terwijl "Eerst testen op Instagram" en de TikTok-kaart daarop draaien. Staat nu op Overzicht, bij Controle van de wachtrij, op de TikTok-kaart en een keer op de telefoon, tot het meten lukt.
 - [x] Een clip die in de TikTok-inbox bleef liggen verdween voorgoed uit de lijst. Na een week staat hij er weer, met uitleg. TikTok-inbox "vol" wordt voor het versturen opnieuw nagekeken.
 - [ ] Nakijken met een echte koppeling: geeft TikTok na het afmaken echt `PUBLISH_COMPLETE` terug? Hier alleen nagebootst. En vraagt de Instagram-koppeling via de Kliplab-server om `instagram_manage_insights`? Dat staat in de configuratie bij Meta, niet in de code.

@@ -2448,6 +2448,41 @@ if ($ffmpegCmd -and $ffprobeCmd) {
         Check ($spA -match 'blijft op deze pc' -and $spB -match 'haalt de onderdelen op' -and $spC -match 'OBS open' -and $spE -eq 'Luistert mee. Laatste commando: 21:14.' -and $spG -match 'OBS open') "spraakcommando: de regel bij het vinkje klopt met wat er gebeurt ($spE / $spG)"
         $spCfg = Join-Path $soRoot 'spraak-inst.json'; [IO.File]::WriteAllText($spCfg, '{"SpraakClip":true}'); $spAan = Spraak-Aan $spCfg; [IO.File]::WriteAllText($spCfg, '{"DataMap":"x"}')
         Check ($spAan -and -not (Spraak-Aan $spCfg) -and -not (Spraak-Aan (Join-Path $soRoot 'bestaat-niet.json'))) 'spraakcommando: luistert alleen als het vinkje aan staat'
+        # Knippen mislukt: de replay blijft staan voor de volgende poging, ook als de clip-hulp intussen F9-clips opruimt.
+        Get-ChildItem -LiteralPath $spMap -Filter 'opdracht*' | Remove-Item -Force; $pogingen.Clear()
+        $spRep = Join-Path $videos 'Replay 2026-12-30 20-01-00.mp4'; $spF9 = Join-Path $f9Map (Split-Path -Leaf $spRep)
+        $spAnder = Join-Path $videos 'Replay 2026-12-30 19-00-00.mp4'
+        foreach ($x in $spRep, $spAnder) { Copy-Item -LiteralPath $spOpn -Destination $x; (Get-Item -LiteralPath $x).LastWriteTime = (Get-Date).AddMinutes(-10) }
+        $spDertig = [datetime]'2026-12-30 20:00:35'
+        Sp-Opdracht '5' $spDertig ($spRep -replace '\\', '/') $null; $ffmpeg = $soFp; Knip-Spraak; $ffmpeg = $soFf; Sorteer-Clips
+        Check ((Test-Path -LiteralPath $spRep) -and -not (Test-Path -LiteralPath $spF9) -and (Test-Path -LiteralPath (Join-Path $f9Map (Split-Path -Leaf $spAnder)))) 'spraakcommando: knippen mislukt, dan blijft de replay staan (een gewone F9-replay gaat wel naar de F9-clips)'
+        $pogingen['spraak:opdracht 5'].Volgende = (Get-Date).AddMinutes(-1); Knip-Spraak
+        Check ((Test-Path -LiteralPath (Join-Path $f9Map 'Replay 2026-12-30 20-00-35.mp4')) -and -not (Test-Path -LiteralPath $spRep)) 'spraakcommando: de tweede poging lukt gewoon'
+        # Blijft het misgaan, dan gaat de hele replay naar de F9-clips en zegt Kliplab dat.
+        [IO.File]::WriteAllText($spRep, 'kapot'); Copy-Item -LiteralPath $spOpn -Destination $spRep -Force; (Get-Item -LiteralPath $spRep).LastWriteTime = (Get-Date).AddMinutes(-10)
+        Sp-Opdracht '6' $spDertig $spRep $null; $ffmpeg = $soFp
+        foreach ($x in 1..3) { if ($pogingen.ContainsKey('spraak:opdracht 6')) { $pogingen['spraak:opdracht 6'].Volgende = (Get-Date).AddMinutes(-1) }; Knip-Spraak }
+        $ffmpeg = $soFf; Sorteer-Clips
+        Check ((Test-Path -LiteralPath $spF9) -and @(Get-ChildItem -LiteralPath $spMap -Filter 'opdracht*').Count -eq 0 -and @(Storing-Nu $hulpData | Where-Object { $_.Tekst -match 'spraakcommando om 20:00.*F9-clips' }).Count -eq 1) 'spraakcommando: drie keer mislukt, dan staat de hele replay bij de F9-clips en staat dat in Kliplab'
+        # Elke microfoon op een eigen spoor (obs-sporen.ps1): ook in de clip van je stem moet te horen zijn wie er praat.
+        $spRep = Join-Path $videos 'Replay 2026-12-30 21-01-00.mp4'
+        $null = Invoke-Native $soFf @('-v', 'error', '-y', '-i', $spOpn, '-map', '0:v', '-map', '0:a', '-map', '0:a', '-map', '0:a', '-c', 'copy', $spRep)
+        $geluidMap = '0:a'; Sp-Opdracht '7' ([datetime]'2026-12-30 21:00:35') $spRep $null; Knip-Spraak; $geluidMap = '0:a:0'
+        $spZ = Join-Path $f9Map 'Replay 2026-12-30 21-00-35.mp4'
+        $spN = $(if (Test-Path -LiteralPath $spZ) { @(& $soFp -v error -select_streams a -show_entries stream=index -of csv=p=0 $spZ).Count } else { 0 })
+        Check ($spN -eq 3) "spraakcommando: de microfoonsporen gaan mee in de clip ($spN)"
+        # Luisteren lukt niet: na 2 minuten staat dat op Overzicht en komt er een melding, en als het weer werkt is die weg.
+        $chatCfgPad = $spCfg; [IO.File]::WriteAllText($spCfg, '{"SpraakClip":true}')
+        function Python-Klaar { return $true }
+        function Spraak-Klaar { return $true }
+        function Obs-Draait { return $true }
+        function Sp-Stand([string]$toestand, [string]$tekst) { [IO.File]::WriteAllText((Join-Path $spMap 'status.json'), (@{ toestand = $toestand; tekst = $tekst; laatste = ''; tijd = ([datetime]::UtcNow - [datetime]::new(1970, 1, 1, 0, 0, 0, [DateTimeKind]::Utc)).TotalSeconds } | ConvertTo-Json)) }
+        function Sp-Storing { return @(Storing-Nu $hulpData | Where-Object { $_.Sleutel -eq 'spraak' -and $_.Tekst -match 'microfoon gaat niet open' }).Count }
+        $script:spraakVolgende = (Get-Date).AddMinutes(-1); $script:spraakFoutSinds = $null
+        Sp-Stand 'fout' 'De microfoon gaat niet open: bezet'; Volg-Spraak; $spS1 = Sp-Storing
+        $script:spraakFoutSinds = (Get-Date).AddMinutes(-3); Volg-Spraak; $spS2 = Sp-Storing
+        Sp-Stand 'luistert' 'Luistert.'; Volg-Spraak; $spS3 = Sp-Storing
+        Check ("$spS1$spS2$spS3" -eq '010') "spraakcommando: werkt het luisteren niet, dan zegt Kliplab dat na 2 minuten, en als het weer werkt niet meer ($spS1$spS2$spS3)"
         # Microfoons op een eigen spoor: die sporen gaan mee in de geknipte clip, anders alleen het gewone geluid.
         $o3 = Join-Path $videos '2026-12-27 22-00-00.mkv'
         $null = Invoke-Native $soFf @('-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=320x180:rate=10:duration=4', '-f', 'lavfi', '-i', 'sine=duration=4', '-map', '0:v', '-map', '1:a', '-map', '1:a', '-map', '1:a', '-c:v', 'libx264', '-preset', 'ultrafast', '-c:a', 'aac', $o3)

@@ -22,6 +22,8 @@ GRENS, GRENS_EERSTE, GRENS_TWEEDE = 0.30, 0.36, 0.32
 BIJNA, BIJNA_TWEEDE = 0.36, 0.45                  # leek erop: alleen in het logboek, om later van te leren
 HERHAAL = 12.0                   # twee keer iets dat erop leek binnen zoveel seconden: je herhaalde het, dus toch een clip
 RUST = 8.0                       # seconden na een commando waarin een tweede niet telt
+OPNIEUW = 25.0                   # valt OBS weg bij het bewaren, dan zoveel seconden lang opnieuw proberen
+CLIP = 30                        # zo lang is een clip (zelfde als in spraak.ps1)
 
 # ----------------------------------------------------------------------------- klanken vergelijken
 # Het model kent Engelse klanken. Nederlandse klanken komen op de dichtstbijzijnde Engelse terecht; daarom gaan ze
@@ -415,6 +417,17 @@ def bewaar_clip(obs, map_, begin, eind):
     return o
 
 
+def buffer_seconden(obs):
+    """Hoeveel seconden bewaart de replaybuffer van OBS? 0 = niet te zien."""
+    def lees(cat, naam):
+        r = obs.vraag("GetProfileParameter", {"parameterCategory": cat, "parameterName": naam}) or {}
+        return str(r.get("parameterValue") or r.get("defaultParameterValue") or "")
+    try:
+        return int(lees("AdvOut" if lees("Output", "Mode") == "Advanced" else "SimpleOutput", "RecRBTime"))
+    except ValueError:
+        return 0
+
+
 def nog_aan(pad):
     """Staat het vinkje nog aan? Onleesbaar (wordt net bewaard): ja."""
     try:
@@ -457,19 +470,48 @@ def luister(a):
         return 2
     obs, herkenner, mics = None, None, []
     weg = time.monotonic()           # sinds wanneer OBS niet te bereiken is
-    kijk = 0.0
+    kijk = vinkje = 0.0
     laatste_clip = 0.0
+    open_ = None                     # een commando waarvan de clip nog bewaard moet worden
+    verbonden = False                # is er al verbinding met OBS geweest?
+    zelf_buffer = False              # zette Kliplab de replaybuffer aan, dan zet Kliplab hem ook weer uit
+
+    def mislukt():
+        geluidje(False)
+        log("Commando gehoord, maar OBS viel weg. Geen clip.")
+
+    def buffer_uit():
+        nonlocal zelf_buffer
+        if zelf_buffer:
+            zelf_buffer = False
+            obs.vraag("StopReplayBuffer")
     try:
-        while nog_aan(a.instellingen):
+        while True:
             nu = time.monotonic()
+            if nu >= vinkje:         # niet vaker: Kliplab moet het bestand ook kunnen bewaren
+                vinkje = nu + 2
+                if not nog_aan(a.instellingen):
+                    break
+            if open_ and time.time() - open_[1] > OPNIEUW:
+                open_ = None
+                mislukt()
             if obs is None:
                 try:
                     obs = Obs(poort, wachtwoord)
-                    kijk = 0.0
+                    kijk, verbonden = 0.0, True
                 except (OSError, ObsFout, ValueError, KeyError) as e:
+                    for m in mics:   # zonder OBS weet Kliplab niet of je nog streamt: niet luisteren
+                        m.dicht()
+                    mics = []
+                    dicht = verbonden and isinstance(e, ConnectionRefusedError)      # je hebt OBS gewoon gesloten
                     if nu - weg > 60:
-                        status("fout", "Geen verbinding met OBS: %s." % e)
-                        return 3
+                        if open_:
+                            open_ = None
+                            mislukt()
+                        status("uit", "") if dicht else status("fout", "Geen verbinding met OBS: %s." % e)
+                        return 0 if dicht else 3
+                    if verbonden:
+                        status("wacht", "Geen verbinding met OBS. Kliplab probeert het opnieuw.")
                     time.sleep(5)
                     continue
             weg = nu
@@ -482,11 +524,13 @@ def luister(a):
                         for m in mics:
                             m.dicht()
                         mics = []
+                        if not open_:
+                            buffer_uit()
                         status("wacht", "Wacht tot je streamt of opneemt.")
                     else:
                         rb = obs.vraag("GetReplayBufferStatus")
                         if rb is not None and not rb.get("outputActive"):
-                            obs.vraag("StartReplayBuffer")
+                            zelf_buffer = obs.vraag("StartReplayBuffer") is not None
                             rb = obs.vraag("GetReplayBufferStatus")
                         buffer = bool(rb and rb.get("outputActive"))
                         for m in [m for m in mics if not m.leeft()]:
@@ -510,7 +554,10 @@ def luister(a):
                         if not mics:
                             status("fout", "De microfoon gaat niet open: %s" % fout)
                         elif buffer:
-                            status("luistert", "Luistert. Zeg: Kliplab, clip dat.")
+                            lang = buffer_seconden(obs)
+                            kort = 0 < lang < CLIP + 3       # het commando zelf (ongeveer 3 seconden) valt eraf
+                            status("luistert", "Luistert. Zeg: Kliplab, clip dat." + (
+                                " Je clip wordt hooguit %d seconden: zet in OBS de replaybuffer op 40 seconden (Instellingen > Uitvoer)." % max(0, lang - 3) if kort else ""))
                         elif opname:
                             status("luistert", "Luistert. De clip komt na de stream, want de replaybuffer staat uit in OBS.")
                         else:
@@ -530,7 +577,10 @@ def luister(a):
                                 log("Leek erop, maar niet genoeg: %s (%.2f)" % (k, score))
                 if raak and raak[0] > laatste_clip + RUST:
                     laatste_clip = raak[1]
-                    o = bewaar_clip(obs, a.map, raak[0], raak[1])
+                    open_ = raak
+                if open_:                # valt OBS hier weg, dan blijft het commando staan tot er weer verbinding is
+                    o = bewaar_clip(obs, a.map, open_[0], open_[1])
+                    raak, open_ = open_, None
                     geluidje(o is not None)
                     if o:
                         stand["clips"] += 1
@@ -544,6 +594,11 @@ def luister(a):
                 weg = time.monotonic()
                 continue
             time.sleep(0.1)
+        if obs:
+            try:
+                buffer_uit()
+            except (OSError, ObsFout, ValueError, KeyError):
+                pass
         status("uit", "")
         return 0
     finally:
