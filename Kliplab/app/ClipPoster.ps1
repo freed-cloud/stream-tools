@@ -3941,7 +3941,7 @@ function Update-BesteTijd($rows) {
 
 # ---------------------------------------------------------------- leren wat werkt
 # De soorten hooktekst die het maken van clips gebruikt (maak-staand.ps1).
-$HookSoortNamen = @('vraag', 'schok', 'uitspraak', 'herkenning')
+$HookSoortNamen = @('vraag', 'schok', 'uitspraak', 'herkenning', 'eigen')
 # De clipstijlen van maak-staand.ps1 (reactie, chaos, filmisch; klassiek = de stijl van voor 1.15).
 $StijlNamen = @('reactie', 'chaos', 'filmisch', 'klassiek')
 # De opmaak van het beeld en de soorten momenten (beeld-opmaak.ps1), met hoe ze in gewone taal heten.

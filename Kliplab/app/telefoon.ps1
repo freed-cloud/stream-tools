@@ -23,6 +23,7 @@
 
 . (Join-Path $PSScriptRoot 'prive-controle.ps1')     # je privélijst: wat niet vanzelf online mag
 . (Join-Path $PSScriptRoot 'opmerking.ps1')          # begrijpen wat je bij het keuren typt ("te lang, ondertitels groter")
+. (Join-Path $PSScriptRoot 'woord-verbeteren.ps1')     # leren van een woord dat je verbetert ("het is Tadek, niet Tarek")
 
 $script:TelefoonTikTok = @()         # gekozen TikTok-clips die nog verstuurd moeten worden
 $script:TelefoonMaxUpload = 3        # voorvertoningen per beurt (de clip-hulp draait elke minuut)
@@ -338,7 +339,15 @@ function Telefoon-VoerUit($t, [string]$naam, [string]$k, [string]$duim, [string]
     $opmerking = Telefoon-Kort (($opmerking -replace '\s+', ' ').Trim()) $script:OpmerkingMax
     if ($k -eq 'terug') { $opmerking = '' }
     $blijft = $false
-    $wensen = @(Lees-Opmerking $opmerking)
+    # Verbeter je een woord ("het is Tadek, niet Tarek"), dan leert Kliplab dat. De rest van de opmerking telt als gewone wens.
+    $woord = [pscustomobject]@{ Tekst = ''; Rest = $opmerking }
+    if ($opmerking -and $script:TelefoonCfgNu) {
+        try {
+            $gp = Prive-GesprokenPad $script:TelefoonCfgNu (Join-Path $SocialsMap ($naam + ' - staand.mp4'))
+            $woord = Woorden-Leer $script:TelefoonCfgNu $naam $(if (Test-Path -LiteralPath $gp) { [IO.File]::ReadAllText($gp) } else { '' }) $opmerking
+        } catch { }
+    }
+    $wensen = @(Lees-Opmerking $woord.Rest)
     $c = Telefoon-Clip $t $naam
     $info = Telefoon-Info $SocialsMap $naam
     $status = ''; $logRegel = ''
@@ -349,7 +358,7 @@ function Telefoon-VoerUit($t, [string]$naam, [string]$k, [string]$duim, [string]
         # (Alleen een duim bij een clip die nog gekeurd wordt: laten staan wat Kliplab met je opmerking deed.)
         'terug'    { $blijft = ([string]$c.Status -eq 'keuren'); $c.Status = 'keuren'; $status = 'keuren' }
         # "Opnieuw maken" met alleen "top" of "ziet er goed uit": niets maken, de clip blijft zoals hij was, met uitleg erbij.
-        { $_ -eq 'opnieuw' -and $opmerking -and (Opmerking-Tevreden $opmerking) } {
+        { $_ -eq 'opnieuw' -and $opmerking -and (-not $woord.Tekst) -and (Opmerking-Tevreden $opmerking) } {
             $k = 'tevreden'; if ('goed', 'afgekeurd' -notcontains [string]$c.Status) { $c.Status = 'keuren' }
             $status = [string]$c.Status; $logRegel = 'niet opnieuw gemaakt, je lijkt tevreden: ' + $naam
         }
@@ -358,9 +367,9 @@ function Telefoon-VoerUit($t, [string]$naam, [string]$k, [string]$duim, [string]
             $c.Ronde = [int]$c.Ronde + 1
             New-Item -ItemType Directory -Force -Path $opnieuwMap | Out-Null
             # Zeg je niet wat er anders moet, of begrijpt Kliplab het niet: dan denkt hij er zelf over na, met een andere stijl en hook.
-            $nuW = @($wensen); if ($k -eq 'opnieuw' -and $opmerking -and -not $nuW.Count -and -not (Opmerking-KanNiet $opmerking)) { $nuW = @('denkna:1') }
+            $nuW = @($wensen); if ($k -eq 'opnieuw' -and $opmerking -and -not $woord.Tekst -and -not $nuW.Count -and -not (Opmerking-KanNiet $opmerking)) { $nuW = @('denkna:1') }
             $denk = $nuW -contains 'denkna:1'; if ($k -ne 'opnieuw') { $nuW = @($nuW | Where-Object { $_ -ne 'denkna:1' }) }
-            $regels = @('telefoon', ('keuze=' + $(if ($k -eq 'opnieuw' -and $nuW.Count -and -not $denk) { 'wens' } else { $k })), ('ronde=' + $c.Ronde))
+            $regels = @('telefoon', ('keuze=' + $(if ($k -eq 'opnieuw' -and ($nuW.Count -or $woord.Tekst) -and -not $denk) { 'wens' } else { $k })), ('ronde=' + $c.Ronde))
             $bw = Briefje-Wensen $t.Keuzes $naam $nuW; if ($bw) { $regels += ('wens=' + $bw) }
             $bt = Briefje-Tijden $opmerking; if ($bt) { $regels += ('tijd=' + $bt) }
             [IO.File]::WriteAllLines((Join-Path $opnieuwMap ($naam + '.txt')), [string[]]$regels, (New-Object System.Text.UTF8Encoding($false)))
@@ -373,7 +382,11 @@ function Telefoon-VoerUit($t, [string]$naam, [string]$k, [string]$duim, [string]
         $c | Add-Member -NotePropertyName Opmerking -NotePropertyValue $opmerking -Force
         $c | Add-Member -NotePropertyName Uitleg -NotePropertyValue $(if ($opmerking) { [string](Opmerking-Uitleg $opmerking $wensen $(if ($k -eq 'tevreden') { 'opnieuw' } else { $k })) } else { '' }) -Force
     }
-    if ($logRegel -and $opmerking) { $logRegel += ' (opmerking: ' + $(if ($wensen.Count) { Wens-Tekst $wensen } elseif ($k -eq 'tevreden') { $opmerking } else { 'niet herkend, wel bewaard' }) + ')' }
+    if ($woord.Tekst -and -not $blijft) {
+        $mak = 'hook', 'rustig', 'opnieuw' -contains $k
+        $c.Uitleg = 'Begrepen: in de ondertitels ' + $woord.Tekst + '.' + $(if ($wensen.Count) { ' Ook: ' + (Wens-Tekst $wensen) + '.' } else { '' }) + $(if ($mak) { ' In de nieuwe versie zie je het.' } else { ' Deze clip zelf aanpassen? Kies Opnieuw maken.' })
+    }
+    if ($logRegel -and $opmerking) { $logRegel += ' (opmerking: ' + $(if ($wensen.Count) { Wens-Tekst $wensen } elseif ($woord.Tekst) { 'woord verbeterd' } elseif ($k -eq 'tevreden') { $opmerking } else { 'niet herkend, wel bewaard' }) + ')' }
     $id = [guid]::NewGuid().ToString('N')
     $t.Keuzes = @(@($t.Keuzes) + @([pscustomobject]@{ Id = $id; Tijd = (Get-Date).ToString('yyyy-MM-dd HH:mm'); Naam = $naam; Keuze = $k; Duim = $duim
                 Stijl = [string]$info['stijl']; Hooksoort = [string]$info['hooksoort']; Opmaak = [string]$info['opmaak']; Rustig = [bool]$info['rustig']
@@ -386,6 +399,7 @@ function Telefoon-VoerUit($t, [string]$naam, [string]$k, [string]$duim, [string]
 # Wat Kliplab van de opmerking begreep staat daarna als Uitleg bij de clip.
 $script:TelefoonKeuzes = @('goed', 'afkeuren', 'hook', 'rustig', 'opnieuw', 'terug')
 function Telefoon-PcKeuze([string]$CfgMap, [string]$SocialsMap, [string]$HulpMap, [string]$Naam, [string]$Keuze, [string]$Opmerking = '') {
+    $script:TelefoonCfgNu = $CfgMap
     if ($script:TelefoonKeuzes -notcontains $Keuze) { throw ('Onbekende keuze: ' + $Keuze) }
     $slot = Telefoon-SlotOp
     try {
@@ -478,6 +492,7 @@ function Telefoon-Gedaan([string]$map, [string]$naam, [string]$anders) {
 # Keuzes die op de server wachten ophalen en uitvoeren. Elke keuze eerst hier bewaren, dan pas afmelden: valt de pc
 # daarna uit, dan is een afkeuring niet kwijt. Geeft @{ Ok; Status; Fout; Merk }.
 function Telefoon-HaalKeuzes([string]$CfgMap, $t, $merk, [string]$SocialsMap, [string]$HulpMap, [string]$Server, [string]$sessie, $log) {
+    $script:TelefoonCfgNu = $CfgMap
     $r = Telefoon-Api $Server 'GET' '/telefoon/opdrachten' $null $sessie
     if (-not $r.Ok) { return @{ Ok = $false; Status = $r.Status; Fout = (Telefoon-Fouttekst $r); Merk = $merk } }
     $script:TelefoonTikTok = @()

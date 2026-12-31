@@ -53,10 +53,10 @@ SCHELD_HEEL = {"godver", "kk", "kkr", "shit", "lul", "kolere", "pleuris", "fck",
 
 
 # ----------------------------------------------------------------------------- geluid
-def lees_geluid(ffmpeg, pad, start, duur):
+def lees_geluid(ffmpeg, pad, start, duur, spoor=0):
     import numpy as np
     cmd = [ffmpeg, "-v", "error", "-ss", "%.3f" % max(0.0, start), "-i", pad, "-t", "%.3f" % max(0.1, duur),
-           "-vn", "-ac", "1", "-ar", str(SR), "-f", "f32le", "-"]
+           "-map", "0:a:%d" % spoor, "-ac", "1", "-ar", str(SR), "-f", "f32le", "-"]
     return np.frombuffer(subprocess.run(cmd, check=True, capture_output=True).stdout, dtype=np.float32)
 
 
@@ -547,6 +547,24 @@ def onderwerp_kennis():
         return None, None
 
 
+def roep_cijfer(ruw, interesse, plan):
+    """Hoe sterk wordt er in het gekozen stuk geroepen (0 tot 1, uitroepen.py)? Zo leert Kliplab of dat views oplevert."""
+    try:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location(
+            "kliplab_uitroepen", os.path.join(os.path.dirname(os.path.abspath(__file__)), "uitroepen.py"))
+        u = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(u)
+    except Exception:
+        return None
+    s, e = plan["start"] / PER_SEC, plan["eind"] / PER_SEC
+
+    def hard(t):
+        i = int(t * PER_SEC)
+        return max(interesse[max(0, i - 2):i + 6] or [0.0]) >= 0.25
+    return round(u.roep_kracht([w for w in ruw if s <= w[1] <= e], hard)[0], 2)
+
+
 def zinnen_met_tijd(woorden):
     return [(" ".join(w["w"] for w in z), z[0]["s"], z[-1]["e"]) for z in zinnen(woorden)]
 
@@ -782,10 +800,10 @@ def _vorm(w):
 
 
 def zinnen(woorden):
-    """Woorden naar zinnen: een zin stopt bij . ! ? of bij een pauze van 0,8 s."""
+    """Woorden naar zinnen: een zin stopt bij . ! ?, bij een pauze van 0,8 s of als iemand anders gaat praten."""
     uit, nu = [], []
     for w in woorden:
-        if nu and w["s"] - nu[-1]["e"] >= 0.8:
+        if nu and (w["s"] - nu[-1]["e"] >= 0.8 or w.get("wie") != nu[-1].get("wie")):
             uit.append(nu); nu = []
         nu.append(w)
         if re.search(r"[.!?\u2026]$", w["w"]):
@@ -928,6 +946,7 @@ ECHT_GEZEGD = []
 GROOT_MODEL = "large-v3"
 SNEL_GROOT_MODEL = "large-v3-turbo"
 KLEIN_MODEL = "small"
+GELADEN = {}
 MODELLEN = (GROOT_MODEL, SNEL_GROOT_MODEL, KLEIN_MODEL)
 
 
@@ -935,8 +954,10 @@ def schrijf_uit(x, model, taal, prompt):
     """Woorden met tijden (in seconden vanaf het begin van x). prompt: namen en woorden die kunnen vallen.
     Als hotwords, niet als initial_prompt: die laatste telt alleen voor de eerste 30 seconden."""
     from faster_whisper import WhisperModel
-    draden = max(2, (os.cpu_count() or 4) // 2)
-    wm = WhisperModel(model, device="cpu", compute_type="int8", cpu_threads=draden)
+    wm = GELADEN.get(model)
+    if wm is None:
+        GELADEN.clear()                                 # nooit twee grote modellen tegelijk in het geheugen
+        wm = GELADEN[model] = WhisperModel(model, device="cpu", compute_type="int8", cpu_threads=max(2, (os.cpu_count() or 4) // 2))
     segmenten, _ = wm.transcribe(x, language=taal or None, word_timestamps=True, vad_filter=True,
                                  vad_parameters={"min_silence_duration_ms": 300},
                                  hotwords=prompt or None, condition_on_previous_text=False, beam_size=5)
@@ -954,6 +975,136 @@ def schrijf_uit_veilig(x, model, taal, prompt, uitschrijven=None):
         except Exception as e:
             fout = e
     raise fout
+
+
+# ----------------------------------------------------------------------------- een spoor per microfoon
+# Neemt OBS elke microfoon op een eigen spoor op (obs-sporen.ps1), dan luistert Kliplab per persoon, zonder spelgeluid.
+def lees_sporen(tekst):
+    """"3|1=Sam|2=Lisa" wordt (3, [(1, "Sam"), (2, "Lisa")]): 3 geluidssporen, op spoor 1 zit Sam. Fout = (0, [])."""
+    delen = [d for d in (tekst or "").split("|") if d.strip()]
+    try:
+        aantal, uit = int(delen[0]), []
+        for d in delen[1:]:
+            nr, _, naam = d.partition("=")
+            if not 0 < int(nr) < aantal:
+                return 0, []
+            uit.append((int(nr), naam.strip()))
+        return (aantal, uit) if uit else (0, [])
+    except (ValueError, IndexError):
+        return 0, []
+
+
+def tel_sporen(ffmpeg, pad):
+    r = subprocess.run([ffmpeg, "-hide_banner", "-i", pad], capture_output=True)
+    return len(re.findall(rb"Stream #0:\d+.*?: Audio:", r.stderr))
+
+
+def zonder_overspraak(sporen):
+    """Zitten jullie naast elkaar, dan hoort jouw microfoon de ander ook, maar zachter. Elk spoor wordt stil waar een
+    ander spoor duidelijk harder is, gemeten tegen hoe hard er op dat spoor gewoonlijk gepraat wordt."""
+    import numpy as np
+    blok = SR // PER_SEC
+    n = min(len(x) for x in sporen) // blok
+    if n < 1 or len(sporen) < 2:
+        return list(sporen)
+    db = np.array([10 * np.log10((x[:n * blok].reshape(n, blok) ** 2).mean(1) + 1e-10) for x in sporen])
+    db = np.array([np.convolve(np.pad(d, 1, mode="edge"), np.ones(3) / 3, mode="valid") for d in db])
+    top = np.percentile(db, 95, axis=1, keepdims=True)
+    # Een spoor waar bijna niets op staat krijgt geen extra gewicht: dan zou ruis harder lijken dan praten.
+    rel = db - np.maximum(top, top.max() - 20)
+    uit = []
+    for i, x in enumerate(sporen):
+        ander = np.delete(rel, i, axis=0).max(0)
+        houd = (rel[i] >= ander - 6).astype(float)
+        houd = np.convolve(np.pad(houd, 2, mode="edge"), np.ones(5), mode="valid") > 0    # 0,2 s ruimte aan beide kanten
+        y = np.array(x[:n * blok], dtype=np.float32)
+        y[np.repeat(~houd, blok)] = 0.0
+        uit.append(y)
+    return uit
+
+
+def voeg_samen(per_stem, rest):
+    """Een lijst woorden van alle stemmen, op volgorde. per_stem: [(nummer, woorden)]; rest: wat er in het hele geluid
+    gezegd wordt (andere spelers, vrienden op Discord). Daarvan blijven alleen de zinnen waar niemand van jullie praat.
+    Ondertitels staan een voor een in beeld: praten er twee tegelijk, dan wint de langste zin."""
+    alle = []
+    for wie, woorden in per_stem:
+        alle += [[dict(w, wie=wie) for w in z] for z in zinnen(woorden)]
+    bezet = [(w["s"] - 0.3, w["e"] + 0.3) for z in alle for w in z]
+    for z in zinnen(rest):
+        dubbel = sum(1 for w in z if any(b < w["e"] and w["s"] < e for b, e in bezet))
+        if dubbel <= 0.3 * len(z):
+            alle.append([dict(w) for w in z])
+    houd = []
+    for z in sorted(alle, key=lambda z: (-(z[-1]["e"] - z[0]["s"]), z[0]["s"])):
+        s, e = z[0]["s"], z[-1]["e"]
+        dekt = sum(max(0.0, min(e, h[-1]["e"]) - max(s, h[0]["s"])) for h in houd)
+        if dekt <= 0.5 * max(0.05, e - s):
+            houd.append(z)
+    uit, tot = [], 0.0
+    for z in sorted(houd, key=lambda z: z[0]["s"]):
+        for w in z:
+            if w["e"] <= tot:
+                continue                                # valt helemaal onder de vorige zin
+            w["s"] = round(max(w["s"], tot), 2)
+            tot = w["e"]
+            uit.append(w)
+    return uit
+
+
+# ----------------------------------------------------------------------------- tweede mening
+TWIJFEL = 0.75            # is het model hier minder zeker van, dan luistert een tweede model mee
+LIJKT = 0.55
+
+
+def twijfelt(woorden):
+    return any(_zeker(z) < TWIJFEL for z in zinnen(woorden))
+
+
+def _zeker(z):
+    # Lange woorden wegen zwaarder: "de" en "het" zijn makkelijk, het woord waar het om gaat niet.
+    gewicht = [max(1, len(_kaal(w["w"]))) for w in z]
+    return sum(g * w.get("p", 1.0) for g, w in zip(gewicht, z)) / sum(gewicht)
+
+
+def tweede_mening(woorden, ander):
+    """Zinnen waar het eerste model aan twijfelt blijven alleen als het tweede model daar ongeveer hetzelfde hoort."""
+    from difflib import SequenceMatcher
+    uit = []
+    for z in zinnen(woorden):
+        if _zeker(z) < TWIJFEL:
+            s, e = z[0]["s"] - 0.4, z[-1]["e"] + 0.4
+            a = "".join(_kaal(w["w"]) for w in z)
+            b = "".join(_kaal(w["w"]) for w in ander if w["e"] > s and w["s"] < e)
+            if SequenceMatcher(None, a, b, autojunk=False).ratio() < LIJKT:
+                z = [dict(w, p=min(w.get("p", 1.0), 0.3)) for w in z]      # zekere_zinnen laat hem dan weg
+        uit += z
+    return uit
+
+
+def hoor_alles(x, sporen, a, uitschrijven=None):
+    """Alles uitschrijven: het hele geluid, en elke microfoon apart als die er is. Geeft (woorden, het gebruikte model).
+    Elk woord houdt in "r" wat er echt gezegd is (niet afgeplakt); main haalt dat eraf."""
+    def hoor(y, model):
+        w, m = schrijf_uit_veilig(y, model, a.taal, a.prompt, uitschrijven)
+        return [dict(v, r=t) for v, (s, t) in zip(w, list(ECHT_GEZEGD))], m
+    bronnen = [(nr, y) for (nr, naam), y in sporen] + [(0, x)]
+    gehoord, model, gezegd = [], a.model, []
+    for nr, y in bronnen:
+        w, model = hoor(y, model)                       # lukte het grote model niet, dan meteen het kleinere
+        gehoord.append(w)
+        gezegd += [(v["s"], v["r"]) for v in w]
+    if model == GROOT_MODEL:
+        try:
+            for i, (nr, y) in enumerate(bronnen):
+                if twijfelt(gehoord[i]):
+                    gehoord[i] = tweede_mening(gehoord[i], hoor(y, SNEL_GROOT_MODEL)[0])
+        except Exception:
+            pass                                        # geen tweede mening: dan telt de eerste
+    ECHT_GEZEGD[:] = sorted(gezegd)
+    if not sporen:
+        return gehoord[0], model
+    return voeg_samen([(nr, w) for (nr, y), w in zip(bronnen[:-1], gehoord)], gehoord[-1]), model
 
 
 class HeelWoord:
@@ -1089,33 +1240,30 @@ def zekere_zinnen(woorden):
         z = [w for w in z if _kaal(w["w"])]             # een los streepje is geen ondertitel
         if not z:
             continue
-        # Lange woorden wegen zwaarder: "de" en "het" zijn makkelijk, het woord waar het om gaat niet.
-        gewicht = [max(1, len(_kaal(w["w"]))) for w in z]
-        p = sum(g * w.get("p", 1.0) for g, w in zip(gewicht, z)) / sum(gewicht)
-        if p < ZEKER_ZIN:
+        if _zeker(z) < ZEKER_ZIN:
             weg += 1
         else:
             uit.extend(z)
     return uit, weg
 
 
-def schrijf_uit_of_test(x, a):
+def schrijf_uit_of_test(x, a, sporen=()):
     """De woorden met tijden en het gebruikte model. Vult ook ECHT_GEZEGD."""
     test = os.environ.get("KLIPLAB_TEST_WOORDEN")       # alleen voor de tests: woorden uit een bestand
     if not test:
-        return schrijf_uit_veilig(x, a.model, a.taal, a.prompt)
+        return hoor_alles(x, sporen, a)
     with open(test, encoding="utf-8") as f:
         ruw = json.load(f)
     ECHT_GEZEGD[:] = [(float(w["s"]), w["w"]) for w in ruw]
-    return [dict(w, w=plak_af(w["w"])) for w in ruw if not is_verzinsel(w["w"])], None
+    return [dict(w, w=plak_af(w["w"]), r=w["w"]) for w in ruw if not is_verzinsel(w["w"])], None
 
 
-def luister(x, a):
+def luister(x, a, sporen=()):
     """Alleen uitschrijven wat er in een klare clip gezegd wordt."""
     if len(x) < SR:
         return {"gezegd": []}
     try:
-        schrijf_uit_of_test(x, a)
+        schrijf_uit_of_test(x, a, sporen)
     except Exception as e:
         return {"fout": ("%s: %s" % (type(e).__name__, e))[:300]}
     return {"gezegd": [{"s": round(s, 2), "w": t} for s, t in ECHT_GEZEGD]}
@@ -1133,6 +1281,7 @@ def main():
     ap.add_argument("--luister", action="store_true")   # alleen uitschrijven wat er gezegd wordt (privélijst)
     ap.add_argument("--nakijken", action="store_true")  # video = een tekstbestand: zit er een uitspraak in om na te kijken?
     ap.add_argument("--model", default=GROOT_MODEL)
+    ap.add_argument("--sporen", default="")             # "3|1=Sam|2=Lisa": een spoor per microfoon (lees_sporen)
     ap.add_argument("--taal", default="nl")
     ap.add_argument("--prompt", default="")
     ap.add_argument("--namen", default="")              # "Anne;Tadek": zo moeten deze namen geschreven worden
@@ -1172,11 +1321,22 @@ def main():
     try:
         x = lees_geluid(a.ffmpeg, a.video, S, duur if duur > 0 else 36000.0)
     except Exception as e:
-        if a.luister and b"does not contain any stream" in (getattr(e, "stderr", None) or b""):
+        stil = getattr(e, "stderr", None) or b""
+        if a.luister and (b"does not contain any stream" in stil or b"matches no streams" in stil):
             print(json.dumps({"gezegd": []})); return       # video zonder geluid: er wordt niets gezegd
         print(json.dumps({"fout": "geluid lezen mislukt: %s" % str(e)[:200]})); return
+    sporen = []
+    if (a.ondertitels or a.luister) and a.sporen:
+        try:
+            aantal, wie = lees_sporen(a.sporen)
+            if wie and tel_sporen(a.ffmpeg, a.video) == aantal:       # een oudere opname heeft de sporen niet
+                y = [lees_geluid(a.ffmpeg, a.video, S, duur if duur > 0 else 36000.0, nr) for nr, naam in wie]
+                if all(len(v) >= SR for v in y):
+                    sporen = list(zip(wie, zonder_overspraak(y)))
+        except Exception:
+            sporen = []                                 # dan zoals zonder sporen
     if a.luister:
-        print(json.dumps(luister(x, a))); return
+        print(json.dumps(luister(x, a, sporen))); return
     if len(x) < SR:
         print(json.dumps({"fout": "te kort of geen geluid", "seconden": round(len(x) / SR, 1)})); return
 
@@ -1219,12 +1379,16 @@ def main():
             weg = sum(b1 - b0 for b0, b1 in dood_in(plan)) / PER_SEC - (2.0 if plan["teaser"] else 0.0)
             if abs(weg) >= 1:
                 plan = maak(max(8.0, a.doel + weg))
-    woorden, extra = [], {}
+    woorden, extra, ruw = [], {}, []
     if a.ondertitels or (vorig and (a.verhaal or a.denk)):
         try:
-            woorden, model = schrijf_uit_of_test(x, a)
+            woorden, model = schrijf_uit_of_test(x, a, sporen)
             if model:
                 extra["ondertitel_model"] = model
+            ruw = [(w.pop("r", w["w"]), w["s"], w.get("p", 1.0)) for w in woorden]
+            if sporen:
+                extra["stemmen"] = [{"nr": nr, "naam": naam, "woorden": sum(1 for w in woorden if w.get("wie") == nr)}
+                                    for (nr, naam), y in sporen]
             woorden = verbeter_namen(woorden, [n.strip() for n in a.namen.split(";") if n.strip()],
                                      lees_verbeter(a.verbeter))
         except Exception as e:
@@ -1273,6 +1437,10 @@ def main():
         "woorden": [],
     }
     uit.update(extra)
+    if ruw:
+        roep = roep_cijfer(ruw, an["interesse"], plan)
+        if roep is not None:
+            uit["kenmerken"]["roep"] = roep
     if a.ondertitels and "ondertitel_fout" not in extra:
         try:
             p0, p1 = plan["start"], plan["eind"]

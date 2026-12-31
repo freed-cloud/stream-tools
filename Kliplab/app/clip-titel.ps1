@@ -195,12 +195,14 @@ function Clip-Woorden($alle, [double]$start, [double]$eind, [double]$teaserLen) 
     foreach ($w in $alle) {
         $ws = [double]$w.s; $we = [double]$w.e
         $pauze = 99.0; if ($null -ne $vorige) { $pauze = [Math]::Round($ws - [double]$vorige.e, 2) }
-        $midden = ($null -ne $vorige -and $pauze -lt 0.8 -and ([string]$vorige.w).Trim() -notmatch $stop)
+        $wie = $(if ($w.PSObject.Properties['wie'] -and $w.wie) { [int]$w.wie } else { 0 })
+        $wieV = $(if ($null -ne $vorige -and $vorige.PSObject.Properties['wie'] -and $vorige.wie) { [int]$vorige.wie } else { 0 })
+        $midden = ($null -ne $vorige -and $wie -eq $wieV -and $pauze -lt 0.8 -and ([string]$vorige.w).Trim() -notmatch $stop)
         if ($null -ne $laatste) { $laatste.vervolg = $midden; $laatste = $null }
         $vorige = $w
         if ($ws -lt $start - 0.05 -or $ws -ge $eind) { continue }
         $nieuw = [pscustomobject]@{ w = [string]$w.w; s = $teaserLen + [Math]::Max(0.0, $ws - $start); e = $teaserLen + ([Math]::Min($eind, $we) - $start)
-            p = $(if ($w.PSObject.Properties.Name -contains 'p') { $w.p } else { $null }); pauze = $pauze; midden = $midden; vervolg = $false }
+            p = $(if ($w.PSObject.Properties.Name -contains 'p') { $w.p } else { $null }); pauze = $pauze; midden = $midden; vervolg = $false; wie = $wie }
         [void]$uit.Add($nieuw); $laatste = $nieuw
     }
     return , $uit
@@ -218,7 +220,8 @@ function ClipTitel-Zinnen($woorden) {
         $stil = 0.0
         if ($vorige) { $stil = [double]$w.s - [double]$vorige.e }
         if ($w.PSObject.Properties.Name -contains 'pauze') { $stil = [double]$w.pauze }
-        if ($vorige -and $huidig.Count -and $stil -ge 0.8) { [void]$uit.Add(@($huidig.ToArray())); $huidig.Clear() }
+        $ander = ($vorige -and $w.PSObject.Properties['wie'] -and $vorige.PSObject.Properties['wie'] -and $w.wie -ne $vorige.wie)     # iemand anders praat
+        if ($vorige -and $huidig.Count -and ($stil -ge 0.8 -or $ander)) { [void]$uit.Add(@($huidig.ToArray())); $huidig.Clear() }
         [void]$huidig.Add($w); $vorige = $w
         if ($t -match '[.!?' + [char]0x2026 + ']$') { [void]$uit.Add(@($huidig.ToArray())); $huidig.Clear() }
     }
@@ -300,6 +303,24 @@ function ClipTitel-Citaten($woorden, $kern) {
         $kand += [pscustomobject]@{ Tekst = $op; Score = [Math]::Round($score, 3); Pakkend = $pakkend }
     }
     return , @($kand | Sort-Object -Property @{ Expression = 'Score'; Descending = $true }, @{ Expression = 'Tekst'; Descending = $false })
+}
+
+# Hooktekst uit je eigen woorden: de sterkste zin uit de clip, of '' als er geen is. Strenger dan bij de titel, want hij
+# staat groot in beeld en een verkeerd verstane zin is daar het ergst: elk woord minstens 60% zeker en samen 85%.
+# Alleen een zin die later in de clip valt ($vanaf seconden): in het begin staat hij al in de ondertitels, en zo
+# wacht de kijker op het moment dat het gezegd wordt.
+function Kliplab-EigenWoorden($woorden, $kern, [double]$vanaf = 4.0) {
+    $beste = $null
+    foreach ($zin in (ClipTitel-Zinnen $woorden)) {
+        $zin = @($zin)
+        if ($zin.Count -lt 2 -or $zin.Count -gt 6 -or [double]$zin[0].s -lt $vanaf) { continue }
+        $ps = @($zin | ForEach-Object { if ($_.PSObject.Properties.Name -contains 'p' -and $null -ne $_.p) { [double]$_.p } else { 0.0 } })
+        $m = $ps | Measure-Object -Average -Minimum
+        if ($m.Minimum -lt 0.6 -or $m.Average -lt 0.85) { continue }
+        foreach ($c in (ClipTitel-Citaten $zin $kern)) { if ($c -and $c.Pakkend -and (-not $beste -or $c.Score -gt $beste.Score)) { $beste = $c } }
+    }
+    if ($beste) { return [string]$beste.Tekst }
+    return ''
 }
 
 # Titels die al in de clipsmap staan (eerste regel van elke "- tekst.txt", ook in Gepost en de andere submappen,
