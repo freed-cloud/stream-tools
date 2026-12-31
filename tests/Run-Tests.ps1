@@ -4772,6 +4772,26 @@ Check ((Verhaal-MoetLive $vs '2026-12-28T20:05:00Z' $vd.AddHours(21))) 'live: ni
 $vs.liveStart = '2026-12-28T20:05:00Z'; $vs.liveTijd = '2026-12-28 21:06'
 Check (-not (Verhaal-MoetLive $vs '2026-12-28T20:05:00Z' $vd.AddHours(22)) -and -not (Verhaal-MoetLive $vs '2026-12-28T21:40:00Z' $vd.AddHours(23))) 'live: zelfde uitzending of opnieuw gestart binnen 6 uur krijgt er geen tweede'
 Check (Verhaal-MoetLive $vs '2026-12-29T20:02:00Z' $vd.AddDays(1).AddHours(21)) 'live: de volgende avond weer wel'
+"== Zelf kiezen hoe laat het verhaal komt"
+Check ((Verhaal-MinutenVooraf '20:00' '21:00') -eq 60 -and (Verhaal-MinutenVooraf '9.30' '21:00') -eq 690 -and (Verhaal-MinutenVooraf '20:45' '21:00') -eq 15 -and (Verhaal-MinutenVooraf '23:30' '00:30') -eq 60) 'tijdstip: omgerekend naar minuten voor de start, ook over middernacht'
+Check ($null -eq (Verhaal-MinutenVooraf '21:00' '21:00') -and $null -eq (Verhaal-MinutenVooraf '20:50' '21:00') -and $null -eq (Verhaal-MinutenVooraf '22:00' '21:00') -and $null -eq (Verhaal-MinutenVooraf '02:00' '21:00') -and $null -eq (Verhaal-MinutenVooraf 'acht' '21:00') -and $null -eq (Verhaal-MinutenVooraf '22:00' '10:00')) 'tijdstip: na de start, te kort ervoor, te vroeg of geen tijd kan niet'
+$vq = Vh-Cfg $true; $vq.MinutenVooraf = (Verhaal-MinutenVooraf '12:15' '21:00'); Verhaal-Bewaar $vhCfg $vq; $vq = Verhaal-Lees $vhCfg
+Check ((Verhaal-PlaatsTijd $vc) -eq '20:00' -and (Verhaal-PlaatsTijd $vq) -eq '12:15') 'tijdstip: standaard 20:00 bij start 21:00; 12:15 blijft bewaard'
+$vs = Verhaal-LeesStand $vhCfg
+Check ($null -eq (Verhaal-MoetVooraf $vq $vs $vd.AddHours(12).AddMinutes(14)) -and (Verhaal-MoetVooraf $vq $vs $vd.AddHours(12).AddMinutes(15)) -eq $vd.AddHours(21)) 'tijdstip 12:15: om 12:14 nog niet, om 12:15 wel'
+Check ((Verhaal-Volgende $vq $vs $vd.AddHours(10)) -eq 'Volgende verhaal: vandaag om 12:15.' -and (Verhaal-Volgende $vq $vs $vd.AddHours(15)) -match 'binnen een paar minuten' -and (Verhaal-Volgende $vq $vs $vd.AddHours(22)) -eq 'Volgende verhaal: morgen om 12:15.') 'na Opslaan staat er wanneer het volgende verhaal komt'
+$vs.vooraf = '2026-12-28 21:00'; $vs.voorafGeplaatst = '2026-12-28 21:00'
+Check ((Verhaal-Volgende $vq $vs $vd.AddHours(15)) -eq 'Volgende verhaal: morgen om 12:15.') 'verhaal van vandaag staat er al: het volgende is morgen'
+$vq.Starttijd = '22:00'
+Check ($null -eq (Verhaal-MoetVooraf $vq $vs $vd.AddHours(20)) -and $null -eq (Verhaal-Gemist $vq $vs $vd.AddHours(22.5) $vd) -and (Verhaal-MoetVooraf $vq $vs $vd.AddDays(1).AddHours(20)) -eq $vd.AddDays(1).AddHours(22)) 'starttijd veranderd nadat het verhaal erop staat: geen tweede, morgen weer wel'
+$vs.voorafGeplaatst = ''
+Check ((Verhaal-MoetVooraf $vq $vs $vd.AddHours(20)) -eq $vd.AddHours(22)) 'was plaatsen mislukt, dan kan het na een andere tijd opnieuw'
+$vq.Dagen = @(4); $vq.Starttijd = '21:00'
+Check ((Verhaal-Volgende $vq $vs $vd.AddHours(10)) -eq 'Volgende verhaal: op 31-12 om 12:15.') 'alleen op streamdagen'
+$vq.Vooraf = $false; Check ((Verhaal-Volgende $vq $vs $vd.AddHours(10)) -eq '') 'verhaal vooraf uit: geen volgende'
+$vs = Verhaal-LeesStand $vhCfg
+$vc = Vh-Cfg $true
+Check ((Verhaal-Teksten 'vooraf' '00:30' 'x').Kop -eq 'VANNACHT LIVE') 'teksten: start na middernacht is vannacht'
 $vt = Verhaal-Teksten 'vooraf' '14:30' '@PlayingParentsNL'
 Check ($vt.Kop -eq 'VANDAAG LIVE' -and $vt.Groot -eq '14:30' -and $vt.Adres -eq 'twitch.tv/playingparentsnl' -and (Verhaal-Teksten 'vooraf' '21:00' 'x').Kop -eq 'VANAVOND LIVE' -and (Verhaal-Teksten 'live' '21:00' 'x').Kop -eq 'NU LIVE') 'teksten: vandaag of vanavond, tijd, adres van het kanaal'
 
@@ -4845,7 +4865,7 @@ else {
     $vhJpg = $script:vhGeplaatst[0] -replace '\.mp4$', '.jpg'
     Check ((Test-Path -LiteralPath $vhJpg) -and (Get-Item -LiteralPath $vhJpg).Length -gt 20000 -and (Vh-Maat $vhJpg) -in '', '1080,1920' -and (Vh-Maat $script:vhGeplaatst[0]) -in '', '1080,1920') "vooraf: plaatje en filmpje van 1080 bij 1920 ($(Vh-Maat $vhJpg))"
     $vs = Verhaal-LeesStand $vhCfg
-    Check ($vs.vooraf -eq '2026-12-28 21:00' -and $vs.laatsteBron -eq 'eigen' -and @($vs.fotos) -contains "papa's foto.jpg") 'vooraf: onthouden voor welke stream, en welke foto gebruikt is'
+    Check ($vs.vooraf -eq '2026-12-28 21:00' -and $vs.voorafGeplaatst -eq '2026-12-28 21:00' -and $vs.laatsteBron -eq 'eigen' -and @($vs.fotos) -contains "papa's foto.jpg") 'vooraf: onthouden voor welke stream, en welke foto gebruikt is'
     $r = Verhaal-Ronde -CfgMap $vhCfg -SocialsMap $vhSoc -ClipMappen @($vhAi) -Kanaal 'playingparentsnl' -Ffmpeg $vhFfmpeg -Ffprobe $vhProbePad -Plaats $vhPlaats -Stuur $vhStuur -IsLive $vhLive -Nu $vnu.AddMinutes(1) -AppMap $vhApp
     Check ($r -eq '' -and $script:vhGeplaatst.Count -eq 1) 'vooraf: de volgende minuut niet nog een keer'
     # Live: de eerste keer dat Twitch zegt dat je live bent.
@@ -4864,7 +4884,7 @@ else {
     $vhPlaats = { param($mp4) 'FOUT|verhaal aanmaken: nep' }
     $vnu = [datetime]'2026-12-29 20:20'
     $r = Verhaal-Ronde -CfgMap $vhCfg -SocialsMap $vhSoc -ClipMappen @($vhAi) -Kanaal 'playingparentsnl' -Ffmpeg $vhFfmpeg -Ffprobe $vhProbePad -Plaats $vhPlaats -Stuur $vhStuur -IsLive { $null } -Nu $vnu -AppMap $vhApp
-    Check ($r -match 'lukte niet: verhaal aanmaken: nep' -and $r -match 'naar je telefoon gestuurd' -and $script:vhGestuurd.Count -eq 2 -and $script:vhGestuurd[1][2] -match 'live om 21:00') "plaatsen mislukt: reden in het logboek en het plaatje naar de telefoon ($r)"
+    Check ((Verhaal-LeesStand $vhCfg).voorafGeplaatst -eq '' -and $r -match 'lukte niet: verhaal aanmaken: nep' -and $r -match 'naar je telefoon gestuurd' -and $script:vhGestuurd.Count -eq 2 -and $script:vhGestuurd[1][2] -match 'live om 21:00') "plaatsen mislukt: reden in het logboek en het plaatje naar de telefoon ($r)"
     $r = Verhaal-Ronde -CfgMap $vhCfg -SocialsMap $vhSoc -ClipMappen @($vhAi) -Kanaal 'playingparentsnl' -Ffmpeg $vhFfmpeg -Ffprobe $vhProbePad -Plaats $vhPlaats -Stuur $vhStuur -IsLive { $null } -Nu $vnu.AddMinutes(2) -AppMap $vhApp
     Check ($r -eq '' -and $script:vhGestuurd.Count -eq 2) 'plaatsen mislukt: niet elke minuut opnieuw proberen'
     # Zonder foto en zonder clips werkt het ook (effen achtergrond), en zonder meldingen staat het plaatje in de map.
@@ -4935,6 +4955,40 @@ else {
     Check ($script:vhSt['verhaal:live'] -eq '') 'kanaalnaam ingevuld: melding weg'
     [void](Vh-Cfg $false); [void](Verhaal-Ronde @vhBasis -Kanaal '' -IsLive { throw 'mag niet' } -Nu $vnu.AddMinutes(36)); [void](Vh-Cfg $true)
     Check ($script:vhSt['verhaal:live'] -eq '' -and $script:vhSt['verhaal:vooraf'] -eq '') 'verhaal uitgezet: geen melding meer'
+    "== Verhaal vooraf: geen internet, of al live"
+    [void](Vh-Cfg $true); Remove-Item -LiteralPath (Verhaal-StandPad $vhCfg) -Force
+    [void](Verhaal-Start $vhFfmpeg @('-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=s=900x1600', '-frames:v', '1', (Join-Path $vhFoto 'net.jpg')) $vhMap 120)
+    $script:vhSt = @{}; $script:vhN = 0; $vhDag = [datetime]'2027-01-11'
+    $vhNet = @{ Kanaal = 'x_y_z'; Plaats = { param($m) $script:vhN++; 'FOUT|geen verbinding met Instagram: nep' }; Stuur = { throw 'mag niet' }; IsLive = { $null } }
+    $r = Verhaal-Ronde @vhBasis @vhNet -Nu $vhDag.AddHours(20)
+    $vs = Verhaal-LeesStand $vhCfg
+    Check ($r -match 'elke 10 minuten opnieuw' -and $vs.vooraf -eq '' -and $vs.voorafGeplaatst -eq '' -and @($vs.fotos).Count -eq 0 -and -not $script:vhSt['verhaal:vooraf']) "geen internet: later opnieuw, foto telt niet als gebruikt, nog geen storing ($r)"
+    [void](Verhaal-Ronde @vhBasis @vhNet -Nu $vhDag.AddHours(20).AddMinutes(9)); Check ($script:vhN -eq 1) 'geen internet: niet elke minuut opnieuw'
+    [void](Verhaal-Ronde @vhBasis @vhNet -Nu $vhDag.AddHours(20).AddMinutes(10)); [void](Verhaal-Ronde @vhBasis @vhNet -Nu $vhDag.AddHours(20).AddMinutes(20))
+    Check ($script:vhN -eq 3 -and $script:vhSt['verhaal:vooraf'] -match 'geen verbinding met Instagram.*elke 10 minuten') 'na 3 keer staat het in Kliplab'
+    $script:vhOk = 0
+    $r = Verhaal-Ronde @vhBasis -Kanaal 'x_y_z' -Plaats { param($m) $script:vhOk++; 'OK|1' } -IsLive { $null } -Nu $vhDag.AddHours(20).AddMinutes(30)
+    [void](Verhaal-Ronde @vhBasis -Kanaal 'x_y_z' -Plaats { param($m) $script:vhOk++; 'OK|1' } -IsLive { $null } -Nu $vhDag.AddHours(20).AddMinutes(45))
+    $vs = Verhaal-LeesStand $vhCfg
+    Check ($r -match 'staat op Instagram' -and $script:vhOk -eq 1 -and $vs.voorafPogingen -eq 0 -and $vs.voorafWacht -eq '' -and $script:vhSt['verhaal:vooraf'] -eq '') "internet terug: een keer geplaatst, melding weg ($r)"
+    $script:vhN = 0; $vhNet.Stuur = { $false }
+    $r = Verhaal-Ronde @vhBasis @vhNet -Nu $vhDag.AddDays(1).AddHours(20).AddMinutes(50)
+    Check ($script:vhN -eq 1 -and $r -match 'lukte niet: geen verbinding.*plaatje staat in' -and (Verhaal-LeesStand $vhCfg).vooraf -eq '2027-01-12 21:00') "vlak voor de start: geen nieuwe poging meer, wel een melding ($r)"
+    # Al live: geen "Vanavond live" meer. De live-melding zelf komt gewoon.
+    $vhLiveNu = { [pscustomobject]@{ Live = $true; Gestart = '2027-01-13T18:30:00Z' } }; $script:vhStuurN = 0
+    $r = Verhaal-Ronde @vhBasis -Kanaal 'x_y_z' -Plaats { throw 'mag niet' } -IsLive $vhLiveNu -Nu $vhDag.AddDays(2).AddHours(20)
+    Check ($r -match 'je bent al live' -and (Verhaal-LeesStand $vhCfg).vooraf -eq '2027-01-13 21:00') "al live voor de starttijd: geen verhaal vooraf ($r)"
+    $r = Verhaal-Ronde @vhBasis -Kanaal 'x_y_z' -Plaats { throw 'mag niet' } -Stuur { $script:vhStuurN++; $true } -IsLive $vhLiveNu -Opname $true -Nu $vhDag.AddDays(2).AddHours(20).AddMinutes(1)
+    Check ($r -match 'Je bent live' -and $script:vhStuurN -eq 1) "al live: het live-verhaal komt wel ($r)"
+    # Vroeger op de dag live (een andere stream): wachten, en daarna gewoon plaatsen.
+    $vq = Verhaal-Lees $vhCfg; $vq.MinutenVooraf = 600; Verhaal-Bewaar $vhCfg $vq
+    $r = Verhaal-Ronde @vhBasis -Kanaal 'x_y_z' -Plaats { throw 'mag niet' } -IsLive $vhLiveNu -Nu $vhDag.AddDays(3).AddHours(14)
+    Check ($r -eq '' -and (Verhaal-LeesStand $vhCfg).vooraf -eq '2027-01-13 21:00') 'eerder op de dag live: het verhaal wacht'
+    $r = Verhaal-Ronde @vhBasis -Kanaal 'x_y_z' -Plaats { param($m) 'OK|1' } -IsLive { [pscustomobject]@{ Live = $false; Gestart = '' } } -Nu $vhDag.AddDays(3).AddHours(16)
+    Check ($r -match 'staat op Instagram') "daarna niet meer live: het verhaal komt er gewoon op ($r)"
+    $vs = Verhaal-LeesStand $vhCfg; $vs.voorafWacht = '2027-01-20 20:00'
+    Check (-not (Verhaal-MoetWachten $vs ([datetime]'2027-01-15 12:00')) -and (Verhaal-MoetWachten $vs ([datetime]'2027-01-20 19:55'))) 'klok teruggezet: niet dagen blijven wachten'
+    [void](Vh-Cfg $true); Remove-Item -LiteralPath (Join-Path $vhFoto 'net.jpg') -Force
     # Opruimen raakt alleen wat Kliplab zelf maakte.
     $vhOud = Join-Path $vhKlaar 'verhaal-live-20261201-2100.jpg'; $vhEigenBestand = Join-Path $vhKlaar 'mijn vakantie.jpg'
     foreach ($f in $vhOud, $vhEigenBestand) { [IO.File]::WriteAllText($f, 'x'); (Get-Item -LiteralPath $f).LastWriteTime = [datetime]'2026-12-01' }
@@ -4961,6 +5015,13 @@ $vhUit = Send-InstaVerhaal $vhMp4 0
 Check ($vhUit -eq 'OK|9001' -and $script:vhIg.Count -eq 4 -and $script:vhIg[0] -match 'media_type=STORIES&upload_type=resumable' -and $script:vhIg[0] -notmatch 'caption' -and $script:vhIg[1] -eq 'upload https://rupload.example/555 verhaal.mp4' -and $script:vhIg[3] -eq 'publiceer 555') "als verhaal geplaatst: aanmaken, uploaden, wachten, plaatsen ($vhUit)"
 $vhUitslag = Invoke-VerhaalPost $vhMp4
 Check ($vhUitslag -eq 'OK|9001' -and ([IO.File]::ReadAllText($vhMp4 + '.uitslag.txt')) -eq 'OK|9001') 'de uitslag staat naast het filmpje (voor de clip-hulp)'
+# Geen internet bij het aanmaken: dat is iets anders dan een weigering, want dan is er zeker niets geplaatst.
+$vhIrm = ${function:Invoke-RestMethod}
+function Invoke-RestMethod { param($Uri, $Method, $Body, $ContentType, $TimeoutSec) throw (New-Object System.Net.WebException 'De externe naam kan niet worden omgezet') }
+Check ((Send-InstaVerhaal $vhMp4 0) -like ('FOUT|' + $VerhaalGeenNet + '*')) 'geen internet: herkenbaar, zodat Kliplab het opnieuw probeert'
+function Invoke-RestMethod { param($Uri, $Method, $Body, $ContentType, $TimeoutSec) throw '(#10) Application does not have permission for this action' }
+Check ((Send-InstaVerhaal $vhMp4 0) -match '^FOUT\|verhaal aanmaken: ') 'weigering van Instagram: geen nieuwe pogingen'
+Set-Item function:Invoke-RestMethod $vhIrm
 # Geen antwoord bij het plaatsen: eerst nakijken of het er al staat.
 $script:vhStaat = 'PUBLISHED'; $script:vhPub = $false
 function Invoke-RestMethod { param($Uri, $Method, $Body, $ContentType, $TimeoutSec)

@@ -462,6 +462,46 @@ finally {
     try { Ververs-Koppelingen } catch { }
     $script:klikSluiter.Start()
 }
+# Verhaal op Instagram: zelf kiezen hoe laat het geplaatst wordt (1.39.0).
+$script:klikSluiter.Stop()
+$vhVoor = $null; $vhInstaOud = ${function:script:Test-InstaGekoppeld}
+try {
+    function script:Test-InstaGekoppeld { return $true }      # anders staat er alleen dat Instagram nog niet gekoppeld is
+    $vhVoor = Verhaal-Lees $script:TelefoonMap
+    $script:vhFout = ''; $script:vhGedaan = $false
+    $tm = New-Object System.Windows.Forms.Timer; $tm.Interval = 300
+    $tm.Add_Tick({
+        $f = @([System.Windows.Forms.Application]::OpenForms | Where-Object { $_.Text -like 'Verhaal op Instagram*' -and $_.Visible }) | Select-Object -First 1
+        if (-not $f) { return }
+        $this.Stop()
+        try {
+            $aan = Zoek-Ctl $f 'Verhaal maken als ik ga streamen'; $start = Zoek-Ctl $f '21:00'; $plaats = Zoek-Ctl $f '20:00'; $op = Zoek-Ctl $f 'Opslaan'
+            if (-not $aan -or -not $start -or -not $plaats -or -not $op) { throw 'vinkje, starttijd 21:00, tijdstip 20:00 of Opslaan ontbreekt' }
+            $vink = Zoek-Ctl $f 'Verhaal vanzelf op Instagram zetten om'
+            if (-not $vink -or $vink.Bounds.IntersectsWith($plaats.Bounds) -or $plaats.Right -gt $plaats.Parent.ClientSize.Width) { throw 'het vak voor het tijdstip loopt over de tekst of uit beeld' }
+            $aan.Checked = $true; $plaats.Text = '21:30'; $op.PerformClick(); [System.Windows.Forms.Application]::DoEvents()
+            if ((Verhaal-Lees $script:TelefoonMap).Aan) { throw 'een tijdstip na de start werd toch bewaard' }
+            $plaats.Text = '18:30'; $op.PerformClick(); [System.Windows.Forms.Application]::DoEvents()
+            $n = Verhaal-Lees $script:TelefoonMap
+            if (-not $n.Aan -or $n.MinutenVooraf -ne 150 -or (Verhaal-PlaatsTijd $n) -ne '18:30') { throw ('tijdstip 18:30 niet goed bewaard: ' + $n.MinutenVooraf) }
+            $melding = [string](@($f.Controls | Where-Object { $_ -is [System.Windows.Forms.Label] -and $_.Text -like 'Opgeslagen.*' }) | Select-Object -First 1).Text
+            if ($melding -notmatch 'Volgende verhaal: (vandaag|morgen) om 18:30\.|Het verhaal komt er binnen een paar minuten op\.') { throw ('na Opslaan staat er niet wanneer het verhaal komt: ' + $melding) }
+            $script:klikRegels.Add('VERHAAL    tijdstip 18:30 bewaard, 21:30 (na de start) geweigerd; melding: ' + $melding)
+            Save-Shot $f (Join-Path $schermMap 'kliplab-verhaal.png')
+        } catch { $script:vhFout = $_.Exception.Message + ' (regel ' + $_.InvocationInfo.ScriptLineNumber + ')' }
+        $script:vhGedaan = $true; $f.Close()
+    })
+    $tm.Start()
+    try { Show-Verhaal } finally { $tm.Stop(); $tm.Dispose() }
+    if (-not $script:vhGedaan) { $script:klikFouten.Add('Verhaal op Instagram: venster ging niet open') }
+    if ($script:vhFout) { $script:klikFouten.Add('Verhaal op Instagram: ' + $script:vhFout) }
+} catch { $script:klikFouten.Add('Verhaal op Instagram: ' + $_.Exception.Message + ' (regel ' + $_.InvocationInfo.ScriptLineNumber + ')') }
+finally {
+    ${function:script:Test-InstaGekoppeld} = $vhInstaOud
+    if ($vhVoor) { try { Verhaal-Bewaar $script:TelefoonMap $vhVoor } catch { } }
+    try { Ververs-Koppelingen } catch { }
+    $script:klikSluiter.Start()
+}
 # Wacht tot een kanaalwissel (kleurovergang en kaartje) klaar is.
 function Wacht-Overgang {
     for ($i = 0; $i -lt 60 -and $script:Overgang; $i++) { [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 50 }

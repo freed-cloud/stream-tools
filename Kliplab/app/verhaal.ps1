@@ -1,5 +1,6 @@
 ﻿# Kliplab - verhaal op Instagram als je gaat streamen (draait mee met de clip-hulp).
-# 1. Een uur voor je starttijd maakt Kliplab een verhaal ("Vanavond live, 21:00") en zet het zelf op Instagram.
+# 1. Op het tijdstip dat je kiest (standaard een uur voor je starttijd) maakt Kliplab een verhaal ("Vanavond live, 21:00")
+#    en zet het zelf op Instagram.
 #    Instagram laat een app geen linksticker of aftelsticker plaatsen: dit verhaal heeft dus geen link.
 # 2. Ga je live, dan maakt Kliplab een tweede verhaal ("Nu live") en stuurt het als plaatje naar je telefoon.
 #    Dat deel je zelf, en dan kun je de linksticker naar je kanaal erop plakken.
@@ -9,6 +10,7 @@
 # Staat uit tot je het aanzet (Instellingen > Koppelingen > Verhaal op Instagram).
 
 $VerhaalInv = [System.Globalization.CultureInfo]::InvariantCulture
+$VerhaalGeenNet = 'geen verbinding met Instagram'      # zo begint de reden als er niets verstuurd is (zie Send-InstaVerhaal)
 
 function Verhaal-CfgPad([string]$CfgMap) { return (Join-Path $CfgMap 'verhaal.json') }
 function Verhaal-StandPad([string]$CfgMap) { return (Join-Path $CfgMap 'verhaal-stand.json') }
@@ -41,7 +43,7 @@ function Verhaal-Lees([string]$CfgMap) {
         }
     }
     if ($c.MinutenVooraf -lt 15) { $c.MinutenVooraf = 15 }
-    if ($c.MinutenVooraf -gt 720) { $c.MinutenVooraf = 720 }
+    if ($c.MinutenVooraf -gt 1080) { $c.MinutenVooraf = 1080 }
     return [pscustomobject]$c
 }
 function Verhaal-Bewaar([string]$CfgMap, $cfg) {
@@ -52,7 +54,7 @@ function Verhaal-Bewaar([string]$CfgMap, $cfg) {
 # Wat Kliplab onthoudt: voor welke dag het verhaal vooraf al gedaan is, bij welke stream het live-verhaal gestuurd is,
 # en welke foto's en clips al gebruikt zijn (zodat hij afwisselt).
 function Verhaal-LeesStand([string]$CfgMap) {
-    $s = [ordered]@{ vooraf = ''; voorafPogingen = 0; liveStart = ''; liveTijd = ''; laatsteBron = ''; fotos = @(); clips = @(); liveGekeken = ''; liveMis = 0; gemeld = '' }
+    $s = [ordered]@{ vooraf = ''; voorafGeplaatst = ''; voorafPogingen = 0; voorafWacht = ''; liveStart = ''; liveTijd = ''; laatsteBron = ''; fotos = @(); clips = @(); liveGekeken = ''; liveMis = 0; gemeld = '' }
     $j = $null
     try { $p = Verhaal-StandPad $CfgMap; if (Test-Path -LiteralPath $p) { $j = [IO.File]::ReadAllText($p, [Text.Encoding]::UTF8) | ConvertFrom-Json } } catch { $j = $null }
     if ($j) {
@@ -84,6 +86,24 @@ function Verhaal-TijdTekst([string]$t) {
     return ('{0:00}:{1:00}' -f $ts.Hours, $ts.Minutes)
 }
 
+# Hoe laat het verhaal vooraf geplaatst wordt ('20:00'). Bewaard als minuten voor de start.
+function Verhaal-PlaatsTijd($cfg) {
+    $ts = Verhaal-Tijd ([string]$cfg.Starttijd)
+    if ($null -eq $ts) { return '' }
+    $m = (([int]$ts.TotalMinutes - [int]$cfg.MinutenVooraf) % 1440 + 1440) % 1440
+    return ('{0:00}:{1:00}' -f [Math]::Floor($m / 60), ($m % 60))
+}
+# Het gekozen tijdstip naar minuten voor de start. $null als het niet kan: het moet een kwartier tot 18 uur voor de start
+# zijn, op dezelfde dag. Begin je 's nachts (voor 06:00), dan mag het ook de avond ervoor.
+function Verhaal-MinutenVooraf([string]$Plaats, [string]$Start) {
+    $p = Verhaal-Tijd $Plaats; $s = Verhaal-Tijd $Start
+    if ($null -eq $p -or $null -eq $s) { return $null }
+    $m = [int]($s - $p).TotalMinutes
+    if ($m -le 0 -and $s.Hours -lt 6) { $m += 1440 }
+    if ($m -lt 15 -or $m -gt 1080) { return $null }
+    return $m
+}
+
 # De start van de stream waar $nu bij hoort: die van vandaag, of die van morgen als die net na middernacht is.
 # Geeft de starttijden terug die in aanmerking komen (gisteren, vandaag, morgen) op dagen waarop je streamt.
 function Verhaal-Starts($cfg, [datetime]$nu) {
@@ -96,17 +116,46 @@ function Verhaal-Starts($cfg, [datetime]$nu) {
     }
     return $uit
 }
+# Is het verhaal voor deze stream er al geweest? Ook als je daarna je starttijd hebt veranderd: staat er al een verhaal op
+# voor een start binnen 8 uur hiervan, dan is dat dezelfde stream en komt er geen tweede.
+function Verhaal-IsGeweest($stand, [datetime]$start) {
+    if ([string]$stand.vooraf -eq $start.ToString('yyyy-MM-dd HH:mm', $VerhaalInv)) { return $true }
+    if (-not [string]$stand.voorafGeplaatst) { return $false }
+    try { $g = [datetime]::ParseExact([string]$stand.voorafGeplaatst, 'yyyy-MM-dd HH:mm', $VerhaalInv) } catch { return $false }
+    return ([Math]::Abs(($start - $g).TotalHours) -lt 8)
+}
+# Wanneer komt het volgende verhaal vooraf? Een zin voor bij de instellingen, '' als er geen komt.
+function Verhaal-Volgende($cfg, $stand, [datetime]$nu) {
+    if (-not $cfg.Aan -or -not $cfg.Vooraf) { return '' }
+    if ($null -ne (Verhaal-MoetVooraf $cfg $stand $nu)) { return 'Het verhaal komt er binnen een paar minuten op.' }
+    $ts = Verhaal-Tijd ([string]$cfg.Starttijd)
+    if ($null -eq $ts) { return '' }
+    for ($d = 0; $d -le 8; $d++) {
+        $s = $nu.Date.AddDays($d).Add($ts); $p = $s.AddMinutes(-[int]$cfg.MinutenVooraf)
+        if ($p -le $nu -or @($cfg.Dagen) -notcontains [int]$s.DayOfWeek -or (Verhaal-IsGeweest $stand $s)) { continue }
+        $dag = $(if ($p.Date -eq $nu.Date) { 'vandaag' } elseif ($p.Date -eq $nu.Date.AddDays(1)) { 'morgen' } else { 'op ' + $p.ToString('dd-MM', $VerhaalInv) })
+        return ('Volgende verhaal: {0} om {1}.' -f $dag, $p.ToString('HH:mm', $VerhaalInv))
+    }
+    return ''
+}
 # Is het nu tijd voor het verhaal vooraf? Geeft de starttijd van die stream, of $null.
 # Van MinutenVooraf voor de start tot 5 minuten ervoor, en maar een keer per stream.
 function Verhaal-MoetVooraf($cfg, $stand, [datetime]$nu) {
     if (-not $cfg.Aan -or -not $cfg.Vooraf) { return $null }
     foreach ($s in @(Verhaal-Starts $cfg $nu)) {
         if ($nu -ge $s.AddMinutes(-[int]$cfg.MinutenVooraf) -and $nu -lt $s.AddMinutes(-5)) {
-            if ([string]$stand.vooraf -eq $s.ToString('yyyy-MM-dd HH:mm', $VerhaalInv)) { return $null }
+            if (Verhaal-IsGeweest $stand $s) { return $null }
             return $s
         }
     }
     return $null
+}
+# Moet het verhaal vooraf nog even wachten (geen internet, of je bent nu live)? Kliplab kijkt dan om de 10 minuten.
+$VerhaalWachtMinuten = 10
+function Verhaal-MoetWachten($stand, [datetime]$nu) {
+    if (-not [string]$stand.voorafWacht) { return $false }
+    try { $tot = [datetime]::ParseExact([string]$stand.voorafWacht, 'yyyy-MM-dd HH:mm', $VerhaalInv) } catch { return $false }
+    return ($nu -lt $tot -and ($tot - $nu).TotalMinutes -le $VerhaalWachtMinuten)      # klok teruggezet: niet blijven wachten
 }
 # Is het verhaal vooraf gemist? Geeft de starttijd van die stream, of $null. Dat kan als de clip-hulp in het hele tijdvak
 # niet toe kwam aan het verhaal: pc uit of in slaapstand, of te lang bezig met clips maken. Tot 3 uur na de start; daarna
@@ -116,7 +165,7 @@ function Verhaal-Gemist($cfg, $stand, [datetime]$nu, [datetime]$Ingesteld) {
     if (-not $cfg.Aan -or -not $cfg.Vooraf) { return $null }
     foreach ($s in @(Verhaal-Starts $cfg $nu)) {
         if ($nu -lt $s.AddMinutes(-5) -or $nu -gt $s.AddHours(3)) { continue }
-        if ([string]$stand.vooraf -eq $s.ToString('yyyy-MM-dd HH:mm', $VerhaalInv) -or $Ingesteld -gt $s.AddMinutes(-7)) { continue }
+        if ((Verhaal-IsGeweest $stand $s) -or $Ingesteld -gt $s.AddMinutes(-7)) { continue }
         return $s
     }
     return $null
@@ -262,7 +311,7 @@ function Verhaal-Start([string]$exe, [string[]]$argumenten, [string]$map, [int]$
 }
 function Verhaal-LaatsteRegel([string]$t) { return ((@(([string]$t) -split "`r?`n" | Where-Object { $_.Trim() }) | Select-Object -Last 1) -join '') }
 
-# De teksten op het plaatje. Vooraf: "VANAVOND LIVE" (voor 18:00 "VANDAAG LIVE") met de tijd. Live: "NU LIVE".
+# De teksten op het plaatje. Vooraf: "VANAVOND LIVE" (voor 18:00 "VANDAAG LIVE", voor 06:00 "VANNACHT LIVE") met de tijd. Live: "NU LIVE".
 function Verhaal-Teksten([string]$Soort, [string]$Starttijd, [string]$Kanaal) {
     $k = Verhaal-Kanaalnaam $Kanaal
     $adres = $(if ($k) { 'twitch.tv/' + $k.ToLower() } else { '' })
@@ -270,7 +319,7 @@ function Verhaal-Teksten([string]$Soort, [string]$Starttijd, [string]$Kanaal) {
         return [pscustomobject]@{ Kop = 'NU LIVE'; Groot = ''; Regel = 'Kom gezellig meekijken'; Onder = 'Tik hieronder op de link'; Adres = '' }
     }
     $ts = Verhaal-Tijd $Starttijd
-    $kop = $(if ($null -ne $ts -and $ts.Hours -lt 18) { 'VANDAAG LIVE' } else { 'VANAVOND LIVE' })
+    $kop = $(if ($null -ne $ts -and $ts.Hours -lt 6) { 'VANNACHT LIVE' } elseif ($null -ne $ts -and $ts.Hours -lt 18) { 'VANDAAG LIVE' } else { 'VANAVOND LIVE' })
     return [pscustomobject]@{ Kop = $kop; Groot = (Verhaal-TijdTekst $Starttijd); Regel = ''; Onder = $(if ($adres) { 'Link in bio' } else { '' }); Adres = $adres }
 }
 # Het filter voor ffmpeg. Invoer 0 is de foto (of een effen vlak), alles 1080x1920.
@@ -426,8 +475,25 @@ function Verhaal-Ronde {
 
     # 1. Het verhaal vooraf: maken en zelf op Instagram zetten.
     $start = Verhaal-MoetVooraf $cfg $stand $Nu
+    if ($null -ne $start -and (Verhaal-MoetWachten $stand $Nu)) { $start = $null }
+    $volgende = $Nu.AddMinutes($VerhaalWachtMinuten).ToString('yyyy-MM-dd HH:mm', $VerhaalInv)
     if ($null -ne $start) {
         $sleutel = $start.ToString('yyyy-MM-dd HH:mm', $VerhaalInv)
+        # Ben je al live, dan klopt "Vanavond live, 21:00" niet meer. Tot 3 uur voor de start is dat deze stream (je begon
+        # eerder) en komt er geen verhaal vooraf. Is het vroeger op de dag, dan wacht Kliplab tot je klaar bent.
+        $l = $null; if ($IsLive) { try { $l = & $IsLive } catch { $l = $null } }
+        if ($l -and $l.Live) {
+            if (($start - $Nu).TotalHours -gt 3) { $stand.voorafWacht = $volgende; Verhaal-BewaarStand $CfgMap $stand; $start = $null }
+            else {
+                $stand.vooraf = $sleutel; $stand.voorafPogingen = 0; $stand.voorafWacht = ''
+                Verhaal-BewaarStand $CfgMap $stand
+                & $meld 'verhaal:vooraf' ''
+                return ('Verhaal vooraf: je bent al live, dus er komt geen verhaal meer dat je om {0} begint.' -f (Verhaal-TijdTekst ([string]$cfg.Starttijd)))
+            }
+        }
+    }
+    if ($null -ne $start) {
+        $oud = Verhaal-LeesStand $CfgMap
         $maak = @{ Soort = 'vooraf'; Starttijd = [string]$cfg.Starttijd; Kanaal = $Kanaal; Ffmpeg = $Ffmpeg; Ffprobe = $Ffprobe; UitMap = $klaar; Naam = ('verhaal-vooraf-' + $start.ToString('yyyyMMdd-HHmm', $VerhaalInv)); MetVideo = $true; AppMap = $AppMap }
         try { $v = Verhaal-KiesEnMaak -Cfg $cfg -Stand $stand -SocialsMap $SocialsMap -ClipMappen $ClipMappen -Nu $Nu -CfgMap $CfgMap -Maak $maak }
         catch {
@@ -437,7 +503,8 @@ function Verhaal-Ronde {
         }
         # Eerst onthouden, dan pas plaatsen (dat duurt soms minuten). Valt de pc uit of start de clip-hulp opnieuw, dan
         # komt hetzelfde verhaal niet twee keer online.
-        $stand.vooraf = $sleutel
+        $stand.vooraf = $sleutel; $stand.voorafGeplaatst = $sleutel; $stand.voorafWacht = ''
+        $pogingen = [int]$stand.voorafPogingen; $stand.voorafPogingen = 0
         Verhaal-BewaarStand $CfgMap $stand
         $uit = 'FOUT|Instagram is niet ingesteld'
         if ($Plaats) { try { $uit = [string](& $Plaats $v.Mp4 | Select-Object -Last 1) } catch { $uit = 'FOUT|' + $_.Exception.Message } }
@@ -447,7 +514,16 @@ function Verhaal-Ronde {
             & $meld 'verhaal:vooraf' ''
             return ('Verhaal vooraf staat op Instagram (live om {0}, zonder link: die kan Instagram via een app niet plaatsen).{1}' -f (Verhaal-TijdTekst ([string]$cfg.Starttijd)), $foto)
         }
+        # Geen verbinding (vaak: de pc is net aan): er staat zeker niets op Instagram, dus over 10 minuten opnieuw, zolang
+        # dat voor de start kan. De foto telt dan niet als gebruikt.
+        if ($uit -like ('FOUT|' + $VerhaalGeenNet + '*') -and $Nu.AddMinutes($VerhaalWachtMinuten) -lt $start.AddMinutes(-5)) {
+            $oud.voorafWacht = $volgende; $oud.voorafPogingen = $pogingen + 1
+            Verhaal-BewaarStand $CfgMap $oud
+            if ($oud.voorafPogingen -ge 3) { & $meld 'verhaal:vooraf' ('Verhaal op Instagram: Kliplab krijgt geen verbinding met Instagram. Hij probeert het elke {0} minuten opnieuw, tot vlak voor je start.' -f $VerhaalWachtMinuten) }
+            return $(if ($oud.voorafPogingen -eq 1) { 'Verhaal vooraf: geen verbinding met Instagram. Kliplab probeert het elke {0} minuten opnieuw.' -f $VerhaalWachtMinuten } else { '' })
+        }
         # Lukt plaatsen niet, dan gaat het plaatje naar de telefoon, zodat je het zelf kunt delen.
+        $stand.voorafGeplaatst = ''; Verhaal-BewaarStand $CfgMap $stand
         $reden = ($uit -replace '^FOUT\|', '')
         $gestuurd = $false
         if ($Stuur) { try { $gestuurd = [bool](& $Stuur $v.Jpg 'Kliplab: deel dit verhaal zelf' ('Vanzelf op Instagram zetten lukte niet. Deel dit plaatje als verhaal: live om ' + (Verhaal-TijdTekst ([string]$cfg.Starttijd)) + '.')) } catch { } }

@@ -2508,7 +2508,12 @@ function Send-InstaVerhaal([string]$mp4, [int]$tel = 5) {
         try {
             $c = Invoke-RestMethod -TimeoutSec 60 -Method Post -Uri ($g + '/' + $igId + '/media') -ContentType 'application/x-www-form-urlencoded; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes(
                 ('media_type=STORIES&upload_type=resumable&access_token={0}' -f [Uri]::EscapeDataString($token))))
-        } catch { throw ('verhaal aanmaken: ' + (Get-ApiFout $_)) }
+        } catch {
+            # Helemaal geen antwoord: geen internet of Instagram is weg. De clip-hulp probeert het dan later opnieuw.
+            $antw = $null; try { $antw = $_.Exception.Response } catch { }
+            if (-not $antw -and -not [string]$_.ErrorDetails.Message -and $_.Exception.GetType().Name -in 'WebException', 'HttpRequestException', 'TaskCanceledException') { return ('FOUT|' + $VerhaalGeenNet + ': ' + (([string]$_.Exception.Message) -replace '[\r\n|]+', ' ')) }
+            throw ('verhaal aanmaken: ' + (Get-ApiFout $_))
+        }
         $id = [string]$c.id
         if (-not $id) { throw 'verhaal aanmaken: Instagram gaf geen nummer terug' }
         $uri = $(if ($c.uri) { [string]$c.uri } else { 'https://rupload.facebook.com/ig-api-upload/' + $MetaVersie + '/' + $id })
@@ -2547,7 +2552,7 @@ function Invoke-VerhaalPost([string]$mp4) {
 function Get-VerhaalTekst {
     $c = Verhaal-Lees $script:TelefoonMap
     if (-not $c.Aan) { return 'uit' }
-    $d = @(); if ($c.Vooraf) { $d += 'een uur vooraf vanzelf op Instagram' }; if ($c.Live) { $d += 'bij live gaan naar je telefoon' }
+    $d = @(); if ($c.Vooraf) { $d += 'om ' + (Verhaal-PlaatsTijd $c) + ' vanzelf op Instagram' }; if ($c.Live) { $d += 'bij live gaan naar je telefoon' }
     return ('aan (start {0}; {1})' -f (Verhaal-TijdTekst ([string]$c.Starttijd)), $(if ($d.Count) { $d -join ', ' } else { 'beide onderdelen staan uit' }))
 }
 
@@ -5937,7 +5942,7 @@ function Show-Telefoon {
     }
     else { Set-Status 'Testmelding versturen lukte niet. Is er internet?' }
 }
-# Verhaal op Instagram: aan of uit, je starttijd, en de map met eigen foto's.
+# Verhaal op Instagram: aan of uit, je starttijd, hoe laat het verhaal geplaatst wordt, en de map met eigen foto's.
 function Show-Verhaal {
     $c = Verhaal-Lees $script:TelefoonMap
     $d = New-Object System.Windows.Forms.Form
@@ -5949,7 +5954,7 @@ function Show-Verhaal {
     $cd = New-Card $d 16 16 588 360
     $null = New-Lbl $cd 'Verhaal op Instagram' 20 14 $Letter.Big $Kleur.Text
     $uitleg = New-Lbl $cd ('Kliplab maakt een verhaal als je gaat streamen, met een eigen foto of een beeld uit je sterkste clip. ' +
-        'Een uur voor je starttijd zet hij er vanzelf een op Instagram. Instagram laat een app geen linksticker plaatsen, dus dat verhaal heeft geen link. ' +
+        'Op het tijdstip dat jij kiest zet hij er vanzelf een op Instagram. Instagram laat een app geen linksticker plaatsen, dus dat verhaal heeft geen link. ' +
         'Ga je live, dan krijg je een tweede verhaal als plaatje op je telefoon: dat deel je zelf, met de linksticker naar je kanaal erop.') 20 52 $Letter.Body $Kleur.Muted
     $uitleg.MaximumSize = New-Object System.Drawing.Size(548, 0); $uitleg.AutoSize = $true
     $y = $uitleg.Bottom + 14
@@ -5957,11 +5962,15 @@ function Show-Verhaal {
     $y += $chkAan.Height + 10
     $null = New-Lbl $cd 'Ik start meestal om' 20 ($y + 6) $Letter.Body $Kleur.Text
     $txtTijd = New-Object System.Windows.Forms.TextBox
-    $txtTijd.Location = New-Object System.Drawing.Point(200, $y); $txtTijd.Size = New-Object System.Drawing.Size(80, 28); $txtTijd.MaxLength = 5
+    $txtTijd.Location = New-Object System.Drawing.Point(20, $y); $txtTijd.Size = New-Object System.Drawing.Size(80, 28); $txtTijd.MaxLength = 5
     $cd.Controls.Add($txtTijd); Set-Input $txtTijd
     $y += 44
-    $chkVooraf = New-Vink $cd 'Een uur vooraf vanzelf een verhaal op Instagram zetten (zonder link)' 20 $y
-    $y += $chkVooraf.Height + 8
+    $chkVooraf = New-Vink $cd 'Verhaal vanzelf op Instagram zetten om' 20 ($y + 4)
+    $txtPlaats = New-Object System.Windows.Forms.TextBox
+    $txtPlaats.Location = New-Object System.Drawing.Point((20 + $chkVooraf.PreferredSize.Width + 14), $y); $txtPlaats.Size = New-Object System.Drawing.Size(80, 28); $txtPlaats.MaxLength = 5
+    $cd.Controls.Add($txtPlaats); Set-Input $txtPlaats
+    $txtTijd.Left = $txtPlaats.Left       # de twee tijden recht onder elkaar
+    $y += 44
     $chkLive = New-Vink $cd 'Bij live gaan een verhaal naar mijn telefoon sturen (zelf delen, met link)' 20 $y
     $y += $chkLive.Height + 14
     $btnMap = New-Btn $cd "Map met eigen foto's openen" 20 $y 280 40 $Kleur.Input $null
@@ -5976,6 +5985,7 @@ function Show-Verhaal {
     $d.ClientSize = New-Object System.Drawing.Size(620, ($cd.Bottom + 76))
     $chkAan.Checked = [bool]$c.Aan; $chkVooraf.Checked = [bool]$c.Vooraf; $chkLive.Checked = [bool]$c.Live
     $txtTijd.Text = $(if (Verhaal-TijdTekst ([string]$c.Starttijd)) { Verhaal-TijdTekst ([string]$c.Starttijd) } else { '21:00' })
+    $txtPlaats.Text = $(if (Verhaal-PlaatsTijd $c) { Verhaal-PlaatsTijd $c } else { '20:00' })
     $btnKlaar.Add_Click({ $d.Close() })
     $btnMap.Add_Click({
         try {
@@ -5986,15 +5996,23 @@ function Show-Verhaal {
     })
     $btnOk.Add_Click({
         if (-not (Verhaal-TijdTekst $txtTijd.Text)) { $lblSt.ForeColor = $Kleur.Amber; $lblSt.Text = 'Vul de starttijd in als 21:00.'; return }
+        $min = Verhaal-MinutenVooraf $txtPlaats.Text $txtTijd.Text
+        if ($chkVooraf.Checked -and $null -eq $min) {
+            $lblSt.ForeColor = $Kleur.Amber
+            $lblSt.Text = $(if (Verhaal-TijdTekst $txtPlaats.Text) { 'Kies voor het verhaal een tijd van 15 minuten tot 18 uur voor je start.' } else { 'Vul de tijd van het verhaal in als 20:00.' })
+            return
+        }
         $n = Verhaal-Lees $script:TelefoonMap
         $n.Aan = [bool]$chkAan.Checked; $n.Vooraf = [bool]$chkVooraf.Checked; $n.Live = [bool]$chkLive.Checked; $n.Starttijd = (Verhaal-TijdTekst $txtTijd.Text)
+        if ($null -ne $min) { $n.MinutenVooraf = [int]$min }
         try {
             Verhaal-Bewaar $script:TelefoonMap $n
             Write-Log ('Verhaal op Instagram: ' + (Get-VerhaalTekst))
             $lblSt.ForeColor = $Kleur.Text
-            $extra = ''
+            $extra = ''; $wanneer = Verhaal-Volgende $n (Verhaal-LeesStand $script:TelefoonMap) (Get-Date)
+            if ($wanneer) { $extra = ' ' + $wanneer }
             if ($n.Aan -and $n.Vooraf -and -not (Test-InstaGekoppeld)) { $extra = ' Instagram is nog niet gekoppeld.' }
-            elseif ($n.Aan -and $n.Live -and -not $script:Cfg.TelefoonIngesteld) { $extra = ' Meldingen op je telefoon staan nog niet aan.' }
+            elseif ($n.Aan -and $n.Live -and -not $script:Cfg.TelefoonIngesteld) { $extra += ' Meldingen op je telefoon staan nog niet aan.' }
             $lblSt.Text = 'Opgeslagen.' + $extra
         } catch { $lblSt.ForeColor = $Kleur.Amber; $lblSt.Text = 'Opslaan lukte niet: ' + $_.Exception.Message }
     })
