@@ -19,6 +19,10 @@
 - *Je ziet wat er gebeurd is:* bij de nieuwe versie staat jouw opmerking met eronder bijvoorbeeld "Gedaan: van 30 naar 48 seconden". Begrijpt Kliplab iets niet of kan het niet, dan staat dat er eerlijk bij, met een voorbeeld van hoe het wel kan. Op je telefoon zie je dit zodra ook de Kliplab-server is bijgewerkt.
 - Kliplab begrijpt niet elke zin en raadt het begin en eind van een onderwerp niet altijd goed. Werkt zonder Claude, alles op je eigen pc.
 
+**Ook nieuw in 1.39.0: een nieuwe game streamen**
+- *Kliplab noemt de game:* speel je iets dat nog niet in je lijst staat, dan zegt de melding welke game er op Twitch stond. Bij *Clips > Aanpassen > Game kiezen* zet je hem er met een klik bij, of je typt zelf een naam bij *Andere game*.
+- *Verkeerde game?* Kies je bij een clip een andere game, dan vervangt Kliplab de oude hashtag. Geldt je keuze voor de hele stream, dan gaat die voor wat er op Twitch stond.
+
 **Ook nieuw in 1.38.0: het chatbericht waar je op reageert komt in beeld**
 - *Reageer je op je Twitch-chat?* Dan staat dat bericht in de clip, op de plek van de hooktekst: de naam in de kleur van de kijker, de tekst wit, de hele clip lang. De kijker ziet meteen waar het over gaat.
 - *Alleen als het klopt:* Kliplab kiest een bericht dat vlak voor of tijdens de clip kwam en waar je het ook echt over hebt. Is er geen bericht dat past, dan krijgt de clip de gewone hooktekst.

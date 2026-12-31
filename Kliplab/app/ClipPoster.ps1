@@ -3082,7 +3082,7 @@ function Test-FileReady([string]$path) {
 function Get-GeenGameTekst($all) {
     $n = @($all | Where-Object { -not $_.Gepost -and ([string]$_.Probleem) -like 'game onbekend*' }).Count
     if (-not $n) { return '' }
-    return (' {0} clips wachten op een game: kies die bij Clips > Overgeslagen > kies een clip > Aanpassen > Game kiezen.' -f $n)
+    return (' {0} clips wachten op een game: kies die bij Clips > Overgeslagen > kies een clip > Aanpassen > Game kiezen. Een nieuwe game voeg je daar ook toe.' -f $n)
 }
 # Bijna geen clips meer? Een keer per dag een melding op de telefoon, voordat de wachtrij echt leeg is.
 function Send-VoorraadLaag($all, $q) {

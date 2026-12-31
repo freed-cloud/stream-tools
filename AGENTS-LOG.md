@@ -795,3 +795,14 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 - Agents: opdrachten bekeken, niets aangepast.
 - Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel). Niet nodig voor deze run. Niet getest met een echt WhatsApp-bericht of een echte Perplexity-sleutel.
 - Volgende beurt: Kliplab, daarna een agent, daarna ict-portfolio of freed-cloud.github.io (kijk welke het langst geleden is).
+
+## 2026-12-31 (run 21:09)
+
+- Project: Kliplab, nieuwe branch `claude/verbeter-20261231-21`.
+- Pc: de 7 nieuwe clips van vandaag (stream 15:21) bekeken, alleen gelezen. Gemaakt met 1.35.2. In alle 7 is League of Legends te zien, maar ze hebben geen game en geen hashtag van de game.
+- Gevonden: een game die niet in de instellingen staat kon je bij Game kiezen niet kiezen of toevoegen, terwijl Kliplab er wel om vroeg. En een verkeerd ingevulde game was daar niet te verbeteren.
+- Veranderd: Kliplab noemt de game die op Twitch stond, en bij Game kiezen voeg je hem toe of typ je een andere. Een verkeerde game wordt vervangen. De melding zegt alleen nog "niet gepost" als dat zo is.
+- Openstaand van andere gesprekken: #112 (1.40.0) en #113 (1.41.0) botsen met elkaar. Na het samenvoegen van de ene moet de andere worden bijgewerkt.
+- Agents: een agent was al een paar keer aan de beurt. Opdrachten gezien, niets aangepast.
+- Kon niet: git of Kliplab draaien op de pc (geen opdrachtregel), en dus niet nakijken wat Twitch die middag aangaf of welke games zijn ingesteld.
+- Volgende beurt: een agent, daarna Kliplab, daarna ict-portfolio of freed-cloud.github.io (kijk welke het langst geleden is).
