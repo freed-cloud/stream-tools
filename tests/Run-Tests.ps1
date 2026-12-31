@@ -2364,7 +2364,7 @@ if ($ffmpegCmd -and $ffprobeCmd) {
         $script:soLog = @(); $inv = [Globalization.CultureInfo]::InvariantCulture
         $videos = Join-Path $soRoot 'Opnames'; $root = Join-Path $soRoot 'Data'; $hulpData = Join-Path $root 'Hulp'; $geluid = Join-Path $root 'Geluid'; $knippen = Join-Path $root 'Knippen'; $aiMap = Join-Path $soRoot 'AI'
         foreach ($d in $videos, $hulpData, $geluid, $knippen, $aiMap) { New-Item -ItemType Directory -Force $d | Out-Null }
-        $kortLijst = Join-Path $hulpData 'kort.txt'; $ffmpeg = $soFf; $ffprobe = $soFp; $minMinuten = 0.05; $overgeslagen = @{}; $gemeld = @{}; $pogingen = @{}
+        $kortLijst = Join-Path $hulpData 'kort.txt'; $ffmpeg = $soFf; $ffprobe = $soFp; $minMinuten = 0.05; $geluidMap = '0:a:0'; $overgeslagen = @{}; $gemeld = @{}; $pogingen = @{}
         # Een opname zonder geluid en een kapotte opname.
         $o1 = Join-Path $videos '2026-12-27 20-00-00.mp4'; $o2 = Join-Path $videos '2026-12-27 21-00-00.mp4'
         $null = Invoke-Native $soFf @('-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=320x180:rate=10:duration=6', '-c:v', 'libx264', '-preset', 'ultrafast', $o1)
@@ -2387,6 +2387,15 @@ if ($ffmpegCmd -and $ffprobeCmd) {
         Check (@(Storing-Nu $hulpData | Where-Object { $_.Tekst -match '2026-12-25 20-00-00: de opname staat niet meer in je opnamemap' }).Count -eq 1) 'opname weg: Kliplab zegt waarom er geen clips komen'
         $pogingen['knip:2026-12-27 21-00-00'].Volgende = (Get-Date).AddMinutes(-1); Knip-Momenten
         Check ((Test-Path -LiteralPath (Join-Path $aiMap 'Kliplab 2026-12-27 21-00-00 moment 01.mp4')) -and (Test-Path -LiteralPath (Join-Path $knippen '2026-12-27 21-00-00.gedaan.txt'))) 'knippen mislukt: later opnieuw, zonder de clip-hulp te herstarten'
+        # Microfoons op een eigen spoor: die sporen gaan mee in de geknipte clip, anders alleen het gewone geluid.
+        $o3 = Join-Path $videos '2026-12-27 22-00-00.mkv'
+        $null = Invoke-Native $soFf @('-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=320x180:rate=10:duration=4', '-f', 'lavfi', '-i', 'sine=duration=4', '-map', '0:v', '-map', '1:a', '-map', '1:a', '-map', '1:a', '-c:v', 'libx264', '-preset', 'ultrafast', '-c:a', 'aac', $o3)
+        $spAant = foreach ($gm in '0:a:0', '0:a') {
+            $geluidMap = $gm; $spC = Join-Path $aiMap ('Kliplab 2026-12-27 22-00-00 moment 0' + $gm.Split(':').Count + '.mp4')
+            [IO.File]::WriteAllText((Join-Path $knippen '2026-12-27 22-00-00.txt'), ('1.0;2.0;' + (Split-Path -Leaf $spC))); Remove-Item -LiteralPath (Join-Path $knippen '2026-12-27 22-00-00.gedaan.txt') -Force -ErrorAction SilentlyContinue
+            Knip-Momenten; @(& $soFp -v error -select_streams a -show_entries stream=index -of csv=p=0 $spC).Count
+        }
+        Check (($spAant -join ',') -eq '1,3') "knippen: de microfoonsporen gaan mee als ze ingesteld zijn ($($spAant -join ','))"
     }
 } else { '  (ffmpeg niet gevonden: test met een kapotte clip overgeslagen)' }
 $chBron = [IO.File]::ReadAllText((Join-Path $repo 'Kliplab/app/clip-hulp.ps1'))
