@@ -3685,7 +3685,7 @@ if ($ffmpegCmd -and $pyNumpy) {
         . (Join-Path $repo 'Kliplab/app/maak-staand.ps1') -AlleenFuncties -Ffmpeg $ffmpegCmd.Source -Ffprobe 'ffprobe'
         function GameTekst-Start { return $true }
         function Menu-Teksten([string]$Ffmpeg, [string]$Pad, [double]$Start, [double]$Eind, [string]$Werk, [switch]$Staand) { return @('Meaux', 'Meaux', '') }
-        $script:py = $pyNumpy
+        $kbPy = $script:py; $script:py = $pyNumpy
         $kbO = Menu-KaartBeeld $ffmpegCmd.Source (Join-Path $kbMap 'opname.mp4') 0 4
         $kbS = Menu-KaartBeeld $ffmpegCmd.Source (Join-Path $kbMap 'spel.mp4') 0 4
         Check ($kbO -eq 1 -and $null -ne $kbS -and $kbS -eq 0) "landkaart in een opname herkend aan het raster, ander beeld niet ($kbO en $kbS)"
@@ -3694,6 +3694,7 @@ if ($ffmpegCmd -and $pyNumpy) {
         Check ($kbN.Count -eq 1 -and $kbN[0].Naam -like '*moment 07' -and $kbN[0].Wat -match 'landkaart') "klaarstaande kaartclip gevonden die de tekstlezer mist, F9-clip en gewoon spel niet ($(@($kbN | ForEach-Object { $_.Naam }) -join ', '))"
         $script:py = $null
         Check ($null -eq (Menu-KaartBeeld $ffmpegCmd.Source (Join-Path $kbMap 'opname.mp4') 0 4)) 'landkaart: zonder Python verandert er niets'
+        $script:py = $kbPy   # de rest van de tests gebruikt $py ook
     }
     Remove-Item -Recurse -Force $kbMap -ErrorAction SilentlyContinue
 } else { '  (ffmpeg of Python met numpy niet op deze pc: landkaart aan het raster herkennen niet getest)' }
