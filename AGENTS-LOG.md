@@ -782,3 +782,16 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 - Agents: een agent was aan de beurt. Opdrachten bekeken, niets aangepast: een geplande run mag dat niet zonder bericht van Freddy, en de eerdere voorstellen wachten nog.
 - Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel). Niet getest met het echte Instagram-account.
 - Volgende beurt: factcheckbot (29 december), daarna Kliplab, daarna een agent.
+
+## 2026-12-31 (run 19:09)
+
+- Project: factcheckbot, zelfde branch en pull request (3 in die repo).
+- Gevonden:
+  - Nam WhatsApp een antwoord aan maar kon het daarna niet afleveren, dan negeerde de bot die melding. Je zag het nergens.
+  - Na een dag of langer onbereikbaar deed de bot betaalde checks voor berichten waar hij niet meer op mag antwoorden (WhatsApp staat dat tot 24 uur toe, Meta stuurt gemiste berichten tot 7 dagen later).
+  - Een pagina uit het bericht zelf kwam toch onder Bronnen als de gedeelde link extra codes had.
+- Veranderd: alle drie opgelost. Alleen "Klopt dit?" kost geen check meer, en een lek in een testpakket is gedicht. Met 26 nieuwe tests.
+- Kliplab: geen code veranderd. #110 en #111 zijn groen; alleen dit logboek is erbij gekomen.
+- Agents: opdrachten bekeken, niets aangepast.
+- Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel). Niet nodig voor deze run. Niet getest met een echt WhatsApp-bericht of een echte Perplexity-sleutel.
+- Volgende beurt: Kliplab, daarna een agent, daarna ict-portfolio of freed-cloud.github.io (kijk welke het langst geleden is).
