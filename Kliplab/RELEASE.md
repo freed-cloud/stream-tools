@@ -2,7 +2,15 @@
 
 **Installeren:** download `Kliplab-Setup.exe` hieronder en dubbelklik. Geen beheerdersrechten nodig. Een eerdere versie van Kliplab wordt netjes bijgewerkt; je instellingen en koppelingen blijven staan.
 
-**Nieuw in 1.39.0: kies zelf hoe laat je verhaal op Instagram komt**
+**Nieuw in 1.41.0: zeg "Kliplab, clip dat" en je hebt een clip**
+- *Tijdens je stream:* zeg "Kliplab, clip dat" en de laatste 30 seconden worden een clip. Het commando zelf valt eraf. Daarna gaat hij dezelfde weg als je andere clips: staande versie, titel, keuren en posten.
+- *Aanzetten:* vinkje *Spraakcommando* bij *Instellingen > Deze pc*. Het staat uit tot je het zelf aanzet. De eerste keer haalt Kliplab ongeveer 55 MB op.
+- *Je hoort of het lukte:* twee oplopende piepjes is gelukt, een lage toon is niet gelukt. Hoor je niets, dan verstond Kliplab je niet: zeg het nog een keer.
+- *Replaybuffer:* Kliplab zet die in OBS zelf aan als hij in OBS is ingesteld (*Instellingen > Uitvoer > Replaybuffer*). Dan is de clip er meteen. Zonder replaybuffer komt de clip na de stream uit je opname.
+- *Privacy:* Kliplab luistert alleen als je streamt of opneemt, met de microfoons die in OBS staan. Alles gebeurt op je eigen pc: er wordt geen geluid bewaard of verstuurd. Werkt zonder Claude.
+- *Goed om te weten:* met harde gamegeluiden door je microfoon verstaat Kliplab het minder vaak. Praat dan wat dichter bij de microfoon.
+
+**Ook nieuw sinds 1.35.2 (1.39.0): kies zelf hoe laat je verhaal op Instagram komt**
 - *Eigen tijdstip:* bij *Instellingen > Koppelingen > Verhaal op Instagram* vul je nu naast je starttijd ook in hoe laat het verhaal geplaatst wordt. Tot nu toe was dat altijd een uur voor je start; zolang je niets verandert blijft dat zo. Het mag van 15 minuten tot 18 uur voor je start, op dezelfde dag.
 - *Je ziet wat er gebeurt:* na *Opslaan* staat er wanneer het volgende verhaal komt. Is het gekozen tijdstip vandaag al voorbij en moet je stream nog beginnen, dan komt het verhaal er meteen op.
 - *Geen dubbel verhaal:* verander je je starttijd nadat het verhaal er al op staat, dan komt er voor die stream geen tweede.
@@ -10,7 +18,7 @@
 - *Geen internet op dat moment?* Dan probeert Kliplab het elke 10 minuten opnieuw, tot vlak voor je start.
 - *Al live?* Begin je eerder dan gepland, dan komt er geen verhaal meer dat je straks live gaat. Je krijgt wel gewoon het verhaal voor als je live bent.
 
-**Ook nieuw sinds 1.35.2 (1.38.0): Kliplab snapt wat je bij een clip typt, en doet het ook**
+**Ook nieuw in 1.38.0: Kliplab snapt wat je bij een clip typt, en doet het ook**
 - *Typ zoals je praat:* bij het keuren kun je gewone zinnen typen, ook met typefouten. "Dit filmpje is maar 30 seconden maar dit moment duurde later" betekent nu: maak hem langer. Eerder herkende Kliplab alleen vaste woorden, en dan gebeurde er niets met je tekst.
 - *Seconden tellen mee:* "maak er 45 seconden van", "haal de eerste 3 seconden eraf", "stop bij 25 seconden", "van 5 tot 25 seconden", "vanaf 25 seconden is het saai" of "10 seconden langer" doet Kliplab precies zo, op een seconde of wat na. Een stuk uit het midden halen kan nog niet; dat zegt Kliplab dan ook.
 - *Echt langer:* is het stukje video van de clip te kort, dan knipt Kliplab een groter stuk uit de hele opname van die stream. Is de opname weg, dan maakt hij de clip zo lang als kan en zegt hij waarom het niet langer werd.

@@ -25,7 +25,7 @@ try {
 } catch { }
 
 # ---------- paden ----------
-$KliplabVersie = '1.39.0'
+$KliplabVersie = '1.41.0'
 $app     = $PSScriptRoot                                           # programmabestanden
 . (Join-Path $app 'onderdelen.ps1')                                # standaardmappen, ffmpeg en Python zoeken
 . (Join-Path $app 'kliplab-namen.ps1')                             # alles heet Kliplab (clips, gegevens, taak)
@@ -77,6 +77,7 @@ function Standaard-Instellingen {
         Animaties  = $true        # beweging in het venster (kaarten die oplichten, hover); uit bij Instellingen > Deze pc
         Venster    = ''           # plek en maat van het venster bij het sluiten (x,y,breed,hoog,max); zo opent Kliplab weer
         VanzelfBijwerken = $true  # de clip-hulp werkt Kliplab zelf bij als je niet streamt (vinkje bij Instellingen > Deze pc)
+        SpraakClip = $false       # tijdens de stream "Kliplab, clip dat" zeggen maakt een clip van de laatste 30 seconden (spraak.ps1)
         UpdateOvergeslagen = ''   # versie waarvoor de gebruiker 'Nee' zei bij bijwerken (geen vraag meer bij de start; hij blijft wel bovenin staan)
     }
 }
@@ -3572,6 +3573,16 @@ $script:chkVanzelf = Nieuw-Vinkje 'Kliplab vanzelf bijwerken (nooit tijdens een 
 $chkVanzelf.Checked = ($Inst.VanzelfBijwerken -ne $false)
 $chkVanzelf.Add_Click({ try { Zet-VanzelfBijwerken $chkVanzelf.Checked } catch { Meld ('Dat lukte niet: ' + $_.Exception.Message) } })
 [void](Regel $kInstPc $chkVanzelf)
+# Spraakcommando: het vinkje wordt meteen bewaard; de clip-hulp doet de rest.
+. (Join-Path $app 'spraak.ps1')
+function Zet-SpraakClip([bool]$aan) { $Inst.SpraakClip = $aan; $n = Lees-Instellingen; $n.SpraakClip = $aan; Bewaar-Instellingen $n; Ververs-Spraak }
+function Ververs-Spraak { $lSpraak.Text = Spraak-Tekst $hulp ([bool]$chkSpraak.Checked) }
+$script:chkSpraak = Nieuw-Vinkje 'Spraakcommando: zeg tijdens je stream "Kliplab, clip dat" en de laatste 30 seconden worden een clip' $cTekst
+$chkSpraak.Checked = [bool]$Inst.SpraakClip
+[void](Regel $kInstPc $chkSpraak)
+$script:lSpraak = Regel $kInstPc (Label-Maak '' $fKlein $cZacht)
+$chkSpraak.Add_Click({ try { Zet-SpraakClip $chkSpraak.Checked } catch { Meld ('Dat lukte niet: ' + $_.Exception.Message) } })
+Ververs-Spraak
 # Onderhoud: wat je zelden nodig hebt, in een menu.
 $script:menuOnderhoud = Nieuw-Menu
 [void](Menu-Item $menuOnderhoud 'Opslag bekijken (opnames die weg kunnen)' { Toon-Pagina 'Opslag' })
@@ -3602,7 +3613,7 @@ $kOpslaan = Knop 'Opslaan' 'hoofd' {
     $n.MinScore = $ms
     # Instellingen die niet op deze pagina staan, blijven zoals ze waren.
     # (Ook NamenOmgezet, Venster en UpdateOvergeslagen: die gingen voor 1.18.0 bij elke keer Opslaan verloren.)
-    foreach ($k in 'OndertitelModel', 'ClaudeModel', 'OpnieuwGevraagd', 'ObsGekoppeld', 'HookSoort', 'Opmaak', 'BeeldKijken', 'Animaties', 'NamenOmgezet', 'Venster', 'UpdateOvergeslagen', 'VanzelfBijwerken') { $n[$k] = $Inst[$k] }
+    foreach ($k in 'OndertitelModel', 'ClaudeModel', 'OpnieuwGevraagd', 'ObsGekoppeld', 'HookSoort', 'Opmaak', 'BeeldKijken', 'Animaties', 'NamenOmgezet', 'Venster', 'UpdateOvergeslagen', 'VanzelfBijwerken', 'SpraakClip') { $n[$k] = $Inst[$k] }
     foreach ($k in 'OpnameMap', 'DataMap', 'AiMap', 'F9Map', 'SocialsMap') {
         if (-not $n[$k]) { Meld ('Vul een map in bij ' + $k + '.'); return }
         if ($n[$k] -match '[*?"<>|]') { Meld ('Deze map kan niet: ' + $n[$k]); return }
@@ -3636,7 +3647,7 @@ function Vul-Velden {
 }
 Vul-Velden
 function Ververs-Instellingen {
-    Ververs-Koppelingen; Ververs-Prive
+    Ververs-Koppelingen; Ververs-Prive; Ververs-Spraak
     try { $chkOpstart.Checked = (Test-Path -LiteralPath $opstartLnk) } catch { }
     $st = Zoeker-Installatie-Status
     $balkZoeker.Visible = ($st -like 'STAP*')

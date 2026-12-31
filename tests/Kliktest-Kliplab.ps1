@@ -1020,6 +1020,24 @@ try {
     if ($kInstViraal.Parent -ne $viraalRol) { $script:klikFouten.Add('Viraal: het clip-recept staat niet op de pagina Viraal') }
     $script:klikRegels.Add('INSTELLING Clipstijl op Chaos gezet en "Dode stukken eruit" uitgezet: Opslaan moet dat bewaren')
 } catch { $script:klikFouten.Add('Instellingen: clipstijl en dode stukken: ' + $_.Exception.Message + ' (regel ' + $_.InvocationInfo.ScriptLineNumber + ')') }
+# Spraakcommando (Instellingen > Deze pc): staat uit; het vinkje bewaart meteen, en de regel eronder zegt wat er gebeurt.
+# Het blijft aan staan: de rooktest kijkt na of Opslaan het bewaart. Echt luisteren doet alleen de clip-hulp.
+try {
+    Toon-Pagina 'Instellingen'; [System.Windows.Forms.Application]::DoEvents()
+    if ($chkSpraak.Checked -or $lSpraak.Text -notmatch 'blijft op deze pc') { $script:klikFouten.Add('Spraakcommando: staat niet standaard uit, of de uitleg klopt niet: ' + $lSpraak.Text) }
+    $klik = $chkSpraak.GetType().GetMethod('OnClick', [Reflection.BindingFlags]'NonPublic,Instance')
+    [void]$klik.Invoke($chkSpraak, [object[]]@([EventArgs]::Empty)); [System.Windows.Forms.Application]::DoEvents()
+    $aan1 = $chkSpraak.Checked -and [bool](Lees-Instellingen).SpraakClip -and $lSpraak.Text -match 'haalt de onderdelen op|OBS open'
+    $rol = $lSpraak.Parent; while ($rol -and -not ($rol -is [System.Windows.Forms.ScrollableControl] -and $rol.AutoScroll)) { $rol = $rol.Parent }
+    if ($rol) { $rol.ScrollControlIntoView($lSpraak); [System.Windows.Forms.Application]::DoEvents() }
+    if ($chkSpraak.Right -gt $chkSpraak.Parent.ClientSize.Width -or $lSpraak.Right -gt $lSpraak.Parent.ClientSize.Width) { $script:klikFouten.Add('Spraakcommando: de tekst loopt uit de kaart') }
+    if ($schermMap) { Save-Shot $form (Join-Path $schermMap 'kliplab-spraakcommando.png') }
+    if ($rol) { $rol.AutoScrollPosition = New-Object System.Drawing.Point(0, 0) }
+    [void]$klik.Invoke($chkSpraak, [object[]]@([EventArgs]::Empty)); $uit1 = -not $chkSpraak.Checked -and -not [bool](Lees-Instellingen).SpraakClip
+    [void]$klik.Invoke($chkSpraak, [object[]]@([EventArgs]::Empty)); $aan2 = [bool](Lees-Instellingen).SpraakClip
+    if ($aan1 -and $uit1 -and $aan2) { $script:klikRegels.Add('SPRAAK     vinkje spraakcommando: aan, uit en weer aan wordt meteen bewaard; de uitleg eronder verandert mee') }
+    else { $script:klikFouten.Add(('Spraakcommando: vinkje niet goed bewaard (aan {0}, uit {1}, weer aan {2}; {3})' -f $aan1, $uit1, $aan2, $lSpraak.Text)) }
+} catch { $script:klikFouten.Add('Spraakcommando: ' + $_.Exception.Message + ' (regel ' + $_.InvocationInfo.ScriptLineNumber + ')') }
 # Sneltoetsen (1.24): Ctrl+1 t/m Ctrl+4 openen Overzicht, Clips (de pagina Posten), Viraal en Instellingen; F5 ververst de open pagina.
 try {
     $toets = $form.GetType().GetMethod('OnKeyDown', [Reflection.BindingFlags]'NonPublic,Instance')
