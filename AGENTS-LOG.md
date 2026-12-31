@@ -806,3 +806,17 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 - Agents: een agent was al een paar keer aan de beurt. Opdrachten gezien, niets aangepast.
 - Kon niet: git of Kliplab draaien op de pc (geen opdrachtregel), en dus niet nakijken wat Twitch die middag aangaf of welke games zijn ingesteld.
 - Volgende beurt: een agent, daarna Kliplab, daarna ict-portfolio of freed-cloud.github.io (kijk welke het langst geleden is).
+
+## 2026-12-31 (run 23:09)
+
+- Project: Kliplab, nieuwe branch `claude/verbeter-20261231-23`. Daar zit alles in wat openstond: #112 (1.40.0), #113 (1.41.0) en #114. Die eerste twee botsten met elkaar.
+- Gevonden bij het samenvoegen: clips van het spraakcommando namen de losse microfoonsporen uit #112 niet mee.
+- Gevonden in het spraakcommando (#113):
+  - Viel OBS weg bij het bewaren, dan was je clip weg en hoorde je geen toon.
+  - Mislukte het knippen, dan ging de replay naar de F9-clips en zei Kliplab later ten onrechte dat OBS niets bewaarde.
+  - Werkte het luisteren niet, dan stond dat alleen op Instellingen.
+  - Na het sluiten van OBS bleef er een foutmelding staan. De replaybuffer die Kliplab aanzette liep na de stream door.
+- Veranderd: alles hierboven opgelost, met 10 nieuwe tests. Is de replaybuffer in OBS te kort, dan staat dat nu bij het vinkje.
+- Agents: een agent was aan de beurt. Opdrachten bekeken, niets aangepast (de runs zelf niet nagelopen). De eerdere voorstellen wachten nog op Freddy.
+- Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel). Niet getest met echte OBS of een echte microfoon.
+- Volgende beurt: ict-portfolio of freed-cloud.github.io (kijk welke het langst geleden is), daarna Kliplab, daarna een agent.
