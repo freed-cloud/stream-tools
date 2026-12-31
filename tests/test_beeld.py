@@ -130,6 +130,35 @@ class Stilstand(unittest.TestCase):
         self.assertEqual(beeld.stilstand(ruis[:4]), 0.0)
 
 
+class Donker(unittest.TestCase):
+    """Nacht in Arma (clip van 30 december, moment 05): een bewegende zaklamp en wat letters op een zwart beeld."""
+
+    def nacht(self, n=60):
+        film = np.random.default_rng(2).integers(0, 30, (n, 72, 96)).astype(np.uint8)
+        for i in range(n):
+            x = 10 + (i * 7) % 60
+            film[i, 30:36, x:x + 20] = 90               # de zaklamp
+        return film
+
+    def test_nacht_is_donker_ook_als_er_iets_beweegt(self):
+        film = self.nacht()
+        self.assertLess(beeld.stilstand(film), 0.7)     # de oude meting zag hier niets aan
+        self.assertEqual(beeld.niets_te_zien(film), (1.0, 1.0))
+
+    def test_schemering_is_niet_donker(self):
+        film = np.random.default_rng(3).integers(0, 100, (60, 72, 96)).astype(np.uint8)
+        self.assertEqual(beeld.niets_te_zien(film), (0.0, 0.0))
+
+    def test_deels_donker_en_deels_stil_telt_samen(self):
+        kaart = np.full((25, 72, 96), 150, np.uint8)    # even stil op de kaart kijken
+        donker, leeg = beeld.niets_te_zien(np.concatenate([self.nacht(35), kaart]))
+        self.assertTrue(0.5 < donker < 0.65)
+        self.assertGreater(leeg, 0.85)
+
+    def test_te_kort(self):
+        self.assertEqual(beeld.niets_te_zien(self.nacht(4)), (0.0, 0.0))
+
+
 class Hulpjes(unittest.TestCase):
     def test_dubbel_gevonden_gezicht_telt_een_keer(self):
         # midden x, midden y, breed, hoog, zekerheid

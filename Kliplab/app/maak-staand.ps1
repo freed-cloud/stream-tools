@@ -2390,11 +2390,18 @@ foreach ($clip in @($nieuw | Sort-Object TikTok, @{ Expression = { Poging-Aantal
         if ($plan.Teaser) { $bvan = [Math]::Min($bvan, [double]$plan.Teaser[0]); $btot = [Math]::Max($btot, [double]$plan.Teaser[1]) }
         $beeld = Vraag-Beeld $clip.Pad $bvan $btot $cam $vi
     }
+    # Nacht in het spel en ook niemand te zien: dan is er niets om naar te kijken. Zwak dus; zelf goedkeuren kan altijd.
+    $donkerDeel = $(if ($clip.Soort -eq 'F9-clip' -or (Beeld-Deel $beeld 'gezicht') -ge 0.3) { 0.0 } else { Beeld-Deel $beeld 'donker' })
+    if ($donkerDeel -ge $DonkerGrens) {
+        Zeg '  Het spel is bijna zwart en er is niemand te zien: lage viraal-score.'
+        if ($score -gt 40) { $score = 40 }
+        $label = Score-Label $score
+    }
     $momentSoort = Moment-Soort $beeld (Is-GesprekClip $vi $(if ($mi) { [string]$mi.Soort } else { '' }))
     $oudeOpmaak = $(if ($oudInfo) { [string]$oudInfo.opmaak } else { '' })
     if ($telKeuze -and $telKeuze -ne 'opnieuw' -and -not $script:clipWensen.ContainsKey('webcam') -and $Opmaken -contains $oudeOpmaak -and ($oudeOpmaak -ne 'webcam' -or ($cam -and $beeld))) { $opmaak = $oudeOpmaak }   # hook of rustig: zelfde opmaak
     else { $opmaak = Kies-Opmaak $n $momentSoort ([bool]$cam) ($beeld -and [double]$beeld.clip.gezicht -ge 0.3) $(if ($telKeuze -eq 'opnieuw') { $(if ($oudeOpmaak) { $oudeOpmaak } else { 'gesplitst' }) } else { '' }) }
-    if ($momentSoort -eq 'stil') { Zeg ('  Het spel staat bijna stil' + $(if ($opmaak -eq 'webcam') { ': de webcam komt groot in beeld.' } else { ', maar deze clip krijgt een andere opmaak (' + $opmaak + ').' })) }
+    if ($momentSoort -eq 'stil') { Zeg ('  ' + $(if ((Beeld-Deel $beeld 'donker') -ge 0.5) { 'Het spel is bijna zwart' } else { 'Het spel staat bijna stil' }) + $(if ($opmaak -eq 'webcam') { ': de webcam komt groot in beeld.' } else { ', maar deze clip krijgt een andere opmaak (' + $opmaak + ').' })) }
     # Niemand achter de webcam: geen webcamvak met een lege stoel, het spel krijgt de ruimte. Vanaf hier telt de clip als
     # een clip zonder webcam (de zoom gaat dus naar het spel).
     $plan | Add-Member -NotePropertyName LegeCam -NotePropertyValue $null -Force
@@ -2686,7 +2693,7 @@ foreach ($clip in @($nieuw | Sort-Object TikTok, @{ Expression = { Poging-Aantal
         signalen = $(if ($vi -and $vi.kenmerken) { [ordered]@{ lach = [double]$vi.kenmerken.lach; piek = [double]$vi.kenmerken.piek; spraak = [double]$vi.kenmerken.spraak } } else { $null })
         beeld = @(@($(if ($beeld) { $beeld.momenten })) | Where-Object { $_ } | ForEach-Object { [ordered]@{ soort = [string]$_.soort; van = [double]$_.van; tot = [double]$_.tot } })
         menu = $menuDeel; menuWeg = $(if ($mp) { [double]$mp.Weg } else { 0.0 })
-        kaart = $kaartDeel; stil = $stilDeel; menuCheck = $script:MenuCheckVersie
+        kaart = $kaartDeel; stil = $stilDeel; donker = $donkerDeel; menuCheck = $script:MenuCheckVersie
     }
     try { [IO.File]::WriteAllText($infoPad, (([pscustomobject]$info) | ConvertTo-Json -Depth 3), (New-Object System.Text.UTF8Encoding($false))) } catch { Zeg ('  Score bewaren lukte niet: ' + $_.Exception.Message) }
 

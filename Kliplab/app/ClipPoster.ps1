@@ -874,6 +874,8 @@ function Get-ZwakReden($info) {
     if ($kaart -ge 0.6) { return 'bijna alleen de landkaart in beeld' }
     $stil = 0.0; try { if ($null -ne $info.stil -and [string]$info.stil -ne '') { $stil = [double]$info.stil } } catch { }
     if ($stil -ge 0.8) { return 'het beeld staat stil en jullie zijn niet te zien, waarschijnlijk je start- of pauzescherm' }
+    $donker = 0.0; try { if ($null -ne $info.donker -and [string]$info.donker -ne '') { $donker = [double]$info.donker } } catch { }
+    if ($donker -ge 0.8) { return 'het spel is bijna zwart en jullie zijn niet te zien' }
     if ([string]$info.gesprek -match '^\d+$') { return ('gesprek niet sterk genoeg, {0} van 10' -f [string]$info.gesprek) }
     if ([string]$info.keuze -eq 'rustig') { return 'geen lach, gil of harde roep gehoord' }
     if ([string]$info.claude -match '^[1-4]([.,]\d+)?$') { return ('Claude gaf een {0} van 10' -f [string]$info.claude) }

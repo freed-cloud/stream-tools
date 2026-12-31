@@ -725,3 +725,14 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 - Agents: opdrachten bekeken, niets aangepast. De eerdere voorstellen wachten nog op Freddy.
 - Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel). Niet nodig voor deze run. De site van de Autoriteit Persoonsgegevens weigerde de aanvraag weer.
 - Volgende beurt: Kliplab, daarna een agent, daarna welkom-terug of factcheckbot (kijk welke het langst geleden is).
+
+## 2026-12-31 (run 09:42)
+
+- Project: Kliplab, nieuwe branch `claude/verbeter-20261231-09`. Het logboek van #107 zit erin.
+- Pc: de clipsmap was na een vraag om toegang te lezen (alleen lezen). De 9 clips van 30 december bekeken, en 35 oudere om een grens te kiezen.
+- Goed nieuws: Kliplab 1.35.2 staat op de pc en vindt in alle 9 clips de webcam.
+- Gevonden: moment 05 is 37 seconden bijna zwart (nacht in Arma) met een kleine webcam in de hoek, en toch label Goed. Ook 1.38.0 zou hem zo maken, want die kijkt alleen of het spel stilstaat.
+- Veranderd: bijna zwart telt nu ook als niets te zien, dus de webcam komt groot. Is er ook niemand te zien, dan wordt de clip Zwak, met de reden erbij. Van de 44 clips veranderen er 2, allebei echt zwart.
+- Agents: opdrachten van de Event-agent en IT-scout gezien, niets aangepast.
+- Kon niet: git of Kliplab draaien op de pc (geen opdrachtregel). Getest met een opname die is nagebouwd uit de klare clip, want de originele opname staat niet in de gekoppelde mappen.
+- Volgende beurt: een agent, daarna Kliplab (landkaart herkennen), daarna welkom-terug of factcheckbot.

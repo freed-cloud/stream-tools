@@ -20,6 +20,7 @@
 
 **Ook nieuw in 1.38.0: gebeurt er niets in het spel, dan komen jullie groot in beeld**
 - *Staan jullie stil te praten in het spel?* Dan maakt Kliplab de clip met de webcam groot en het spel klein eronder. Vraag je bij het keuren om een andere opmaak, dan gaat dat voor. Geldt voor nieuwe clips.
+- *Is het nacht in het spel?* Dan is er op een telefoon vaak alleen zwart te zien. Ook dan komt de webcam groot in beeld. Is er ook niemand te zien, dan wordt de clip Zwak en gaat hij niet vanzelf online.
 
 **Ook nieuw in 1.38.0: titels en onderschriften die een onbekende kijker iets zeggen**
 - *Geen nietszeggende titels meer:* een zin uit de clip wordt alleen nog titel als het een uitroep of vraag is, of als er een sterk woord in zit. Anders krijgt de clip een titel die past bij het soort moment. Geen "(deel 4)" meer achter een titel.
