@@ -153,7 +153,8 @@ Nagelopen: 1.38.0 (#105, alles wat openstond samen), 30 december:
 - [x] Bij "ondertitels hoger" en "webcam half in beeld" zegt Kliplab nu wat wel kan.
 - [x] Koos je Opnieuw maken met alleen "top" of "ziet er goed uit", dan maakte Kliplab toch een andere versie. Nu blijft de clip zoals hij was, met uitleg erbij.
 - [ ] Ondertitels hoger of lager zetten kan nog niet.
-- [ ] Nog niet begrepen: "van 5 tot 25 seconden" (wordt een clip van ongeveer 25 seconden) en "vanaf 25 seconden is het saai".
+- [x] "Van 5 tot 25 seconden" werd een clip van ongeveer 25 seconden, en "vanaf 25 seconden is het saai" begreep Kliplab niet. "Van 10 tot 15 seconden is het saai" maakte er zelfs een clip van 15 seconden van. Nu houdt hij het stuk dat je noemt, stopt hij waar het saai wordt, en knipt hij eraf wat voor "pas vanaf 8 seconden wordt het leuk" zit.
+- [ ] Een stuk uit het midden halen ("van 10 tot 15 seconden eruit") kan nog niet. Kliplab zegt dat nu eerlijk en noemt wat wel kan.
 - [ ] Nakijken op de pc: het meelezen is niet getest met een echte Twitch-chat.
 
 ## 3. Afwerking

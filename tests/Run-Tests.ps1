@@ -1774,6 +1774,9 @@ if (-not $ffmpegCmd -or -not $ffprobeCmd -or -not $pyNumpy) {
     Check ([double]$st0.duur -gt 17 -and [Math]::Abs([double]$st1.duur - 13) -le 1.5 -and $null -ne $st1.stuk.van -and [Math]::Abs([double]$st1.stuk.van - [double]$st0.stuk.van) -lt 0.2) "stop bij 13 seconden: van $($st0.duur) naar $($st1.duur) s, zelfde begin ($($st0.stuk.van) en $($st1.stuk.van))"
     $st2 = & $stMaak @('telefoon', 'keuze=wens', 'ronde=4', 'wens=einde:-2', 'tijd=stop:25')
     Check ([Math]::Abs([double]$st2.duur - [double]$st1.duur) -lt 0.3 -and [string]$st2.gedaan -match 'even lang gebleven' -and [string]$st2.gedaan -notmatch 'eerder stoppen') "stop bij 25 seconden bij een kortere clip: er verandert niets, en dat staat er ($($st2.gedaan))"
+    # "Van 2 tot 12 seconden": begin en eind samen, geteld in de clip die je zag. Het begin zoekt een pauze vlakbij (0,8 s).
+    $st3 = & $stMaak @('telefoon', 'keuze=wens', 'ronde=5', 'wens=begin:-2,einde:-2', 'tijd=voor:-2,stop:12')
+    Check ([Math]::Abs(([double]$st3.stuk.van - [double]$st2.stuk.van) - 2) -le 1.2 -and [Math]::Abs([double]$st3.duur - 10) -le 1.5) "van 2 tot 12 seconden: begin $($st2.stuk.van) naar $($st3.stuk.van), $($st2.duur) naar $($st3.duur) s"
     Remove-Item -LiteralPath $stLijst -Force
     # Chatbericht eruit gehaald: het komt bij een volgende aanpassing niet terug, ook al staat het nog in het chatbestand.
     $chWoorden = Join-Path $kroot 'woorden-chat.json'
@@ -4079,6 +4082,9 @@ $opTijd = [ordered]@{
     'nog 10 seconden langer' = 'erbij:10'; '5 seconden korter' = 'erbij:-5'; 'haal de eerste 4 seconden eraf' = 'voor:-4'; 'laatste 3 sec eraf' = 'na:-3'; 'begin 5 seconden eerder' = 'voor:5'; 'begin 3 seconden later' = 'voor:-3'; 'stop 3 seconden eerder' = 'na:-3'; 'laat hem 5 seconden later stoppen' = 'na:5'
     'niet langer dan 30 seconden' = 'duur:30,max:1'; 'het moment begint pas na 8 seconden' = 'voor:-8'; 'begin bij 12 seconden' = 'voor:-12'
     'stop bij 25 seconden' = 'stop:25'; 'stop bij 25' = 'stop:25'; 'knip hem af na 20 seconden' = 'stop:20'; 'alles na 25 seconden eraf' = 'stop:25'; 'begin bij 5 en stop bij 25 seconden' = 'voor:-5,stop:25'; 'begin bij 5 seconden tot 25 seconden' = 'voor:-5,stop:25'
+    'van 5 tot 25 seconden' = 'voor:-5,stop:25'; 'van 5 tot 25' = 'voor:-5,stop:25'; 'van 0:05 tot 0:25' = 'voor:-5,stop:25'; 'van 5-25 sec' = 'voor:-5,stop:25'; 'gebruik het stuk van 12 tot 40 seconden' = 'voor:-12,stop:40'; 'van 0 tot 5 seconden is het saai' = 'voor:-5'
+    'clip van 20 tot 30 seconden' = 'duur:30'; 'van 10 tot 15 seconden is het saai' = ''; 'van 5 tot 25 seconden te veel zoom' = ''; 'van 40 naar 25' = ''
+    'vanaf 25 seconden is het saai' = 'stop:25'; 'na 25 seconden gebeurt er niks meer' = 'stop:25'; 'vanaf 25 seconden is het niet saai' = ''; 'tot 8 seconden gebeurt er niks' = 'voor:-8'; 'pas vanaf 8 seconden wordt het leuk' = 'voor:-8'; 'vanaf 8 seconden wordt het pas leuk' = 'voor:-8'
     'hij stopt al na 12 seconden' = ''; 'stop na 10 seconden met zoomen' = ''; 'de clip stopt na 20 seconden te vroeg' = ''; 'mag van 20 tot 30 seconden duren' = 'duur:30'; 'het begint na 10 seconden saai te worden' = ''; 'mooi begin na 3 seconden' = ''
     'dit filmpje is maar 30 seconden' = ''; 'hij duurt nu maar 12 sec' = ''; '30 seconden is te lang' = ''; 'eerste 5 seconden te veel zoom' = ''; 'top clip' = ''; '' = ''
 }
@@ -4091,6 +4097,7 @@ Check (-not (Leer-Wensen $opK).Wensen.PSObject.Properties['chat'] -and -not @((L
 Check ((Opmerking-Uitleg 'deze niet posten' @() 'opnieuw') -match 'kies dan Afkeuren' -and (Opmerking-Uitleg 'deze niet posten' @() 'afkeuren') -match '^Afgekeurd') 'niet posten: Kliplab wijst op Afkeuren'
 Check ((Opmerking-Uitleg 'stop bij 25 seconden' @('einde:-1') 'opnieuw') -match '^Begrepen: stoppen bij 25 seconden\.' -and (Wens-Gedaan @('einde:-1') 30 25) -eq 'Gedaan: van 30 naar 25 seconden, eerder stoppen.' -and (Wens-Gedaan @('einde:-1', 'tekst:1') 20 20) -eq 'Gedaan: de clip is even lang gebleven (20 seconden), grotere ondertitels.') 'stop bij 25 seconden: uitleg klopt, ook als de clip al korter was'
 Check ((Opmerking-Uitleg 'ondertitels hoger' @() 'opnieuw') -match '^Ondertitels verplaatsen kan' -and (Opmerking-Uitleg 'de webcam staat half in beeld' @() 'opnieuw') -match 'zoekt je webcam.*hele beeld laten zien' -and (@(Lees-Opmerking 'hele beeld laten zien') -join '') -eq 'webcam:-1') 'ondertitels hoger, webcam half in beeld: Kliplab zegt wat wel kan'
+Check ((Opmerking-Uitleg 'van 10 tot 15 seconden is het saai' @(Lees-Opmerking 'van 10 tot 15 seconden is het saai') 'opnieuw') -match '^Een stuk uit het midden halen kan Kliplab nog niet' -and (Opmerking-Uitleg 'van 5 tot 25 seconden' @(Lees-Opmerking 'van 5 tot 25 seconden') 'opnieuw') -match '^Begrepen: 5 seconden van het begin eraf, stoppen bij 25 seconden\.') 'van 5 tot 25 seconden: dat stuk blijft over, en een stuk uit het midden kan niet'
 $opT = @(foreach ($z in 'top', 'Top!', 'ziet er goed uit', 'haha geweldig', 'leuk filmpje', 'perfect zo') { if (-not (Opmerking-Tevreden $z)) { $z } }) + @(foreach ($z in '', 'top maar iets korter', 'ziet er niet goed uit', 'niet goed', 'goed, muziek eronder', 'leuke bijnaam', 'doe maar iets leuks', 'saai', 'kan beter', 'mooier') { if (Opmerking-Tevreden $z) { $z } })
 Check (-not $opT.Count) "tevreden of niet$(if ($opT.Count) { ', behalve: ' + ($opT -join '; ') })"
 $opEcht = 'ik zie dat dit filmpje maar 30 seconden maar dit moment duurde later'

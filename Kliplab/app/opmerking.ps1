@@ -118,14 +118,39 @@ function Opmerking-Normaal([string]$tekst) {
     return $s
 }
 # ---------- tijden ----------
+$script:TijdOver = '\b(?:zoom\w*|inzoom\w*|ondertitel\w*|tekst|hook\w*|effect\w*|geluid\w*|muziek|webcam|chat\w*)\b'      # gaat niet over het stuk zelf
+$script:TijdSaai = '\b(?:saai\w*|langdradig\w*|vervel\w*|overbodig|onnodig|onzin|nutteloos|(?:gebeurt|gebeurd|is|zit|komt)(?: \w+){0,2} (?:niks|niets|weinig))\b'
+# "Van 5 tot 25 seconden". Geeft '' (lees het zoals altijd), 'stuk' (dat stuk wil je houden), 'weg' (dat stuk moet eruit)
+# of 'niets' (het gaat over iets anders). $voor en $na: wat er in dezelfde zin omheen staat.
+function Tijd-Bereik([string]$voor, [int]$a, [int]$b, [string]$na) {
+    $z = $voor + '#' + $na
+    if ($b -le $a) { return '' }
+    if ($z -match $script:TijdOver) { return 'niets' }
+    if ($z -match '\b(?:niet|waarom|te|duur\w*|duren|lang|langer|korter|lengte)\b') { return '' }
+    if ($na -match '^(?: \w+){0,4} (?:eraf|weg\w*|eruit|knippen|skippen|overslaan|minder)\b' -or $z -match $script:TijdSaai -or $voor -match '\b(?:skip|sla|zonder|haal)\b') { return 'weg' }
+    # Zo kort is een clip nooit, dus "van 5 tot 25" is een stuk. "Van 20 tot 30 seconden" kan ook de lengte zijn: dan moet
+    # erbij staan dat het om een stuk gaat, of er staat verder niets.
+    if ($b - $a -ge 8 -and ($a -lt 8 -or $z -match '\b(?:alleen|knip|gebruik|neem|pak|hou|houd|houden|bewaar|stuk\w*|deel|gedeelte)\b' -or $z -match '^\W*#\W*$')) { return 'stuk' }
+    return ''
+}
+$script:TijdBereik = '\b(?:van|vanaf|tussen) (?:seconden? )?(\d{1,3})(?: seconden)? (?:tot(?: en met)?|t m|en) (?:seconden? )?(\d{1,3})(?: seconden\b|(?= ?(?:$|[.,;!?])))'
 # Seconden die je noemt. Geeft @{ Duur; Max; Voor; Na }: Duur = zo lang moet de clip worden (Max: hooguit), Voor en Na =
 # zoveel seconden erbij aan het begin en het eind (negatief = eraf). 0 = niet genoemd. Erbij = alleen "10 seconden langer".
 # Stop = op die seconde van de clip moet hij stoppen ("stop bij 25 seconden"). Dat is geen lengte: het stuk ervoor blijft.
+# Midden = je wilt een stuk uit het midden weg; dat kan nog niet.
 # "Maar 30 seconden" is geen wens voor 30 seconden: dan is de clip juist te kort.
 function Lees-Tijden([string]$tekst) {
     $s = (Opmerking-Normaal $tekst) -replace '\b(?:ook|iets|wel|graag|nog|zo\W?n|ongeveer|gewoon|echt|even|ietsje|de|het|er)\b', ' ' -replace '[^\w,.;!?]+', ' ' -replace '\s+', ' '
-    $uit = @{ Duur = 0; Max = $false; Voor = 0; Na = 0; Erbij = 0; Stop = 0; TeKort = $false; TeLang = $false }
+    $uit = @{ Duur = 0; Max = $false; Voor = 0; Na = 0; Erbij = 0; Stop = 0; Midden = $false; TeKort = $false; TeLang = $false }
     $s = $s -replace '\bseconden en (?=(?:laat \w+ )?(?:stop|eindig|begin|start|knip|kap))', 'seconden, '
+    $s = $s -replace '\b(van|vanaf|tussen) (\d{1,3}) (\d{1,3}) seconden\b', '$1 $2 tot $3 seconden'            # "van 5-25 seconden"
+    foreach ($m in @([regex]::Matches($s, $script:TijdBereik))) {
+        $a = [int]$m.Groups[1].Value; $b = [int]$m.Groups[2].Value
+        $soort = Tijd-Bereik ($s.Substring(0, $m.Index) -replace '^.*(?:[.;!?,]|\b(?:en|maar)\b)', '') $a $b (($s.Substring($m.Index + $m.Length) -split '[.;!?,]|\b(?:en|maar)\b')[0])
+        if (-not $soort) { continue }
+        if ($soort -eq 'stuk') { $uit.Voor = -$a; $uit.Stop = $b } elseif ($soort -eq 'weg') { if ($a -le 1) { $uit.Voor = -$b } else { $uit.Midden = $true } }
+        $s = $s.Substring(0, $m.Index) + ('#' * $m.Length) + $s.Substring($m.Index + $m.Length)       # al gelezen (even lang, de plekken blijven kloppen)
+    }
     foreach ($m in [regex]::Matches($s, '\b(\d{1,3}) seconden\b')) {
         $n = [int]$m.Groups[1].Value
         if ($n -lt 1 -or $n -gt 300) { continue }
@@ -139,6 +164,13 @@ function Lees-Tijden([string]$tekst) {
                 $voor -match '\b(?:stop|stoppen|eindig|eindigen|ophouden|klaar zijn|knip\w*|afknippen|kap|afkappen)(?: (?:maar|dan|gewoon|hem|m|clip|filmpje|af)){0,3} (?:bij|op|na|vanaf|rond) $' -or
                 ($voor -match '\b(?:na|vanaf) $' -and $na -match '^ (?:(?:mag|moet|kan|hij|ie|hem|clip|filmpje|alles|rest) ){0,3}(?:stoppen|eindigen|ophouden|afgelopen zijn|weg|eraf|eruit)\b') -or
                 $voor -match '\b(?:begin|start)\w* .*\bseconden tot $')) { $uit.Stop = $n; continue }
+        # "Vanaf 25 seconden is het saai", "na 25 seconden gebeurt er niks": daar mag hij stoppen. "Tot 8 seconden gebeurt er
+        # niks", "pas vanaf 8 seconden wordt het leuk": wat ervoor zit mag weg.
+        if ($zs -notmatch '\b(?:niet|waarom|al|te)\b' -and $zs -notmatch $script:TijdOver) {
+            if ($n -ge 8 -and $voor -match '\b(?:na|vanaf) $' -and $voor -notmatch '\b(?:pas|begin\w*|start\w*)\b' -and $na -notmatch '\bpas\b' -and $na -match $script:TijdSaai) { $uit.Stop = $n; continue }
+            if ($voor -match '^\W*tot $' -and $na -match $script:TijdSaai) { $uit.Voor = -$n; continue }
+            if ($voor -match '\b(?:na|vanaf|bij) $' -and $zs -match '\bpas\b' -and $na -match '^(?: \w+){0,3} (?:leuk\w*|grappig\w*|goed|interessant\w*|spannend\w*)\b') { $uit.Voor = -$n; continue }
+        }
         # Eraf, weg, saai, gebeurt niks: aan het begin of het eind.
         $eraf = $na -match '^(?: \w+){0,4} (?:eraf|weg\w*|eruit|af|knippen|skippen|overslaan|saai|niks|niets|weinig|korter|minder|overbodig|onnodig|nutteloos|onzin)\b' -or $voor -match '\b(?:haal|knip|skip|zonder|minder)\b'
         if ($voor -match '\b(?:eerste|begin|start)(?: \w+)? $' -and $eraf) { $uit.Voor = -$n; continue }
@@ -297,6 +329,7 @@ $script:WensKanNiet = @(
 )
 function Opmerking-KanNiet([string]$tekst) {
     $s = Opmerking-Normaal $tekst
+    if ((Lees-Tijden $tekst).Midden) { return 'Een stuk uit het midden halen kan Kliplab nog niet. Het begin of het eind eraf wel: typ bijvoorbeeld "eerste 5 seconden eraf" of "stop bij 25 seconden".' }
     foreach ($r in $script:WensKanNiet) { if ($s -match $r[0]) { return $r[1] } }
     return ''
 }
@@ -377,6 +410,7 @@ function Lees-Opmerking([string]$tekst) {
     # Een tijd is het duidelijkst, die wint.
     if ($t.Voor) { $uit['begin'] = 'begin:' + [Math]::Sign($t.Voor) }
     if ($t.Na) { $uit['einde'] = 'einde:' + [Math]::Sign($t.Na) } elseif ($t.Stop) { $uit['einde'] = 'einde:-1'; $uit.Remove('lengte') }
+    if ($t.Midden) { $uit.Remove('lengte') }              # een stuk uit het midden kan niet, en zomaar korter vroeg je niet
     if ($t.Erbij) { $uit['lengte'] = 'lengte:' + [Math]::Sign($t.Erbij) }
     elseif ($t.TeKort) { $uit['lengte'] = 'lengte:1' } elseif ($t.TeLang) { $uit['lengte'] = 'lengte:-1' }
     elseif ($t.Duur) { if ($t.Max -or $t.Duur -le 25) { $uit['lengte'] = 'lengte:-1' } else { $uit['lengte'] = 'lengte:1' } }

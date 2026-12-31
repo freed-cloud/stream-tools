@@ -757,3 +757,16 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 - Agents: opdrachten van de Event-agent en IT-scout gezien, niets aangepast.
 - Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel). Niet nodig voor deze run. Niet getest op een echte tablet.
 - Volgende beurt: Kliplab, daarna een agent, daarna factcheckbot (29 december).
+
+## 2026-12-31 (run 15:09)
+
+- Project: Kliplab, zelfde branch en pull request (#110). Geen nieuwe, zodat er een ding te keuren is.
+- Gevonden bij het keuren met een opmerking:
+  - "Van 5 tot 25 seconden" werd een clip van ongeveer 25 seconden in plaats van dat stuk.
+  - "Van 10 tot 15 seconden is het saai" maakte er een clip van 15 seconden van.
+  - "Vanaf 25 seconden is het saai" en "pas vanaf 8 seconden wordt het leuk" begreep Kliplab niet of verkeerd.
+- Veranderd: alle vier opgelost. Een stuk uit het midden halen kan niet; dat zegt Kliplab nu, met wat wel kan. Met nieuwe tests, ook met een echt gemaakte clip.
+- Pc: de clipsmap was na een vraag om toegang te lezen (alleen lezen). Van vandaag staan er geen nieuwe clips. Drie clips van 29 december zijn op 30 december opnieuw gemaakt met de wens "langere clips", met 1.35.2: moment 06 bleef 17,7 seconden, moment 07 ging van 18,6 naar 18 en moment 08 van 12,6 naar 17,3. 1.38.0 kan daarvoor een groter stuk uit de opname knippen, maar die versie is nog niet uit.
+- Agents: opdrachten van de Event-agent en IT-scout gezien, niets aangepast.
+- Kon niet: git of Kliplab draaien op de pc (geen opdrachtregel). PowerShell kwam deze keer van conda-forge, want de GitHub-release was niet bereikbaar.
+- Volgende beurt: een agent, daarna Kliplab, daarna factcheckbot (29 december).
