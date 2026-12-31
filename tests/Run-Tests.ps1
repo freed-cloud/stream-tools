@@ -3729,10 +3729,10 @@ Remove-Item -Recurse -Force $mcMap -ErrorAction SilentlyContinue
     Check ((Ss-Meet '{"cam": [1300, 608, 612, 342], "bron": "gezicht"}') -eq 0 -and $script:SsCam.X -eq 1300) 'webcam gevonden: geen startscherm'
     Check ((Ss-Meet '{"cam": null, "fout": "ImportError"}') -eq 0 -and (Ss-Meet '') -eq 0) 'kijken lukte niet: geen startscherm'
 }
-Check ($msLos -match '\$stilDeel -ge \$script:StilGrens' -and $msLos -match 'stilDeel = \$\(if \(\$clip\.Soort -eq ''F9-clip''\) \{ 0\.0 \}' -and $msLos -match 'stil = \$stilDeel') 'maak-staand: startscherm wordt Zwak, zelf geknipte F9-clips niet'
+Check ($msLos -match '\$stilDeel -ge \$script:StilGrens' -and $msLos -match 'stilDeel = \$\(if \(\$zelfGekozen\) \{ 0\.0 \}' -and $msLos -match '\$zelfGekozen = \[bool\]\(\$clip\.Soort -eq ''F9-clip'' -or \(\$mi -and \[string\]\$mi\.Soort -eq ''spraakcommando''\)\)' -and $msLos -match 'stil = \$stilDeel') 'maak-staand: startscherm wordt Zwak, zelf gekozen clips (F9, spraakcommando) niet'
 Check ((Get-ZwakReden ([pscustomobject]@{ menu = 0; kaart = 0; stil = 0.97; gesprek = '9' })) -match 'start- of pauzescherm' -and (Get-ZwakReden ([pscustomobject]@{ menu = 0; kaart = 0; stil = 0; gesprek = '3' })) -match 'gesprek') 'startscherm: Kliplab zegt waarom de clip niet online gaat'
 Check ((Get-ZwakReden ([pscustomobject]@{ menu = 0; kaart = 0; stil = 0; donker = 0.94; gesprek = '9' })) -match 'bijna zwart' -and (Get-ZwakReden ([pscustomobject]@{ menu = 0; kaart = 0; stil = 0; donker = 0; gesprek = '3' })) -match 'gesprek') 'bijna zwart en niemand te zien: Kliplab zegt waarom de clip niet online gaat'
-Check ($msLos -match 'donkerDeel = \$\(if \(\$clip\.Soort -eq ''F9-clip'' -or \(Beeld-Deel \$beeld ''gezicht''\) -ge 0\.3\)' -and $msLos -match 'donker = \$donkerDeel') 'maak-staand: bijna zwart wordt alleen Zwak als er niemand te zien is, en niet bij F9-clips'
+Check ($msLos -match 'donkerDeel = \$\(if \(\$zelfGekozen -or \(Beeld-Deel \$beeld ''gezicht''\) -ge 0\.3\)' -and $msLos -match 'donker = \$donkerDeel') 'maak-staand: bijna zwart wordt alleen Zwak als er niemand te zien is, en niet bij zelf gekozen clips'
 # De kaart aan het raster herkennen (beeld.py --kaart), met echte filmpjes en zonder dat de tekstlezer iets vindt.
 if ($ffmpegCmd -and $pyNumpy) {
     $kbMap = Join-Path ([IO.Path]::GetTempPath()) 'kliplab-kaart-test'
