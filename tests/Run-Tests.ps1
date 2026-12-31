@@ -4746,6 +4746,7 @@ $vq.Dagen = @(4); $vq.Starttijd = '21:00'
 Check ((Verhaal-Volgende $vq $vs $vd.AddHours(10)) -eq 'Volgende verhaal: op 31-12 om 12:15.') 'alleen op streamdagen'
 $vq.Vooraf = $false; Check ((Verhaal-Volgende $vq $vs $vd.AddHours(10)) -eq '') 'verhaal vooraf uit: geen volgende'
 $vs = Verhaal-LeesStand $vhCfg
+$vc = Vh-Cfg $true
 Check ((Verhaal-Teksten 'vooraf' '00:30' 'x').Kop -eq 'VANNACHT LIVE') 'teksten: start na middernacht is vannacht'
 $vt = Verhaal-Teksten 'vooraf' '14:30' '@PlayingParentsNL'
 Check ($vt.Kop -eq 'VANDAAG LIVE' -and $vt.Groot -eq '14:30' -and $vt.Adres -eq 'twitch.tv/playingparentsnl' -and (Verhaal-Teksten 'vooraf' '21:00' 'x').Kop -eq 'VANAVOND LIVE' -and (Verhaal-Teksten 'live' '21:00' 'x').Kop -eq 'NU LIVE') 'teksten: vandaag of vanavond, tijd, adres van het kanaal'
