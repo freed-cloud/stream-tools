@@ -2459,11 +2459,13 @@ foreach ($clip in @($nieuw | Sort-Object TikTok, @{ Expression = { Poging-Aantal
     if ($opmaak -eq 'webcam') { $plan.WebcamU = Webcam-Uitsnede $cam ([double]$beeld.clip.x) ([double]$beeld.clip.breedte) }
 
     # Clipstijl (nu de game en de webcam bekend zijn), en wat daarbij hoort: loop-einde, zoom, slow motion, bas.
-    $game = ''
-    if ($oordeel -and [string]$oordeel.game) { $game = [string]$oordeel.game } elseif ($titelInfo) { $game = $titelInfo.Game }
+    # Koos jij voor deze clip zelf een game, dan blijft die staan.
+    $game = ''; $gameBron = ''
+    if ($oudInfo -and [string]$oudInfo.gamebron -eq 'gekozen' -and [string]$oudInfo.game) { $game = [string]$oudInfo.game; $gameBron = 'gekozen' }
+    elseif ($oordeel -and [string]$oordeel.game) { $game = [string]$oordeel.game } elseif ($titelInfo) { $game = $titelInfo.Game }
     # Anders de game van de stream (die je bij een eerdere clip van deze stream koos, of die Kliplab afleidde).
     # Zo krijgt de clip ook de stijl die bij die game past, en staat de game in de tekst en in info.json.
-    if (-not $game) { try { $game = Kliplab-StreamGame $hulp $n } catch { } }
+    if (-not $game) { try { $game = Kliplab-StreamGame $hulp $n; if ($game) { $gameBron = 'stream' } } catch { } }
     $stijlNaam = Kies-ClipStijl $n $game ([bool]$cam)
     $oudeStijl = $(if ($oudInfo) { [string]$oudInfo.stijl } else { '' })
     if ($telKeuze -eq 'opnieuw' -or ($telKeuze -and $script:clipWensen.ContainsKey('stijlanders'))) { $stijlNaam = Andere-Stijl $oudeStijl $telRonde }
@@ -2726,7 +2728,7 @@ foreach ($clip in @($nieuw | Sort-Object TikTok, @{ Expression = { Poging-Aantal
         gesprek = $(if ($gesprek -ge 0) { [string][Math]::Round($gesprek) } else { '' }); conclusie = $conclusie
         nakijken = @($(if ($vi -and $vi.nakijken) { $vi.nakijken })); nakijkCheck = $(if ($vi -and $vi.PSObject.Properties.Name -contains 'nakijken') { $script:NakijkVersie } else { 0 })
         keuze = $(if ($vi) { [string]$vi.keuze } else { '' }); gemaakt = (Get-Date).ToString('yyyy-MM-dd HH:mm', $inv); kliplab = (Get-KliplabVersie)
-        twitch = $twitch
+        twitch = $twitch; gamebron = $gameBron
         chat = $(if ($chat -and $assNaam) { [ordered]@{ naam = [string]$chat.Naam; kleur = [string]$chat.Kleur; tekst = [string]$chat.Tekst } } else { $null }); chatWeg = (Chat-Weggehaald $chatInfo $nieuweHook)
         # Welk stuk zit erin, en wat deed Kliplab met je opmerking (telefoon.ps1 laat dat bij de clip zien)?
         stuk = $(if ($clip.Soort -ne 'AI-clip' -or ($mi -and [double]$mi.Start -ge 0)) { $nul = $(if ($clip.Soort -eq 'AI-clip') { [double]$mi.Start } else { 0.0 }); [ordered]@{ van = [Math]::Round($nul + $plan.Start, 2); tot = [Math]::Round($nul + $plan.Eind, 2); opname = ($clip.Soort -eq 'AI-clip'); vast = [bool]$rek; piek = $(if ($null -ne $piekOrig) { [Math]::Round($nul + $piekOrig, 2) } else { $null }); kracht = $(if ($vi -and $null -ne $vi.piekkracht) { [double]$vi.piekkracht } else { $null }) } })

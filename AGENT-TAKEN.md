@@ -27,6 +27,11 @@ Nagekeken op de pc (21 december, alleen gelezen): 237 staande clips in `Clips vo
 - [ ] Freddy: op Instellingen > Koppelingen > Clips keuren op je telefoon het vinkje kiezen.
 - [ ] Telefoon toont geen filmpjes: volgens de pc staan er 80 clips op de server (vol, status "keuren"). Aan de kant van de pc is het dus in orde. Nakijken: is de server op Cloudflare bijgewerkt na pull request #63 (`wrangler deploy`), en wat ziet Freddy precies in de app?
 - [ ] 5 clips wachten op een game (Clips > Overgeslagen).
+- [x] Nieuwe game: de 7 clips van 31 december zijn League of Legends, maar hebben geen game en geen hashtag. Staat een game niet in de instellingen, dan vroeg Kliplab "welke game?" terwijl hij er niet bij stond in Game kiezen. Nu noemt de melding de game van Twitch en voeg je hem daar toe. Zelf typen kan ook.
+- [x] Een verkeerde game (Twitch stond nog op de vorige) was niet te verbeteren: Game kiezen sloeg clips met een game over. Nu wordt hij vervangen.
+- [x] De melding zei altijd dat clips zonder game niet gepost worden. Dat klopt alleen met het vinkje "Clips zonder herkende game overslaan".
+- [ ] Freddy: kies na het bijwerken League of Legends bij een clip van 31 december, voor de hele stream. Voor die stream komt er geen nieuwe melding als de oude versie het al vroeg.
+- [ ] Nakijken op de pc: het menu Game kiezen met de nieuwe regels is niet op Windows bekeken.
 
 ## 2. Betrouwbaarheid
 

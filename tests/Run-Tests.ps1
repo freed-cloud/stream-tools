@@ -2139,6 +2139,7 @@ if (-not $ffmpegCmd -or -not $ffprobeCmd -or -not $pyNumpy) {
     Check ($pRegel -match '^"Wat HELP!" ' -and $pRegel -notmatch 'Weer een moment') "eigen titel uit wat er gezegd wordt: $pRegel"
     Check ($pInfo -and [string]$pInfo.hook -and [string]$pInfo.hook -notmatch '"|(?i)help' -and [string]$pInfo.hooksoort -in 'vraag', 'schok', 'uitspraak', 'herkenning') "hooktekst zonder Claude: geen citaat uit de ondertitels, maar een zin bij het moment ($($pInfo.hook))"
     # Zelfde regel als de Clip-poster: de game staat als hashtag in de tekst (anders blijft de clip bij Overgeslagen).
+    Check ([string]$pInfo.gamebron -eq 'stream') 'info.json: Kliplab vulde de game zelf in (dan mag jouw keuze voor de stream hem vervangen)'
     Check ($pInfo -and [string]$pInfo.game -eq 'GTA 6' -and $pTekst -match '(?i)#gta6\b') "game van de stream staat in info.json en als hashtag in de tekst ($((@($pTekst.Trim() -split "`r?`n"))[-1]))"
     # Het geluid in blokjes van een halve seconde: de langste reeks blokjes achter elkaar die stil zijn (onder de
     # -40 dB). De laatste seconde telt niet mee (daar loopt het geluid af). -1 = niet te meten.
@@ -4070,6 +4071,32 @@ $r = Kliplab-HerkenGames -Socials $soc -Hulp $hulpT -ConfigPad $cfgT -StatusPad 
 Check ($r.Gezet -eq 2 -and @($r.Vragen | Where-Object { $_.Stream -eq '2026-12-16 20-00-00' }).Count -eq 0) "clips via Twitch aangevuld zonder te vragen (gezet $($r.Gezet))"
 Check ([IO.File]::ReadAllText((Join-Path $soc 'Kliplab 2026-12-16 20-00-00 moment 02 - tekst.txt')) -match '#armareforger') 'clip na de wissel krijgt #armareforger'
 Check ((Get-Content -Raw -LiteralPath (Join-Path $soc 'Kliplab 2026-12-16 20-00-00 moment 01 - info.json') | ConvertFrom-Json).gamebron -eq 'twitch') 'bron is twitch'
+# Een nieuwe game (31 december: League of Legends stond wel op Twitch, niet in de instellingen).
+[IO.File]::AppendAllText((Join-Path $hulpT 'twitch-games.txt'), "2026-12-31 15:22:00;League of Legends`r`n2026-12-31 15:27:00;League of Legends`r`n2026-12-30 20:01:00;Just Chatting`r`n")
+1..3 | ForEach-Object { Maak-Clip '2026-12-31 15-21-30' $_ '' }; Maak-Clip '2026-12-30 20-00-00' 1 ''
+$r = Kliplab-HerkenGames -Socials $soc -Hulp $hulpT -ConfigPad $cfgT -StatusPad $stT
+$vL = @($r.Vragen | Where-Object { $_.Stream -eq '2026-12-31 15-21-30' })[0]; $vJ = @($r.Vragen | Where-Object { $_.Stream -eq '2026-12-30 20-00-00' })[0]
+Check ($vL.Twitch -eq 'League of Legends' -and $vL.Aantal -eq 3 -and $vJ -and $vJ.Twitch -eq '') "nieuwe game op Twitch: Kliplab noemt hem, Just Chatting niet ($($vL.Twitch) / $($vJ.Twitch))"
+$mL = GameHerkenning-Vraag $vL '31 dec 15:21' $true; $mL2 = GameHerkenning-Vraag $vL '31 dec 15:21' $false; $mJ = GameHerkenning-Vraag $vJ '30 dec 20:00' $true
+Check ($mL -match 'speelde je League of Legends' -and $mL -match 'staat nog niet in Kliplab' -and $mL -match 'niet gepost' -and $mL2 -notmatch 'niet gepost|Overgeslagen' -and $mJ -match 'Welke game' -and $mJ -match 'Andere game') 'de melding zegt wat er is, en alleen "niet gepost" als dat zo is'
+$ng = GameHerkenning-NieuweGame ('Pok' + [char]0xE9 + 'mon Legends: Z-A')
+Check ($ng.Naam -eq 'Pokemon Legends Z-A' -and $ng.Tags[0] -eq 'pokemonlegendsza' -and $null -eq (GameHerkenning-NieuweGame '2048') -and $null -eq (GameHerkenning-NieuweGame ' ')) "nieuwe game: naam en hashtag ($($ng.Naam), $($ng.Tags[0]))"
+Check ((GameHerkenning-TwitchNaarGame ('Pok' + [char]0xE9 + 'mon Legends: Z-A') @($ng)) -eq $ng.Naam) 'nieuwe game: Twitch wijst daarna naar die game'
+$gamesL = @($gamesT) + (GameHerkenning-NieuweGame $vL.Twitch)
+[ordered]@{ Games = $gamesL; NtfyTopic = '' } | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $cfgT -Encoding UTF8
+$r = Kliplab-HerkenGames -Socials $soc -Hulp $hulpT -ConfigPad $cfgT -StatusPad $stT
+Check ($r.PerGame['League of Legends'] -eq 3 -and [IO.File]::ReadAllText((Join-Path $soc 'Kliplab 2026-12-31 15-21-30 moment 02 - tekst.txt')) -match '#leagueoflegends') 'na het toevoegen krijgen alle clips van die stream de game'
+# Verkeerde game (Twitch stond nog op de vorige): zelf kiezen vervangt hem, ook voor clips die nog komen.
+[IO.File]::WriteAllText((Join-Path $soc 'Kliplab 2026-12-31 15-21-30 moment 03 - tekst.txt'), "Zelf getypt`r`n`r`n#playingparentsnl #arma #armareforger`r`n")
+[IO.File]::WriteAllText((Join-Path $soc 'Kliplab 2026-12-31 15-21-30 moment 03 - info.json'), '{"score":60,"game":"Arma Reforger"}')
+$n = Kliplab-ZetGame -Socials $soc -Hulp $hulpT -Games $gamesL -Game 'GTA 6' -Stream '2026-12-31 15-21-30' -Clip 'Kliplab 2026-12-31 15-21-30 moment 01' -StatusPad $stT
+$tV = [IO.File]::ReadAllText((Join-Path $soc 'Kliplab 2026-12-31 15-21-30 moment 02 - tekst.txt'))
+Check ($n -eq 2 -and $tV -match '#gta6' -and $tV -notmatch '#league' -and $tV -match '#playingparentsnl #gamendeouders') "verkeerde game vervangen ($n clips): $($tV.Trim() -replace "`r?`n", ' / ')"
+Check ([IO.File]::ReadAllText((Join-Path $soc 'Kliplab 2026-12-31 15-21-30 moment 03 - tekst.txt')) -match '#armareforger') 'een game die je zelf typte blijft staan bij een keuze voor de hele stream'
+Check ((Kliplab-StreamGame $hulpT 'Kliplab 2026-12-31 15-21-30 moment 04' $gamesL) -eq 'GTA 6') 'jouw keuze voor de stream gaat voor de Twitch-categorie'
+$n = Kliplab-ZetGame -Socials $soc -Hulp $hulpT -Games $gamesL -Game 'League of Legends' -Clip 'Kliplab 2026-12-31 15-21-30 moment 03' -StatusPad $stT
+$tV = [IO.File]::ReadAllText((Join-Path $soc 'Kliplab 2026-12-31 15-21-30 moment 03 - tekst.txt'))
+Check ($n -eq 1 -and $tV.Trim() -match '#playingparentsnl #leagueoflegends$' -and $tV -notmatch '#arma') "de clip die je kiest krijgt altijd jouw game: $($tV.Trim() -replace "`r?`n", ' / ')"
 # Ophalen bij de server (nagebootst).
 function Invoke-RestMethod { param($Uri, $TimeoutSec) $script:twUri = $Uri; [pscustomobject]@{ live = $true; game = 'Fall Guys' } }
 $g = Kliplab-VolgTwitch $hulpT 'https://kliplab.example/' '@PlayingParentsNL'

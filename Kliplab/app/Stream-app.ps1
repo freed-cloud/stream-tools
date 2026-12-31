@@ -2561,33 +2561,56 @@ function Vraag-WachtrijOpnieuw([bool]$bijStart) {
     Meld ('{0} clips worden opnieuw gemaakt. Bij Clips zie je de nieuwe viraal-score verschijnen zodra een clip klaar is.' -f $n)
 }
 # Game kiezen voor een clip zonder game ("game onbekend"): voor de hele stream (alle clips zonder game, ook
-# clips die nog gemaakt worden) of alleen voor deze clip. Zie game-herkenning.ps1.
+# clips die nog gemaakt worden) of alleen voor deze clip. Staat er al een verkeerde game bij, dan vervangt dit hem.
+# Zie game-herkenning.ps1.
 function Toon-GameMenu {
     $c = Get-Selected
     if (-not $c) { return }
     if ($c.Gepost) { Meld 'Deze clip staat al op YouTube.'; return }
     $games = @(@($script:Cfg.Games) | Where-Object { $_ -and [string]$_.Naam })
-    if (-not $games.Count) { Meld 'Er zijn nog geen games ingesteld (Instellingen > Koppelingen > Posttijden en regels).'; return }
     $m = Nieuw-Menu
     foreach ($g in $games) {
         $i = Menu-Item $m ([string]$g.Naam) { param($s, $e) Poster-Doe { Zet-GameKeuze ([string]$s.Tag) } }
         $i.Tag = [string]$g.Naam
     }
+    if ($games.Count) { Menu-Item $m '-' $null }
+    # Een game die je nog niet hebt ingesteld: wat er op Twitch stond, of zelf typen.
+    $tw = ''
+    try { $tw = Kliplab-TwitchOnbekend $hulp @(Clip-Basisnaam $c) @(GameHerkenning-GamesUit $games) } catch { }
+    if ($tw) {
+        $i = Menu-Item $m ($tw + ' toevoegen') { param($s, $e) Poster-Doe { Voeg-GameToe ([string]$s.Tag) } }
+        $i.Tag = $tw
+    }
+    [void](Menu-Item $m 'Andere game...' { Poster-Doe { Voeg-GameToe ([Microsoft.VisualBasic.Interaction]::InputBox('Hoe heet de game? Kliplab onthoudt hem en zet de hashtag bij je clips.', 'Andere game', '')) } })
     $m.Show([System.Windows.Forms.Cursor]::Position)
+}
+function Clip-Basisnaam($c) { return ([IO.Path]::GetFileNameWithoutExtension($c.Mp4) -replace '\s*-\s*staand$', '') }
+# Nieuwe game in de lijst van Posttijden en regels zetten (als hij er nog niet in staat) en meteen kiezen.
+function Voeg-GameToe([string]$naam) {
+    if (-not $naam.Trim()) { return }
+    $nieuw = GameHerkenning-NieuweGame $naam
+    if (-not $nieuw) { Meld 'Typ de naam van de game met gewone letters, bijvoorbeeld Minecraft.'; return }
+    Reload-Cfg
+    $bestaat = GameHerkenning-TwitchNaarGame $nieuw.Naam @(GameHerkenning-GamesUit $script:Cfg.Games)
+    if (-not $bestaat) {
+        $script:Cfg.Games = @(@($script:Cfg.Games | Where-Object { $_ }) + $nieuw)
+        Save-Cfg; $bestaat = $nieuw.Naam
+    }
+    Zet-GameKeuze $bestaat
 }
 function Zet-GameKeuze([string]$game) {
     $c = Get-Selected
     if (-not $c) { return }
-    $naam = [IO.Path]::GetFileNameWithoutExtension($c.Mp4) -replace '\s*-\s*staand$', ''
+    $naam = Clip-Basisnaam $c
     $stream = GameHerkenning-Stream $naam
     $statusPad = $script:StatusFile
     $n = 0
-    if ($stream -and (Vraag ('Speelde je ' + $game + ' in de hele stream van ' + $stream + '?' + "`r`n`r`n" + 'Ja = alle clips van die stream zonder game (ook clips die nog gemaakt worden).' + "`r`n" + 'Nee = alleen deze clip.'))) {
-        $n = Kliplab-ZetGame -Socials $SocialsDir -Hulp $hulp -Games $script:Cfg.Games -Game $game -Stream $stream -StatusPad $statusPad
+    if ($stream -and (Vraag ('Speelde je ' + $game + ' in de hele stream van ' + $stream + '?' + "`r`n`r`n" + 'Ja = deze clip en alle clips van die stream zonder game of waar Kliplab de game zelf invulde (ook clips die nog gemaakt worden).' + "`r`n" + 'Nee = alleen deze clip.'))) {
+        $n = Kliplab-ZetGame -Socials $SocialsDir -Hulp $hulp -Games $script:Cfg.Games -Game $game -Stream $stream -Clip $naam -StatusPad $statusPad
     } else {
         $n = Kliplab-ZetGame -Socials $SocialsDir -Hulp $hulp -Games $script:Cfg.Games -Game $game -Clip $naam -StatusPad $statusPad
     }
-    Set-Status ([string]$n + ' clip(s) hebben nu de game ' + $game + ' en gaan mee in de wachtrij.')
+    Set-Status ([string]$n + ' clip(s) hebben nu de game ' + $game + '.')
     Refresh-List
 }
 function Invoke-OpnieuwKnop($c = $null) {
