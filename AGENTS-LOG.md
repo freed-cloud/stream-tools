@@ -770,3 +770,15 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 - Agents: opdrachten van de Event-agent en IT-scout gezien, niets aangepast.
 - Kon niet: git of Kliplab draaien op de pc (geen opdrachtregel). PowerShell kwam deze keer van conda-forge, want de GitHub-release was niet bereikbaar.
 - Volgende beurt: een agent, daarna Kliplab, daarna factcheckbot (29 december).
+
+## 2026-12-31 (run 17:09)
+
+- Project: Kliplab, nieuwe branch `claude/verbeter-20261231-17`, bovenop #109 (1.39.0, tijdstip van het verhaal kiezen). Die staat klaar om samen te voegen en was nog niet nagelopen.
+- Gevonden en nagespeeld:
+  - Was er op het gekozen tijdstip geen internet (pc net aan), dan probeerde Kliplab het maar een keer. Die dag kwam er geen verhaal, terwijl er nu tot 18 uur tijd voor is.
+  - Was je op dat moment al live, dan zette Kliplab toch "Vanavond live, 21:00" op Instagram.
+- Veranderd: zonder verbinding elke 10 minuten opnieuw, tot vlak voor de start. Al live, dan geen verhaal vooraf meer. Een weigering van Instagram wordt niet herhaald, zodat er niets dubbel online komt.
+- Openstaande pull requests nagekeken: #97 zit al helemaal in main, en #86 is vervangen door een nieuwere oplossing (alle tests van #86 slagen op main). Freddy kan beide sluiten.
+- Agents: een agent was aan de beurt. Opdrachten bekeken, niets aangepast: een geplande run mag dat niet zonder bericht van Freddy, en de eerdere voorstellen wachten nog.
+- Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel). Niet getest met het echte Instagram-account.
+- Volgende beurt: factcheckbot (29 december), daarna Kliplab, daarna een agent.

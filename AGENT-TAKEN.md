@@ -185,5 +185,7 @@ Nagelopen: 1.38.0 (#105, alles wat openstond samen), 30 december:
 - [ ] Beter: het live-verhaal in de Kliplab-app op de telefoon tonen met een knop Delen (dan hoeft ntfy niet). Vraagt een wijziging aan de server.
 - [ ] De starttijd staat los van de Twitch-planning. Kan Kliplab die bij Twitch ophalen (vraagt een nieuw adres op de server)?
 - [ ] Het verhaal vooraf gaat ook online op een avond dat er niet gestreamd wordt. Freddy: dagen kiezen in het venster, of een knop "vanavond niet"?
+- [x] Geen internet op het gekozen tijdstip: Kliplab probeerde het verhaal vooraf maar een keer. Nu elke 10 minuten, tot vlak voor de start.
+- [x] Was je al live op het gekozen tijdstip, dan kwam "Vanavond live" toch online. Nu niet meer.
 - [ ] Alleen het hoofdkanaal. Extra kanalen hebben een eigen Instagram-koppeling maar krijgen nog geen verhaal.
 - [ ] Het plaatje heeft een vaste stijl. De thema's per kanaal en de feestdagen (events) gebruikt het nog niet.
