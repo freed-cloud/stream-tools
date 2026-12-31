@@ -159,6 +159,43 @@ class Donker(unittest.TestCase):
         self.assertEqual(beeld.niets_te_zien(self.nacht(4)), (0.0, 0.0))
 
 
+class Kaart(unittest.TestCase):
+    """De landkaart van Arma Reforger: dunne donkere rasterlijnen op een licht, flets vlak."""
+
+    def vlak(self, kleur=(180, 190, 160)):
+        ruis = np.random.default_rng(4).integers(-3, 4, (720, 960, 1))
+        return np.clip(np.array(kleur) + ruis, 0, 255).astype(np.uint8)
+
+    def raster(self, beeldje, stap=80):
+        b = beeldje.copy()
+        for i in range(40, 960, stap):
+            b[:, i:i + 2] = b[:, i:i + 2] * 0.7
+        for i in range(40, 720, stap):
+            b[i:i + 2] = b[i:i + 2] * 0.7
+        return b
+
+    def test_kaart_met_raster(self):
+        self.assertTrue(beeld.is_kaart(self.raster(self.vlak())))
+
+    def test_kaart_met_webcam_eroverheen(self):
+        b = self.raster(self.vlak())
+        b[380:680, 640:] = np.random.default_rng(5).integers(0, 255, (300, 320, 3))
+        self.assertTrue(beeld.is_kaart(b))
+
+    def test_mist_zonder_raster_is_geen_kaart(self):
+        self.assertFalse(beeld.is_kaart(self.vlak()))
+
+    def test_raster_in_het_donker_of_in_felle_kleur_is_geen_kaart(self):
+        self.assertFalse(beeld.is_kaart(self.raster(self.vlak((40, 42, 38)))))
+        self.assertFalse(beeld.is_kaart(self.raster(self.vlak((230, 60, 40)))))
+
+    def test_alleen_staande_lijnen_is_geen_kaart(self):
+        b = self.vlak()
+        for i in range(40, 960, 60):                    # een hek of een gevel
+            b[:, i:i + 2] = b[:, i:i + 2] * 0.6
+        self.assertFalse(beeld.is_kaart(b))
+
+
 class Hulpjes(unittest.TestCase):
     def test_dubbel_gevonden_gezicht_telt_een_keer(self):
         # midden x, midden y, breed, hoog, zekerheid

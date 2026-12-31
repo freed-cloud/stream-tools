@@ -4,7 +4,7 @@
 
 **Nieuw in 1.38.0: Kliplab snapt wat je bij een clip typt, en doet het ook**
 - *Typ zoals je praat:* bij het keuren kun je gewone zinnen typen, ook met typefouten. "Dit filmpje is maar 30 seconden maar dit moment duurde later" betekent nu: maak hem langer. Eerder herkende Kliplab alleen vaste woorden, en dan gebeurde er niets met je tekst.
-- *Seconden tellen mee:* "maak er 45 seconden van", "haal de eerste 3 seconden eraf", "stop bij 25 seconden" of "10 seconden langer" doet Kliplab precies zo, op een seconde of wat na.
+- *Seconden tellen mee:* "maak er 45 seconden van", "haal de eerste 3 seconden eraf", "stop bij 25 seconden", "van 5 tot 25 seconden", "vanaf 25 seconden is het saai" of "10 seconden langer" doet Kliplab precies zo, op een seconde of wat na. Een stuk uit het midden halen kan nog niet; dat zegt Kliplab dan ook.
 - *Echt langer:* is het stukje video van de clip te kort, dan knipt Kliplab een groter stuk uit de hele opname van die stream. Is de opname weg, dan maakt hij de clip zo lang als kan en zegt hij waarom het niet langer werd.
 - *Volgt het gesprek:* Kliplab luistert waar een gesprek over gaat, waar dat onderwerp begint en waar het klaar is. Typ je alleen "langer", dan wordt de clip zo lang als het onderwerp duurt (hoogstens 60 seconden), met de conclusie erbij. Nieuwe clips stoppen ook waar het onderwerp klaar is, als dat er vlakbij ligt.
 - *Denkt zelf na:* typ je alleen "saai filmpje" of "kan beter" en kies je *Opnieuw maken*, dan zoekt Kliplab zelf wat er beter kan: een traag begin of een saaie staart eraf, het gesprek afmaken, of een sterker stuk vlakbij. Je krijgt een andere versie met een andere stijl en hooktekst, en ziet wat hij veranderde. Zat er niets beters in, dan zegt hij dat.
@@ -21,6 +21,7 @@
 **Ook nieuw in 1.38.0: gebeurt er niets in het spel, dan komen jullie groot in beeld**
 - *Staan jullie stil te praten in het spel?* Dan maakt Kliplab de clip met de webcam groot en het spel klein eronder. Vraag je bij het keuren om een andere opmaak, dan gaat dat voor. Geldt voor nieuwe clips.
 - *Is het nacht in het spel?* Dan is er op een telefoon vaak alleen zwart te zien. Ook dan komt de webcam groot in beeld. Is er ook niemand te zien, dan wordt de clip Zwak en gaat hij niet vanzelf online.
+- *Bijna de hele clip op de landkaart?* Kliplab herkent de kaart van Arma Reforger nu ook als er weinig plaatsnamen op staan. Zo'n clip wordt Zwak. Clips die al klaarstaan worden vanzelf nagekeken; zelf goedkeuren kan altijd, en clips die je zelf knipt met F9 blijven zoals ze zijn.
 
 **Ook nieuw in 1.38.0: titels en onderschriften die een onbekende kijker iets zeggen**
 - *Geen nietszeggende titels meer:* een zin uit de clip wordt alleen nog titel als het een uitroep of vraag is, of als er een sterk woord in zit. Anders krijgt de clip een titel die past bij het soort moment. Geen "(deel 4)" meer achter een titel.

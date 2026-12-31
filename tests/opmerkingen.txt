@@ -16,11 +16,24 @@ het moment begint pas na 8 seconden|begin:-1
 begin bij 12 seconden|begin:-1
 de zoom begint pas na 5 seconden|
 stop bij 25 seconden|einde:-1
+van 5 tot 25 seconden|begin:-1 einde:-1
+alleen van 0:05 tot 0:25|begin:-1 einde:-1
+gebruik het stuk tussen 12 en 40 seconden|begin:-1 einde:-1
+van 5 tot 25 seconden en ondertitels groter|begin:-1 einde:-1 tekst:1
+van 5 tot 25 seconden te veel zoom|zoom:-1
+van 10 tot 15 seconden is het saai|
+haal het stuk van 10 tot 15 seconden eruit|
+vanaf 25 seconden is het saai|einde:-1
+na 25 seconden gebeurt er niks meer|einde:-1
+vanaf 25 seconden is het niet saai|
+tot 8 seconden gebeurt er niks|begin:-1
+pas vanaf 8 seconden wordt het leuk|begin:-1
 stop bij 25|einde:-1
 hij mag stoppen bij 25 seconden|einde:-1
 alles na 25 seconden mag weg|einde:-1
 begin bij 5 en stop bij 25 seconden|begin:-1 einde:-1
 stop bij 25 seconden en ondertitels groter|einde:-1 tekst:1
+ondertitels groter en van 5 tot 25 seconden|begin:-1 einde:-1 tekst:1
 ondertitels groter en stop bij 25 seconden|einde:-1 tekst:1
 niet stoppen bij 25 seconden|
 hij stopt al na 12 seconden|lengte:1

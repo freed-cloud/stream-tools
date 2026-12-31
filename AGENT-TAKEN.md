@@ -52,7 +52,7 @@ Nagekeken op de pc (21 december, alleen gelezen): 237 staande clips in `Clips vo
 
 - [x] Clips met alleen een wachtrijscherm of landkaart kregen label Top (24 december, 41 echte clips bekeken). 5 tonen alleen "You are waiting in the server queue" (score 93 tot 100), 3 vooral de landkaart van Arma Reforger. Nu: nieuwe wachtrijclips worden niet meer gemaakt, kaartclips worden Zwak (niet bij zelf geknipte F9-clips), en clips die al klaarstaan worden een keer nagekeken. Video en tekst blijven zoals ze zijn; zelf goedkeuren kan altijd.
 - [ ] Nakijken op de pc: wat leest de tekstlezer van Windows op de echte clips? Op de 41 clips getest met een andere tekstlezer (tesseract); de Windows-lezer alleen met nagemaakte beelden op GitHub.
-- [ ] Heel ver ingezoomde kaart zonder coordinaten en met weinig plaatsnamen wordt niet herkend (21 december 18-40-04 moment 07).
+- [x] Heel ver ingezoomde kaart zonder coordinaten en met weinig plaatsnamen werd niet herkend (21 december 18-40-04 moment 07, Top met score 94). Nu wel, aan het raster.
 - [x] Engelse scheldwoorden stonden voluit in de ondertitels als het woord er niet mee begon ("motherfucking", in de Top-clip van 24 december 00-08-56 moment 01). Nu ook afgeplakt.
 - [ ] Clips die al klaarstaan houden hun ondertitels tot ze opnieuw gemaakt worden. Kliplab weet niet welke een scheldwoord bevatten.
 - [x] Titels uit een halve zin ("Het is een ultra hardcore server en"). Zinnen die niet af zijn, of die de clip halverwege afkapt, worden geen titel meer. Daarbij twee fouten hersteld: Kliplab gaf de zekerheid van de spraakherkenning niet door (slecht verstane zinnen werden toch titel), en na het wegknippen van stiltes werden losse zinnen aan elkaar geplakt.
@@ -96,7 +96,10 @@ Nagekeken op de pc (21 december, alleen gelezen): 237 staande clips in `Clips vo
 - [x] Nacht in Arma: de clip van 30 december moment 05 is 37 seconden bijna zwart, met een kleine webcam in de hoek, en toch Goed (score 55). De regel van 30 december keek alleen of het spel stilstaat, en een zaklamp beweegt. Nu telt bijna zwart ook, en komt de webcam groot. Is er ook niemand te zien, dan wordt de clip Zwak.
 - [ ] Freddy: keur 30 december moment 05 af of maak hem opnieuw na het bijwerken. Klaarstaande donkere clips worden niet vanzelf aangepast (ook 22 december moment 08 en 26 december 18-30 moment 10).
 - [ ] Vindt Kliplab geen webcam, dan telt de webcam mee als spelbeeld en ziet hij een zwart spel niet.
-- [ ] De landkaart wordt te weinig herkend: 30 december moment 07 toont de hele clip de kaart, maar Kliplab mat 50% (de grens is 60%). De tekstlezer mist de kleine plaatsnamen bij in- en uitzoomen. Beter: de kaart aan kleur en rasterlijnen herkennen in plaats van aan tekst. Deze clip was al Zwak.
+- [x] De landkaart werd te weinig herkend (30 december moment 07: hele clip kaart, gemeten 50%). De tekstlezer mist kleine of weinig plaatsnamen. Nu zoekt `beeld.py --kaart` ook naar het raster en de kleur van de kaart. Nagekeken op 63 echte clips: moment 07 is nu 94%, en geen enkel gewoon spelbeeld telt als kaart. Drie Top-clips bleken bijna alleen kaart: 15 december moment 02, 16 december moment 10 en 21 december 18-40 moment 07.
+- [ ] Nakijken met een echte opname (niet de klare clip): herkent Kliplab de kaart daar net zo goed? Hier getest met klare clips en een nagemaakte opname.
+- [ ] De kaart van GTA wordt niet herkend (1 december 01-19 moment 02, 7 december moment 08). Alleen doen als Freddy dat spel weer speelt.
+- [ ] Freddy: keur 27 december moment 05 af of luister hem na. In de ondertitels staan discriminerende scheldwoorden voluit. De versie op de pc houdt hem niet tegen; de volgende versie wel.
 - [x] Freddy: Kliplab is bijgewerkt. De clips van 30 december zijn gemaakt met 1.35.2, en in alle 9 is de webcam goed gevonden.
 - [ ] Nakijken op de pc of de tekstlezer van Windows het pauzescherm ook leest (hier getest met tesseract).
 - [ ] Het is een woordenlijst: hij mist wat de spraakherkenning verkeerd verstaat en begrijpt geen context.
@@ -150,7 +153,8 @@ Nagelopen: 1.38.0 (#105, alles wat openstond samen), 30 december:
 - [x] Bij "ondertitels hoger" en "webcam half in beeld" zegt Kliplab nu wat wel kan.
 - [x] Koos je Opnieuw maken met alleen "top" of "ziet er goed uit", dan maakte Kliplab toch een andere versie. Nu blijft de clip zoals hij was, met uitleg erbij.
 - [ ] Ondertitels hoger of lager zetten kan nog niet.
-- [ ] Nog niet begrepen: "van 5 tot 25 seconden" (wordt een clip van ongeveer 25 seconden) en "vanaf 25 seconden is het saai".
+- [x] "Van 5 tot 25 seconden" werd een clip van ongeveer 25 seconden, en "vanaf 25 seconden is het saai" begreep Kliplab niet. "Van 10 tot 15 seconden is het saai" maakte er zelfs een clip van 15 seconden van. Nu houdt hij het stuk dat je noemt, stopt hij waar het saai wordt, en knipt hij eraf wat voor "pas vanaf 8 seconden wordt het leuk" zit.
+- [ ] Een stuk uit het midden halen ("van 10 tot 15 seconden eruit") kan nog niet. Kliplab zegt dat nu eerlijk en noemt wat wel kan.
 - [ ] Nakijken op de pc: het meelezen is niet getest met een echte Twitch-chat.
 
 ## 3. Afwerking
@@ -181,5 +185,7 @@ Nagelopen: 1.38.0 (#105, alles wat openstond samen), 30 december:
 - [ ] Beter: het live-verhaal in de Kliplab-app op de telefoon tonen met een knop Delen (dan hoeft ntfy niet). Vraagt een wijziging aan de server.
 - [ ] De starttijd staat los van de Twitch-planning. Kan Kliplab die bij Twitch ophalen (vraagt een nieuw adres op de server)?
 - [ ] Het verhaal vooraf gaat ook online op een avond dat er niet gestreamd wordt. Freddy: dagen kiezen in het venster, of een knop "vanavond niet"?
+- [x] Geen internet op het gekozen tijdstip: Kliplab probeerde het verhaal vooraf maar een keer. Nu elke 10 minuten, tot vlak voor de start.
+- [x] Was je al live op het gekozen tijdstip, dan kwam "Vanavond live" toch online. Nu niet meer.
 - [ ] Alleen het hoofdkanaal. Extra kanalen hebben een eigen Instagram-koppeling maar krijgen nog geen verhaal.
 - [ ] Het plaatje heeft een vaste stijl. De thema's per kanaal en de feestdagen (events) gebruikt het nog niet.

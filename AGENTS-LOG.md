@@ -736,3 +736,62 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 - Agents: opdrachten van de Event-agent en IT-scout gezien, niets aangepast.
 - Kon niet: git of Kliplab draaien op de pc (geen opdrachtregel). Getest met een opname die is nagebouwd uit de klare clip, want de originele opname staat niet in de gekoppelde mappen.
 - Volgende beurt: een agent, daarna Kliplab (landkaart herkennen), daarna welkom-terug of factcheckbot.
+
+## 2026-12-31 (run 11:09)
+
+- Project: Kliplab, nieuwe branch `claude/verbeter-20261231-11` (#108 is samengevoegd).
+- Pc: de clipsmap was na een vraag om toegang te lezen (alleen lezen). 63 klare clips bekeken, van 16 november tot en met 30 december.
+- Gevonden: clips waarin bijna alleen de landkaart van Arma te zien is, kregen toch label Top. De tekstlezer herkent de kaart aan plaatsnamen, en mist hem als er weinig of heel kleine op staan. Het gaat om 15 december moment 02 (score 76), 16 december moment 10 (100) en 21 december 18-40 moment 07 (94).
+- Veranderd: Kliplab herkent de kaart nu ook aan het raster en de kleur. Geldt voor nieuwe clips en, een paar per ronde, voor clips die al klaarstaan. F9-clips en clips die je zelf goedkeurt blijven zoals ze zijn. Op de 63 clips telde geen enkel gewoon spelbeeld als kaart.
+- Ook gezien: 27 december moment 05 heeft discriminerende scheldwoorden voluit in de ondertitels. De versie op de pc (1.35.2) houdt die niet tegen, 1.38.0 wel.
+- Agents: een agent was aan de beurt. Opdrachten bekeken, niets aangepast: een geplande run mag dat niet zonder bericht van Freddy, en de eerdere voorstellen wachten nog.
+- Kon niet: git of Kliplab draaien op de pc (geen opdrachtregel). De originele opnames staan niet in de gekoppelde mappen.
+- Volgende beurt: welkom-terug of factcheckbot (kijk welke het langst geleden is), daarna Kliplab, daarna een agent.
+
+## 2026-12-31 (run 13:09)
+
+- Project: welkom-terug, zelfde branch en pull request (1 in die repo).
+- Gevonden: een naam op het beginscherm bleef staan voor de volgende gast als iemand wegliep. Een bestelling verdween na 90 seconden zonder waarschuwing. Bij het verwijderen van een profiel verdwenen de vaste wensen ("geen noten") stil bij de keuken, ook als die nog bezig was.
+- Veranderd: alle drie opgelost. De browser mag geen eerdere wensen of opmerkingen meer voorstellen, en Enter werkt in elk formulier. Met 9 nieuwe tests.
+- Kliplab: geen code veranderd. #110 was groen en gaat samen met main; alleen dit logboek is erbij gekomen.
+- Agents: opdrachten van de Event-agent en IT-scout gezien, niets aangepast.
+- Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel). Niet nodig voor deze run. Niet getest op een echte tablet.
+- Volgende beurt: Kliplab, daarna een agent, daarna factcheckbot (29 december).
+
+## 2026-12-31 (run 15:09)
+
+- Project: Kliplab, zelfde branch en pull request (#110). Geen nieuwe, zodat er een ding te keuren is.
+- Gevonden bij het keuren met een opmerking:
+  - "Van 5 tot 25 seconden" werd een clip van ongeveer 25 seconden in plaats van dat stuk.
+  - "Van 10 tot 15 seconden is het saai" maakte er een clip van 15 seconden van.
+  - "Vanaf 25 seconden is het saai" en "pas vanaf 8 seconden wordt het leuk" begreep Kliplab niet of verkeerd.
+- Veranderd: alle vier opgelost. Een stuk uit het midden halen kan niet; dat zegt Kliplab nu, met wat wel kan. Met nieuwe tests, ook met een echt gemaakte clip.
+- Pc: de clipsmap was na een vraag om toegang te lezen (alleen lezen). Van vandaag staan er geen nieuwe clips. Drie clips van 29 december zijn op 30 december opnieuw gemaakt met de wens "langere clips", met 1.35.2: moment 06 bleef 17,7 seconden, moment 07 ging van 18,6 naar 18 en moment 08 van 12,6 naar 17,3. 1.38.0 kan daarvoor een groter stuk uit de opname knippen, maar die versie is nog niet uit.
+- Agents: opdrachten van de Event-agent en IT-scout gezien, niets aangepast.
+- Kon niet: git of Kliplab draaien op de pc (geen opdrachtregel). PowerShell kwam deze keer van conda-forge, want de GitHub-release was niet bereikbaar.
+- Volgende beurt: een agent, daarna Kliplab, daarna factcheckbot (29 december).
+
+## 2026-12-31 (run 17:09)
+
+- Project: Kliplab, nieuwe branch `claude/verbeter-20261231-17`, bovenop #109 (1.39.0, tijdstip van het verhaal kiezen). Die staat klaar om samen te voegen en was nog niet nagelopen.
+- Gevonden en nagespeeld:
+  - Was er op het gekozen tijdstip geen internet (pc net aan), dan probeerde Kliplab het maar een keer. Die dag kwam er geen verhaal, terwijl er nu tot 18 uur tijd voor is.
+  - Was je op dat moment al live, dan zette Kliplab toch "Vanavond live, 21:00" op Instagram.
+- Veranderd: zonder verbinding elke 10 minuten opnieuw, tot vlak voor de start. Al live, dan geen verhaal vooraf meer. Een weigering van Instagram wordt niet herhaald, zodat er niets dubbel online komt.
+- Openstaande pull requests nagekeken: #97 zit al helemaal in main, en #86 is vervangen door een nieuwere oplossing (alle tests van #86 slagen op main). Freddy kan beide sluiten.
+- Agents: een agent was aan de beurt. Opdrachten bekeken, niets aangepast: een geplande run mag dat niet zonder bericht van Freddy, en de eerdere voorstellen wachten nog.
+- Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel). Niet getest met het echte Instagram-account.
+- Volgende beurt: factcheckbot (29 december), daarna Kliplab, daarna een agent.
+
+## 2026-12-31 (run 19:09)
+
+- Project: factcheckbot, zelfde branch en pull request (3 in die repo).
+- Gevonden:
+  - Nam WhatsApp een antwoord aan maar kon het daarna niet afleveren, dan negeerde de bot die melding. Je zag het nergens.
+  - Na een dag of langer onbereikbaar deed de bot betaalde checks voor berichten waar hij niet meer op mag antwoorden (WhatsApp staat dat tot 24 uur toe, Meta stuurt gemiste berichten tot 7 dagen later).
+  - Een pagina uit het bericht zelf kwam toch onder Bronnen als de gedeelde link extra codes had.
+- Veranderd: alle drie opgelost. Alleen "Klopt dit?" kost geen check meer, en een lek in een testpakket is gedicht. Met 26 nieuwe tests.
+- Kliplab: geen code veranderd. #110 en #111 zijn groen; alleen dit logboek is erbij gekomen.
+- Agents: opdrachten bekeken, niets aangepast.
+- Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel). Niet nodig voor deze run. Niet getest met een echt WhatsApp-bericht of een echte Perplexity-sleutel.
+- Volgende beurt: Kliplab, daarna een agent, daarna ict-portfolio of freed-cloud.github.io (kijk welke het langst geleden is).
