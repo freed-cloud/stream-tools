@@ -1486,6 +1486,10 @@ $env:KLIPLAB_TESTROOT = $kroot
     $bl = & $bm '' 0.1 1; $bl.clip | Add-Member -NotePropertyName stil -NotePropertyValue 0.9
     $bb = & $bm '' 1 1; $bb.clip | Add-Member -NotePropertyName stil -NotePropertyValue 0.6
     Check ((Moment-Soort $bs $true) -eq 'stil' -and (Moment-Soort $bs $false) -eq 'stil' -and (Moment-Soort $bl $true) -ne 'stil' -and (Moment-Soort $bb $true) -eq 'gesprek') 'soort moment: spel staat stil, alleen als er iemand te zien is'
+    # Nacht in Arma (30 december, moment 05): 37 s bijna zwart, de webcam bleef klein in de hoek.
+    $bd = { param($gez, $donker, $leeg) $b = & $bm '' $gez 3; $b.clip | Add-Member stil 0.39; $b.clip | Add-Member donker $donker; $b.clip | Add-Member leeg $leeg; $b }
+    Check ((Moment-Soort (& $bd 1 0.94 0.95) $true) -eq 'stil' -and (Moment-Soort (& $bd 1 0.6 0.9) $true) -eq 'stil' -and (Moment-Soort (& $bd 1 0.2 0.4) $true) -eq 'gesprek') 'soort moment: spel bijna zwart telt als niets te zien, een beetje donker niet'
+    Check ((Moment-Soort (& $bd 0.09 0.94 0.95) $true) -eq 'stil' -and (Kies-Opmaak 'x' 'stil' $true $false) -eq 'gesplitst') 'spel bijna zwart en geen gezicht gevonden: de webcam houdt zijn eigen vak'
     $oc = [pscustomobject]@{ X = 1258; Y = 608; W = 658; H = 354 }
     $us = Webcam-Uitsnede $oc 0.1 0.2; $ub = Webcam-Uitsnede $oc 0.5 1.0
     Check ($us.Hoog -eq 1080 -and $us.Links -eq 0 -and $ub.Hoog -lt 600 -and [Math]::Abs($ub.Breed - $ub.Bw) -lt 3) "uitsnede van de webcam: een persoon vierkant, allebei in beeld breder ($($us.Hoog) en $($ub.Hoog) hoog)"
@@ -1498,6 +1502,7 @@ $env:KLIPLAB_TESTROOT = $kroot
     $even = [pscustomobject]@{ clip = [pscustomobject]@{ gezicht = 0.1 }; momenten = @([pscustomobject]@{ soort = 'reactie'; van = 3.0; tot = 5.0 }) }
     Check ((Is-LegeWebcam $leeg $oc) -and -not (Is-LegeWebcam $vol $oc)) 'niemand in beeld: lege webcam; iemand in beeld: niet'
     Check (-not (Is-LegeWebcam ([pscustomobject]@{ clip = [pscustomobject]@{ gezicht = 0.2 }; momenten = @() }) $oc) -and (Is-LegeWebcam ([pscustomobject]@{ clip = [pscustomobject]@{ gezicht = 0.14 }; momenten = @() }) $oc)) 'de grens ligt op 15% van de clip'
+    Check (-not (Is-LegeWebcam ([pscustomobject]@{ clip = [pscustomobject]@{ gezicht = 0.09; donker = 0.94 }; momenten = @() }) $oc) -and (Is-LegeWebcam ([pscustomobject]@{ clip = [pscustomobject]@{ gezicht = 0.09; donker = 0.1 }; momenten = @() }) $oc)) 'spel bijna zwart: de webcam gaat er niet uit, ook niet als er geen gezicht gevonden is'
     Check (-not (Is-LegeWebcam $even $oc)) 'kort in beeld met een reactie: de webcam blijft'
     Check (-not (Is-LegeWebcam $null $oc) -and -not (Is-LegeWebcam ([pscustomobject]@{ clip = [pscustomobject]@{ } }) $oc) -and -not (Is-LegeWebcam $leeg $null)) 'niet naar het beeld kunnen kijken, of geen webcam: er verandert niets'
     $cfg = [pscustomobject]@{ Opmaak = 'gesplitst' }
@@ -3662,6 +3667,8 @@ Remove-Item -Recurse -Force $mcMap -ErrorAction SilentlyContinue
 }
 Check ($msLos -match '\$stilDeel -ge \$script:StilGrens' -and $msLos -match 'stilDeel = \$\(if \(\$clip\.Soort -eq ''F9-clip''\) \{ 0\.0 \}' -and $msLos -match 'stil = \$stilDeel') 'maak-staand: startscherm wordt Zwak, zelf geknipte F9-clips niet'
 Check ((Get-ZwakReden ([pscustomobject]@{ menu = 0; kaart = 0; stil = 0.97; gesprek = '9' })) -match 'start- of pauzescherm' -and (Get-ZwakReden ([pscustomobject]@{ menu = 0; kaart = 0; stil = 0; gesprek = '3' })) -match 'gesprek') 'startscherm: Kliplab zegt waarom de clip niet online gaat'
+Check ((Get-ZwakReden ([pscustomobject]@{ menu = 0; kaart = 0; stil = 0; donker = 0.94; gesprek = '9' })) -match 'bijna zwart' -and (Get-ZwakReden ([pscustomobject]@{ menu = 0; kaart = 0; stil = 0; donker = 0; gesprek = '3' })) -match 'gesprek') 'bijna zwart en niemand te zien: Kliplab zegt waarom de clip niet online gaat'
+Check ($msLos -match 'donkerDeel = \$\(if \(\$clip\.Soort -eq ''F9-clip'' -or \(Beeld-Deel \$beeld ''gezicht''\) -ge 0\.3\)' -and $msLos -match 'donker = \$donkerDeel') 'maak-staand: bijna zwart wordt alleen Zwak als er niemand te zien is, en niet bij F9-clips'
 $mp1 = Menu-Plan ([bool[]]@($true, $true, $true, $false, $false, $false, $false, $false, $false, $false)) 100 110 105.0
 Check ($mp1.Start -eq 103 -and $mp1.Weg -eq 3 -and $mp1.Deel -eq 0) "menu aan het begin: 3 s eraf ($($mp1.Start), $($mp1.Deel))"
 $mp2 = Menu-Plan ([bool[]]@($true, $true, $true, $false, $false, $false, $false, $false, $false, $false)) 100 110 101.0

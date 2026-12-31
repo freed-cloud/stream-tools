@@ -12,7 +12,8 @@ Wat het doet (alles op deze pc, zonder internet en zonder Claude):
        - reactie  : iemand beweegt ineens veel terwijl er gelachen of geroepen wordt, of maakt een heel groot gebaar;
        - dichtbij : iemand komt met zijn gezicht naar de camera.
      Hij weet dus niet dat het een zoen is; hij ziet dat jullie dicht bij elkaar komen.
-  3. Meet hoe druk het spelbeeld is, en welk deel van de clip het spel (bijna) stilstaat. maak-staand.ps1 kiest met dit alles de opmaak van de clip.
+  3. Meet hoe druk het spelbeeld is, en in welk deel van de clip er niets te zien is (stilstand, of
+     nacht in het spel en dus bijna zwart). maak-staand.ps1 kiest met dit alles de opmaak van de clip.
 
 De cam-maten gelden voor een beeld van 1920x1080. Uitvoer: JSON op stdout, tijden in seconden vanaf het begin van
 het bestand, plekken op de webcam van 0 (links) tot 1 (rechts). Er wordt niets weggeschreven.
@@ -55,12 +56,32 @@ def beweging(grijs):
 def stilstand(grijs):
     """In welk deel van de clip staat het spel stil (0 tot 1)? Vergelijkt beelden die een seconde uit elkaar liggen:
     verandert er hooguit 6% van het beeld, dan is er voor de kijker niets te zien."""
-    import numpy as np
     if len(grijs) <= FPS:
         return 0.0
+    return round(float(stille_beelden(grijs).mean()), 2)
+
+
+def stille_beelden(grijs):
+    """Per beeldje: verandert er een seconde later (bijna) niets? De laatste seconde heeft geen vergelijking."""
+    import numpy as np
     g = grijs.astype(np.int16)
-    deel = (np.abs(g[FPS:] - g[:-FPS]) > 12).mean(axis=(1, 2))
-    return round(float((deel <= 0.06).mean()), 2)
+    return (np.abs(g[FPS:] - g[:-FPS]) > 12).mean(axis=(1, 2)) <= 0.06
+
+
+def donkere_beelden(grijs):
+    """Per beeldje: is het bijna helemaal zwart (nacht in het spel)? Hooguit 10% van het beeld is dan nog te zien. Een
+    zaklamp of een paar letters maken het beeld niet stil, maar op een telefoon zie je er niets van. Gemeten op 44
+    klare clips (31 december): nacht zonder zicht 0,82 tot 0,95 van de clip, gewone clips hooguit 0,26."""
+    return (grijs > 48).mean(axis=(1, 2)) <= 0.10
+
+
+def niets_te_zien(grijs):
+    """(donker, leeg): het deel van de clip dat bijna zwart is, en het deel dat bijna zwart is of stilstaat (0 tot 1)."""
+    if len(grijs) <= FPS:
+        return 0.0, 0.0
+    donker = donkere_beelden(grijs)
+    leeg = donker[:-FPS] | stille_beelden(grijs)
+    return round(float(donker.mean()), 2), round(float(leeg.mean()), 2)
 
 
 # ----------------------------------------------------------------------------- gezichten
@@ -285,6 +306,7 @@ def main():
             uit["momenten"].append(m)
         uit["clip"] = overzicht(gez, bew, spel)
         uit["clip"]["stil"] = stilstand(spelbeeld)
+        uit["clip"]["donker"], uit["clip"]["leeg"] = niets_te_zien(spelbeeld)
     except Exception as e:
         uit = {"fout": ("%s: %s" % (type(e).__name__, e))[:300]}
     print(json.dumps(uit))

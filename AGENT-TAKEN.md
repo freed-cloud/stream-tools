@@ -93,6 +93,11 @@ Nagekeken op de pc (21 december, alleen gelezen): 237 staande clips in `Clips vo
 - [x] Keuze van Freddy (30 december): staat het spel bijna stil en zijn jullie te zien, dan komt de webcam groot in beeld.
 - [ ] Nakijken met een echte opname: de stille clips zijn nagebouwd uit klare clips. Is de grens (70% van de clip) goed gekozen?
 - [ ] Klaarstaande clips worden daar niet op nagekeken: in een klare clip staat de webcam soms half in beeld, en dan zou een stil gesprek ten onrechte Zwak worden (gemeten op 74 echte clips). Freddy: keur 29 december moment 03 zelf af.
+- [x] Nacht in Arma: de clip van 30 december moment 05 is 37 seconden bijna zwart, met een kleine webcam in de hoek, en toch Goed (score 55). De regel van 30 december keek alleen of het spel stilstaat, en een zaklamp beweegt. Nu telt bijna zwart ook, en komt de webcam groot. Is er ook niemand te zien, dan wordt de clip Zwak.
+- [ ] Freddy: keur 30 december moment 05 af of maak hem opnieuw na het bijwerken. Klaarstaande donkere clips worden niet vanzelf aangepast (ook 22 december moment 08 en 26 december 18-30 moment 10).
+- [ ] Vindt Kliplab geen webcam, dan telt de webcam mee als spelbeeld en ziet hij een zwart spel niet.
+- [ ] De landkaart wordt te weinig herkend: 30 december moment 07 toont de hele clip de kaart, maar Kliplab mat 50% (de grens is 60%). De tekstlezer mist de kleine plaatsnamen bij in- en uitzoomen. Beter: de kaart aan kleur en rasterlijnen herkennen in plaats van aan tekst. Deze clip was al Zwak.
+- [x] Freddy: Kliplab is bijgewerkt. De clips van 30 december zijn gemaakt met 1.35.2, en in alle 9 is de webcam goed gevonden.
 - [ ] Nakijken op de pc of de tekstlezer van Windows het pauzescherm ook leest (hier getest met tesseract).
 - [ ] Het is een woordenlijst: hij mist wat de spraakherkenning verkeerd verstaat en begrijpt geen context.
 
@@ -133,7 +138,7 @@ Nagelopen: 1.38.0 (#105, alles wat openstond samen), 30 december:
 - [x] De chat-hook was alleen uit te zetten met `"ChatHook": false` in instellingen.json, en Kliplab gooide die regel weg zodra hij zijn eigen instellingen bewaarde. Dan las hij de chat weer mee. Nu een vinkje bij Viraal > Clip-recept, dat meteen werkt. `ClaudeModel` had dezelfde fout. Een test controleert nu dat elke instelling die het maken van clips leest ook bewaard blijft.
 - [x] Chatberichten gingen alleen na 30 dagen weg zolang je live ging met de chat-hook aan. Nu elke dag, ook als hij uit staat.
 - [x] README, SECURITY.md en het plaatje "Wat blijft op je pc" noemden de chat, de Reels op het tabblad TikTok en de Live-check via de server niet.
-- [ ] Freddy: versie 12 van het privacybeleid staat klaar in pull request 21 van freed-cloud.github.io. Samenvoegen voordat 1.38.0 uitkomt.
+- [x] Versie 12 van het privacybeleid (pull request 21 van freed-cloud.github.io) is samengevoegd op 30 december.
 - [ ] Freddy: namen van kijkers komen vanzelf in beeld en online. Zo laten (staat standaard aan), of pas nadat je de clip hebt gekeurd?
 - [x] Was de clip-hulp langer dan 12 minuten bezig (geluid uit een grote opname halen, clips maken), dan stopte het meelezen van de chat terwijl je gewoon live was. Nu kijkt het meelezen zelf of je nog live bent en opneemt, en de clip-hulp kijkt ook tussen de stappen door.
 - [ ] Duurt een enkele stap lang en ga je juist dan live, dan begint het meelezen pas na die stap.

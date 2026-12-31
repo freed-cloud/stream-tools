@@ -14,7 +14,8 @@
 # je telefoon goedkeurt welke opmaak bij welk soort moment het best werkt. 1 op de 3 clips krijgt een andere
 # opmaak die ook past: zo blijft er iets te vergelijken en zijn de clips niet allemaal hetzelfde.
 # Uitzondering: staat het spel bijna stil en zit er iemand achter de webcam, dan komt altijd de webcam groot in beeld
-# (keuze van Freddy, 30 december 2026: kijkers willen iets te zien krijgen).
+# (keuze van Freddy, 30 december 2026: kijkers willen iets te zien krijgen). Is het spel bijna zwart (nacht in Arma), dan
+# geldt hetzelfde: op 30 december werd dat een clip van 37 s zwart beeld met een kleine webcam in de hoek.
 
 $Opmaken = @('gesplitst', 'heel', 'webcam')
 $OpmaakPast = [ordered]@{
@@ -23,9 +24,10 @@ $OpmaakPast = [ordered]@{
     reactie = @('gesplitst', 'heel', 'webcam')
     actie   = @('heel', 'gesplitst')
     gewoon  = @('heel', 'gesplitst')
-    stil    = @('webcam', 'gesplitst', 'heel')   # het spel staat stil: jullie zijn het beeld
+    stil    = @('webcam', 'gesplitst', 'heel')   # niets te zien in het spel (stil of donker): jullie zijn het beeld
 }
-$StilSpelGrens = 0.7         # staat het spel zoveel van de clip (bijna) stil, dan komt de webcam groot in beeld
+$StilSpelGrens = 0.7         # is er zoveel van de clip niets te zien in het spel, dan komt de webcam groot in beeld
+$DonkerGrens = 0.8           # zoveel van de clip bijna zwart, en niemand te zien: Zwak
 
 # ---------- kijken ----------
 # Vraagt beeld.py wat er op de webcam gebeurt tussen $start en $eind. $null = lukt niet (dan zoals vroeger).
@@ -50,12 +52,19 @@ function Vraag-Beeld([string]$pad, [double]$start, [double]$eind, $cam, $vi) {
     }
     return $j
 }
+# Een getal over de hele clip uit beeld.py (0 als het er niet is, bijvoorbeeld als kijken niet lukte).
+function Beeld-Deel($beeld, [string]$wat) {
+    if (-not $beeld -or -not $beeld.clip -or $null -eq $beeld.clip.$wat) { return 0.0 }
+    return [double]$beeld.clip.$wat
+}
 # Wat voor moment is dit? Bepaalt welke opmaak past.
 function Moment-Soort($beeld, [bool]$gesprek) {
     if (-not $beeld) { return '' }
     $mo = @(@($beeld.momenten) | Where-Object { $_ })
     $iemand = ([double]$beeld.clip.gezicht -ge 0.3)
-    if ($iemand -and $beeld.clip.PSObject.Properties.Name -contains 'stil' -and [double]$beeld.clip.stil -ge $StilSpelGrens) { return 'stil' }
+    if ($iemand -and [Math]::Max((Beeld-Deel $beeld 'stil'), (Beeld-Deel $beeld 'leeg')) -ge $StilSpelGrens) { return 'stil' }
+    # Bijna zwart: ook als er geen gezicht gevonden is (iemand van opzij) blijft de webcam in zijn eigen vak te zien.
+    if ((Beeld-Deel $beeld 'donker') -ge $StilSpelGrens) { return 'stil' }
     if (@($mo | Where-Object { $_.soort -eq 'samen' }).Count) { return 'samen' }
     if ($gesprek -and $iemand) { return 'gesprek' }
     if ($mo.Count) { return 'reactie' }
@@ -71,6 +80,7 @@ function Is-LegeWebcam($beeld, $cam) {
     if (-not $cam -or -not $beeld -or -not $beeld.clip -or $null -eq $beeld.clip.gezicht) { return $false }
     if ($Opmaken -contains (Uit-Cfg 'Opmaak' 'automatisch').Trim().ToLower()) { return $false }
     if (@(@($beeld.momenten) | Where-Object { $_ }).Count) { return $false }
+    if ((Beeld-Deel $beeld 'donker') -ge $StilSpelGrens) { return $false }     # alleen een zwart spel is nog minder
     return ([double]$beeld.clip.gezicht -lt $LegeWebcamGrens)
 }
 
