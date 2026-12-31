@@ -15,6 +15,8 @@
 #  - De landkaart van Arma Reforger is geen menu (even kijken hoort bij het spel). Is er bijna de hele clip alleen
 #    de kaart te zien, dan wordt de clip Zwak: hij gaat niet vanzelf online, zelf goedkeuren kan altijd.
 #    Niet bij clips die je zelf knipte met F9: dat moment koos je bewust.
+#    De tekstlezer mist de kaart als er weinig of heel kleine plaatsnamen op staan (31 december: 3 van 63 echte clips
+#    waren bijna alleen kaart en toch Top). Daarom zoekt beeld.py ook naar het raster van de kaart (Menu-KaartBeeld).
 #  - Clips die al klaarstonden worden een keer nagekeken (Menu-ControleerKlaar).
 
 # Woorden in kleine letters, alleen a-z (een e met trema valt weg: "Trofeeen" wordt "trofee n").
@@ -38,7 +40,7 @@ $script:KaartMinPlaatsen = 4
 $script:KaartMinReeks = 3            # zoveel keer twee opvolgende kaartcoordinaten (034 035 036 037)
 $script:KaartGrens = 0.6             # zoveel van de clip alleen kaart: Zwak
 $script:StilGrens = 0.8              # zoveel van de clip stilstaand beeld zonder iemand erbij: Zwak
-$script:MenuCheckVersie = 2          # ophogen als de herkenning verandert: dan worden klaarstaande clips opnieuw nagekeken
+$script:MenuCheckVersie = 3          # ophogen als de herkenning verandert: dan worden klaarstaande clips opnieuw nagekeken
 $script:MenuMaxBeelden = 60          # hoogstens zoveel seconden bekijken (langere clips: alleen het begin)
 
 function Menu-Schoon([string]$t) { return ' ' + (($t.ToLower() -replace '[^a-z]+', ' ').Trim()) + ' ' }
@@ -62,6 +64,24 @@ function Menu-IsKaart([string]$Tekst) {
     foreach ($m in [regex]::Matches($Tekst, '(?<![\w.:,])0\d{1,2}(?![\w.:,])')) { $nr[$m.Value] = $true }
     $reeks = @($nr.Keys | Where-Object { $nr.ContainsKey(([int]$_ + 1).ToString('0' * $_.Length)) }).Count
     return ($reeks -ge $script:KaartMinReeks)
+}
+# Welk deel van de clip is de landkaart te zien (0 tot 1), gemeten aan het raster en de kleur (beeld.py --kaart)?
+# $null = niet te meten (geen Python of ffmpeg lukte niet): dan telt alleen wat de tekstlezer vond.
+function Menu-KaartBeeld([string]$Ffmpeg, [string]$Pad, [double]$Start, [double]$Eind, [switch]$Staand) {
+    $bp = Join-Path $PSScriptRoot 'beeld.py'
+    if (-not $script:py -or -not (Test-Path -LiteralPath $bp) -or $Eind - $Start -lt 1) { return $null }
+    $inv = [Globalization.CultureInfo]::InvariantCulture
+    $tot = [Math]::Min($Eind, $Start + [double]$script:MenuMaxBeelden)
+    $arg = @('-E', '-P', $bp, $Pad, '--kaart', '--start', $Start.ToString('0.000', $inv), '--eind', $tot.ToString('0.000', $inv), '--ffmpeg', $Ffmpeg)
+    if ($Staand) { $arg += '--staand' }
+    try {
+        $r = Start-Tool $script:py $arg '' 300
+        $m = [regex]::Match([string]$r.Uit, '\{[\s\S]*\}')
+        if (-not $m.Success) { return $null }
+        $j = $m.Value | ConvertFrom-Json
+        if ($null -eq $j.kaart) { return $null }
+        return [double]$j.kaart
+    } catch { return $null }
 }
 # Welk deel van de beelden is $true (0 tot 1)?
 function Menu-Deel([bool[]]$Beelden) {
@@ -147,6 +167,10 @@ function Menu-ControleerKlaar {
         if ($t) {
             $menu = Menu-Deel ([bool[]]@($t | ForEach-Object { Menu-IsMenu $_ }))
             $kaart = Menu-Deel ([bool[]]@($t | ForEach-Object { Menu-IsKaart $_ }))
+        }
+        if ($sleutel -and $menu -lt 0.6 -and $kaart -lt $script:KaartGrens) {
+            $kb = Menu-KaartBeeld $Ffmpeg $f.FullName 0 ([double]$script:MenuMaxBeelden) -Staand
+            if ($null -ne $kb) { $kaart = [Math]::Max($kaart, $kb) }
         }
         $oud = [int]$info.score; $wat = ''
         # Strenger dan bij het maken (0,6 in plaats van 0,25): in een klare clip staan ook ondertitels in beeld.

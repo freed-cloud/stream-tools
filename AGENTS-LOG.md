@@ -736,3 +736,14 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 - Agents: opdrachten van de Event-agent en IT-scout gezien, niets aangepast.
 - Kon niet: git of Kliplab draaien op de pc (geen opdrachtregel). Getest met een opname die is nagebouwd uit de klare clip, want de originele opname staat niet in de gekoppelde mappen.
 - Volgende beurt: een agent, daarna Kliplab (landkaart herkennen), daarna welkom-terug of factcheckbot.
+
+## 2026-12-31 (run 11:09)
+
+- Project: Kliplab, nieuwe branch `claude/verbeter-20261231-11` (#108 is samengevoegd).
+- Pc: de clipsmap was na een vraag om toegang te lezen (alleen lezen). 63 klare clips bekeken, van 16 november tot en met 30 december.
+- Gevonden: clips waarin bijna alleen de landkaart van Arma te zien is, kregen toch label Top. De tekstlezer herkent de kaart aan plaatsnamen, en mist hem als er weinig of heel kleine op staan. Het gaat om 15 december moment 02 (score 76), 16 december moment 10 (100) en 21 december 18-40 moment 07 (94).
+- Veranderd: Kliplab herkent de kaart nu ook aan het raster en de kleur. Geldt voor nieuwe clips en, een paar per ronde, voor clips die al klaarstaan. F9-clips en clips die je zelf goedkeurt blijven zoals ze zijn. Op de 63 clips telde geen enkel gewoon spelbeeld als kaart.
+- Ook gezien: 27 december moment 05 heeft discriminerende scheldwoorden voluit in de ondertitels. De versie op de pc (1.35.2) houdt die niet tegen, 1.38.0 wel.
+- Agents: een agent was aan de beurt. Opdrachten bekeken, niets aangepast: een geplande run mag dat niet zonder bericht van Freddy, en de eerdere voorstellen wachten nog.
+- Kon niet: git of Kliplab draaien op de pc (geen opdrachtregel). De originele opnames staan niet in de gekoppelde mappen.
+- Volgende beurt: welkom-terug of factcheckbot (kijk welke het langst geleden is), daarna Kliplab, daarna een agent.

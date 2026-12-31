@@ -4,6 +4,7 @@
 Gebruik:
   python -E -P beeld.py clip.mp4 --cam X,Y,B,H --start S --eind E [--piek P] [--levendig A-B,A-B]
                   [--ffmpeg pad] [--model gezicht.onnx]
+  python -E -P beeld.py clip.mp4 --kaart [--staand] --start S --eind E [--ffmpeg pad]
 
 Wat het doet (alles op deze pc, zonder internet en zonder Claude):
   1. Zoekt 5 keer per seconde de gezichten op de webcam (YuNet, een klein model dat naast dit bestand staat).
@@ -14,6 +15,8 @@ Wat het doet (alles op deze pc, zonder internet en zonder Claude):
      Hij weet dus niet dat het een zoen is; hij ziet dat jullie dicht bij elkaar komen.
   3. Meet hoe druk het spelbeeld is, en in welk deel van de clip er niets te zien is (stilstand, of
      nacht in het spel en dus bijna zwart). maak-staand.ps1 kiest met dit alles de opmaak van de clip.
+
+Met --kaart meet hij alleen in welk deel van de clip de landkaart van Arma Reforger groot in beeld is.
 
 De cam-maten gelden voor een beeld van 1920x1080. Uitvoer: JSON op stdout, tijden in seconden vanaf het begin van
 het bestand, plekken op de webcam van 0 (links) tot 1 (rechts). Er wordt niets weggeschreven.
@@ -82,6 +85,64 @@ def niets_te_zien(grijs):
     donker = donkere_beelden(grijs)
     leeg = donker[:-FPS] | stille_beelden(grijs)
     return round(float(donker.mean()), 2), round(float(leeg.mean()), 2)
+
+
+# ----------------------------------------------------------------------------- landkaart
+KAART_BREED = 960
+
+
+def lijnen(grijs):
+    """Per kolom en per rij: welk deel is donkerder dan het beeld er vlak naast (3 beeldpunten aan beide kanten)? Een
+    rasterlijn loopt van rand tot rand, een boom of een geweer niet."""
+    import numpy as np
+    g = grijs.astype(np.int16)
+    m = g[3:-3, 3:-3]
+    staand = (g[3:-3, :-6] - m > 4) & (g[3:-3, 6:] - m > 4)
+    liggend = (g[:-6, 3:-3] - m > 4) & (g[6:, 3:-3] - m > 4)
+    return staand.mean(axis=0), liggend.mean(axis=1)
+
+
+def is_kaart(beeld):
+    """Staat de landkaart groot in beeld (1 kleurenbeeld)? De kaart heeft een raster van dunne donkere lijnen op een licht,
+    flets vlak. De tekstlezer mist de kaart als er weinig of heel kleine plaatsnamen op staan. Nagekeken op 63 klare
+    clips (31 december), een beeld per seconde: het spel zelf werd nooit voor kaart aangezien, ook GTA en Fall Guys
+    niet. Een kaart onder een groot donker menu of tijdens snel schuiven mist hij soms."""
+    import numpy as np
+    a = beeld.astype(np.int16)
+    hoog, laag = a.max(axis=2), a.min(axis=2)
+    if (hoog > 85).mean() < 0.5:
+        return False                                    # nacht, of een donker menu over de kaart
+    rood, groen, blauw = a[..., 0], a[..., 1], a[..., 2]
+    flets = (hoog > 85) & (hoog - laag < 0.35 * hoog) & (groen >= rood - 6) & (groen >= blauw - 4)
+    if flets.mean() < 0.3:
+        return False
+    staand, liggend = lijnen(a.mean(axis=2))
+    return bool(np.sort(staand)[-6] >= 0.40 and np.sort(liggend)[-6] >= 0.35)
+
+
+def kaart_deel(ffmpeg, pad, start, duur, staand=False):
+    """In welk deel van de clip is de landkaart te zien (0 tot 1)? Een beeld per seconde. Van een opname het spel zonder
+    de webcam rechts; van een klare staande clip het midden, waar het spel staat."""
+    import numpy as np
+    filt = "scale=1080:1920,crop=1080:810:0:550" if staand else "scale=1920:1080,crop=1180:1080:70:0"
+    hoog = 720 if staand else 878
+    cmd = [ffmpeg, "-v", "error", "-nostdin", "-ss", "%.3f" % max(0.0, start), "-i", pad, "-t", "%.3f" % duur, "-an",
+           "-vf", "%s,fps=1:round=down,scale=%d:%d" % (filt, KAART_BREED, hoog), "-pix_fmt", "rgb24", "-f", "rawvideo", "-"]
+    maat, n, kaart = KAART_BREED * hoog * 3, 0, 0
+    p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    try:                                                # een voor een: alle beelden tegelijk is honderden MB
+        while True:
+            ruw = p.stdout.read(maat)
+            if len(ruw) < maat:
+                break
+            n += 1
+            kaart += is_kaart(np.frombuffer(ruw, dtype=np.uint8).reshape(hoog, KAART_BREED, 3))
+    finally:
+        p.stdout.close()
+        code = p.wait()
+    if not n:
+        raise RuntimeError("geen beeld gelezen (ffmpeg gaf %d)" % code)
+    return round(kaart / n, 2)
 
 
 # ----------------------------------------------------------------------------- gezichten
@@ -279,10 +340,18 @@ def main():
     ap.add_argument("--levendig", default="")           # stukken waarin gelachen of geroepen wordt (viraal.py)
     ap.add_argument("--ffmpeg", default="ffmpeg")
     ap.add_argument("--model", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "gezicht.onnx"))
+    ap.add_argument("--kaart", action="store_true")     # alleen meten hoeveel landkaart er in beeld is
+    ap.add_argument("--staand", action="store_true")    # bij --kaart: een klare staande clip in plaats van een opname
     a = ap.parse_args()
     S, duur = max(0.0, a.start), a.eind - max(0.0, a.start)
     if duur < 1:
         print(json.dumps({"fout": "te kort"})); return
+    if a.kaart:
+        try:
+            print(json.dumps({"kaart": kaart_deel(a.ffmpeg, a.video, S, duur, a.staand)}))
+        except Exception as e:
+            print(json.dumps({"fout": ("%s: %s" % (type(e).__name__, e))[:300]}))
+        return
     uit = {"versie": 1, "momenten": []}
     try:
         if a.cam:

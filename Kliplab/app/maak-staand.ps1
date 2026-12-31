@@ -2116,11 +2116,11 @@ if ($nieuw.Count -eq 0) {
     # Niets te maken: clips die al klaarstaan een keer nakijken op menu, wachtrij en landkaart (een paar per ronde).
     if (-not $Proef) {
         New-Item -ItemType Directory -Force -Path $werk | Out-Null
+        $script:py = Zoek-Python
         foreach ($x in @(Menu-ControleerKlaar -Socials $socials -Ffmpeg $Ffmpeg -Werk $werk -KlaarPad (Join-Path $hulp 'menu-nagekeken.txt') -Gepost (GameHerkenning-Gepost ''))) {
             Zeg ('  Nagekeken: ' + $x.Naam + ' gaat niet vanzelf online (' + $x.Wat + '; viraal-score was ' + $x.Score + ', nu 40). Zelf goedkeuren kan wel.')
         }
         # Staat er iets op je privélijst, dan ook beluisteren wat er in de klaarstaande clips gezegd wordt (een per ronde).
-        $script:py = Zoek-Python
         $priveMappen = @(Prive-Mappen $socials (Join-Path $cfgMap 'Posten') ([Environment]::GetFolderPath('MyVideos')))
         if ($script:py) {
             foreach ($x in @(Prive-LuisterKlaar -CfgMap $cfgMap -Mappen $priveMappen -Luister { param($p) Luister-Clip $p })) {
@@ -2287,9 +2287,14 @@ foreach ($clip in @($nieuw | Sort-Object TikTok, @{ Expression = { Poging-Aantal
             $menuDeel = $mp.Deel
             if ($menuDeel -ge 0.6 -and -not $telKeuze) { $reden = 'vooral menu, laadscherm, wachtrij of pauzescherm in beeld' }
             elseif ($menuDeel -ge 0.25) { Zeg ('  ' + [Math]::Round(100 * $menuDeel) + '% menu, laadscherm, wachtrij of pauzescherm in beeld: lage viraal-score.') }
-            if ($clip.Soort -eq 'F9-clip') { $kaartDeel = 0.0 }   # zelf geknipt: dat moment koos je bewust
-            if ($kaartDeel -ge $script:KaartGrens) { Zeg ('  ' + [Math]::Round(100 * $kaartDeel) + '% landkaart in beeld: lage viraal-score.') }
         }
+        # De tekstlezer mist de kaart als er weinig of heel kleine plaatsnamen op staan: ook naar het raster kijken.
+        if ($clip.Soort -eq 'F9-clip') { $kaartDeel = 0.0 }   # zelf geknipt: dat moment koos je bewust
+        elseif (-not $reden -and $kaartDeel -lt $script:KaartGrens) {
+            $kb = Menu-KaartBeeld $Ffmpeg $clip.Pad $plan.Start $plan.Eind
+            if ($null -ne $kb) { $kaartDeel = [Math]::Max($kaartDeel, $kb) }
+        }
+        if ($kaartDeel -ge $script:KaartGrens) { Zeg ('  ' + [Math]::Round(100 * $kaartDeel) + '% landkaart in beeld: lage viraal-score.') }
     }
     $teaserLen = 0.0; if ($plan.Teaser) { $teaserLen = $plan.Teaser[1] - $plan.Teaser[0] }
     $nieuweDuur = $teaserLen + ($plan.Eind - $plan.Start)

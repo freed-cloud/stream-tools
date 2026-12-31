@@ -3669,6 +3669,35 @@ Check ($msLos -match '\$stilDeel -ge \$script:StilGrens' -and $msLos -match 'sti
 Check ((Get-ZwakReden ([pscustomobject]@{ menu = 0; kaart = 0; stil = 0.97; gesprek = '9' })) -match 'start- of pauzescherm' -and (Get-ZwakReden ([pscustomobject]@{ menu = 0; kaart = 0; stil = 0; gesprek = '3' })) -match 'gesprek') 'startscherm: Kliplab zegt waarom de clip niet online gaat'
 Check ((Get-ZwakReden ([pscustomobject]@{ menu = 0; kaart = 0; stil = 0; donker = 0.94; gesprek = '9' })) -match 'bijna zwart' -and (Get-ZwakReden ([pscustomobject]@{ menu = 0; kaart = 0; stil = 0; donker = 0; gesprek = '3' })) -match 'gesprek') 'bijna zwart en niemand te zien: Kliplab zegt waarom de clip niet online gaat'
 Check ($msLos -match 'donkerDeel = \$\(if \(\$clip\.Soort -eq ''F9-clip'' -or \(Beeld-Deel \$beeld ''gezicht''\) -ge 0\.3\)' -and $msLos -match 'donker = \$donkerDeel') 'maak-staand: bijna zwart wordt alleen Zwak als er niemand te zien is, en niet bij F9-clips'
+# De kaart aan het raster herkennen (beeld.py --kaart), met echte filmpjes en zonder dat de tekstlezer iets vindt.
+if ($ffmpegCmd -and $pyNumpy) {
+    $kbMap = Join-Path ([IO.Path]::GetTempPath()) 'kliplab-kaart-test'
+    Remove-Item -Recurse -Force $kbMap -ErrorAction SilentlyContinue; New-Item -ItemType Directory -Force $kbMap | Out-Null
+    $kbKaart = 'color=c=0xB4BEA0:s=1920x1080:r=5:d=4,drawgrid=w=120:h=120:t=3:c=0x606858'
+    $kbSpel = 'mandelbrot=s=1920x1080:r=5,trim=duration=4'
+    & $ffmpegCmd.Source -v error -y -f lavfi -i $kbKaart -pix_fmt yuv420p (Join-Path $kbMap 'opname.mp4') 2>$null
+    & $ffmpegCmd.Source -v error -y -f lavfi -i $kbSpel -pix_fmt yuv420p (Join-Path $kbMap 'spel.mp4') 2>$null
+    foreach ($c in @(@('Kliplab 2026-12-21 18-40-04 moment 07', $kbKaart), @('Kliplab 2026-12-21 18-40-04 moment 08', $kbSpel), @('Kliplab 2026-12-22 22-22-16', $kbKaart))) {
+        & $ffmpegCmd.Source -v error -y -f lavfi -i $c[1] -vf 'scale=1080:-2,pad=1080:1920:0:700' -pix_fmt yuv420p (Join-Path $kbMap ($c[0] + ' - staand.mp4')) 2>$null
+        [IO.File]::WriteAllText((Join-Path $kbMap ($c[0] + ' - info.json')), ([pscustomobject]@{ naam = $c[0]; score = 94; label = 'Top'; menu = 0; menuCheck = 1 } | ConvertTo-Json))
+    }
+    & {
+        . (Join-Path $repo 'Kliplab/app/maak-staand.ps1') -AlleenFuncties -Ffmpeg $ffmpegCmd.Source -Ffprobe 'ffprobe'
+        function GameTekst-Start { return $true }
+        function Menu-Teksten([string]$Ffmpeg, [string]$Pad, [double]$Start, [double]$Eind, [string]$Werk, [switch]$Staand) { return @('Meaux', 'Meaux', '') }
+        $script:py = $pyNumpy
+        $kbO = Menu-KaartBeeld $ffmpegCmd.Source (Join-Path $kbMap 'opname.mp4') 0 4
+        $kbS = Menu-KaartBeeld $ffmpegCmd.Source (Join-Path $kbMap 'spel.mp4') 0 4
+        Check ($kbO -eq 1 -and $null -ne $kbS -and $kbS -eq 0) "landkaart in een opname herkend aan het raster, ander beeld niet ($kbO en $kbS)"
+        Check ($null -eq (Menu-KaartBeeld $ffmpegCmd.Source (Join-Path $kbMap 'bestaat-niet.mp4') 0 4)) 'landkaart: video niet te lezen is geen meting'
+        $kbN = @(Menu-ControleerKlaar -Socials $kbMap -Ffmpeg $ffmpegCmd.Source -Werk $kbMap -KlaarPad (Join-Path $kbMap 'klaar.txt') -Max 9)
+        Check ($kbN.Count -eq 1 -and $kbN[0].Naam -like '*moment 07' -and $kbN[0].Wat -match 'landkaart') "klaarstaande kaartclip gevonden die de tekstlezer mist, F9-clip en gewoon spel niet ($(@($kbN | ForEach-Object { $_.Naam }) -join ', '))"
+        $script:py = $null
+        Check ($null -eq (Menu-KaartBeeld $ffmpegCmd.Source (Join-Path $kbMap 'opname.mp4') 0 4)) 'landkaart: zonder Python verandert er niets'
+    }
+    Remove-Item -Recurse -Force $kbMap -ErrorAction SilentlyContinue
+} else { '  (ffmpeg of Python met numpy niet op deze pc: landkaart aan het raster herkennen niet getest)' }
+Check ($msLos -match 'Menu-KaartBeeld \$Ffmpeg \$clip\.Pad \$plan\.Start \$plan\.Eind') 'maak-staand: nieuwe clips worden ook op het raster van de kaart nagekeken'
 $mp1 = Menu-Plan ([bool[]]@($true, $true, $true, $false, $false, $false, $false, $false, $false, $false)) 100 110 105.0
 Check ($mp1.Start -eq 103 -and $mp1.Weg -eq 3 -and $mp1.Deel -eq 0) "menu aan het begin: 3 s eraf ($($mp1.Start), $($mp1.Deel))"
 $mp2 = Menu-Plan ([bool[]]@($true, $true, $true, $false, $false, $false, $false, $false, $false, $false)) 100 110 101.0
