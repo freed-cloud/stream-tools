@@ -36,7 +36,8 @@
 #   maak-staand.ps1 -Proef           (alleen laten zien wat er zou gebeuren)
 #   maak-staand.ps1 -ZetSleutel      (Claude-sleutel invoeren of vervangen; leeg = sleutel wissen)
 
-param([string]$Ffmpeg, [string]$Ffprobe, [int]$Max = 2, [switch]$Proef, [switch]$ZetSleutel, [string]$Python, [switch]$AlleenFuncties)
+param([string]$Ffmpeg, [string]$Ffprobe, [int]$Max = 2, [switch]$Proef, [switch]$ZetSleutel, [string]$Python, [switch]$AlleenFuncties,
+    [scriptblock]$Tussendoor, [int]$TussenSec = 15)      # wat de clip-hulp intussen doet (kijken of je live bent), en om de hoeveel seconden
 
 $ErrorActionPreference = 'Continue'
 $inv = [System.Globalization.CultureInfo]::InvariantCulture
@@ -201,8 +202,18 @@ function Q([string]$a) {
     if ($a -notmatch '[\s"]') { return $a }
     return '"' + (($a -replace '(\\*)"', '$1$1\"') -replace '(\\+)$', '$1$1') + '"'
 }
-# $map = map waarin het programma start (leeg = de huidige). $maxSec = na zoveel seconden stoppen (0 = nooit).
-function Start-Tool([string]$exe, [string[]]$argumenten, [string]$map = '', [int]$maxSec = 0) {
+# Een clip maken duurt een paar minuten. Intussen kijkt de clip-hulp gewoon door of je live bent. Gaat dat mis, dan gaat
+# het maken van de clip door.
+$script:tussenVolgende = (Get-Date).AddSeconds($TussenSec)
+function Kijk-Tussendoor {
+    if (-not $Tussendoor -or (Get-Date) -lt $script:tussenVolgende) { return }
+    try { $null = & $Tussendoor } catch { }
+    $script:tussenVolgende = (Get-Date).AddSeconds($TussenSec)
+}
+# $map = map waarin het programma start (leeg = de huidige). $maxSec = na zoveel seconden stoppen: blijft ffmpeg hangen, dan
+# stond Kliplab anders voorgoed stil.
+function Start-Tool([string]$exe, [string[]]$argumenten, [string]$map = '', [int]$maxSec = 3600) {
+    Kijk-Tussendoor
     $psi = New-Object System.Diagnostics.ProcessStartInfo
     $psi.FileName = $exe
     $psi.Arguments = (($argumenten | ForEach-Object { Q $_ }) -join ' ')
@@ -216,11 +227,13 @@ function Start-Tool([string]$exe, [string[]]$argumenten, [string]$map = '', [int
     try { $pr.PriorityClass = [System.Diagnostics.ProcessPriorityClass]::BelowNormal } catch { }
     $fout = $pr.StandardError.ReadToEndAsync()
     $uit = $pr.StandardOutput.ReadToEndAsync()
-    if ($maxSec -gt 0) {
-        if (-not $pr.WaitForExit($maxSec * 1000)) {
-            try { $pr.Kill() } catch { }
+    $eind = (Get-Date).AddSeconds($maxSec)
+    while (-not $pr.WaitForExit([int][Math]::Max(1, [Math]::Min($TussenSec * 1000, ($eind - (Get-Date)).TotalMilliseconds)))) {
+        if ((Get-Date) -ge $eind) {
+            try { $pr.Kill(); [void]$pr.WaitForExit(10000) } catch { }      # eerst echt weg, anders is zijn bestand nog bezet
             return [pscustomobject]@{ Code = -1; Uit = ''; Fout = ('gestopt: duurde langer dan ' + $maxSec + ' seconden') }
         }
+        Kijk-Tussendoor
     }
     $pr.WaitForExit()
     return [pscustomobject]@{ Code = $pr.ExitCode; Uit = $uit.Result; Fout = $fout.Result }

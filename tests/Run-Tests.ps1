@@ -2419,6 +2419,29 @@ if ($ffmpegCmd -and $ffprobeCmd) {
             Check ($r.Code -eq -1 -and $r.Fout) 'programma weg: geen stille fout'
             foreach ($f in 'Zoek-Beeld', 'Haal-Geluid', 'Knip-Momenten') { $d = (Get-Command $f).Definition; Check ($d -match 'Draai-Ffmpeg' -and $d -notmatch '& \$ffmpeg') "$f`: wacht niet stil op ffmpeg" }
         }
+        # Een staande clip maken met de echte maak-staand.ps1: intussen kijkt Kliplab door of je live bent, met zijn eigen functies.
+        & {
+            $msRoot = Join-Path $soRoot 'Staand tussendoor'; $msV = Join-Path $msRoot 'Videos'; $msSoc = Join-Path (Join-Path $msRoot 'Desktop') 'Clips voor socials'; $msF9 = Join-Path $msV 'F9-clips'
+            foreach ($d in $msSoc, $msF9, (Join-Path (Join-Path $msV 'Hele streams') 'Hulp'), (Join-Path (Join-Path $msRoot 'AppData') 'Kliplab')) { New-Item -ItemType Directory -Force $d | Out-Null }
+            [IO.File]::WriteAllText((Join-Path $msSoc 'verwerkt.txt'), '')
+            $msClip = Join-Path $msF9 'Kliplab 2026-12-29 20-00-00.mp4'; Copy-Item -LiteralPath $soGoed -Destination $msClip; (Get-Item -LiteralPath $msClip).LastWriteTime = (Get-Date).AddMinutes(-10)
+            $staandScript = $staand; $ffmpeg = $soFf; $ffprobe = $soFp; $socials = 'van de clip-hulp'; $script:msKeer = 0; $script:msMis = @(); $script:soLog = @()
+            function Kijk-Live { $script:msKeer++; if ($socials -ne 'van de clip-hulp' -or (Get-Command Start-Tool -ErrorAction SilentlyContinue)) { $script:msMis += 'ruimte' }; Zeg 'kijken'; 'rommel'; throw 'twitch weg' }
+            $env:KLIPLAB_TESTROOT = $msRoot
+            try { $msUit = @(Maak-StaandeClip '' 1) } finally { Remove-Item Env:KLIPLAB_TESTROOT -ErrorAction SilentlyContinue }
+            Check ((Test-Path -LiteralPath (Join-Path $msSoc 'Kliplab 2026-12-29 20-00-00 - staand.mp4')) -and $script:msKeer -ge 1) "staande clip maken: Kliplab kijkt intussen door of je live bent ($($script:msKeer) keer), en een fout daarbij houdt de clip niet tegen"
+            Check ($script:msMis.Count -eq 0 -and $script:soLog.Count -eq $script:msKeer -and $msUit -notcontains 'rommel' -and -not (Get-Command Start-Tool -ErrorAction SilentlyContinue)) 'staande clip maken: het kijken gebruikt de functies en instellingen van de clip-hulp, niet die van het clips maken'
+        }
+        # Blijft ffmpeg hangen bij het maken van een staande clip, dan stopt Kliplab hem.
+        & {
+            $script:stKeer = 0; $env:KLIPLAB_TESTROOT = $soRoot
+            try { . $staand -AlleenFuncties -Ffmpeg $soFf -Ffprobe $soFp -Tussendoor { $script:stKeer++ } -TussenSec 1 } finally { Remove-Item Env:KLIPLAB_TESTROOT -ErrorAction SilentlyContinue }
+            $stArg = @('-nostdin', '-v', 'error', '-re', '-f', 'lavfi', '-i', 'testsrc2=size=160x90:rate=5:duration=60', '-f', 'null', '-')
+            $stT = Get-Date; $r = Start-Tool $soFf $stArg '' 3; $stDuur = ((Get-Date) - $stT).TotalSeconds
+            Check ($r.Code -eq -1 -and $r.Fout -match 'duurde langer' -and $stDuur -ge 2.5 -and $stDuur -lt 20 -and $script:stKeer -ge 1) "staande clip: een ffmpeg die hangt wordt gestopt ($([Math]::Round($stDuur, 1)) seconden, $($script:stKeer) keer gekeken)"
+            $r = Start-Tool $soFf @('-hide_banner', '-version')
+            Check ($r.Code -eq 0 -and $r.Uit -match 'ffmpeg version' -and (Get-Command Start-Tool).Definition -notmatch '\$maxSec = 0') 'staande clip: een gewoon programma geeft zijn uitvoer, en elk programma heeft een grens'
+        }
         # Momenten zoeken met luisteren (--luister): valt de zoeker daarbij om of blijft hij hangen, dan zonder luisteren verder.
         & {
             . (Join-Path $repo 'Kliplab/app/spraak.ps1')
@@ -3366,7 +3389,7 @@ $clChat = [IO.File]::ReadAllText((Join-Path $repo 'Kliplab/app/chat-luisteraar.p
 $clMist = @([regex]::Matches([regex]::Match($chChat, '-File "\{0\}" -Kanaal[^'']+').Value, ' -([A-Z]\w+)') | ForEach-Object { $_.Groups[1].Value } | Where-Object { $_ -ne 'File' -and $clChat -notmatch ('\]\$' + $_ + '\b') })
 Check ($chChat -match '-HulpPid \{3\}' -and $clMist.Count -eq 0) ('clip-hulp: geeft het meelezen door wat het nodig heeft (onbekend: ' + ($clMist -join ', ') + ')')
 Check ([regex]::Matches($chChat, '(?m)^    Kijk-Live\r?$').Count -eq 3 -and $chChat -match 'Haal-Geluid; Kijk-Live; Zoek-Momenten; Kijk-Live;') 'clip-hulp: kijkt ook tussen lange stappen door of je live bent'
-Check ($chChat -match 'if \(\(Lees-Wijziging \$lijst\) -ne \$voor\) \{ Kijk-Live; & \$staandScript [^\r\n]*-Max 1 \}') 'clip-hulp: kijkt ook tussen twee staande clips door of je live bent'
+Check ($chChat -match 'if \(\(Lees-Wijziging \$lijst\) -ne \$voor\) \{ Kijk-Live; Maak-StaandeClip \$py \}' -and $chChat -notmatch '(?m)^\s*& \$staandScript') 'clip-hulp: kijkt ook tussen en tijdens staande clips door of je live bent'
 
 "== Twitch-clips (rekenwerk: tijden, uitzending, titel)"
 $twSrc = Join-Path (Join-Path (Join-Path $repo 'Kliplab') 'app') 'twitch-clips.ps1'

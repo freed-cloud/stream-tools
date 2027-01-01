@@ -884,3 +884,13 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 - Agents: een agent was aan de beurt. Opdrachten gelezen, niets aangepast: de eerdere voorstellen wachten nog op Freddy en IT-scout draait pas weer op 2 januari.
 - Kon niet: gevonden.cc laadde niet, en een deel van de bedrijvenlijst is nog niet geopend. Op de pc waren geen mappen gekoppeld en er is geen opdrachtregel; niet nodig voor deze run.
 - Volgende beurt: Kliplab, daarna een agent (na 2 januari heeft IT-scout nieuwe uitkomsten), daarna ict-portfolio of freed-cloud.github.io (kijk welke het langst geleden is).
+
+## 2027-01-01 (run 21:09)
+
+- Project: Kliplab, zelfde branch en pull request (#115), zodat er een ding te keuren is.
+- Gevonden: ging je live terwijl Kliplab een staande clip maakte, dan begonnen het meelezen van de chat en het spraakcommando pas als die clip af was (een paar minuten). Bleef ffmpeg bij een staande clip hangen, dan stond de clip-hulp voorgoed stil, zonder melding.
+- Veranderd: ook tijdens een staande clip kijkt Kliplab elke 15 seconden of je live bent. Een ffmpeg die hangt wordt na een uur gestopt; lukt het maken daardoor niet, dan telt dat als mislukte clip en komt er een melding zoals bij andere mislukte clips. Met 4 nieuwe tests. Hiermee is de hele reeks lange stappen gedaan (zie de runs van 11:09 en 13:09).
+- Pc: de clipsmap was na een vraag om toegang te bekijken (alleen de bestandslijst). Geen nieuwe clips sinds stream 12:10 van vandaag.
+- Agents: opdrachten gezien, niets aangepast. IT-scout Venlo draait pas weer op 2 januari om 18:45.
+- Kon niet: git of Kliplab draaien op de pc (geen opdrachtregel). Niet getest met een echte stream.
+- Volgende beurt: een agent (na 2 januari 18:45 heeft IT-scout nieuwe uitkomsten), daarna Kliplab, daarna welkom-terug (31 december) of factcheckbot (31 december).

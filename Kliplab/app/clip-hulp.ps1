@@ -892,6 +892,15 @@ function Herken-Games {
 # Wanneer is dit bestand voor het laatst veranderd? (0 = het is er niet)
 function Lees-Wijziging([string]$pad) { $f = Get-Item -LiteralPath $pad -ErrorAction SilentlyContinue; if ($f) { return $f.LastWriteTimeUtc.Ticks }; return 0L }
 
+# Een staande clip maken. Dat duurt een paar minuten; intussen kijkt Kliplab door of je live bent ($tussenSec).
+# maak-staand.ps1 draait in een eigen ruimte (module): hij heeft functies en variabelen met dezelfde naam als de clip-hulp
+# (Zeg, $cfg, ...), en Kijk-Live moet die van de clip-hulp houden.
+$script:staandRuimte = $null
+function Maak-StaandeClip([string]$py, [int]$tussenSec = 15) {
+    if (-not $script:staandRuimte) { $script:staandRuimte = New-Module -ScriptBlock { } }
+    & $script:staandRuimte { param($s, $a) & $s @a } $staandScript @{ Ffmpeg = $ffmpeg; Ffprobe = $ffprobe; Python = $py; Max = 1; Tussendoor = { Kijk-Live }; TussenSec = $tussenSec }
+}
+
 function Toon-Status {
     # Laat in het venster zien waar het systeem op wacht (alleen als dat verandert).
     $wachtOpBot = @(Get-ChildItem -LiteralPath $geluid -File -Filter '*.m4a' |
@@ -932,8 +941,8 @@ while ($true) {
             # ook echt iets deed (dan staat er een regel bij op verwerkt.txt).
             $lijst = Join-Path $socialsMap 'verwerkt.txt'
             $voor = Lees-Wijziging $lijst
-            & $staandScript -Ffmpeg $ffmpeg -Ffprobe $ffprobe -Python $py -Max 1
-            if ((Lees-Wijziging $lijst) -ne $voor) { Kijk-Live; & $staandScript -Ffmpeg $ffmpeg -Ffprobe $ffprobe -Python $py -Max 1 }
+            Maak-StaandeClip $py
+            if ((Lees-Wijziging $lijst) -ne $voor) { Kijk-Live; Maak-StaandeClip $py }
         }
     } catch { Zeg ('Fout bij staande clips: ' + $_.Exception.Message) }
     Kijk-Live
