@@ -62,6 +62,25 @@ jobs:
           }
           if ($fout) { exit 1 }
 
+      - name: Spraakcommando - onderdelen echt ophalen, en het commando herkennen (Windows)
+        shell: powershell
+        run: |
+          . .\Kliplab\app\onderdelen.ps1
+          . .\Kliplab\app\spraak.ps1
+          [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+          $ProgressPreference = 'SilentlyContinue'
+          $py = (Get-Command python).Source; $lib = Join-Path $env:RUNNER_TEMP 'spraak met spatie'
+          $fout = Installeer-Spraak $py $lib
+          if ($fout -or -not (Spraak-Klaar $lib)) { throw ('Onderdelen ophalen: ' + $fout) }
+          $a = '-E', '-P', "$PWD\Kliplab\app\spraak.py", '--lib', (Join-Path $lib 'lib'), '--model', (Join-Path $lib 'model')
+          $ja = (& $py @a --test tests\fixtures\spraak\commando.wav) | Out-String; Write-Host $ja
+          $nee = (& $py @a --test tests\fixtures\spraak\geen-commando.wav) | Out-String; Write-Host $nee
+          if ($ja -notmatch '"raak": true') { throw 'Het commando werd niet herkend' }
+          if ($nee -match '"raak": true') { throw 'Gewoon praten werd voor het commando aangezien' }
+          # Microfoon en geluidje: op deze machine is geen geluidskaart, maar de onderdelen moeten wel laden.
+          & $py -E -P -c "import sys; sys.path.insert(0, sys.argv[1]); import sounddevice as sd, winsound; sd.WasapiSettings(auto_convert=True); print('geluid:', len(sd.query_devices()), 'apparaten')" (Join-Path $lib 'lib')
+          if ($LASTEXITCODE) { throw 'sounddevice laadt niet' }
+
       - name: Tests (PowerShell 5.1)
         shell: powershell
         run: |

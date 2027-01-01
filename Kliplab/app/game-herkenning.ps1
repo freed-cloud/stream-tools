@@ -126,11 +126,11 @@ function GameHerkenning-ClipTijd([string]$Hulp, [string]$naam) {
     $t = [datetime]::ParseExact($s, 'yyyy-MM-dd HH-mm-ss', [Globalization.CultureInfo]::InvariantCulture)
     if (-not $nr) { return $t }
     $knippen = Join-Path (Split-Path -Parent $Hulp) 'Knippen'
-    foreach ($l in @((Join-Path $knippen ($s + '.gedaan.txt')), (Join-Path $knippen ($s + '.txt')))) {
+    foreach ($l in @((Join-Path $knippen ($s + '.gedaan.txt')), (Join-Path $knippen ($s + '.txt')), (Join-Path (Join-Path $Hulp 'Spraak') 'momenten.txt'))) {
         if (-not (Test-Path -LiteralPath $l)) { continue }
         foreach ($r in [IO.File]::ReadAllLines($l)) {
             $d = $r.Split(';')
-            if ($d.Count -ge 3 -and $d[2] -match (' moment ' + ('{0:D2}' -f [int]$nr) + '\.mp4$')) {
+            if ($d.Count -ge 3 -and $d[2] -match ([regex]::Escape($s) + ' moment ' + ('{0:D2}' -f [int]$nr) + '\.mp4$')) {
                 $sec = 0.0
                 if ([double]::TryParse($d[0].Trim(), [Globalization.NumberStyles]::Float, [Globalization.CultureInfo]::InvariantCulture, [ref]$sec)) { return $t.AddSeconds($sec) }
             }

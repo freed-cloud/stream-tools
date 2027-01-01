@@ -2,7 +2,8 @@
 # 1. Haalt het geluid uit hele stream-opnames.
 # 2. Zoekt de leukste momenten en knipt ze uit de grote opname.
 # 3. Zet clips in een eigen map: AI-clips (door de bot gekozen) en F9-clips (zelf gemaakt met F9).
-# 4. Maakt staande 9:16-clips met tekst in Clips voor socials (maak-staand.ps1).
+# 4. Maakt clips van het stuk voor je spraakcommando "Kliplab, clip dat" (spraak.ps1).
+# 5. Maakt staande 9:16-clips met tekst in Clips voor socials (maak-staand.ps1).
 # Opnames en clips worden nooit veranderd of verwijderd; clips worden alleen verplaatst.
 
 # Mappen uit de Kliplab-instellingen (%APPDATA%\Kliplab\instellingen.json), anders de standaard
@@ -14,7 +15,9 @@
 . (Join-Path $PSScriptRoot 'bijwerken.ps1')         # kijken of er een nieuwe Kliplab is
 . (Join-Path $PSScriptRoot 'storingen.ps1')         # waar het op vastloopt: te zien in Kliplab en op je telefoon
 . (Join-Path $PSScriptRoot 'verhaal.ps1')           # verhaal op Instagram als je gaat streamen
+. (Join-Path $PSScriptRoot 'obs-koppeling.ps1')     # draait OBS, en waar staan zijn instellingen
 . (Join-Path $PSScriptRoot 'chat.ps1')              # de chat meelezen als je live bent (voor de chat-hook)
+. (Join-Path $PSScriptRoot 'spraak.ps1')            # spraakcommando "Kliplab, clip dat"
 . (Join-Path $PSScriptRoot 'leren.ps1')             # welke soort momenten bij jouw kijkers werkt
 $std = Kliplab-Standaardmappen
 $cfg = $null
@@ -261,6 +264,93 @@ function Knip-Momenten {
     }
 }
 
+# Clips van je spraakcommando (zie spraak.ps1). Uit de replay van OBS: meteen, zonder opnieuw coderen, dus ook tijdens het
+# streamen bijna gratis. Zonder replay: uit de opname, zodra OBS die klaar heeft.
+function Knip-Spraak {
+    $map = Spraak-Map $hulpData
+    if (-not (Test-Path -LiteralPath $map)) { return }
+    foreach ($f in @(Get-ChildItem -LiteralPath $map -File -Filter 'opdracht *.json' -ErrorAction SilentlyContinue | Sort-Object Name)) {
+        $sleutel = 'spraak:' + $f.BaseName
+        if (-not (Mag-Nu $sleutel)) { continue }
+        try { $o = [IO.File]::ReadAllText($f.FullName, [Text.Encoding]::UTF8) | ConvertFrom-Json; $begin = Spraak-Tijd $o.begin } catch { Remove-Item -LiteralPath $f.FullName -Force; continue }
+        $opname = $null; if ($null -ne $o.opname_sec) { $opname = Spraak-Opname $videos $begin ([double]$o.opname_sec) }
+        $replay = ''; $stuk = $null
+        if ([string]$o.replay -and (Test-Path -LiteralPath ([string]$o.replay))) {
+            $replay = (Resolve-Path -LiteralPath ([string]$o.replay)).ProviderPath
+            $d = Get-Duur $replay; if ($d -gt 0) { $stuk = Spraak-ReplayStuk $o $d }
+        }
+        $bron = $replay
+        if (-not $stuk) {
+            if (-not $opname) {
+                if ($f.LastWriteTime -gt (Get-Date).AddMinutes(-10)) { continue }      # misschien schrijft OBS nog
+                Zeg ('Spraakcommando van ' + $begin.ToString('HH:mm') + ': er is geen replay en geen opname, dus geen clip.')
+                Meld-Storing $sleutel ('Geen clip van je spraakcommando om ' + $begin.ToString('HH:mm') + ': OBS bewaarde niets. Zet in OBS de replaybuffer aan (Instellingen > Uitvoer).') ''
+                Remove-Item -LiteralPath $f.FullName -Force; continue
+            }
+            if ($opname.LastWriteTime -gt (Get-Date).AddMinutes(-2) -or (Wordt-Opgenomen $opname)) { continue }      # na de stream
+            $eind = [double]$o.opname_sec - $SpraakVoor; $van = [Math]::Max(0.0, $eind - $SpraakSec)
+            if ($eind - $van -lt 5) { Remove-Item -LiteralPath $f.FullName -Force; continue }
+            $stuk = @($van, $eind); $bron = $opname.FullName
+        }
+        $stream = $(if ($opname) { $opname.BaseName } else { '' })
+        $regels = @(Spraak-Regels $hulpData)
+        $naam = Spraak-Naam $stream $begin $regels @($aiMap)
+        $doelMap = $(if ($naam -like 'Kliplab *') { $aiMap } else { $f9Map })
+        $doel = Join-Path $doelMap ($naam + '.mp4'); $tijdelijk = Join-Path $map ($naam + '.bezig.mp4')
+        $duur = [double]$stuk[1] - [double]$stuk[0]
+        Zeg ('Spraakcommando van ' + $begin.ToString('HH:mm') + ': clip van ' + [Math]::Round($duur) + ' seconden maken...')
+        $codeer = $(if ($bron -eq $replay) { @('-c', 'copy') } else { @('-c:v', 'libx264', '-preset', 'veryfast', '-crf', '21', '-maxrate', '14M', '-bufsize', '28M', '-c:a', 'aac', '-b:a', '192k') })
+        $alles = @('-hide_banner', '-loglevel', 'error', '-y', '-ss', ([double]$stuk[0]).ToString('0.###', $inv), '-i', $bron, '-t', $duur.ToString('0.###', $inv), '-map', '0:v:0', '-map', $geluidMap) + $codeer + @('-movflags', '+faststart', $tijdelijk)
+        & $ffmpeg @alles
+        if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $tijdelijk) -or (Get-Duur $tijdelijk) -lt 5) {
+            Remove-Item -LiteralPath $tijdelijk -Force -ErrorAction SilentlyContinue
+            Zeg 'Dat lukte niet. Ik probeer het later opnieuw.'
+            Zet-Mislukking $sleutel ('De clip van je spraakcommando om ' + $begin.ToString('HH:mm') + ' kon niet geknipt worden.') $f.FullName
+            continue
+        }
+        if ($stream -and $naam -like 'Kliplab *') {
+            # Zelfde regel als in een kniplijst: begin in de opname, lengte, naam, soort, waar het moment zit, score.
+            $start = [Math]::Max(0.0, [double]$o.opname_sec - $SpraakVoor - $duur)
+            $r = (@($start.ToString('0.0', $inv), $duur.ToString('0.0', $inv), ($naam + '.mp4'), 'spraakcommando', ([Math]::Max(0.0, $duur - 20)).ToString('0.0', $inv), ([Math]::Max(1.0, $duur - 2)).ToString('0.0', $inv), '1.000') -join ';')
+            [IO.File]::AppendAllText((Spraak-MomentenPad $hulpData), $r + "`r`n")
+        }
+        Move-Item -LiteralPath $tijdelijk -Destination $doel -Force
+        Remove-Item -LiteralPath $f.FullName -Force
+        # Deze replay liet Kliplab zelf bewaren, alleen voor deze clip. Blijft hij staan, dan komt er nog een clip van.
+        if ($bron -eq $replay) { Remove-Item -LiteralPath $replay -Force -ErrorAction SilentlyContinue }
+        Zet-Gelukt $sleutel
+        Zeg ('Klaar: ' + $naam + '. De staande versie volgt.')
+    }
+}
+
+# Luistert er iets naar je spraakcommando? Zo niet, en OBS staat open: starten. Het stopt zelf als OBS dichtgaat of het
+# vinkje uitgaat. De eerste keer worden de onderdelen opgehaald.
+$script:spraakVolgende = Get-Date; $script:spraakPoging = 0
+function Volg-Spraak {
+    if (-not (Spraak-Aan $chatCfgPad)) { Storing-Weg $hulpData 'spraak'; return }
+    if ((Get-Date) -lt $script:spraakVolgende) { return }
+    if (-not (Python-Klaar)) { return }
+    if (-not (Spraak-Klaar)) {
+        Zeg 'Spraakcommando: onderdelen ophalen (ongeveer 55 MB)...'
+        $fout = Installeer-Spraak $script:python
+        if ($fout) {
+            $script:spraakPoging++; $script:spraakVolgende = (Get-Date).AddMinutes((Poging-Minuten $script:spraakPoging))
+            Zeg ('Spraakcommando: dat lukte niet (' + $fout + ').')
+            Storing-Zet $hulpData 'spraak' ('Het spraakcommando werkt nog niet: ' + $fout + '. Kliplab probeert het later opnieuw.')
+            return
+        }
+        $script:spraakPoging = 0; Storing-Weg $hulpData 'spraak'; Zeg 'Spraakcommando: klaar voor gebruik.'
+    }
+    if (-not (Obs-Draait)) { return }
+    $s = Spraak-Status $hulpData
+    if ($s -and $s.Leeft) { return }
+    $map = Spraak-Map $hulpData; New-Item -ItemType Directory -Force -Path $map | Out-Null
+    $a = '-E -P "{0}" --lib "{1}" --model "{2}" --map "{3}" --instellingen "{4}" --obs "{5}"' -f (Join-Path $PSScriptRoot 'spraak.py'), (Join-Path $KliplabSpraakLib 'lib'), (Join-Path $KliplabSpraakLib 'model'), $map, $chatCfgPad, (Obs-WebsocketBestand)
+    $p = Start-Process -FilePath $script:python -ArgumentList $a -WindowStyle Hidden -PassThru
+    # Iets boven gewoon: het is heel weinig werk, maar het moet wel doorgaan als een game alles vraagt.
+    try { $p.PriorityClass = [System.Diagnostics.ProcessPriorityClass]::AboveNormal } catch { }
+}
+
 function Sorteer-Clips {
     $clips = Get-ChildItem -LiteralPath $videos -File |
         Where-Object { $_.Name -match '^Replay .+\.mp4$' }   # OBS-replays houden hun OBS-naam ("Replay ...")
@@ -350,7 +440,13 @@ function Zoek-Momenten {
         if ($j.spraak_procent -ne $null) { $spraak = [double]$j.spraak_procent }
         $ms = @()
         if ($j.momenten) { $ms = @($j.momenten | Sort-Object { [double]$_.start }) }
-        if ($j.fout -or $spraak -lt 3 -or $ms.Count -eq 0) {
+        # Riep je bij dit moment zelf "Kliplab, clip dat", dan is die clip er al.
+        $sr = @(Spraak-Regels $hulpData); $gevonden = $ms.Count
+        if ($sr.Count) { $ms = @($ms | Where-Object { -not (Spraak-Dubbel $sr $naam ([double]$_.moment_begin) ([double]$_.moment_eind)) }) }
+        if (-not $j.fout -and $gevonden -gt 0 -and $ms.Count -eq 0) {
+            $regels = @('# alle momenten zijn al clips van je spraakcommando')
+            Zeg ('Alle momenten in ' + $naam + ' had je zelf al geclipt met je stem.')
+        } elseif ($j.fout -or $spraak -lt 3 -or $ms.Count -eq 0) {
             $regels = @('# geen momenten gevonden')
             # Zonder stemmen is er iets met de microfoon. Zijn er wel stemmen, dan was er gewoon geen moment dat eruit sprong.
             $waarom = $(if ($j.fout -or $spraak -lt 3) { 'Er zijn bijna geen stemmen te horen. Kijk in OBS of je microfoon wordt opgenomen.' } else { 'Er sprong geen moment uit.' })
@@ -427,7 +523,10 @@ function Volg-Twitch {
 
 # Tussen de stappen door kijken of je live bent: het geluid uit een lange opname halen of clips maken duurt soms lang, en
 # dan begon het meelezen van de chat pas als alles klaar was. Volg-Twitch kijkt zelf hooguit een keer per minuut.
-function Kijk-Live { try { Volg-Twitch } catch { Zeg ('Fout bij Twitch: ' + $_.Exception.Message) } }
+function Kijk-Live {
+    try { Volg-Twitch } catch { Zeg ('Fout bij Twitch: ' + $_.Exception.Message) }
+    try { Volg-Spraak } catch { Zeg ('Fout bij het spraakcommando: ' + $_.Exception.Message) }
+}
 
 # Clips keuren op je telefoon: keuzes ophalen, nieuwe clips sturen (zie telefoon.ps1). Alleen als het aan staat.
 $script:laatsteTelefoon = ''
@@ -733,7 +832,7 @@ Zeg ('Gestart. ffmpeg: ' + $ffmpeg + ' - map met opnames: ' + $videos)
 try { Meld-Bijgewerkt } catch { Zeg ('Fout bij de melding over bijwerken: ' + $_.Exception.Message) }
 while ($true) {
     Kijk-Live
-    try { Haal-Geluid; Kijk-Live; Zoek-Momenten; Kijk-Live; Knip-Momenten; Sorteer-Clips; Toon-Status } catch { Zeg ('Fout: ' + $_.Exception.Message) }
+    try { Knip-Spraak; Haal-Geluid; Kijk-Live; Zoek-Momenten; Kijk-Live; Knip-Momenten; Knip-Spraak; Sorteer-Clips; Toon-Status } catch { Zeg ('Fout: ' + $_.Exception.Message) }
     Kijk-Live
     try {
         if (Test-Path -LiteralPath $staandScript) {

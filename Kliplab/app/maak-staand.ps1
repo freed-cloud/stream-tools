@@ -1715,7 +1715,8 @@ function Maak-Video([string]$pad, $plan, $cam, [string]$doel, [string]$assNaam =
 # Extra gegevens van de momenten-zoeker (soort moment en waar het in de clip zit), uit de kniplijsten.
 function Lees-Momentinfo {
     $info = @{}
-    foreach ($f in @(Get-ChildItem -LiteralPath $knippenMap -File -Filter '*.txt' -ErrorAction SilentlyContinue)) {
+    # (momenten.txt: de clips van je spraakcommando, zie spraak.ps1)
+    foreach ($f in @(@(Get-ChildItem -LiteralPath $knippenMap -File -Filter '*.txt' -ErrorAction SilentlyContinue) + @(Get-Item -LiteralPath (Join-Path (Join-Path $hulp 'Spraak') 'momenten.txt') -ErrorAction SilentlyContinue))) {
         try { $regels = [IO.File]::ReadAllLines($f.FullName) } catch { continue }
         foreach ($r in $regels) {
             if ($r.StartsWith('#')) { continue }
@@ -2229,6 +2230,9 @@ foreach ($clip in @($nieuw | Sort-Object TikTok, @{ Expression = { Poging-Aantal
     else { Zeg ('Staande clip: ' + $n + ' (' + $clip.Soort + ') bekijken...') }
     # Langer, eerder of later: dan is het bronbestand soms een groter stuk uit de opname, met eigen tijden.
     $mi = $null; if ($momentInfo.ContainsKey($n)) { $mi = $momentInfo[$n] }
+    # Zelf geclipt met je stem: je wilt de hele 30 seconden, en dat moment koos je bewust (net als bij F9).
+    $zelfGekozen = [bool]($clip.Soort -eq 'F9-clip' -or ($mi -and [string]$mi.Soort -eq 'spraakcommando'))
+    if ($mi -and [string]$mi.Soort -eq 'spraakcommando' -and -not $telKeuze) { $minSeconden = [Math]::Max($minSeconden, [Math]::Min($maxSeconden, 25)) }
     $script:rekArg = @(); $rek = Maak-Rek $clip $mi $oudInfo
     if ($rek) { $script:rekArg = @($rek.Arg); $clip.Pad = $rek.Pad; $mi = $rek.Mi; $maxSeconden = $basisMaxSeconden; $minSeconden = 10 }
     $a = Analyseer $clip.Pad
@@ -2321,7 +2325,7 @@ foreach ($clip in @($nieuw | Sort-Object TikTok, @{ Expression = { Poging-Aantal
             elseif ($menuDeel -ge 0.25) { Zeg ('  ' + [Math]::Round(100 * $menuDeel) + '% menu, laadscherm, wachtrij of pauzescherm in beeld: lage viraal-score.') }
         }
         # De tekstlezer mist de kaart als er weinig of heel kleine plaatsnamen op staan: ook naar het raster kijken.
-        if ($clip.Soort -eq 'F9-clip') { $kaartDeel = 0.0 }   # zelf geknipt: dat moment koos je bewust
+        if ($zelfGekozen) { $kaartDeel = 0.0 }   # zelf geknipt: dat moment koos je bewust
         elseif (-not $reden -and $kaartDeel -lt $script:KaartGrens) {
             $kb = Menu-KaartBeeld $Ffmpeg $clip.Pad $plan.Start $plan.Eind
             if ($null -ne $kb) { $kaartDeel = [Math]::Max($kaartDeel, $kb) }
@@ -2352,6 +2356,8 @@ foreach ($clip in @($nieuw | Sort-Object TikTok, @{ Expression = { Poging-Aantal
             $reden = 'volgens Claude niet grappig of spannend genoeg (' + [string]$oordeel.grappig + ' van 10)'
         }
     }
+    # Je riep zelf "clip dat": dan beslist Claude niet dat het saai is. (Kapot of zonder beeld is hierboven al gezien.)
+    if ($reden -and $oordeel -and $mi -and [string]$mi.Soort -eq 'spraakcommando') { Zeg ('  (Claude vond hem saai: ' + $reden + '. Toch gemaakt, want je riep zelf "clip dat".)'); $reden = '' }
     # Vanaf de telefoon gevraagd: de streamer wil deze clip, dus niet afwijzen als saai.
     if ($telKeuze -and $reden) { Zeg ('  (Claude vond hem saai: ' + $reden + '. Toch gemaakt, ' + $(if ($clip.TikTok) { 'want hij deed het goed op Instagram.' } else { 'want je vroeg erom op je telefoon.' }) + ')'); $reden = '' }
     if ($reden) {
@@ -2412,7 +2418,7 @@ foreach ($clip in @($nieuw | Sort-Object TikTok, @{ Expression = { Poging-Aantal
     if (-not $cam) { $cam = Zoek-WebcamGezicht $clip.Pad ([double]$plan.Eind) $n }
     # Start- of pauzescherm: het beeld staat stil en er is niemand te zien. De tekstlezer mist dat bij sierletters
     # ("Starting soon"). Niet bij F9-clips: dat moment koos je bewust. Alleen Zwak, dus zelf goedkeuren kan altijd.
-    $stilDeel = $(if ($clip.Soort -eq 'F9-clip') { 0.0 } else { $script:stilScherm })
+    $stilDeel = $(if ($zelfGekozen) { 0.0 } else { $script:stilScherm })
     if ($stilDeel -ge $script:StilGrens) {
         Zeg '  Het beeld staat stil en er is niemand te zien (start- of pauzescherm?): lage viraal-score.'
         if ($score -gt 40) { $score = 40 }
@@ -2428,7 +2434,7 @@ foreach ($clip in @($nieuw | Sort-Object TikTok, @{ Expression = { Poging-Aantal
         $beeld = Vraag-Beeld $clip.Pad $bvan $btot $cam $vi
     }
     # Nacht in het spel en ook niemand te zien: dan is er niets om naar te kijken. Zwak dus; zelf goedkeuren kan altijd.
-    $donkerDeel = $(if ($clip.Soort -eq 'F9-clip' -or (Beeld-Deel $beeld 'gezicht') -ge 0.3) { 0.0 } else { Beeld-Deel $beeld 'donker' })
+    $donkerDeel = $(if ($zelfGekozen -or (Beeld-Deel $beeld 'gezicht') -ge 0.3) { 0.0 } else { Beeld-Deel $beeld 'donker' })
     if ($donkerDeel -ge $DonkerGrens) {
         Zeg '  Het spel is bijna zwart en er is niemand te zien: lage viraal-score.'
         if ($score -gt 40) { $score = 40 }

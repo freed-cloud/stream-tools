@@ -1678,6 +1678,9 @@ if (-not $ffmpegCmd -or -not $ffprobeCmd -or -not $pyNumpy) {
     $pyW = Invoke-Native $pyNumpy @((Join-Path $PSScriptRoot 'test_webcam.py'))
     ($pyW.Err + "`n" + $pyW.Out) -split "`n" | Where-Object { $_ -match '^(Ran |OK|FAILED|ERROR|FAIL:|AssertionError)' } | % { "     $_" }
     Check ($pyW.Code -eq 0) 'Python-tests van webcam.py'
+    $pyC = Invoke-Native $pyNumpy @((Join-Path $PSScriptRoot 'test_spraak.py'))
+    ($pyC.Err + "`n" + $pyC.Out) -split "`n" | Where-Object { $_ -match '^(Ran |OK|FAILED|ERROR|FAIL:|AssertionError)' } | % { "     $_" }
+    Check ($pyC.Code -eq 0) 'Python-tests van spraak.py'
     $pyM = Invoke-Native $pyNumpy @((Join-Path $PSScriptRoot 'test_momenten.py'))
     ($pyM.Err + "`n" + $pyM.Out) -split "`n" | Where-Object { $_ -match '^(Ran |OK|FAILED|ERROR|FAIL:|AssertionError)' } | % { "     $_" }
     Check ($pyM.Code -eq 0) 'Python-tests van zoek_momenten.py'
@@ -2193,6 +2196,16 @@ if (-not $ffmpegCmd -or -not $ffprobeCmd -or -not $pyNumpy) {
         $reeksLang = Stilste-Reeks $uMp4
         Check ($reeksLang -ge 4) "vinkje uit: de stilte zit er nog in (langste stille stuk: $reeksLang blokjes van 0,5 s, met knippen $reeksKort)"
     }
+    "== Clip van je spraakcommando: de staande versie houdt de hele 30 seconden (minstens 25)"
+    $vNaam = 'Kliplab 2026-12-02 21-00-00 moment 51'; $vClip = Join-Path $uAi ($vNaam + '.mp4')
+    Copy-Item -LiteralPath $pClip -Destination $vClip; (Get-Item -LiteralPath $vClip).LastWriteTime = (Get-Date).AddMinutes(-10)
+    $vMap = Join-Path (Join-Path (Join-Path $uVideos 'Hele streams') 'Hulp') 'Spraak'; New-Item -ItemType Directory -Force $vMap | Out-Null
+    [IO.File]::WriteAllText((Join-Path $vMap 'momenten.txt'), ('600.0;30.0;' + $vNaam + ".mp4;spraakcommando;10.0;28.0;1.000`r`n"))
+    $env:KLIPLAB_TESTROOT = $uroot; $env:KLIPLAB_TEST_WOORDEN = $pWoorden
+    try { $vUit = (Invoke-Native $shell @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $staand, '-Ffmpeg', $ff, '-Ffprobe', $fp, '-Python', $pyNumpy)).Out }
+    finally { $env:KLIPLAB_TESTROOT = $kroot; Remove-Item Env:KLIPLAB_TEST_WOORDEN -ErrorAction SilentlyContinue }
+    $vInfo = Load-Json (Join-Path $uSoc ($vNaam + ' - info.json')) $null
+    Check ($vInfo -and (Test-Path -LiteralPath (Join-Path $uSoc ($vNaam + ' - staand.mp4'))) -and [double]$vInfo.duur -ge 24.5 -and [double]$vInfo.duur -le 32) "spraakcommando: staande clip gemaakt, $($vInfo.duur) s (dezelfde beelden gewoon gevonden: $($uInfo.duur) s)"
     "== Pro-bewerking: dezelfde clip met een briefje 'pro' (knop Pro-bewerking) opnieuw gemaakt"
     # In de map van de test hierboven (vinkje 'Dode stukken eruit' uit): Pro zet alles van Viraal toch aan.
     $uOpn = Join-Path (Join-Path (Join-Path $uVideos 'Hele streams') 'Hulp') 'opnieuw'
@@ -2396,6 +2409,55 @@ if ($ffmpegCmd -and $ffprobeCmd) {
             Knip-Momenten; @(& $soFp -v error -select_streams a -show_entries stream=index -of csv=p=0 $spC).Count
         }
         Check (($spAant -join ',') -eq '1,3') "knippen: de microfoonsporen gaan mee als ze ingesteld zijn ($($spAant -join ','))"
+        # Spraakcommando: uit de replay (meteen), uit de opname (na de stream), en zonder allebei.
+        . (Join-Path $repo 'Kliplab/app/spraak.ps1')
+        $f9Map = Join-Path $soRoot 'F9spraak'; $spMap = Spraak-Map $hulpData; foreach ($d in $f9Map, $spMap) { New-Item -ItemType Directory -Force $d | Out-Null }
+        # Stil tot 35 seconden; daarna (het commando) een harde toon.
+        $spGeluid = 'aevalsrc=if(gte(t\,35)\,0.8*sin(5000*t)\,0):s=48000:d=40'
+        function Sp-Piek([string]$p) { $r = Invoke-Native $soFf @('-hide_banner', '-i', $p, '-af', 'volumedetect', '-vn', '-f', 'null', '-'); if (($r.Err + $r.Out) -match 'max_volume: (-?[\d.]+|-inf) dB') { if ($matches[1] -eq '-inf') { return -91.0 }; return [double]::Parse($matches[1], $inv) }; return 0.0 }
+        function Sp-Opdracht([string]$nr, $begin, $replay, $sec) {
+            $b = ($begin.ToUniversalTime() - [datetime]::new(1970, 1, 1, 0, 0, 0, [DateTimeKind]::Utc)).TotalSeconds
+            [IO.File]::WriteAllText((Join-Path $spMap ('opdracht ' + $nr + '.json')), (@{ begin = $b; eind = $b + 1.4; replay = $replay; replay_bewaard = $b + 5; opname_sec = $sec } | ConvertTo-Json))
+        }
+        $spRep = Join-Path $videos 'Replay 2026-12-27 21-01-00.mp4'; $spOpn = Join-Path $videos '2026-12-27 21-00-00.mp4'
+        $null = Invoke-Native $soFf @('-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=320x180:rate=10:duration=40', '-f', 'lavfi', '-i', $spGeluid, '-c:v', 'libx264', '-preset', 'ultrafast', '-g', '20', '-c:a', 'aac', $spRep)
+        Copy-Item -LiteralPath $spRep -Destination $spOpn -Force; (Get-Item -LiteralPath $spOpn).LastWriteTime = (Get-Date).AddMinutes(-10)
+        Check ((Sp-Piek $spRep) -gt -10) 'spraakcommando: het proefstuk heeft geluid op de plek van het commando'
+        $spT = [datetime]'2026-12-27 21:00:35'
+        Sp-Opdracht '1' $spT $spRep 35.0; Knip-Spraak
+        $sp1 = Join-Path $aiMap 'Kliplab 2026-12-27 21-00-00 moment 51.mp4'
+        $spD = $(if (Test-Path -LiteralPath $sp1) { Get-Duur $sp1 } else { 0 }); $spP = $(if ($spD) { Sp-Piek $sp1 } else { 0 })
+        Check ($spD -ge 29.5 -and $spD -le 32.5 -and $spP -lt -40) "spraakcommando uit de replay: clip van 30 seconden, zonder het commando zelf (duur $spD, piek $spP dB)"
+        Check (-not (Test-Path -LiteralPath $spRep) -and @(Get-ChildItem -LiteralPath $spMap -Filter 'opdracht*').Count -eq 0) 'spraakcommando: opdracht klaar, en de losse replay is weg (anders kwam er een tweede clip)'
+        $spR = @(Spraak-Regels $hulpData)
+        Check ($spR.Count -eq 1 -and $spR[0] -match '^4\.7;30\.0;Kliplab 2026-12-27 21-00-00 moment 51\.mp4;spraakcommando;') "spraakcommando: plek in de opname bewaard ($($spR -join ' / '))"
+        Check ((Spraak-Dubbel $spR '2026-12-27 21-00-00' 10 20) -and -not (Spraak-Dubbel $spR '2026-12-27 21-00-00' 100 120) -and -not (Spraak-Dubbel $spR '2026-12-28 21-00-00' 10 20)) 'spraakcommando: een gevonden moment dat je al clipte komt niet dubbel'
+        # Zonder replaybuffer: pas knippen als de opname klaar is.
+        Sp-Opdracht '2' $spT '' 35.0; (Get-Item -LiteralPath $spOpn).LastWriteTime = Get-Date; Knip-Spraak
+        $sp2 = Join-Path $aiMap 'Kliplab 2026-12-27 21-00-00 moment 52.mp4'; $spWacht = -not (Test-Path -LiteralPath $sp2)
+        (Get-Item -LiteralPath $spOpn).LastWriteTime = (Get-Date).AddMinutes(-10); Knip-Spraak
+        $spD = $(if (Test-Path -LiteralPath $sp2) { Get-Duur $sp2 } else { 0 }); $spP = $(if ($spD) { Sp-Piek $sp2 } else { 0 })
+        Check ($spWacht -and [Math]::Abs($spD - 30) -lt 0.3 -and $spP -lt -40 -and (Test-Path -LiteralPath $spOpn)) "spraakcommando zonder replaybuffer: na de stream uit de opname, en de opname blijft staan (duur $spD, piek $spP dB)"
+        # Alleen streamen, niet opnemen: dan heet de clip zoals een F9-clip.
+        $spRep = Join-Path $videos 'Replay 2026-12-28 22-00-00.mp4'; $null = Invoke-Native $soFf @('-v', 'error', '-y', '-i', $spOpn, '-map', '0:v', '-map', '0:a', '-map', '0:a', '-map', '0:a', '-c', 'copy', $spRep); $geluidMap = '0:a'
+        Sp-Opdracht '3' ([datetime]'2026-12-28 22:00:35') $spRep $null; Knip-Spraak
+        Check ((Test-Path -LiteralPath (Join-Path $f9Map 'Replay 2026-12-28 22-00-35.mp4')) -and @(Spraak-Regels $hulpData).Count -eq 2) 'spraakcommando zonder opname: clip staat bij de F9-clips'
+        $spS = @(& $soFp -v error -select_streams a -show_entries stream=index -of csv=p=0 (Join-Path $f9Map 'Replay 2026-12-28 22-00-35.mp4')).Count
+        Check ($spS -eq 3) "spraakcommando: losse microfoonsporen gaan mee in de clip ($spS sporen)"
+        # OBS bewaarde niets: dan zegt Kliplab dat.
+        Sp-Opdracht '4' ([datetime]'2026-12-29 22:00:35') '' $null; Knip-Spraak; $spStil = @(Storing-Nu $hulpData | Where-Object { $_.Tekst -match 'spraakcommando' }).Count
+        (Get-Item -LiteralPath (Join-Path $spMap 'opdracht 4.json')).LastWriteTime = (Get-Date).AddMinutes(-11); Knip-Spraak
+        Check ($spStil -eq 0 -and @(Storing-Nu $hulpData | Where-Object { $_.Tekst -match 'spraakcommando om 22:00.*replaybuffer' }).Count -eq 1 -and @(Get-ChildItem -LiteralPath $spMap -Filter 'opdracht*').Count -eq 0) 'spraakcommando zonder replay en zonder opname: Kliplab zegt wat je moet aanzetten'
+        # De regel bij het vinkje.
+        $spLib = Join-Path $soRoot 'spraaklib'; New-Item -ItemType Directory -Force $spLib | Out-Null
+        $spA = Spraak-Tekst $hulpData $false $spLib; $spB = Spraak-Tekst $hulpData $true $spLib
+        [IO.File]::WriteAllText((Join-Path $spLib ('klaar-' + $KliplabSpraakOnderdelen.ModelSha.Substring(0, 8) + '-2.0.4.txt')), 'ok'); $spC = Spraak-Tekst $hulpData $true $spLib
+        $spNu = ([datetime]::UtcNow - [datetime]::new(1970, 1, 1, 0, 0, 0, [DateTimeKind]::Utc)).TotalSeconds
+        [IO.File]::WriteAllText((Join-Path $spMap 'status.json'), (@{ toestand = 'luistert'; tekst = 'Luistert mee.'; laatste = '21:14'; tijd = $spNu } | ConvertTo-Json)); $spE = Spraak-Tekst $hulpData $true $spLib
+        [IO.File]::WriteAllText((Join-Path $spMap 'status.json'), (@{ toestand = 'luistert'; tekst = 'Luistert mee.'; laatste = '21:14'; tijd = $spNu - 600 } | ConvertTo-Json)); $spG = Spraak-Tekst $hulpData $true $spLib
+        Check ($spA -match 'blijft op deze pc' -and $spB -match 'haalt de onderdelen op' -and $spC -match 'OBS open' -and $spE -eq 'Luistert mee. Laatste commando: 21:14.' -and $spG -match 'OBS open') "spraakcommando: de regel bij het vinkje klopt met wat er gebeurt ($spE / $spG)"
+        $spCfg = Join-Path $soRoot 'spraak-inst.json'; [IO.File]::WriteAllText($spCfg, '{"SpraakClip":true}'); $spAan = Spraak-Aan $spCfg; [IO.File]::WriteAllText($spCfg, '{"DataMap":"x"}')
+        Check ($spAan -and -not (Spraak-Aan $spCfg) -and -not (Spraak-Aan (Join-Path $soRoot 'bestaat-niet.json'))) 'spraakcommando: luistert alleen als het vinkje aan staat'
     }
 } else { '  (ffmpeg niet gevonden: test met een kapotte clip overgeslagen)' }
 $chBron = [IO.File]::ReadAllText((Join-Path $repo 'Kliplab/app/clip-hulp.ps1'))
@@ -2486,6 +2548,7 @@ $chV = [IO.File]::ReadAllText((Join-Path $repo 'Kliplab/app/clip-hulp.ps1'))
 $wvV = [regex]::Match($chV, '(?s)function Werk-VanzelfBij.*?\r?\n\}').Value
 Check ($wvV -and $wvV.IndexOf('Mag-VanzelfBijwerken') -lt $wvV.IndexOf('Download-KliplabUpdate') -and $wvV.IndexOf('Download-KliplabUpdate') -lt $wvV.LastIndexOf('Mag-VanzelfBijwerken') -and $wvV.LastIndexOf('Mag-VanzelfBijwerken') -lt $wvV.IndexOf('Start-StilleInstallatie')) 'clip-hulp: kijkt voor het downloaden en nog een keer vlak voor de installatie of het mag; alleen de gecontroleerde download wordt gestart'
 $saV = [IO.File]::ReadAllText((Join-Path $repo 'Kliplab/app/Stream-app.ps1'))
+Check ($saV -match 'SpraakClip\s*=\s*\$false' -and $saV -match 'chkSpraak' -and $saV -match '''SpraakClip''[^)]*\) \{ \$n\[\$k\]') 'instellingen: het spraakcommando staat standaard uit, heeft een vinkje en Opslaan bewaart het'
 Check ($saV -match 'VanzelfBijwerken\s*=\s*\$true' -and $saV -match 'chkVanzelf') 'instellingen: vanzelf bijwerken staat standaard aan en heeft een vinkje'
 Check ((Lees-KliplabVersie (Join-Path (Join-Path $repo 'Kliplab') 'app')) -eq ([IO.File]::ReadAllText((Join-Path (Join-Path $repo 'Kliplab') 'versie.txt')).Trim())) 'clip-hulp leest de eigen versie'
 $script:UpdateRegel = Get-UpdateRegel $u '1.6.0'
@@ -3747,10 +3810,10 @@ Remove-Item -Recurse -Force $mcMap -ErrorAction SilentlyContinue
     Check ((Ss-Meet '{"cam": [1300, 608, 612, 342], "bron": "gezicht"}') -eq 0 -and $script:SsCam.X -eq 1300) 'webcam gevonden: geen startscherm'
     Check ((Ss-Meet '{"cam": null, "fout": "ImportError"}') -eq 0 -and (Ss-Meet '') -eq 0) 'kijken lukte niet: geen startscherm'
 }
-Check ($msLos -match '\$stilDeel -ge \$script:StilGrens' -and $msLos -match 'stilDeel = \$\(if \(\$clip\.Soort -eq ''F9-clip''\) \{ 0\.0 \}' -and $msLos -match 'stil = \$stilDeel') 'maak-staand: startscherm wordt Zwak, zelf geknipte F9-clips niet'
+Check ($msLos -match '\$stilDeel -ge \$script:StilGrens' -and $msLos -match 'stilDeel = \$\(if \(\$zelfGekozen\) \{ 0\.0 \}' -and $msLos -match '\$zelfGekozen = \[bool\]\(\$clip\.Soort -eq ''F9-clip'' -or \(\$mi -and \[string\]\$mi\.Soort -eq ''spraakcommando''\)\)' -and $msLos -match 'stil = \$stilDeel') 'maak-staand: startscherm wordt Zwak, zelf gekozen clips (F9, spraakcommando) niet'
 Check ((Get-ZwakReden ([pscustomobject]@{ menu = 0; kaart = 0; stil = 0.97; gesprek = '9' })) -match 'start- of pauzescherm' -and (Get-ZwakReden ([pscustomobject]@{ menu = 0; kaart = 0; stil = 0; gesprek = '3' })) -match 'gesprek') 'startscherm: Kliplab zegt waarom de clip niet online gaat'
 Check ((Get-ZwakReden ([pscustomobject]@{ menu = 0; kaart = 0; stil = 0; donker = 0.94; gesprek = '9' })) -match 'bijna zwart' -and (Get-ZwakReden ([pscustomobject]@{ menu = 0; kaart = 0; stil = 0; donker = 0; gesprek = '3' })) -match 'gesprek') 'bijna zwart en niemand te zien: Kliplab zegt waarom de clip niet online gaat'
-Check ($msLos -match 'donkerDeel = \$\(if \(\$clip\.Soort -eq ''F9-clip'' -or \(Beeld-Deel \$beeld ''gezicht''\) -ge 0\.3\)' -and $msLos -match 'donker = \$donkerDeel') 'maak-staand: bijna zwart wordt alleen Zwak als er niemand te zien is, en niet bij F9-clips'
+Check ($msLos -match 'donkerDeel = \$\(if \(\$zelfGekozen -or \(Beeld-Deel \$beeld ''gezicht''\) -ge 0\.3\)' -and $msLos -match 'donker = \$donkerDeel') 'maak-staand: bijna zwart wordt alleen Zwak als er niemand te zien is, en niet bij zelf gekozen clips'
 # De kaart aan het raster herkennen (beeld.py --kaart), met echte filmpjes en zonder dat de tekstlezer iets vindt.
 if ($ffmpegCmd -and $pyNumpy) {
     $kbMap = Join-Path ([IO.Path]::GetTempPath()) 'kliplab-kaart-test'

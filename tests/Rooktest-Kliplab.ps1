@@ -105,6 +105,9 @@ else { Write-Host 'Opslaan op Instellingen: namen in ondertitels bewaard.' }
 # Vanzelf bijwerken (1.31.0): het vinkje staat aan, en Opslaan laat het staan (de clip-hulp leest het uit dit bestand).
 if ($na.VanzelfBijwerken -ne $true) { Write-Host ('FOUT: Opslaan heeft "Kliplab vanzelf bijwerken" niet bewaard (VanzelfBijwerken=' + $na.VanzelfBijwerken + ').'); $ok2 = $false }
 else { Write-Host 'Opslaan op Instellingen: vanzelf bijwerken (aan) bewaard.' }
+# Het spraakcommando: de kliktest zette het aan, en Opslaan moet het laten staan.
+if ($na.SpraakClip -ne $true) { Write-Host ('FOUT: Opslaan heeft het vinkje Spraakcommando niet bewaard (SpraakClip=' + $na.SpraakClip + ').'); $ok2 = $false }
+else { Write-Host 'Opslaan op Instellingen: spraakcommando (aan) bewaard.' }
 $verslag = Get-Content (Join-Path $basis 'met-clips.txt') -ErrorAction SilentlyContinue
 if (-not @($verslag | Where-Object { $_ -like 'KLIK *' }).Count) { Write-Host 'FOUT: de kliktest heeft niets aangeklikt.'; $ok2 = $false }
 if (@($verslag | Where-Object { $_ -like 'KLIK FOUT*' }).Count) { $ok2 = $false }
