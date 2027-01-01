@@ -14,7 +14,7 @@
 # De drie openingen (zie viraal.py --opening en maak-staand.ps1).
 $OpeningNamen = [ordered]@{ hoogtepunt = 'eerst een stukje hoogtepunt'; direct = 'direct in de actie'; gezicht = 'je gezicht groot in beeld' }
 $LeerSoorten = @('lachen of gillen', 'dood met reactie', 'praten met anderen', 'druk gesprek met elkaar')
-$SignaalNamen = [ordered]@{ lach = 'hard gelachen of gegild wordt'; piek = 'een groot hoogtepunt zit'; spraak = 'veel gepraat wordt' }
+$SignaalNamen = [ordered]@{ lach = 'hard gelachen of gegild wordt'; piek = 'een groot hoogtepunt zit'; spraak = 'veel gepraat wordt'; roep = 'iets geroepen wordt ("nee!", "wat?!")' }
 $LeerVooraf = 3.0          # zo zwaar (in clips) telt "geen verschil" mee, tot er cijfers zijn
 $LeerProef = 0.30          # dit deel van de clips blijft gelijk verdeeld, zodat er altijd iets te vergelijken is
 $BeginNodig = 5            # zoveel gemeten clips voor een oordeel over een losse clip
@@ -168,7 +168,7 @@ function Leer-Alles($rows) {
     $uit = [ordered]@{
         versie = 1
         opening = (Leer-Groepen (Leer-Metingen $rows 'Opening' $begin) @($OpeningNamen.Keys) 12.0)
-        hook = (Leer-Groepen (Leer-Metingen $rows 'Hooksoort' $begin) @('vraag', 'schok', 'uitspraak', 'herkenning') 12.0)
+        hook = (Leer-Groepen (Leer-Metingen $rows 'Hooksoort' $begin) @('vraag', 'schok', 'uitspraak', 'herkenning', 'eigen') 12.0)
         moment = (Leer-Groepen (Leer-Metingen $rows 'Soort' $bereik) $LeerSoorten 0.7)
     }
     # Per soort moment: hoeveel keer zoveel weergaven als je middelste clip (0,7 tot 1,4). Met weinig clips blijft dat bij 1.

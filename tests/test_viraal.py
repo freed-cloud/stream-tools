@@ -816,5 +816,83 @@ class TestOpening(unittest.TestCase):
         self.assertLess(viraal.op_zinnen(plan, w, 580, 600)["start"], 288)
 
 
+def ww(tekst, s, p=0.95, stap=0.4):
+    return [{"w": t, "s": round(s + i * stap, 2), "e": round(s + i * stap + 0.35, 2), "p": p} for i, t in enumerate(tekst.split())]
+
+
+class Sporen(unittest.TestCase):
+    def test_lees_sporen(self):
+        self.assertEqual(viraal.lees_sporen("3|1=Sam|2=Lisa"), (3, [(1, "Sam"), (2, "Lisa")]))
+        for fout in ("", "3", "2|2=Sam", "x|1=Sam", "3|0=Sam", "3|a=Sam", None):
+            self.assertEqual(viraal.lees_sporen(fout), (0, []), fout)
+
+    def test_samenvoegen_op_volgorde_met_wie(self):
+        w = viraal.voeg_samen([(1, ww("Waar ga je heen?", 1)), (2, ww("Naar de winkel.", 3))], ww("Waar ga je heen?", 1.05) + ww("Hallo jongens.", 8))
+        self.assertEqual(" ".join(v["w"] for v in w), "Waar ga je heen? Naar de winkel. Hallo jongens.")
+        self.assertEqual([v.get("wie") for v in w], [1] * 4 + [2] * 3 + [None] * 2)      # Discord blijft, dubbel is weg
+
+    def test_door_elkaar_praten_blijft_leesbaar(self):
+        w = viraal.voeg_samen([(1, ww("Ik loop nu gewoon even naar die auto toe.", 1)), (2, ww("Ja ja.", 2))], [])
+        self.assertEqual({v["wie"] for v in w}, {1})                                      # de lange zin wint
+        w = viraal.voeg_samen([(1, ww("Kijk uit daar links.", 1)), (2, ww("Waar dan precies jongen?", 2.4))], [])
+        self.assertEqual(len(w), 8)
+        self.assertTrue(all(a["e"] <= b["s"] + 0.001 for a, b in zip(w, w[1:])), w)       # nooit terug in de tijd
+
+    def test_iemand_anders_is_een_nieuwe_zin(self):
+        w = [dict(v, wie=1) for v in ww("ga jij", 1)] + [dict(v, wie=2) for v in ww("nee jij", 1.8)]
+        self.assertEqual(len(viraal.zinnen(w)), 2)
+
+    def test_tweede_mening(self):
+        w = ww("Waar rijdt die tank?", 1, 0.6) + ww("Hij eet een fiets.", 4, 0.6) + ww("Dit is zeker.", 7, 0.95)
+        uit = viraal.tweede_mening(w, ww("Waar rijdt die tank", 1.1) + ww("We gaan naar boven", 4) + ww("heel iets anders", 7))
+        self.assertEqual(" ".join(v["w"] for v in viraal.zekere_zinnen(uit)[0]), "Waar rijdt die tank? Dit is zeker.")
+
+    def test_zonder_sporen_en_zonder_twijfel_een_keer_luisteren(self):
+        keer = []
+
+        def nep(x, model, taal, prompt):
+            keer.append(model)
+            viraal.ECHT_GEZEGD[:] = [(v["s"], v["w"]) for v in ww("Dit is zeker.", 1)]
+            return ww("Dit is zeker.", 1)
+        a = types.SimpleNamespace(model="large-v3", taal="nl", prompt="")
+        w, m = viraal.hoor_alles([0], [], a, nep)
+        self.assertEqual((keer, m, len(w), len(viraal.ECHT_GEZEGD)), (["large-v3"], "large-v3", 3, 3))
+        self.assertFalse(any("wie" in v for v in w))
+
+
+@unittest.skipUnless(HEEFT_NUMPY and FFMPEG, "numpy of ffmpeg ontbreekt")
+class SporenGeluid(unittest.TestCase):
+    def test_overspraak_gaat_eruit(self):
+        sr = viraal.SR
+        t = np.arange(4 * sr) / sr
+        a = np.where(t < 2, np.sin(2 * np.pi * 300 * t), 0).astype(np.float32)
+        b = np.where(t >= 2, 0.3 * np.sin(2 * np.pi * 700 * t), 0).astype(np.float32)     # praat zachter
+        x, y = viraal.zonder_overspraak([a + 0.2 * b, b + 0.05 * a])
+        self.assertGreater(np.abs(x[sr // 2:sr]).max(), 0.9)
+        self.assertEqual(np.abs(x[3 * sr:]).max(), 0)
+        self.assertEqual(np.abs(y[:sr]).max(), 0)
+        self.assertGreater(np.abs(y[3 * sr:]).max(), 0.25)
+
+    def test_leest_het_goede_spoor(self):
+        with tempfile.TemporaryDirectory() as m:
+            pad = os.path.join(m, "x.mkv")
+            subprocess.run([FFMPEG, "-v", "error", "-f", "lavfi", "-i", "sine=300:d=2", "-f", "lavfi", "-i", "sine=900:d=2",
+                            "-map", "0", "-map", "1", pad], check=True)
+            self.assertEqual(viraal.tel_sporen(FFMPEG, pad), 2)
+            for nr, toon in ((0, 300), (1, 900)):
+                x = viraal.lees_geluid(FFMPEG, pad, 0, 1, nr)
+                self.assertAlmostEqual(np.abs(np.fft.rfft(x)).argmax() * viraal.SR / len(x), toon, delta=5)
+
+
+class Roepen(unittest.TestCase):
+    def test_roep_cijfer_alleen_in_het_gekozen_stuk(self):
+        it = [0.0] * 300
+        it[100:130] = [1.0] * 30
+        ruw = [("NEE!", 10.5, 0.9), ("wat?!", 11.5, 0.9), ("lekker", 12.0, 0.9)]
+        self.assertGreater(viraal.roep_cijfer(ruw, it, {"start": 50, "eind": 200}), 0.5)
+        self.assertEqual(viraal.roep_cijfer(ruw, it, {"start": 150, "eind": 300}), 0)      # de uitroep valt buiten de clip
+        self.assertEqual(viraal.roep_cijfer(ruw, [0.0] * 300, {"start": 50, "eind": 200}), 0.2)    # niet hard: telt nauwelijks
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

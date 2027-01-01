@@ -25,7 +25,7 @@ try {
 } catch { }
 
 # ---------- paden ----------
-$KliplabVersie = '1.41.0'
+$KliplabVersie = '1.40.0'
 $app     = $PSScriptRoot                                           # programmabestanden
 . (Join-Path $app 'onderdelen.ps1')                                # standaardmappen, ffmpeg en Python zoeken
 . (Join-Path $app 'kliplab-namen.ps1')                             # alles heet Kliplab (clips, gegevens, taak)
@@ -55,6 +55,8 @@ function Standaard-Instellingen {
         SocialsMap = $m.SocialsMap
         Games      = @()
         ObsPad     = 'C:\Program Files\obs-studio\bin\64bit\obs64.exe'
+        MicSporen  = ''           # elke microfoon op een eigen geluidsspoor (obs-sporen.ps1): "3|1=Sam|2=Lisa"; leeg = alles op een spoor
+        MomentenLuisteren = $true # bij het kiezen van momenten ook luisteren of er iets geroepen wordt (zoek_momenten.py --luister)
         ObsGekoppeld = $false     # OBS koppelen is gedaan (opnamemap en Live-check komen uit OBS zelf)
         # Viraal (maak-staand.ps1 en de Clip-poster lezen deze ook)
         SterkeStart = $true
@@ -62,7 +64,7 @@ function Standaard-Instellingen {
         ChatHook   = $true        # reageer je op je Twitch-chat, dan komt dat bericht in beeld (chat.ps1); vinkje bij Viraal > Clip-recept
         Ondertitels = $true
         AutoZoom   = $true        # op het hoogtepunt even inzoomen op het spelbeeld
-        HookSoort  = 'wissel'     # soort hooktekst: wissel (om en om, om te leren wat werkt) of vraag/schok/uitspraak/herkenning
+        HookSoort  = 'wissel'     # soort hooktekst: wissel (om en om, om te leren wat werkt) of vraag/schok/uitspraak/herkenning/eigen
         StiltesKnippen = $true    # dode stukken (lang stil en het beeld staat stil) uit de clip knippen; vinkje bij Viraal > Clip-recept
         ProBewerking = $false     # elke nieuwe clip met de Pro-bewerking (anders alleen via Clips > Aanpassen > Pro-bewerking)
         ClipStijl  = 'automatisch' # stijl van de staande clips: automatisch (per game, leert wat werkt), reactie, chaos, filmisch of klassiek
@@ -98,6 +100,7 @@ function Geleerd-Tekst {
 }
 # OBS automatisch koppelen (en Schoon-Pad).
 . (Join-Path $app 'obs-koppeling.ps1')
+. (Join-Path $app 'obs-sporen.ps1')                               # elke microfoon op een eigen geluidsspoor
 function Lees-Instellingen {
     $i = Standaard-Instellingen
     if (Test-Path -LiteralPath $cfgPad) {
@@ -1716,6 +1719,57 @@ function Invoke-ObsKoppelen {
     Meld $tekst
     try { Vul-Velden; [void](Ververs-AanDeSlag); Ververs-Live } catch { }
 }
+
+# Elke microfoon op een eigen spoor (obs-sporen.ps1): dan verstaat Kliplab jullie zonder spelgeluid en krijgt ieder een
+# eigen kleur in de ondertitels. De streamer zegt zelf welke bronnen microfoons zijn: een capture card lijkt er ook op.
+function Vraag-Microfoons($bronnen) {
+    $d = New-Object System.Windows.Forms.Form
+    $d.Text = 'Kliplab: microfoons apart opnemen'; $d.StartPosition = 'CenterParent'; $d.FormBorderStyle = 'FixedDialog'
+    $d.MaximizeBox = $false; $d.MinimizeBox = $false; $d.BackColor = $cKaart; $d.ForeColor = $cTekst; $d.Font = $fBasis
+    $d.AutoSize = $true; $d.AutoSizeMode = 'GrowAndShrink'; $d.Padding = '20,16,20,16'
+    $t = New-Object System.Windows.Forms.TableLayoutPanel
+    $t.AutoSize = $true; $t.ColumnCount = 2; $t.BackColor = $cKaart; $d.Controls.Add($t)
+    $u = Label-Maak 'Typ bij elke microfoon wie erop praat. Laat andere bronnen, zoals je console, leeg. Je stream klinkt hetzelfde als eerst.' $fBasis $cTekst
+    $u.MaximumSize = New-Object System.Drawing.Size(440, 0); $u.Margin = '0,0,0,12'; $t.Controls.Add($u, 0, 0); $t.SetColumnSpan($u, 2)
+    $rij = 1; $vakken = @()
+    foreach ($b in $bronnen) {
+        $l = Label-Maak ([string]$b.Naam) $fBasis $cTekst; $l.Margin = '0,8,16,0'; $t.Controls.Add($l, 0, $rij)
+        $v = New-Object System.Windows.Forms.TextBox; $v.Width = 220; $v.MaxLength = 24; $v.Margin = '0,4,0,4'; $v.AccessibleName = 'Wie praat er op ' + $b.Naam
+        $t.Controls.Add($v, 1, $rij); $vakken += @{ Bron = [string]$b.Naam; Vak = $v }; $rij++
+    }
+    $ok = New-Object System.Windows.Forms.Button; $ok.Text = 'Instellen'; $ok.DialogResult = 'OK'; $ok.AutoSize = $true; $ok.Margin = '0,14,8,0'
+    $nee = New-Object System.Windows.Forms.Button; $nee.Text = 'Annuleren'; $nee.DialogResult = 'Cancel'; $nee.AutoSize = $true; $nee.Margin = '0,14,0,0'
+    $t.Controls.Add($ok, 0, $rij); $t.Controls.Add($nee, 1, $rij); $d.AcceptButton = $ok; $d.CancelButton = $nee
+    try {
+        if ($d.ShowDialog($form) -ne 'OK') { return $null }
+        return , @($vakken | ForEach-Object { $n = ($_.Vak.Text -replace '[|=;"\s]+', ' ').Trim(); if ($n) { @{ Bron = $_.Bron; Naam = $n } } })
+    } finally { $d.Dispose() }
+}
+function Stel-MicrofoonsIn {
+    $ws = $null
+    try {
+        $o = Lees-ObsWebsocket
+        if (-not $o.Aan) { Meld 'Kliplab kan OBS nog niet bereiken. Sluit OBS, klik op OBS opnieuw koppelen, open OBS weer en probeer dit nog een keer.'; return }
+        $ws = ObsS-Verbind $o.Poort $o.Wachtwoord
+        $b = @(ObsS-Bronnen $ws | Where-Object { $_.Mic })
+        if (-not $b.Count) { Meld 'Er staat geen microfoon als aparte bron in OBS. Voeg elke microfoon toe bij Bronnen > + > Audio-invoer opnemen.'; return }
+        $mics = Vraag-Microfoons $b
+        if ($null -eq $mics) { return }
+        $mics = @($mics)
+        if (-not $mics.Count) {
+            if ($Inst.MicSporen -and (Vraag 'Geen namen ingevuld. Wil je dat Kliplab weer alles van een spoor verstaat?')) { $Inst.MicSporen = ''; Bewaar-Instellingen $Inst; Herstart-ClipHulp }
+            return
+        }
+        $r = ObsS-Zet $ws $mics
+        if ($r.Fout) { Meld (ObsS-Melding $r); return }
+        $Inst.MicSporen = ObsS-Tekst $r
+        Bewaar-Instellingen $Inst
+        Meld ('Klaar. OBS neemt voortaan apart op: ' + ((@($r.Sporen) | ForEach-Object { $_.Naam }) -join ', ') + '. Dit geldt vanaf je volgende opname; clips uit oudere opnames blijven zoals ze waren.')
+        Herstart-ClipHulp
+    } catch { Meld ('Microfoons instellen lukte niet: ' + $_.Exception.GetBaseException().Message) }
+    finally { if ($ws) { $ws.Dispose() } }
+}
+function Herstart-ClipHulp { if (Clip-Hulp-Draait) { Stop-ClipHulp; Start-Sleep -Seconds 1; $script:hulpHerstart = $true; $script:herstart = $true; $form.Close() } }
 
 # Tegel: Live-check (twee vakken breed). Het venster van de check heeft zelf ook "Open OBS" en de OBS-instellingen.
 $kLive = Kaart '' -Kolommen 2
@@ -3422,7 +3476,7 @@ function Veld($kaart, [string]$sleutel, [string]$label, [string]$uitleg, [bool]$
     $veldDelen[$sleutel] = $delen
 }
 Veld $kInstKanaal 'Namen' 'Jullie namen' 'Voor de begroeting, bijvoorbeeld "Sam & Lisa".' $false
-Veld $kInstKanaal 'OndertitelNamen' 'Namen in ondertitels' 'Medespelers, kijkers en bijnamen, met een komma ertussen. Verstaat Kliplab iets steeds verkeerd? Zet er dan "fout = goed" bij, zoals "Tarek = Tadek".' $false
+Veld $kInstKanaal 'OndertitelNamen' 'Namen in ondertitels' 'Medespelers, kijkers en bijnamen, met een komma ertussen. Verstaat Kliplab iets steeds verkeerd? Zet er dan "fout = goed" bij, zoals "Tarek = Tadek". Bij het keuren typen kan ook: "het is Tadek, niet Tarek".' $false
 Veld $kInstKanaal 'Kanaal' 'Kanaalnaam' 'Je Twitch-naam, zonder @. Komt als @naam en #naam bij je clips.' $false
 Veld $kInstKanaal 'Omschrijving' 'Over jullie stream' 'Een zin voor de AI die de teksten schrijft, bijvoorbeeld "een gezellige gamestream met vrienden".' $false
 Veld $kInstKanaal 'Hashtags' 'Vaste hashtags' 'Komen onder elke clip als de AI geen tekst maakt, bijvoorbeeld #gaming #twitch.' $false
@@ -3593,6 +3647,7 @@ $script:menuOnderhoud = Nieuw-Menu
 [void](Menu-Item $menuOnderhoud '-' $null)
 [void](Menu-Item $menuOnderhoud 'Nieuwe versie zoeken' { Zoek-UpdateNu })
 [void](Menu-Item $menuOnderhoud 'OBS opnieuw koppelen' { Invoke-ObsKoppelen })
+[void](Menu-Item $menuOnderhoud 'Microfoons apart opnemen (wie praat er)' { Stel-MicrofoonsIn })
 [void](Menu-Item $menuOnderhoud 'Onderdelen opnieuw installeren (ongeveer 300 MB)' { Start-Zoeker-Installatie; Ververs-Instellingen })
 [void](Regel $kInstPc (Knoppenrij @((Menu-Knop 'Onderhoud' $menuOnderhoud))))
 foreach ($k in $kInstKanaal, $kInstPrive, $kInstKoppel, $kInstMappen, $kInstPc, $kInstZoeker, $kInstAccount) { [void](Regel $instRol $k) }
@@ -3613,7 +3668,7 @@ $kOpslaan = Knop 'Opslaan' 'hoofd' {
     $n.MinScore = $ms
     # Instellingen die niet op deze pagina staan, blijven zoals ze waren.
     # (Ook NamenOmgezet, Venster en UpdateOvergeslagen: die gingen voor 1.18.0 bij elke keer Opslaan verloren.)
-    foreach ($k in 'OndertitelModel', 'ClaudeModel', 'OpnieuwGevraagd', 'ObsGekoppeld', 'HookSoort', 'Opmaak', 'BeeldKijken', 'Animaties', 'NamenOmgezet', 'Venster', 'UpdateOvergeslagen', 'VanzelfBijwerken', 'SpraakClip') { $n[$k] = $Inst[$k] }
+    foreach ($k in 'OndertitelModel', 'MicSporen', 'MomentenLuisteren', 'ClaudeModel', 'OpnieuwGevraagd', 'ObsGekoppeld', 'HookSoort', 'Opmaak', 'BeeldKijken', 'Animaties', 'NamenOmgezet', 'Venster', 'UpdateOvergeslagen', 'VanzelfBijwerken') { $n[$k] = $Inst[$k] }
     foreach ($k in 'OpnameMap', 'DataMap', 'AiMap', 'F9Map', 'SocialsMap') {
         if (-not $n[$k]) { Meld ('Vul een map in bij ' + $k + '.'); return }
         if ($n[$k] -match '[*?"<>|]') { Meld ('Deze map kan niet: ' + $n[$k]); return }

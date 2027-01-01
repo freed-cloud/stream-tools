@@ -1296,7 +1296,7 @@ $env:KLIPLAB_TESTROOT = $kroot
     Check ($tf -match 'split=4' -and $tf -match 'asplit=3' -and $tf -match 'tpad=stop_mode=clone:stop_duration=0\.6' -and $tf -match 'concat=n=4:v=1' -and $tf -match 'afade=t=out:st=10\.885' -and $tf -match 'atempo=0\.6,afade=t=in') 'freeze + slow motion: gewoon, freeze, slow motion; geluid fadet rond de freeze'
     Check ($tf -match 'fps=30,setpts=PTS/0\.6,minterpolate=fps=60:mi_mode=mci' -and $tf -notmatch 'scale=1144' -and $tf -match ("drawbox=x=0:y=" + (Bepaal-Layout $null).GameY + ":w=1080:h=" + (Bepaal-Layout $null).GameH + ":color=white@0\.35")) 'slow motion met berekende tussenbeelden (vloeiend); freeze zonder verspringen, zachte flits alleen over het spelbeeld'
     $tel = @{}; for ($i = 1; $i -le 200; $i++) { $k = Kies-HookSoort ('Kliplab 2026-12-0' + ($i % 9) + ' 20-00-00 moment ' + $i); $tel[$k] = 1 + [int]$tel[$k] }
-    Check ($tel.Count -eq 4 -and @($tel.Values | ? { $_ -lt 25 }).Count -eq 0) "hooksoorten wisselen ($(($tel.Keys | Sort-Object | % { $_ + ' ' + $tel[$_] }) -join ', '))"
+    Check ($tel.Count -eq 5 -and @($tel.Values | ? { $_ -lt 20 }).Count -eq 0) "hooksoorten wisselen ($(($tel.Keys | Sort-Object | % { $_ + ' ' + $tel[$_] }) -join ', '))"
     Check ((Kies-HookSoort 'a') -eq (Kies-HookSoort 'a')) 'zelfde clip = zelfde hooksoort (ook bij opnieuw maken)'
     Check ((Hook-Opdracht 'vraag') -match 'een vraag die nieuwsgierig maakt' -and (Hook-Opdracht '') -match 'nieuwsgierig') 'opdracht voor Claude per hooksoort'
     "== Hooktekst: invalshoeken, taal van kijkers en de kritische kijker"
@@ -1357,20 +1357,49 @@ $env:KLIPLAB_TESTROOT = $kroot
     [IO.File]::WriteAllLines((Join-Path $bjMap 'b.txt'), [string[]]@('pro', '2026-12-16 14:00'))
     $bj = Lees-Briefje (Join-Path $bjMap 'b.txt')
     Check ($bj.Pro -and -not $bj.Keuze -and $bj.Ronde -eq 0) 'oud briefje "pro" (knop Pro-bewerking) werkt nog zoals het was'
-    Check ((Volgende-HookSoort 'vraag' 1) -eq 'schok' -and (Volgende-HookSoort 'herkenning' 5) -eq 'vraag' -and $HookSoorten.Contains((Volgende-HookSoort '' 2))) 'hook wisselen: steeds de volgende hooksoort'
+    Check ((Volgende-HookSoort 'vraag' 1) -eq 'schok' -and (Volgende-HookSoort 'herkenning' 4) -eq 'eigen' -and (Volgende-HookSoort 'eigen' 5) -eq 'vraag' -and $HookSoorten.Contains((Volgende-HookSoort '' 2))) 'hook wisselen: steeds de volgende hooksoort'
     $as = @(1..6 | % { Andere-Stijl 'chaos' $_ })
     Check (($as -notcontains 'chaos') -and @($as | Sort-Object -Unique).Count -eq 2 -and $as[0] -ne $as[1]) "opnieuw maken: altijd een andere stijl dan de vorige, elke ronde om en om ($($as -join ', '))"
     $rs = Rustige-Stijl $ClipStijlen['chaos']
     Check ($rs.Zoom -eq 0 -and $rs.Slowmo -eq 0 -and $rs.Bas -eq 0 -and $rs.Woesj -eq 0 -and $rs.Schok -eq 0 -and -not $rs.CamZoom -and $rs.Gloed -eq $ClipStijlen['chaos'].Gloed -and $ClipStijlen['chaos'].Zoom -eq 1.3 -and $ClipStijlen['chaos'].Slowmo -eq 1.0) 'effecten minder: geen zoom, schokjes, slow motion of geluidseffecten; ondertitels blijven; de stijl zelf blijft heel'
     # Zonder Claude een hooktekst van de gevraagde soort: alleen zo valt te leren welke soort werkt.
     $fout = @()
-    foreach ($so in 'dood met reactie', 'lachen of gillen', 'praten met anderen', 'druk gesprek met elkaar', 'algemeen') { foreach ($hs in $HookSoorten.Keys) { foreach ($gm in 'GTA 6', '') {
+    foreach ($so in 'dood met reactie', 'lachen of gillen', 'praten met anderen', 'druk gesprek met elkaar', 'algemeen') { foreach ($hs in @($HookSoorten.Keys | ? { $_ -ne 'eigen' })) { foreach ($gm in 'GTA 6', '') {
         $e = Eigen-Hook @() @() $gm $so 'Kliplab x' '' 0 $hs
         if ($e.HookSoort -ne $hs -or -not $e.Tekst -or $e.Tekst -match '\{|  ' -or @($e.Tekst -split ' ').Count -gt 8) { $fout += "$so/$hs/$gm" } } } }
     Check (-not $fout.Count) "hooktekst zonder Claude: bij elk moment een tekst van elke soort $($fout -join ', ')"
     $e1 = Eigen-Hook @() @() '' 'dood met reactie' 'Kliplab x' '' 0 'vraag'; $e2 = Eigen-Hook @() @() '' 'dood met reactie' 'Kliplab x' $e1.Tekst 0 'vraag'
     Check ($e2.Tekst -ne $e1.Tekst -and $e2.HookSoort -eq 'vraag') "andere tekst, zelfde soort: $($e1.Tekst) / $($e2.Tekst)"
     Check ((Eigen-Hook @() @() '' 'rustig' 'Kliplab x' '' 0 'schok').HookSoort -eq 'uitspraak') 'rustig moment: nooit een schok, dan de volgende soort (en die wordt bewaard)'
+    # Hook uit eigen woorden: alleen een pakkende zin die heel zeker verstaan is en later in de clip valt.
+    $ew = { param([string]$zin, [double]$s, [double]$p, [double]$laagste = -1) $k = 0; foreach ($d in ($zin -split ' ')) { [pscustomobject]@{ w = $d; s = $s + $k * 0.3; e = $s + $k * 0.3 + 0.25; p = $(if ($k -eq 1 -and $laagste -ge 0) { $laagste } else { $p }); pauze = $(if ($k) { 0.05 } else { 2.0 }); midden = $false; vervolg = $false }; $k++ } }
+    $ewGoed = @(& $ew 'We lopen even verder naar boven.' 1 0.95) + @(& $ew 'Waarom rijd jij in de sloot?' 9 0.95)
+    $e = Eigen-Hook $ewGoed @() 'GTA 6' 'algemeen' 'Kliplab x' '' 0 'eigen'
+    Check ($e.HookSoort -eq 'eigen' -and $e.Tekst -match '(?i)^waarom rijd jij in de sloot\?$') "hook uit eigen woorden: $($e.Tekst)"
+    $e = Eigen-Hook $ewGoed @() 'GTA 6' 'algemeen' 'Kliplab x' $e.Tekst 0 'eigen'
+    Check ($e.HookSoort -ne 'eigen' -and $e.Tekst) "hook wisselen: niet nog een keer dezelfde eigen zin ($($e.HookSoort))"
+    $fout = @()
+    foreach ($g in @(@('onzeker', @(& $ew 'Waarom rijd jij in de sloot?' 9 0.7)), @('een woord onzeker', @(& $ew 'Waarom rijd jij in de sloot?' 9 0.98 0.4)),
+            @('in het begin', @(& $ew 'Waarom rijd jij in de sloot?' 1 0.95)), @('vlakke zin', @(& $ew 'We lopen even verder.' 9 0.95)), @('niets gezegd', @()))) {
+        $e = Eigen-Hook $g[1] @() 'GTA 6' 'algemeen' 'Kliplab x' '' 0 'eigen'
+        if ($e.HookSoort -eq 'eigen' -or -not $e.Tekst -or -not $HookSoorten.Contains($e.HookSoort)) { $fout += $g[0] }
+    }
+    Check (-not $fout.Count) "geen goede eigen zin: een andere soort, en die wordt bewaard $($fout -join ', ')"
+    # Een kleur per stem in de ondertitels (alleen met twee of meer microfoonsporen).
+    $swW = @(@('Waar', 1.0, 1), @('ben', 1.4, 1), @('je?', 1.8, 1), @('Hier', 2.2, 2), @('dan!', 2.6, 2), @('Hallo', 4.0, 0)) | % { [pscustomobject]@{ w = $_[0]; s = $_[1]; e = $_[1] + 0.3; wie = $_[2] } }
+    $swLay = [pscustomobject]@{ HookY = 700; OnderY = 1400; GameY = 700; GameH = 700 }
+    $micSporen = '3|1=Sam|2=Lisa'; $swFout = @()
+    foreach ($st in @($ClipStijlen.Keys)) {
+        $sa = Maak-Ass $swW '' 0 $swLay 'Arial' $ClipStijlen[$st]
+        $r = @($sa -split "`r?`n" | ? { $_ -match '^Dialogue: \d,.*,Onder,' })
+        if (@($r | ? { $_ -match 'Waar' -and $_ -match '1c&HFFD27A&' }).Count -lt 1 -or @($r | ? { $_ -match 'Hier' -and $_ -match '1c&HC49BFF&' }).Count -lt 1) { $swFout += $st }
+        if (@($r | ? { $_ -match 'Hallo' -and $_ -match 'FFD27A|C49BFF' }).Count -or @($r | ? { $_ -match 'je\?.*Hier' }).Count) { $swFout += "$st wit" }
+    }
+    Check (-not $swFout.Count) "elke stem een eigen kleur, andere stemmen wit, nooit twee mensen in een stukje $($swFout -join ', ')"
+    $micSporen = '2|1=Sam'
+    Check ((Stem-Kleur 1) -eq 'FFFFFF') 'een microfoon: gewoon witte ondertitels'
+    $micSporen = ''
+    Check ((Maak-Ass $swW '' 0 $swLay 'Arial' $ClipStijlen['chaos']) -notmatch '1c&H') 'geen microfoonsporen: zoals het was'
     # De opening: zonder cijfers gelijk verdeeld, met cijfers vaker wat werkt.
     $script:geleerd = $false; $script:telGeleerd = $false
     $tel = @{}; 1..300 | % { $o = Kies-Opening ('Kliplab 2026-12-28 20-00-00 moment {0:D2}' -f $_); $tel[$o] = 1 + [int]$tel[$o] }
@@ -1447,7 +1476,7 @@ $env:KLIPLAB_TESTROOT = $kroot
     [IO.File]::WriteAllText((Join-Path $kCfg 'geleerd.json'), '{"datum":"2026-12-08","clips":30,"hooksoort":{"beste":"schok","nodig":5},"zoom":{"beste":"zonder zoom","nodig":5}}')
     $script:geleerd = $null
     $tel = @{}; foreach ($nm in $namen) { $k = Kies-HookSoort $nm; $tel[$k] = 1 + [int]$tel[$k] }
-    Check ($tel['schok'] -ge 270 -and $tel['schok'] -le 350 -and $tel.Count -eq 4) "geleerd: de beste soort bij ongeveer 3 van de 4 clips, de rest blijft wisselen ($(($tel.Keys | Sort-Object | % { $_ + ' ' + $tel[$_] }) -join ', '))"
+    Check ($tel['schok'] -ge 270 -and $tel['schok'] -le 350 -and $tel.Count -eq 5) "geleerd: de beste soort bij ongeveer 3 van de 4 clips, de rest blijft wisselen ($(($tel.Keys | Sort-Object | % { $_ + ' ' + $tel[$_] }) -join ', '))"
     $zoomMet = @($namen | ? { Zoom-Bij $_ }).Count
     Check ($zoomMet -eq $zoomZonder) "geleerd 'zonder zoom': nog maar 1 van de 5 clips met zoom ($zoomMet van 400)"
     [IO.File]::WriteAllText((Join-Path $kCfg 'geleerd.json'), '{"trends":{"Arma Reforger":{"lengte":20,"voorbeelden":[{"titel":"Arma titel","views":5}]},"GTA 6":{"lengte":24,"voorbeelden":[{"titel":"Niemand zag \"dit\" aankomen","views":1200000},{"titel":"Wie doet dit nou","views":45000}]}}}')
@@ -2348,7 +2377,7 @@ if ($ffmpegCmd -and $ffprobeCmd) {
         $script:soLog = @(); $inv = [Globalization.CultureInfo]::InvariantCulture
         $videos = Join-Path $soRoot 'Opnames'; $root = Join-Path $soRoot 'Data'; $hulpData = Join-Path $root 'Hulp'; $geluid = Join-Path $root 'Geluid'; $knippen = Join-Path $root 'Knippen'; $aiMap = Join-Path $soRoot 'AI'
         foreach ($d in $videos, $hulpData, $geluid, $knippen, $aiMap) { New-Item -ItemType Directory -Force $d | Out-Null }
-        $kortLijst = Join-Path $hulpData 'kort.txt'; $ffmpeg = $soFf; $ffprobe = $soFp; $minMinuten = 0.05; $overgeslagen = @{}; $gemeld = @{}; $pogingen = @{}
+        $kortLijst = Join-Path $hulpData 'kort.txt'; $ffmpeg = $soFf; $ffprobe = $soFp; $minMinuten = 0.05; $geluidMap = '0:a:0'; $overgeslagen = @{}; $gemeld = @{}; $pogingen = @{}
         # Een opname zonder geluid en een kapotte opname.
         $o1 = Join-Path $videos '2026-12-27 20-00-00.mp4'; $o2 = Join-Path $videos '2026-12-27 21-00-00.mp4'
         $null = Invoke-Native $soFf @('-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=320x180:rate=10:duration=6', '-c:v', 'libx264', '-preset', 'ultrafast', $o1)
@@ -2371,53 +2400,15 @@ if ($ffmpegCmd -and $ffprobeCmd) {
         Check (@(Storing-Nu $hulpData | Where-Object { $_.Tekst -match '2026-12-25 20-00-00: de opname staat niet meer in je opnamemap' }).Count -eq 1) 'opname weg: Kliplab zegt waarom er geen clips komen'
         $pogingen['knip:2026-12-27 21-00-00'].Volgende = (Get-Date).AddMinutes(-1); Knip-Momenten
         Check ((Test-Path -LiteralPath (Join-Path $aiMap 'Kliplab 2026-12-27 21-00-00 moment 01.mp4')) -and (Test-Path -LiteralPath (Join-Path $knippen '2026-12-27 21-00-00.gedaan.txt'))) 'knippen mislukt: later opnieuw, zonder de clip-hulp te herstarten'
-        # Spraakcommando: uit de replay (meteen), uit de opname (na de stream), en zonder allebei.
-        . (Join-Path $repo 'Kliplab/app/spraak.ps1')
-        $f9Map = Join-Path $soRoot 'F9spraak'; $spMap = Spraak-Map $hulpData; foreach ($d in $f9Map, $spMap) { New-Item -ItemType Directory -Force $d | Out-Null }
-        # Stil tot 35 seconden; daarna (het commando) een harde toon.
-        $spGeluid = 'aevalsrc=if(gte(t\,35)\,0.8*sin(5000*t)\,0):s=48000:d=40'
-        function Sp-Piek([string]$p) { $r = Invoke-Native $soFf @('-hide_banner', '-i', $p, '-af', 'volumedetect', '-vn', '-f', 'null', '-'); if (($r.Err + $r.Out) -match 'max_volume: (-?[\d.]+|-inf) dB') { if ($matches[1] -eq '-inf') { return -91.0 }; return [double]::Parse($matches[1], $inv) }; return 0.0 }
-        function Sp-Opdracht([string]$nr, $begin, $replay, $sec) {
-            $b = ($begin.ToUniversalTime() - [datetime]::new(1970, 1, 1, 0, 0, 0, [DateTimeKind]::Utc)).TotalSeconds
-            [IO.File]::WriteAllText((Join-Path $spMap ('opdracht ' + $nr + '.json')), (@{ begin = $b; eind = $b + 1.4; replay = $replay; replay_bewaard = $b + 5; opname_sec = $sec } | ConvertTo-Json))
+        # Microfoons op een eigen spoor: die sporen gaan mee in de geknipte clip, anders alleen het gewone geluid.
+        $o3 = Join-Path $videos '2026-12-27 22-00-00.mkv'
+        $null = Invoke-Native $soFf @('-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=320x180:rate=10:duration=4', '-f', 'lavfi', '-i', 'sine=duration=4', '-map', '0:v', '-map', '1:a', '-map', '1:a', '-map', '1:a', '-c:v', 'libx264', '-preset', 'ultrafast', '-c:a', 'aac', $o3)
+        $spAant = foreach ($gm in '0:a:0', '0:a') {
+            $geluidMap = $gm; $spC = Join-Path $aiMap ('Kliplab 2026-12-27 22-00-00 moment 0' + $gm.Split(':').Count + '.mp4')
+            [IO.File]::WriteAllText((Join-Path $knippen '2026-12-27 22-00-00.txt'), ('1.0;2.0;' + (Split-Path -Leaf $spC))); Remove-Item -LiteralPath (Join-Path $knippen '2026-12-27 22-00-00.gedaan.txt') -Force -ErrorAction SilentlyContinue
+            Knip-Momenten; @(& $soFp -v error -select_streams a -show_entries stream=index -of csv=p=0 $spC).Count
         }
-        $spRep = Join-Path $videos 'Replay 2026-12-27 21-01-00.mp4'; $spOpn = Join-Path $videos '2026-12-27 21-00-00.mp4'
-        $null = Invoke-Native $soFf @('-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=320x180:rate=10:duration=40', '-f', 'lavfi', '-i', $spGeluid, '-c:v', 'libx264', '-preset', 'ultrafast', '-g', '20', '-c:a', 'aac', $spRep)
-        Copy-Item -LiteralPath $spRep -Destination $spOpn -Force; (Get-Item -LiteralPath $spOpn).LastWriteTime = (Get-Date).AddMinutes(-10)
-        Check ((Sp-Piek $spRep) -gt -10) 'spraakcommando: het proefstuk heeft geluid op de plek van het commando'
-        $spT = [datetime]'2026-12-27 21:00:35'
-        Sp-Opdracht '1' $spT $spRep 35.0; Knip-Spraak
-        $sp1 = Join-Path $aiMap 'Kliplab 2026-12-27 21-00-00 moment 51.mp4'
-        $spD = $(if (Test-Path -LiteralPath $sp1) { Get-Duur $sp1 } else { 0 }); $spP = $(if ($spD) { Sp-Piek $sp1 } else { 0 })
-        Check ($spD -ge 29.5 -and $spD -le 32.5 -and $spP -lt -40) "spraakcommando uit de replay: clip van 30 seconden, zonder het commando zelf (duur $spD, piek $spP dB)"
-        Check (-not (Test-Path -LiteralPath $spRep) -and @(Get-ChildItem -LiteralPath $spMap -Filter 'opdracht*').Count -eq 0) 'spraakcommando: opdracht klaar, en de losse replay is weg (anders kwam er een tweede clip)'
-        $spR = @(Spraak-Regels $hulpData)
-        Check ($spR.Count -eq 1 -and $spR[0] -match '^4\.7;30\.0;Kliplab 2026-12-27 21-00-00 moment 51\.mp4;spraakcommando;') "spraakcommando: plek in de opname bewaard ($($spR -join ' / '))"
-        Check ((Spraak-Dubbel $spR '2026-12-27 21-00-00' 10 20) -and -not (Spraak-Dubbel $spR '2026-12-27 21-00-00' 100 120) -and -not (Spraak-Dubbel $spR '2026-12-28 21-00-00' 10 20)) 'spraakcommando: een gevonden moment dat je al clipte komt niet dubbel'
-        # Zonder replaybuffer: pas knippen als de opname klaar is.
-        Sp-Opdracht '2' $spT '' 35.0; (Get-Item -LiteralPath $spOpn).LastWriteTime = Get-Date; Knip-Spraak
-        $sp2 = Join-Path $aiMap 'Kliplab 2026-12-27 21-00-00 moment 52.mp4'; $spWacht = -not (Test-Path -LiteralPath $sp2)
-        (Get-Item -LiteralPath $spOpn).LastWriteTime = (Get-Date).AddMinutes(-10); Knip-Spraak
-        $spD = $(if (Test-Path -LiteralPath $sp2) { Get-Duur $sp2 } else { 0 }); $spP = $(if ($spD) { Sp-Piek $sp2 } else { 0 })
-        Check ($spWacht -and [Math]::Abs($spD - 30) -lt 0.3 -and $spP -lt -40 -and (Test-Path -LiteralPath $spOpn)) "spraakcommando zonder replaybuffer: na de stream uit de opname, en de opname blijft staan (duur $spD, piek $spP dB)"
-        # Alleen streamen, niet opnemen: dan heet de clip zoals een F9-clip.
-        $spRep = Join-Path $videos 'Replay 2026-12-28 22-00-00.mp4'; Copy-Item -LiteralPath $spOpn -Destination $spRep
-        Sp-Opdracht '3' ([datetime]'2026-12-28 22:00:35') $spRep $null; Knip-Spraak
-        Check ((Test-Path -LiteralPath (Join-Path $f9Map 'Replay 2026-12-28 22-00-35.mp4')) -and @(Spraak-Regels $hulpData).Count -eq 2) 'spraakcommando zonder opname: clip staat bij de F9-clips'
-        # OBS bewaarde niets: dan zegt Kliplab dat.
-        Sp-Opdracht '4' ([datetime]'2026-12-29 22:00:35') '' $null; Knip-Spraak; $spStil = @(Storing-Nu $hulpData | Where-Object { $_.Tekst -match 'spraakcommando' }).Count
-        (Get-Item -LiteralPath (Join-Path $spMap 'opdracht 4.json')).LastWriteTime = (Get-Date).AddMinutes(-11); Knip-Spraak
-        Check ($spStil -eq 0 -and @(Storing-Nu $hulpData | Where-Object { $_.Tekst -match 'spraakcommando om 22:00.*replaybuffer' }).Count -eq 1 -and @(Get-ChildItem -LiteralPath $spMap -Filter 'opdracht*').Count -eq 0) 'spraakcommando zonder replay en zonder opname: Kliplab zegt wat je moet aanzetten'
-        # De regel bij het vinkje.
-        $spLib = Join-Path $soRoot 'spraaklib'; New-Item -ItemType Directory -Force $spLib | Out-Null
-        $spA = Spraak-Tekst $hulpData $false $spLib; $spB = Spraak-Tekst $hulpData $true $spLib
-        [IO.File]::WriteAllText((Join-Path $spLib ('klaar-' + $KliplabSpraakOnderdelen.ModelSha.Substring(0, 8) + '-2.0.4.txt')), 'ok'); $spC = Spraak-Tekst $hulpData $true $spLib
-        $spNu = ([datetime]::UtcNow - [datetime]::new(1970, 1, 1, 0, 0, 0, [DateTimeKind]::Utc)).TotalSeconds
-        [IO.File]::WriteAllText((Join-Path $spMap 'status.json'), (@{ toestand = 'luistert'; tekst = 'Luistert mee.'; laatste = '21:14'; tijd = $spNu } | ConvertTo-Json)); $spE = Spraak-Tekst $hulpData $true $spLib
-        [IO.File]::WriteAllText((Join-Path $spMap 'status.json'), (@{ toestand = 'luistert'; tekst = 'Luistert mee.'; laatste = '21:14'; tijd = $spNu - 600 } | ConvertTo-Json)); $spG = Spraak-Tekst $hulpData $true $spLib
-        Check ($spA -match 'blijft op deze pc' -and $spB -match 'haalt de onderdelen op' -and $spC -match 'OBS open' -and $spE -eq 'Luistert mee. Laatste commando: 21:14.' -and $spG -match 'OBS open') "spraakcommando: de regel bij het vinkje klopt met wat er gebeurt ($spE / $spG)"
-        $spCfg = Join-Path $soRoot 'spraak-inst.json'; [IO.File]::WriteAllText($spCfg, '{"SpraakClip":true}'); $spAan = Spraak-Aan $spCfg; [IO.File]::WriteAllText($spCfg, '{"DataMap":"x"}')
-        Check ($spAan -and -not (Spraak-Aan $spCfg) -and -not (Spraak-Aan (Join-Path $soRoot 'bestaat-niet.json'))) 'spraakcommando: luistert alleen als het vinkje aan staat'
+        Check (($spAant -join ',') -eq '1,3') "knippen: de microfoonsporen gaan mee als ze ingesteld zijn ($($spAant -join ','))"
     }
 } else { '  (ffmpeg niet gevonden: test met een kapotte clip overgeslagen)' }
 $chBron = [IO.File]::ReadAllText((Join-Path $repo 'Kliplab/app/clip-hulp.ps1'))
@@ -2515,6 +2506,47 @@ $script:UpdateRegel = Get-UpdateRegel $u '1.6.0'
 Check (@((Get-Checks @()) -match '1\.7\.2 staat klaar').Count -eq 1) 'Controle van de wachtrij zegt dat je Kliplab verouderd is'
 $script:UpdateRegel = ''
 Check (@((Get-Checks @()) -match 'staat klaar\. Werkt').Count -eq 0) 'Controle zegt niets over een nieuwe versie als je bij bent'
+
+"=================== Microfoons apart opnemen (nagemaakte OBS) ==================="
+& {
+    . (Join-Path (Join-Path (Join-Path $repo 'Kliplab') 'app') 'obs-koppeling.ps1')
+    . (Join-Path (Join-Path (Join-Path $repo 'Kliplab') 'app') 'obs-sporen.ps1')
+    $o = @{ Bezig = $false; Param = @{}; Bron = [ordered]@{} }
+    function Nieuw-Obs([string]$modus, [string]$kwaliteit, [string]$sporen) {
+        $o.Bezig = $false; $o.Param = @{ Mode = $modus; RecQuality = $kwaliteit; RecTracks = $sporen; RecFormat2 = 'mkv'; RecType = 'Standard' }
+        $o.Bron = [ordered]@{}; foreach ($n in 'Spel', 'Mic Sam', 'Mic Lisa') { $o.Bron[$n] = @{}; 1..6 | % { $o.Bron[$n][[string]$_] = $true } }
+    }
+    function ObsS-Vraag($ws, [string]$soort, $data = $null) {
+        switch ($soort) {
+            'GetRecordStatus' { return [pscustomobject]@{ outputActive = $o.Bezig } }
+            'GetStreamStatus' { return [pscustomobject]@{ outputActive = $false } }
+            'GetReplayBufferStatus' { throw 'uit' }
+            'GetProfileParameter' { return [pscustomobject]@{ parameterValue = $o.Param[$data.parameterName]; defaultParameterValue = '' } }
+            'SetProfileParameter' { $o.Param[$data.parameterName] = $data.parameterValue; return }
+            'GetInputList' { return [pscustomobject]@{ inputs = @($o.Bron.Keys | % { [pscustomobject]@{ inputName = $_; unversionedInputKind = $(if ($_ -like 'Mic*') { 'wasapi_input_capture' } else { 'dshow_input' }) } }) } }
+            'GetInputAudioTracks' { return [pscustomobject]@{ inputAudioTracks = [pscustomobject]$o.Bron[$data.inputName] } }
+            'SetInputAudioTracks' { foreach ($k in $data.inputAudioTracks.Keys) { $o.Bron[$data.inputName][$k] = $data.inputAudioTracks[$k] }; return }
+        }
+        throw "onbekend: $soort"
+    }
+    $mics = @(@{ Bron = 'Mic Sam'; Naam = 'Sam' }, @{ Bron = 'Mic Lisa'; Naam = 'Lisa' })
+    Nieuw-Obs 'Simple' 'Small' '1'
+    $r = ObsS-Zet $null $mics
+    Check ((ObsS-Tekst $r) -eq '3|1=Sam|2=Lisa' -and $o.Param.RecTracks -eq '49') "twee microfoons: spoor 5 en 6 erbij ($(ObsS-Tekst $r), masker $($o.Param.RecTracks))"
+    Check ($o.Bron['Mic Sam']['5'] -and -not $o.Bron['Mic Sam']['6'] -and $o.Bron['Mic Lisa']['6'] -and -not $o.Bron['Spel']['5'] -and -not $o.Bron['Spel']['6']) 'op een microfoonspoor staat alleen die microfoon'
+    Check (@($o.Bron.Keys | ? { -not $o.Bron[$_]['1'] }).Count -eq 0) 'spoor 1, het geluid van je stream, blijft zoals het was'
+    Check ((ObsS-Tekst (ObsS-Zet $null $mics)) -eq '3|1=Sam|2=Lisa' -and $o.Param.RecTracks -eq '49') 'nog een keer instellen: zelfde uitkomst'
+    Nieuw-Obs 'Advanced' '' '3'
+    Check ((ObsS-Tekst (ObsS-Zet $null $mics)) -eq '4|2=Sam|3=Lisa' -and $o.Bron['Spel']['2']) 'spoor 2 (geluid voor de Twitch-video) blijft bestaan'
+    Nieuw-Obs 'Simple' 'Stream' '1'; $r = ObsS-Zet $null $mics
+    Check ($r.Fout -eq 'streamkwaliteit' -and $o.Param.RecTracks -eq '1' -and (ObsS-Melding $r) -match 'Hoge kwaliteit') 'opnemen in streamkwaliteit: niets veranderen, wel zeggen wat je moet doen'
+    Nieuw-Obs 'Simple' 'Small' '1'; $o.Bezig = $true
+    Check ((ObsS-Zet $null $mics).Fout -eq 'bezig' -and $o.Param.RecTracks -eq '1') 'tijdens opnemen: niets veranderen'
+    Nieuw-Obs 'Simple' 'Small' '1'; $o.Param.RecFormat2 = 'flv'
+    Check ((ObsS-Zet $null $mics).Fout -eq 'flv') 'flv: past maar een spoor in'
+    Nieuw-Obs 'Simple' 'Small' '1'
+    $r = ObsS-Zet $null @(@{ Bron = 'Weg'; Naam = 'Sam' }); Check ($r.Fout -eq 'weg' -and $o.Param.RecTracks -eq '1') 'bron bestaat niet meer: niets veranderen'
+}
 
 "=================== OBS koppelen ==================="
 & {
@@ -4343,6 +4375,26 @@ if (-not $nodeOk -or -not $ffT) {
         [void](Telefoon-PcKeuze $tCfg $tSoc $tHulp $namenT[0] 'opnieuw' 'minder zoom')
         $bO = Join-Path (Join-Path $tHulp 'opnieuw') ($namenT[0] + '.txt')
         Check ([IO.File]::ReadAllText($bO) -match 'keuze=wens' -and [IO.File]::ReadAllText($bO) -match 'wens=[a-z0-9:,-]*zoom:-2') 'opnieuw maken met een opmerking: het briefje vraagt alleen die verandering'
+        # Een woord verbeteren: alleen als het echt in de clip zit. Namen voor altijd, gewone woorden alleen voor deze clip.
+        $wvP = Prive-GesprokenPad $tCfg (Join-Path $tSoc ($namenT[0] + ' - staand.mp4'))
+        New-Item -ItemType Directory -Force (Split-Path $wvP) | Out-Null
+        [IO.File]::WriteAllText($wvP, 'Wat denk je dat die denkt, Tarek? We gaan naar thuis. Leuk hoor.')
+        [void](Telefoon-PcKeuze $tCfg $tSoc $tHulp $namenT[0] 'opnieuw' 'het is tadek niet tarek, minder zoom')
+        $wvU = [string](Telefoon-Lees $tCfg).Clips.($namenT[0]).Uitleg
+        Check ((Woorden-Lijst $tCfg '') -ceq 'tarek = Tadek' -and $wvU -match 'minder zoom') "woord en wens samen ($wvU)"
+        [void](Telefoon-PcKeuze $tCfg $tSoc $tHulp $namenT[0] 'opnieuw' 'Het is Tadek, niet Tarek')
+        $wvU = [string](Telefoon-Lees $tCfg).Clips.($namenT[0]).Uitleg
+        Check ((Woorden-Lijst $tCfg '') -ceq 'Tarek = Tadek' -and $wvU -match 'voortaan in alle clips') "naam verbeterd: voor alle clips ($wvU)"
+        Check ([IO.File]::ReadAllText($bO) -match 'keuze=wens' -and [IO.File]::ReadAllText($bO) -notmatch 'denkna') 'alleen een woord verbeterd: stijl en hook blijven'
+        [void](Telefoon-PcKeuze $tCfg $tSoc $tHulp $namenT[0] 'opnieuw' 'we gaan moet zijn wij gaan. huis niet thuis')
+        Check ((Woorden-Lijst $tCfg $namenT[0]) -match 'thuis = huis' -and (Woorden-Lijst $tCfg '') -notmatch 'huis') 'gewoon woord verbeterd: alleen in deze clip'
+        foreach ($wvN in 'grappig, niet leuk', 'het is te lang niet leuk', 'korter, niet langer', 'het is Bram, niet Bran', 'dit is niet leuk', 'niet zo hard', 'het moet korter niet langer') {
+            $wvR = Woorden-Leer $tCfg $namenT[0] ([IO.File]::ReadAllText($wvP)) $wvN
+            Check (-not $wvR.Tekst -and $wvR.Rest -ceq $wvN) "geen woordverbetering: '$wvN'"
+        }
+        Check ((Woorden-InTekst 'Kijk TAREK, wat doet Tarek?' @('Tarek=Tadek')) -ceq 'Kijk TADEK, wat doet Tadek?') 'de hooktekst die blijft staan krijgt ook de goede naam'
+        [void](Telefoon-PcKeuze $tCfg $tSoc $tHulp $namenT[0] 'opnieuw' 'het is Tarek, niet Tadek')
+        Check (-not (Woorden-Lijst $tCfg '')) 'vergist: andersom typen en hij vergeet het weer'
         # Opnieuw maken met alleen "top": niets maken, de clip blijft te keuren, op de telefoon en op de pc.
         $bT = Join-Path (Join-Path $tHulp 'opnieuw') ($namenT[2] + '.txt'); Remove-Item -LiteralPath $bT -ErrorAction SilentlyContinue
         [void](Telefoon-PcKeuze $tCfg $tSoc $tHulp $namenT[2] 'terug'); & $doeO

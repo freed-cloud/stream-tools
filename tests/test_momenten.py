@@ -31,12 +31,12 @@ def stream(stukken, minuten=10):
     return x, sp
 
 
-def zoek(x, sp, top=10):
+def zoek(x, sp, top=10, extra=()):
     z.lees_geluid = lambda pad: x
     z.spraak_masker = lambda g, n: sp[: n * 10].copy()
     uit = io.StringIO()
     oud = sys.argv
-    sys.argv = ["zoek_momenten.py", "nep.m4a", "--top", str(top)]
+    sys.argv = ["zoek_momenten.py", "nep.m4a", "--top", str(top)] + list(extra)
     try:
         with redirect_stdout(uit):
             z.main()
@@ -75,6 +75,66 @@ class Momenten(unittest.TestCase):
         x, sp = stream([(300, 20, 400, 0.4)])
         r = zoek(x, sp)
         self.assertEqual(len(raakt(r["momenten"], 290, 330)), 1)
+
+    def test_geroepen_moment_gaat_voor(self):
+        # Vier even harde reacties, plek voor een. In de laatste wordt "NEE! WAT?!" geroepen: die wint, en alleen dan.
+        x, sp = stream([(100, 6, 400, 0.5), (240, 6, 400, 0.45), (380, 6, 400, 0.42), (500, 6, 400, 0.4)])
+        gewoon = zoek(x, sp, top=1)["momenten"]
+        self.assertFalse(raakt(gewoon, 500, 506))
+        gehoord = []
+
+        def hoor(stuk):
+            gehoord.append(len(stuk) / SR)
+            van = int(np.argmax(np.abs(stuk) > 0.5)) / SR
+            piek = float(np.abs(stuk).max())
+            if abs(piek - self.piek(x, 500)) < 1e-6:
+                return [("NEE!", van + 1.0, 0.9), (" wat?!", van + 2.0, 0.9), (" help", van + 3.0, 0.9)]
+            return [("lekker", van + 1.0, 0.9)]
+        oud, z._whisper = z._whisper, lambda taal: hoor
+        try:
+            r = zoek(x, sp, top=1, extra=["--luister"])
+        finally:
+            z._whisper = oud
+        self.assertTrue(raakt(r["momenten"], 500, 506), r["momenten"])
+        self.assertEqual(r["momenten"][0]["uitroepen"], ["nee", "wat", "help"])
+        self.assertTrue(r["geluisterd"] >= 4 and max(gehoord) <= 30.01)
+
+    @staticmethod
+    def piek(x, s):
+        return float(np.abs(x[(s - 3) * SR:(s + 11) * SR]).max())
+
+    def test_luisteren_lukt_niet_dan_zoals_eerst(self):
+        x, sp = stream([(120, 4, 400, 0.4), (400, 20, 130, 0.4)])
+
+        def kapot(taal):
+            raise RuntimeError("model niet te downloaden")
+        oud, z._whisper = z._whisper, kapot
+        try:
+            r = zoek(x, sp, extra=["--luister"])
+        finally:
+            z._whisper = oud
+        self.assertEqual(r["momenten"], zoek(x, sp)["momenten"])
+        self.assertIn("niet te downloaden", r["luister_fout"])
+
+    def test_stopt_als_de_tijd_op_is(self):
+        klok = iter([0, 1, 2, 99, 100, 101])
+        m = {"a": [{"moment_begin": 5.0 * i, "moment_eind": 5.0 * i + 2} for i in range(5)]}
+        n = z.luister_naar(m, np.zeros(60 * SR, np.float32), lambda t: True, lambda s: [], 10, lambda: next(klok))
+        self.assertEqual((n, "roep" in m["a"][1], "roep" in m["a"][2]), (2, True, False))
+
+
+class Uitroepen(unittest.TestCase):
+    def test_zacht_of_onzeker_telt_niet(self):
+        k = z._roep_kracht()
+        self.assertEqual(k([("nee,", 1, 0.9), ("wat", 2, 0.9)], lambda t: False)[0], 0)      # gewoon gesprek
+        self.assertEqual(k([("NEE!", 1, 0.3)], lambda t: True)[0], 0)                         # onzeker verstaan
+        self.assertGreater(k([("Neeeeeee!", 1, 0.9)], lambda t: True)[0], 0.3)
+
+    def test_vastgelopen_whisper_telt_niet_mee(self):
+        k = z._roep_kracht()
+        kracht, woorden = k([("Ja.", i / 5, 0.9) for i in range(90)], lambda t: True)
+        self.assertLess(kracht, 0.7)
+        self.assertEqual(woorden, ["ja"])
 
 
 if __name__ == "__main__":
