@@ -830,3 +830,16 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 - Agents: niets aangepast.
 - Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel).
 - Volgende beurt: Kliplab, daarna een agent, daarna ict-portfolio (30 december).
+
+## 2027-01-01 (run 11:09)
+
+- Project: Kliplab, zelfde branch en pull request (#115), zodat er een ding te keuren is.
+- Gevonden bij het nalopen van 1.40.0 (luisteren naar uitroepen bij het zoeken naar momenten):
+  - Viel de zoeker om bij het luisteren, of bleef hij hangen, dan kwamen er van die stream geen clips. Elke nieuwe poging ging weer mis.
+  - Het zoeken duurt tot een kwartier langer. Ging je intussen live, dan begon het meelezen van de chat en het spraakcommando pas daarna.
+  - Het zoeken draaide met gewone prioriteit.
+- Veranderd: lukt het luisteren niet, dan zoekt Kliplab meteen opnieuw op het geluid alleen. Na een uur stopt hij een zoeker die hangt. Intussen kijkt hij elke 15 seconden of je live bent, en het zoeken heeft lage prioriteit. Met 5 nieuwe tests.
+- Pc: de 10 clips van 31 december 21:41 bekeken (alleen gelezen). Gemaakt met 1.35.2. Game en hashtag (Arma Reforger) kloppen in alle 10. Moment 07 heeft het label Zwak en blijft daardoor buiten de wachtrij.
+- Agents: niets aangepast.
+- Kon niet: git of Kliplab draaien op de pc (geen opdrachtregel). Het luisteren zelf is niet met het echte spraakmodel getest; de zoeker is in de tests nagebootst.
+- Volgende beurt: een agent, daarna Kliplab, daarna ict-portfolio (30 december).

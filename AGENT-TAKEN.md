@@ -155,7 +155,9 @@ Nagelopen: 1.38.0 (#105, alles wat openstond samen), 30 december:
 - [x] Versie 12 van het privacybeleid (pull request 21 van freed-cloud.github.io) is samengevoegd op 30 december.
 - [ ] Freddy: namen van kijkers komen vanzelf in beeld en online. Zo laten (staat standaard aan), of pas nadat je de clip hebt gekeurd?
 - [x] Was de clip-hulp langer dan 12 minuten bezig (geluid uit een grote opname halen, clips maken), dan stopte het meelezen van de chat terwijl je gewoon live was. Nu kijkt het meelezen zelf of je nog live bent en opneemt, en de clip-hulp kijkt ook tussen de stappen door.
-- [ ] Duurt een enkele stap lang en ga je juist dan live, dan begint het meelezen pas na die stap.
+- [x] Zocht Kliplab nog momenten in je vorige stream (sinds 1.40.0 tot een kwartier langer) en ging je dan live, dan begon het meelezen van de chat en het spraakcommando pas daarna. Nu kijkt Kliplab tijdens het zoeken elke 15 seconden.
+- [x] Viel de momenten-zoeker om of bleef hij hangen bij het luisteren naar uitroepen (1.40.0), dan kwamen er van die stream geen clips, bij elke poging opnieuw. Nu zoekt Kliplab meteen nog een keer zonder luisteren, en stopt hij na een uur als het hangt. Het zoeken draait ook met lage prioriteit.
+- [ ] Hetzelfde geldt nog voor twee andere lange stappen: geluid uit een grote opname halen, en staande clips maken. Ga je juist dan live, dan begint het meelezen pas na die stap.
 - [x] Zette je de chat-hook uit en paste je daarna een clip aan die al een chatbericht had, dan bleef dat bericht als gewone hooktekst staan. Nu krijgt de clip een gewone hooktekst.
 - [x] Haalde je een chatbericht uit een clip (andere hook), dan kwam het bij de volgende aanpassing ("iets korter") terug, met de naam van de kijker. Nu blijft het weg, ook bij opnieuw maken vanaf de pc.
 - [x] "Chatbericht weg" of "de naam van die kijker moet weg" begreep Kliplab niet bij het keuren. Nu wel, alleen voor die clip.

@@ -2401,6 +2401,40 @@ if ($ffmpegCmd -and $ffprobeCmd) {
         Check (@(Storing-Nu $hulpData | Where-Object { $_.Tekst -match '2026-12-25 20-00-00: de opname staat niet meer in je opnamemap' }).Count -eq 1) 'opname weg: Kliplab zegt waarom er geen clips komen'
         $pogingen['knip:2026-12-27 21-00-00'].Volgende = (Get-Date).AddMinutes(-1); Knip-Momenten
         Check ((Test-Path -LiteralPath (Join-Path $aiMap 'Kliplab 2026-12-27 21-00-00 moment 01.mp4')) -and (Test-Path -LiteralPath (Join-Path $knippen '2026-12-27 21-00-00.gedaan.txt'))) 'knippen mislukt: later opnieuw, zonder de clip-hulp te herstarten'
+        # Momenten zoeken met luisteren (--luister): valt de zoeker daarbij om of blijft hij hangen, dan zonder luisteren verder.
+        & {
+            . (Join-Path $repo 'Kliplab/app/spraak.ps1')
+            $zmPy = (Get-Command $py).Source; $script:python = $zmPy; $twitchKanaal = ''; $cfg = $null
+            $zoekScript = Join-Path $soRoot 'nep-zoeker.py'; $zmTel = Join-Path $soRoot 'nep-zoeker.txt'
+            [IO.File]::WriteAllText($zoekScript, (@('import os, sys, json, time', ('log = ' + (ConvertTo-Json $zmTel)), 'l = "--luister" in sys.argv', 'open(log, "a").write("L" if l else "z")',
+                'wat = os.environ.get("KLIPLAB_TEST_ZOEKER", "")', 'if l and wat == "om": os._exit(3)', 'if l and wat == "hangt": time.sleep(60)', 'if wat == "stuk": sys.exit("model is stuk")', 'print("x" * 200000, file=sys.stderr)',
+                'print(json.dumps({"spraak_procent": 50, "geluisterd": 4 if l else 0, "momenten": [{"start": 1, "duur": 2, "moment_begin": 1.5, "moment_eind": 2, "soort": "lachen of gillen", "score": 0.5}]}))') -join "`n"))
+            function Python-Klaar { return $true }
+            $script:zmLive = 0
+            function Kijk-Live { $script:zmLive++ }
+            function Zm-Ronde([string]$wat, [string]$stream) {
+                $env:KLIPLAB_TEST_ZOEKER = $wat; Remove-Item -LiteralPath $zmTel -Force -ErrorAction SilentlyContinue
+                Get-ChildItem -LiteralPath $geluid -Filter '*.m4a' | Remove-Item -Force
+                [IO.File]::WriteAllText((Join-Path $geluid ($stream + '.m4a')), 'x'); $script:soLog = @()
+                Zoek-Momenten
+                $lijst = Join-Path $knippen ($stream + '.txt'); $regel = $(if (Test-Path -LiteralPath $lijst) { [IO.File]::ReadAllText($lijst).Trim() } else { '' }); Remove-Item -LiteralPath $lijst -Force -ErrorAction SilentlyContinue
+                return [pscustomobject]@{ Keer = $(if (Test-Path -LiteralPath $zmTel) { [IO.File]::ReadAllText($zmTel) } else { '' }); Lijst = $regel; Log = ($script:soLog -join ' / ') }
+            }
+            $script:luisterLuktNiet = $false
+            $z = Zm-Ronde '' '2026-12-26 20-00-00'
+            Check ($z.Keer -eq 'L' -and $z.Lijst -match 'moment 01\.mp4;lachen of gillen' -and $z.Log -match '4 stukken beluisterd') "momenten zoeken met luisteren ($($z.Keer): $($z.Log))"
+            $z = Zm-Ronde 'om' '2026-12-26 20-00-01'
+            Check ($z.Keer -eq 'Lz' -and $z.Lijst -match 'moment 01\.mp4' -and $z.Log -match 'luisteren naar uitroepen lukte niet \(.*code 3' -and -not $pogingen.ContainsKey('zoek:2026-12-26 20-00-01')) "zoeker valt om bij het luisteren: toch clips, op geluid alleen ($($z.Keer): $($z.Log))"
+            $z = Zm-Ronde 'om' '2026-12-26 20-00-02'
+            Check ($z.Keer -eq 'z' -and $z.Lijst -match 'moment 01\.mp4') "de volgende stream slaat het luisteren over ($($z.Keer))"
+            $script:luisterLuktNiet = $false; $z = Zm-Ronde 'stuk' '2026-12-26 20-00-03'
+            Check ($z.Keer -eq 'Lz' -and -not $z.Lijst -and $z.Log -match 'mislukt bij 2026-12-26 20-00-03\. model is stuk' -and $pogingen.ContainsKey('zoek:2026-12-26 20-00-03') -and -not $script:luisterLuktNiet) "lukt het ook zonder luisteren niet, dan later opnieuw ($($z.Log))"
+            [void]$pogingen.Remove('zoek:2026-12-26 20-00-03')
+            $env:KLIPLAB_TEST_ZOEKER = 'hangt'; $script:zmLive = 0
+            $arg = '"' + $zoekScript + '" --luister'; $zmT = Get-Date; $d = Draai-Zoeker $arg 0.05 1
+            Check (-not $d.Uit -and $d.Fout -match 'duurde langer' -and $script:zmLive -ge 1) "zoeker blijft hangen: Kliplab kijkt intussen door of je live bent, en stopt hem ($($d.Fout), $([int]((Get-Date) - $zmT).TotalSeconds) s)"
+            $env:KLIPLAB_TEST_ZOEKER = ''; Get-ChildItem -LiteralPath $geluid -Filter '2026-12-26*.m4a' | Remove-Item -Force
+        }
         # Microfoons op een eigen spoor: die sporen gaan mee in de geknipte clip, anders alleen het gewone geluid.
         $o3 = Join-Path $videos '2026-12-27 22-00-00.mkv'
         $null = Invoke-Native $soFf @('-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=320x180:rate=10:duration=4', '-f', 'lavfi', '-i', 'sine=duration=4', '-map', '0:v', '-map', '1:a', '-map', '1:a', '-map', '1:a', '-c:v', 'libx264', '-preset', 'ultrafast', '-c:a', 'aac', $o3)

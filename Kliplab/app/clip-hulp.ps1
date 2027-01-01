@@ -413,6 +413,32 @@ function Python-Klaar {
     return $false
 }
 
+# Start de momenten-zoeker en wacht tot hij klaar is. Dat duurt soms lang: intussen kijkt Kliplab gewoon door of je live
+# bent, en met lage prioriteit hebben je game en je stream er geen last van. Geeft Uit (de JSON of $null) en Fout (waarom niet).
+function Draai-Zoeker([string]$arg, [double]$maxMin, [int]$stapSec = 15) {
+    $psi = New-Object System.Diagnostics.ProcessStartInfo
+    $psi.FileName = $script:python; $psi.Arguments = $arg; $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true
+    $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true
+    try { $p = [System.Diagnostics.Process]::Start($psi) } catch { return [pscustomobject]@{ Uit = $null; Fout = $_.Exception.GetBaseException().Message } }
+    try { $p.PriorityClass = [System.Diagnostics.ProcessPriorityClass]::BelowNormal } catch { }
+    $uit = $p.StandardOutput.ReadToEndAsync(); $fout = $p.StandardError.ReadToEndAsync()
+    $eind = (Get-Date).AddMinutes($maxMin)
+    while (-not $p.WaitForExit($stapSec * 1000)) {
+        if ((Get-Date) -ge $eind) {
+            try { $p.Kill() } catch { }
+            return [pscustomobject]@{ Uit = $null; Fout = ('gestopt: duurde langer dan ' + $maxMin + ' minuten') }
+        }
+        Kijk-Live
+    }
+    $p.WaitForExit()
+    $j = $null
+    if ($p.ExitCode -eq 0) { try { $j = $uit.Result | ConvertFrom-Json } catch { $j = $null } }
+    $laatste = [string](@(([string]$fout.Result).Trim() -split "`n")[-1]).Trim()
+    if (-not $j -and -not $laatste) { $laatste = 'de zoeker stopte zonder melding (code ' + $p.ExitCode + ')' }
+    return [pscustomobject]@{ Uit = $j; Fout = $laatste }
+}
+
+$script:luisterLuktNiet = $false
 function Zoek-Momenten {
     # Zoekt zelf de leukste momenten in nieuwe streams en schrijft de kniplijst. Alles op deze pc.
     $nieuw = @(Get-ChildItem -LiteralPath $geluid -File -Filter '*.m4a' -ErrorAction SilentlyContinue |
@@ -436,23 +462,23 @@ function Zoek-Momenten {
         $arg += ' --top 10'
         # Ook luisteren wat er geroepen wordt (hoogstens een kwartier extra). In instellingen.json uit te zetten met
         # MomentenLuisteren = false.
-        if (-not ($cfg -and $cfg.PSObject.Properties.Name -contains 'MomentenLuisteren' -and $cfg.MomentenLuisteren -eq $false)) { $arg += ' --luister' }
+        $luister = (-not $script:luisterLuktNiet -and -not ($cfg -and $cfg.PSObject.Properties.Name -contains 'MomentenLuisteren' -and $cfg.MomentenLuisteren -eq $false))
         # Wat bij jouw kijkers meer weergaven haalt, krijgt meer plek (geleerd.json, zie leren.ps1).
         $vk = ''
         try { $vk = Leer-Voorkeur (Get-Content -LiteralPath (Join-Path (Join-Path $env:APPDATA 'Kliplab') 'geleerd.json') -Raw -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json).slim } catch { }
         if ($vk) { $arg += ' --voorkeur "' + $vk + '"'; Zeg ('Geleerd van je weergaven: ' + $vk + '.') }
-        Zeg ('Momenten zoeken in ' + $naam + '... (dit duurt een paar minuten)')
-        $uitF  = Join-Path $env:TEMP 'kliplab-momenten.json'
-        $foutF = Join-Path $env:TEMP 'kliplab-momenten-fout.txt'
-        Remove-Item -LiteralPath $uitF, $foutF -ErrorAction SilentlyContinue
-        $p = Start-Process -FilePath $script:python -ArgumentList $arg -NoNewWindow -Wait -PassThru `
-            -RedirectStandardOutput $uitF -RedirectStandardError $foutF
-        $j = $null
-        if ($p.ExitCode -eq 0) { try { $j = Get-Content -LiteralPath $uitF -Raw | ConvertFrom-Json } catch { $j = $null } }
+        Zeg ('Momenten zoeken in ' + $naam + '... (dit duurt een paar minuten' + $(if ($luister) { ', met luisteren erbij hoogstens een kwartier langer' } else { '' }) + ')')
+        $r = Draai-Zoeker ($arg + $(if ($luister) { ' --luister' } else { '' })) $(if ($luister) { 60 } else { 120 })
+        # Loopt het vast of stopt het ermee terwijl er geluisterd wordt (te weinig geheugen, downloaden blijft hangen), dan
+        # meteen nog een keer zonder luisteren: anders kwamen er van die stream helemaal geen clips.
+        if (-not $r.Uit -and $luister) {
+            Zeg ('Zoeken met luisteren naar uitroepen lukte niet (' + $r.Fout + '). Kliplab zoekt nu op het geluid alleen.')
+            $r = Draai-Zoeker $arg 120
+            if ($r.Uit) { $script:luisterLuktNiet = $true }      # tot de clip-hulp opnieuw start niet meer proberen
+        }
+        $j = $r.Uit
         if (-not $j) {
-            $laatste = ''
-            if (Test-Path -LiteralPath $foutF) { $laatste = (Get-Content -LiteralPath $foutF -Tail 1) -join '' }
-            Zeg ('Momenten zoeken is mislukt bij ' + $naam + '. ' + $laatste)
+            Zeg ('Momenten zoeken is mislukt bij ' + $naam + '. ' + $r.Fout)
             Zet-Mislukking ('zoek:' + $naam) ('Geen clips uit de stream ' + $naam + ': het zoeken naar leuke momenten lukt niet. Helpt het niet vanzelf, installeer dan de onderdelen opnieuw via Instellingen > Onderhoud.') $g.FullName
             continue
         }
