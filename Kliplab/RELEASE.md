@@ -12,7 +12,7 @@
 - *Privacy:* Kliplab luistert alleen als je streamt of opneemt, met de microfoons die in OBS staan. Alles gebeurt op je eigen pc: er wordt geen geluid bewaard of verstuurd. Werkt zonder Claude.
 - *Goed om te weten:* met harde gamegeluiden door je microfoon verstaat Kliplab het minder vaak. Praat dan wat dichter bij de microfoon.
 
-**Ook nieuw (1.40.0): Kliplab luistert beter en weet wie er praat**
+**Ook nieuw sinds 1.35.2 (1.40.0): Kliplab luistert beter en weet wie er praat**
 - *Elke microfoon apart:* hebben jullie elk een eigen microfoon in OBS? Kies dan *Onderhoud > Microfoons apart opnemen (wie praat er)* en vul de namen in. OBS neemt elke stem voortaan ook los op, zonder spelgeluid erdoorheen. Kliplab verstaat jullie dan apart. Je stream zelf verandert niet. Geldt voor opnames die je daarna maakt.
 - *Eigen kleur per persoon:* zijn er twee of meer microfoons ingesteld, dan krijgt iedereen in de ondertitels een eigen kleur, en praten twee mensen nooit in een en dezelfde regel. Andere stemmen, zoals Discord, blijven wit.
 - *Twee keer luisteren bij twijfel:* is Kliplab niet zeker van een zin, dan luistert een tweede spraakmodel mee. Komt dat op iets heel anders uit, dan laat Kliplab de zin weg. Het maken van een clip duurt daardoor soms langer.
@@ -22,7 +22,7 @@
 - Neemt OBS op in dezelfde kwaliteit als je stream, dan past er maar een geluidsspoor in. Kliplab zegt dan wat je in OBS moet omzetten.
 - Spraakherkenning blijft fouten maken, vooral als jullie door elkaar praten. Alles gebeurt op je eigen pc, zonder Claude en zonder betaalde dienst.
 
-**Ook nieuw sinds 1.35.2 (1.39.0): kies zelf hoe laat je verhaal op Instagram komt**
+**Ook nieuw in 1.39.0: kies zelf hoe laat je verhaal op Instagram komt**
 - *Eigen tijdstip:* bij *Instellingen > Koppelingen > Verhaal op Instagram* vul je nu naast je starttijd ook in hoe laat het verhaal geplaatst wordt. Tot nu toe was dat altijd een uur voor je start; zolang je niets verandert blijft dat zo. Het mag van 15 minuten tot 18 uur voor je start, op dezelfde dag.
 - *Je ziet wat er gebeurt:* na *Opslaan* staat er wanneer het volgende verhaal komt. Is het gekozen tijdstip vandaag al voorbij en moet je stream nog beginnen, dan komt het verhaal er meteen op.
 - *Geen dubbel verhaal:* verander je je starttijd nadat het verhaal er al op staat, dan komt er voor die stream geen tweede.
