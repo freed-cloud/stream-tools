@@ -25,7 +25,7 @@ try {
 } catch { }
 
 # ---------- paden ----------
-$KliplabVersie = '1.40.0'
+$KliplabVersie = '1.41.0'
 $app     = $PSScriptRoot                                           # programmabestanden
 . (Join-Path $app 'onderdelen.ps1')                                # standaardmappen, ffmpeg en Python zoeken
 . (Join-Path $app 'kliplab-namen.ps1')                             # alles heet Kliplab (clips, gegevens, taak)
@@ -3668,7 +3668,7 @@ $kOpslaan = Knop 'Opslaan' 'hoofd' {
     $n.MinScore = $ms
     # Instellingen die niet op deze pagina staan, blijven zoals ze waren.
     # (Ook NamenOmgezet, Venster en UpdateOvergeslagen: die gingen voor 1.18.0 bij elke keer Opslaan verloren.)
-    foreach ($k in 'OndertitelModel', 'MicSporen', 'MomentenLuisteren', 'ClaudeModel', 'OpnieuwGevraagd', 'ObsGekoppeld', 'HookSoort', 'Opmaak', 'BeeldKijken', 'Animaties', 'NamenOmgezet', 'Venster', 'UpdateOvergeslagen', 'VanzelfBijwerken') { $n[$k] = $Inst[$k] }
+    foreach ($k in 'OndertitelModel', 'MicSporen', 'MomentenLuisteren', 'ClaudeModel', 'OpnieuwGevraagd', 'ObsGekoppeld', 'HookSoort', 'Opmaak', 'BeeldKijken', 'Animaties', 'NamenOmgezet', 'Venster', 'UpdateOvergeslagen', 'VanzelfBijwerken', 'SpraakClip') { $n[$k] = $Inst[$k] }
     foreach ($k in 'OpnameMap', 'DataMap', 'AiMap', 'F9Map', 'SocialsMap') {
         if (-not $n[$k]) { Meld ('Vul een map in bij ' + $k + '.'); return }
         if ($n[$k] -match '[*?"<>|]') { Meld ('Deze map kan niet: ' + $n[$k]); return }

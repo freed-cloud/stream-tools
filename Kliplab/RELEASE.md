@@ -2,7 +2,15 @@
 
 **Installeren:** download `Kliplab-Setup.exe` hieronder en dubbelklik. Geen beheerdersrechten nodig. Een eerdere versie van Kliplab wordt netjes bijgewerkt; je instellingen en koppelingen blijven staan.
 
-**Nieuw in 1.40.0: Kliplab luistert beter en weet wie er praat**
+**Nieuw in 1.41.0: zeg "Kliplab, clip dat" en je hebt een clip**
+- *Tijdens je stream:* zeg "Kliplab, clip dat" en de laatste 30 seconden worden een clip. Het commando zelf valt eraf. Daarna gaat hij dezelfde weg als je andere clips: staande versie, titel, keuren en posten.
+- *Aanzetten:* vinkje *Spraakcommando* bij *Instellingen > Deze pc*. Het staat uit tot je het zelf aanzet. De eerste keer haalt Kliplab ongeveer 55 MB op.
+- *Je hoort of het lukte:* twee oplopende piepjes is gelukt, een lage toon is niet gelukt. Hoor je niets, dan verstond Kliplab je niet: zeg het nog een keer.
+- *Replaybuffer:* Kliplab zet die in OBS zelf aan als hij in OBS is ingesteld (*Instellingen > Uitvoer > Replaybuffer*). Dan is de clip er meteen. Zonder replaybuffer komt de clip na de stream uit je opname.
+- *Privacy:* Kliplab luistert alleen als je streamt of opneemt, met de microfoons die in OBS staan. Alles gebeurt op je eigen pc: er wordt geen geluid bewaard of verstuurd. Werkt zonder Claude.
+- *Goed om te weten:* met harde gamegeluiden door je microfoon verstaat Kliplab het minder vaak. Praat dan wat dichter bij de microfoon.
+
+**Ook nieuw sinds 1.35.2 (1.40.0): Kliplab luistert beter en weet wie er praat**
 - *Elke microfoon apart:* hebben jullie elk een eigen microfoon in OBS? Kies dan *Onderhoud > Microfoons apart opnemen (wie praat er)* en vul de namen in. OBS neemt elke stem voortaan ook los op, zonder spelgeluid erdoorheen. Kliplab verstaat jullie dan apart. Je stream zelf verandert niet. Geldt voor opnames die je daarna maakt.
 - *Eigen kleur per persoon:* zijn er twee of meer microfoons ingesteld, dan krijgt iedereen in de ondertitels een eigen kleur, en praten twee mensen nooit in een en dezelfde regel. Andere stemmen, zoals Discord, blijven wit.
 - *Twee keer luisteren bij twijfel:* is Kliplab niet zeker van een zin, dan luistert een tweede spraakmodel mee. Komt dat op iets heel anders uit, dan laat Kliplab de zin weg. Het maken van een clip duurt daardoor soms langer.

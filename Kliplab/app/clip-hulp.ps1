@@ -300,7 +300,7 @@ function Knip-Spraak {
         $duur = [double]$stuk[1] - [double]$stuk[0]
         Zeg ('Spraakcommando van ' + $begin.ToString('HH:mm') + ': clip van ' + [Math]::Round($duur) + ' seconden maken...')
         $codeer = $(if ($bron -eq $replay) { @('-c', 'copy') } else { @('-c:v', 'libx264', '-preset', 'veryfast', '-crf', '21', '-maxrate', '14M', '-bufsize', '28M', '-c:a', 'aac', '-b:a', '192k') })
-        $alles = @('-hide_banner', '-loglevel', 'error', '-y', '-ss', ([double]$stuk[0]).ToString('0.###', $inv), '-i', $bron, '-t', $duur.ToString('0.###', $inv), '-map', '0:v:0', '-map', '0:a:0') + $codeer + @('-movflags', '+faststart', $tijdelijk)
+        $alles = @('-hide_banner', '-loglevel', 'error', '-y', '-ss', ([double]$stuk[0]).ToString('0.###', $inv), '-i', $bron, '-t', $duur.ToString('0.###', $inv), '-map', '0:v:0', '-map', $geluidMap) + $codeer + @('-movflags', '+faststart', $tijdelijk)
         & $ffmpeg @alles
         if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $tijdelijk) -or (Get-Duur $tijdelijk) -lt 5) {
             Remove-Item -LiteralPath $tijdelijk -Force -ErrorAction SilentlyContinue
