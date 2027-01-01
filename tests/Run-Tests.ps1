@@ -2401,6 +2401,24 @@ if ($ffmpegCmd -and $ffprobeCmd) {
         Check (@(Storing-Nu $hulpData | Where-Object { $_.Tekst -match '2026-12-25 20-00-00: de opname staat niet meer in je opnamemap' }).Count -eq 1) 'opname weg: Kliplab zegt waarom er geen clips komen'
         $pogingen['knip:2026-12-27 21-00-00'].Volgende = (Get-Date).AddMinutes(-1); Knip-Momenten
         Check ((Test-Path -LiteralPath (Join-Path $aiMap 'Kliplab 2026-12-27 21-00-00 moment 01.mp4')) -and (Test-Path -LiteralPath (Join-Path $knippen '2026-12-27 21-00-00.gedaan.txt'))) 'knippen mislukt: later opnieuw, zonder de clip-hulp te herstarten'
+        # Lange stappen (geluid uit een opname halen, beeld bekijken, knippen): intussen kijkt Kliplab door of je live bent.
+        & {
+            $videos = Join-Path $soRoot 'Mijn opnames (nieuw)'; $geluid = Join-Path $soRoot 'Mijn geluid'; foreach ($d in $videos, $geluid) { New-Item -ItemType Directory -Force $d | Out-Null }
+            $script:lsLive = 0; function Kijk-Live { $script:lsLive++; 'rommel' }
+            $ls = Join-Path $videos '2026-12-28 20-00-00.mp4'
+            $null = Invoke-Native $soFf @('-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=320x180:rate=10:duration=8', '-f', 'lavfi', '-i', 'sine=duration=8', '-vf', "drawbox=c=black:t=fill:enable='between(t,2,6)'", '-g', '5', '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', $ls)
+            (Get-Item -LiteralPath $ls).LastWriteTime = (Get-Date).AddMinutes(-10)
+            Haal-Geluid
+            $lsZ = Join-Path $geluid '2026-12-28 20-00-00.zwart.txt'; $lsR = $(if (Test-Path -LiteralPath $lsZ) { [IO.File]::ReadAllText($lsZ) } else { '' })
+            Check ((Test-Path -LiteralPath (Join-Path $geluid '2026-12-28 20-00-00.m4a')) -and (Test-Path -LiteralPath (Join-Path $geluid '2026-12-28 20-00-00.hud.mp4')) -and $lsR -match '(?m)^2(\.\d+)?;[56]') "opname in een map met spaties: geluid, zwart beeld en het strookje links ($($lsR -replace '\s+', ' '))"
+            $r = Draai-Programma $soFf ('-nostdin -v error -re -i "' + $ls + '" -t 3 -f null -') 5 1
+            Check ($r -isnot [array] -and $r.Code -eq 0 -and $script:lsLive -ge 1) "ffmpeg duurt lang: Kliplab kijkt intussen door of je live bent ($($script:lsLive) keer)"
+            $r = Draai-Programma $soFf ('-nostdin -v error -re -i "' + $ls + '" -f null -') 0.02 1
+            Check ($r.Code -eq -1 -and $r.Fout -match 'duurde langer') "ffmpeg blijft hangen: Kliplab stopt hem ($($r.Fout))"
+            $r = Draai-Programma (Join-Path $soRoot 'bestaat-niet') '' 1
+            Check ($r.Code -eq -1 -and $r.Fout) 'programma weg: geen stille fout'
+            foreach ($f in 'Zoek-Beeld', 'Haal-Geluid', 'Knip-Momenten') { $d = (Get-Command $f).Definition; Check ($d -match 'Draai-Ffmpeg' -and $d -notmatch '& \$ffmpeg') "$f`: wacht niet stil op ffmpeg" }
+        }
         # Momenten zoeken met luisteren (--luister): valt de zoeker daarbij om of blijft hij hangen, dan zonder luisteren verder.
         & {
             . (Join-Path $repo 'Kliplab/app/spraak.ps1')
@@ -3348,6 +3366,7 @@ $clChat = [IO.File]::ReadAllText((Join-Path $repo 'Kliplab/app/chat-luisteraar.p
 $clMist = @([regex]::Matches([regex]::Match($chChat, '-File "\{0\}" -Kanaal[^'']+').Value, ' -([A-Z]\w+)') | ForEach-Object { $_.Groups[1].Value } | Where-Object { $_ -ne 'File' -and $clChat -notmatch ('\]\$' + $_ + '\b') })
 Check ($chChat -match '-HulpPid \{3\}' -and $clMist.Count -eq 0) ('clip-hulp: geeft het meelezen door wat het nodig heeft (onbekend: ' + ($clMist -join ', ') + ')')
 Check ([regex]::Matches($chChat, '(?m)^    Kijk-Live\r?$').Count -eq 3 -and $chChat -match 'Haal-Geluid; Kijk-Live; Zoek-Momenten; Kijk-Live;') 'clip-hulp: kijkt ook tussen lange stappen door of je live bent'
+Check ($chChat -match 'if \(\(Lees-Wijziging \$lijst\) -ne \$voor\) \{ Kijk-Live; & \$staandScript [^\r\n]*-Max 1 \}') 'clip-hulp: kijkt ook tussen twee staande clips door of je live bent'
 
 "== Twitch-clips (rekenwerk: tijden, uitzending, titel)"
 $twSrc = Join-Path (Join-Path (Join-Path $repo 'Kliplab') 'app') 'twitch-clips.ps1'

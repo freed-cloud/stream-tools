@@ -135,11 +135,11 @@ function Zoek-Beeld($o) {
     if (Test-Path -LiteralPath $zwart) { return }
     Zeg ('Beeld bekijken van ' + $o.Name + ' (zwart beeld en praat-icoon)...')
     $fc = '[0:v]split[a][b];[a]crop=iw*0.5:ih*0.5:iw*0.1:ih*0.3,scale=160:90,blackdetect=d=1.5:pic_th=0.90:pix_th=0.08[z];[b]crop=iw*0.25:ih*0.1:0:ih*0.33,format=gray[h]'
-    $uit = & $ffmpeg -hide_banner -nostats -loglevel info -y -discard nokey -i $o.FullName -an -filter_complex $fc `
-        -map '[z]' -f null - -map '[h]' -fps_mode passthrough -c:v libx264 -crf 28 -preset veryfast $hudBezig 2>&1
-    $code = $LASTEXITCODE
+    $b = Draai-Ffmpeg @('-hide_banner', '-nostats', '-loglevel', 'info', '-y', '-discard', 'nokey', '-i', $o.FullName, '-an', '-filter_complex', $fc,
+        '-map', '[z]', '-f', 'null', '-', '-map', '[h]', '-fps_mode', 'passthrough', '-c:v', 'libx264', '-crf', '28', '-preset', 'veryfast', $hudBezig)
+    $code = $b.Code
     $regels = @()
-    foreach ($r in $uit) {
+    foreach ($r in ($b.Fout -split '\r?\n')) {
         $t = [string]$r
         if ($t -match 'black_start:([0-9.]+)\s+black_end:([0-9.]+)') { $regels += ($Matches[1] + ';' + $Matches[2]) }
     }
@@ -193,16 +193,16 @@ function Haal-Geluid {
         }
         Zeg ('Geluid halen uit ' + $o.Name + ' (' + [math]::Round($duur / 60) + ' minuten)...')
         $tijdelijk = Join-Path $geluid ($o.BaseName + '.bezig.m4a')
-        $uit = & $ffmpeg -hide_banner -loglevel error -y -i $o.FullName -vn -map 0:a:0 -ac 1 -ar 16000 -c:a aac -b:a 32k $tijdelijk 2>&1
-        if ($LASTEXITCODE -eq 0 -and (Test-Path -LiteralPath $tijdelijk)) {
+        $g = Draai-Ffmpeg @('-hide_banner', '-loglevel', 'error', '-y', '-i', $o.FullName, '-vn', '-map', '0:a:0', '-ac', '1', '-ar', '16000', '-c:a', 'aac', '-b:a', '32k', $tijdelijk)
+        if ($g.Code -eq 0 -and (Test-Path -LiteralPath $tijdelijk)) {
             Zoek-Beeld $o
             Move-Item -LiteralPath $tijdelijk -Destination $doel -Force
             Zet-Gelukt ('geluid:' + $o.BaseName)
             Zeg ('Klaar. Nu worden de momenten gezocht.')
         } else {
             Remove-Item -LiteralPath $tijdelijk -ErrorAction SilentlyContinue
-            $geenGeluid = ((@($uit) | ForEach-Object { [string]$_ }) -join ' ') -match 'matches no streams'
-            Zeg ('Mislukt bij ' + $o.Name + '. Ik probeer het later opnieuw. ' + $(if ($geenGeluid) { 'Er zit geen geluid in deze opname.' } else { [string](@($uit) | Select-Object -Last 1) }))
+            $geenGeluid = $g.Fout -match 'matches no streams'
+            Zeg ('Mislukt bij ' + $o.Name + '. Ik probeer het later opnieuw. ' + $(if ($geenGeluid) { 'Er zit geen geluid in deze opname.' } else { [string](@($g.Fout.Trim() -split '\r?\n') | Select-Object -Last 1) }))
             Zet-Mislukking ('geluid:' + $o.BaseName) ('Geen clips uit de opname ' + $o.Name + ': ' + $(if ($geenGeluid) { 'er zit geen geluid in. Kijk in OBS of het geluid wordt opgenomen.' } else { 'het geluid eruit halen lukt niet.' })) $o.FullName
         }
     }
@@ -243,15 +243,15 @@ function Knip-Momenten {
             if (Test-Path -LiteralPath (Join-Path $videos $naam)) { continue }
             Zeg ('Knippen: ' + $naam)
             $tijdelijk = Join-Path $knippen ($naam + '.bezig.mp4')
-            & $ffmpeg -hide_banner -loglevel error -y -ss $start.ToString($inv) -i $opname.FullName -t $duur.ToString($inv) `
-                -map 0:v:0 -map $geluidMap -c:v libx264 -preset veryfast -crf 21 -maxrate 14M -bufsize 28M `
-                -c:a aac -b:a 192k -movflags +faststart $tijdelijk
-            if ($LASTEXITCODE -eq 0 -and (Test-Path -LiteralPath $tijdelijk)) {
+            $k = Draai-Ffmpeg @('-hide_banner', '-loglevel', 'error', '-y', '-ss', $start.ToString($inv), '-i', $opname.FullName, '-t', $duur.ToString($inv),
+                '-map', '0:v:0', '-map', $geluidMap, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '21', '-maxrate', '14M', '-bufsize', '28M',
+                '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', $tijdelijk) 60
+            if ($k.Code -eq 0 -and (Test-Path -LiteralPath $tijdelijk)) {
                 Move-Item -LiteralPath $tijdelijk -Destination $doel -Force
             } else {
                 Remove-Item -LiteralPath $tijdelijk -ErrorAction SilentlyContinue
                 $allesGoed = $false
-                Zeg ('Mislukt: ' + $naam)
+                Zeg ('Mislukt: ' + $naam + '. ' + [string](@($k.Fout.Trim() -split '\r?\n') | Select-Object -Last 1))
             }
         }
         if ($allesGoed) {
@@ -413,28 +413,43 @@ function Python-Klaar {
     return $false
 }
 
-# Start de momenten-zoeker en wacht tot hij klaar is. Dat duurt soms lang: intussen kijkt Kliplab gewoon door of je live
-# bent, en met lage prioriteit hebben je game en je stream er geen last van. Geeft Uit (de JSON of $null) en Fout (waarom niet).
-function Draai-Zoeker([string]$arg, [double]$maxMin, [int]$stapSec = 15) {
+# Start een programma en wacht tot het klaar is. Dat duurt soms lang: intussen kijkt Kliplab gewoon door of je live bent, en
+# met lage prioriteit hebben je game en je stream er geen last van. Geeft Code (-1 = niet gestart of gestopt), Uit en Fout.
+function Draai-Programma([string]$exe, [string]$arg, [double]$maxMin, [int]$stapSec = 15) {
     $psi = New-Object System.Diagnostics.ProcessStartInfo
-    $psi.FileName = $script:python; $psi.Arguments = $arg; $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true
+    $psi.FileName = $exe; $psi.Arguments = $arg; $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true
     $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true
-    try { $p = [System.Diagnostics.Process]::Start($psi) } catch { return [pscustomobject]@{ Uit = $null; Fout = $_.Exception.GetBaseException().Message } }
+    try { $p = [System.Diagnostics.Process]::Start($psi) } catch { return [pscustomobject]@{ Code = -1; Uit = ''; Fout = $_.Exception.GetBaseException().Message } }
     try { $p.PriorityClass = [System.Diagnostics.ProcessPriorityClass]::BelowNormal } catch { }
     $uit = $p.StandardOutput.ReadToEndAsync(); $fout = $p.StandardError.ReadToEndAsync()
     $eind = (Get-Date).AddMinutes($maxMin)
     while (-not $p.WaitForExit($stapSec * 1000)) {
         if ((Get-Date) -ge $eind) {
-            try { $p.Kill() } catch { }
-            return [pscustomobject]@{ Uit = $null; Fout = ('gestopt: duurde langer dan ' + $maxMin + ' minuten') }
+            try { $p.Kill(); [void]$p.WaitForExit(10000) } catch { }      # eerst echt weg, anders is zijn bestand nog bezet
+            return [pscustomobject]@{ Code = -1; Uit = ''; Fout = ('gestopt: duurde langer dan ' + $maxMin + ' minuten') }
         }
-        Kijk-Live
+        $null = Kijk-Live
     }
     $p.WaitForExit()
+    return [pscustomobject]@{ Code = $p.ExitCode; Uit = [string]$uit.Result; Fout = [string]$fout.Result }
+}
+
+# ffmpeg op dezelfde manier. Aanhalingstekens alleen waar het nodig is (zelfde regels als Q in maak-staand.ps1).
+function Draai-Ffmpeg([string[]]$argumenten, [double]$maxMin = 180) {
+    $a = @('-nostdin') + $argumenten | ForEach-Object {
+        if ($_ -eq '') { '""' } elseif ($_ -notmatch '[\s"]') { $_ } else { '"' + (($_ -replace '(\\*)"', '$1$1\"') -replace '(\\+)$', '$1$1') + '"' }
+    }
+    return (Draai-Programma $ffmpeg ($a -join ' ') $maxMin)
+}
+
+# De momenten-zoeker. Geeft Uit (de JSON of $null) en Fout (waarom niet).
+function Draai-Zoeker([string]$arg, [double]$maxMin, [int]$stapSec = 15) {
+    $r = Draai-Programma $script:python $arg $maxMin $stapSec
+    if ($r.Code -eq -1) { return [pscustomobject]@{ Uit = $null; Fout = $r.Fout } }
     $j = $null
-    if ($p.ExitCode -eq 0) { try { $j = $uit.Result | ConvertFrom-Json } catch { $j = $null } }
-    $laatste = [string](@(([string]$fout.Result).Trim() -split "`n")[-1]).Trim()
-    if (-not $j -and -not $laatste) { $laatste = 'de zoeker stopte zonder melding (code ' + $p.ExitCode + ')' }
+    if ($r.Code -eq 0) { try { $j = $r.Uit | ConvertFrom-Json } catch { $j = $null } }
+    $laatste = [string](@($r.Fout.Trim() -split "`n")[-1]).Trim()
+    if (-not $j -and -not $laatste) { $laatste = 'de zoeker stopte zonder melding (code ' + $r.Code + ')' }
     return [pscustomobject]@{ Uit = $j; Fout = $laatste }
 }
 
@@ -850,6 +865,9 @@ function Herken-Games {
     }
 }
 
+# Wanneer is dit bestand voor het laatst veranderd? (0 = het is er niet)
+function Lees-Wijziging([string]$pad) { $f = Get-Item -LiteralPath $pad -ErrorAction SilentlyContinue; if ($f) { return $f.LastWriteTimeUtc.Ticks }; return 0L }
+
 function Toon-Status {
     # Laat in het venster zien waar het systeem op wacht (alleen als dat verandert).
     $wachtOpBot = @(Get-ChildItem -LiteralPath $geluid -File -Filter '*.m4a' |
@@ -885,7 +903,12 @@ while ($true) {
         if (Test-Path -LiteralPath $staandScript) {
             # Python van de momenten-zoeker: daarmee maakt maak-staand de sterke start en de ondertitels.
             $py = ''; if (Python-Klaar) { $py = [string]$script:python }
-            & $staandScript -Ffmpeg $ffmpeg -Ffprobe $ffprobe -Python $py
+            # Twee clips per ronde, een voor een: daartussen kijkt Kliplab of je live bent. De tweede alleen als de eerste
+            # ook echt iets deed (dan staat er een regel bij op verwerkt.txt).
+            $lijst = Join-Path $socialsMap 'verwerkt.txt'
+            $voor = Lees-Wijziging $lijst
+            & $staandScript -Ffmpeg $ffmpeg -Ffprobe $ffprobe -Python $py -Max 1
+            if ((Lees-Wijziging $lijst) -ne $voor) { Kijk-Live; & $staandScript -Ffmpeg $ffmpeg -Ffprobe $ffprobe -Python $py -Max 1 }
         }
     } catch { Zeg ('Fout bij staande clips: ' + $_.Exception.Message) }
     Kijk-Live

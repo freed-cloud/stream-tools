@@ -843,3 +843,13 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 - Agents: niets aangepast.
 - Kon niet: git of Kliplab draaien op de pc (geen opdrachtregel). Het luisteren zelf is niet met het echte spraakmodel getest; de zoeker is in de tests nagebootst.
 - Volgende beurt: een agent, daarna Kliplab, daarna ict-portfolio (30 december).
+
+## 2027-01-01 (run 13:09)
+
+- Project: Kliplab, zelfde branch en pull request (#115), zodat er een ding te keuren is.
+- Gevonden: ging je live terwijl Kliplab nog het geluid uit je vorige opname haalde, het beeld bekeek of clips knipte, dan begonnen het meelezen van de chat en het spraakcommando pas na die stap. Bleef ffmpeg daarbij hangen, dan stond de clip-hulp stil zonder melding.
+- Veranderd: ook bij die stappen kijkt Kliplab elke 15 seconden of je live bent, en ze draaien met lage prioriteit. Een ffmpeg die hangt wordt gestopt, later opnieuw geprobeerd en gemeld. Bij staande clips kijkt Kliplab na elke clip in plaats van na elke twee. Mislukt knippen, dan staat de reden in het logboek. Met 8 nieuwe tests.
+- Pc: de clipsmap was na een vraag om toegang te lezen (alleen lezen). Geen nieuwe clips sinds 31 december 21:41. Op de pc kost een staande clip ongeveer 1 tot 2,5 minuut; zolang kan het meelezen nu nog later beginnen.
+- Agents: een agent was aan de beurt. Opdrachten bekeken, niets aangepast: een geplande run mag dat niet zonder bericht van Freddy. IT-scout Venlo heeft niet gedraaid sinds het voorstel van 27 december (volgende run: 2 januari).
+- Kon niet: git of Kliplab draaien op de pc (geen opdrachtregel). Niet getest met een echte lange opname of een echte stream.
+- Volgende beurt: ict-portfolio (30 december), daarna Kliplab, daarna een agent (na 2 januari heeft IT-scout nieuwe uitkomsten).
