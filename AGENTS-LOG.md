@@ -853,3 +853,13 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 - Agents: een agent was aan de beurt. Opdrachten bekeken, niets aangepast: een geplande run mag dat niet zonder bericht van Freddy. IT-scout Venlo heeft niet gedraaid sinds het voorstel van 27 december (volgende run: 2 januari).
 - Kon niet: git of Kliplab draaien op de pc (geen opdrachtregel). Niet getest met een echte lange opname of een echte stream.
 - Volgende beurt: ict-portfolio (30 december), daarna Kliplab, daarna een agent (na 2 januari heeft IT-scout nieuwe uitkomsten).
+
+## 2027-01-01 (run 15:09)
+
+- Project: ict-portfolio, zelfde branch en pull request (1 in die repo).
+- Gevonden: het aantal tests van de Factcheckbot en het versienummer van Kliplab stonden vast in de tekst en waren elke paar dagen verouderd. De voorlopers van Kliplab stonden nog op "in gebruik", terwijl het overzicht zegt dat ze in Kliplab zijn opgegaan.
+- Veranderd: een link naar de nieuwste versie, "ruim 200 tests" en de juiste status. De beschrijving van de pull request is korter.
+- Kliplab: geen code veranderd. #115 was groen en gaat samen met main; alleen dit logboek is erbij gekomen. De nieuwste uitgebrachte versie is nog 1.35.2.
+- Agents: opdrachten gezien, niets aangepast.
+- Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel). Niet nodig voor deze run. De live pagina's zijn niet geopend.
+- Volgende beurt: Kliplab, daarna een agent (na 2 januari heeft IT-scout nieuwe uitkomsten), daarna privacytool (30 december).
