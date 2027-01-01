@@ -10,10 +10,11 @@ Vier soorten momenten:
                                 wordt tegelijk veel gepraat (hud.mp4 + geluid)
   4. "druk gesprek met elkaar": veel en hard praten, twee stemmen, zonder andere spelers
 Elke clip begint bij een adempauze kort voor het moment en eindigt kort erna.
-Het programma verstaat geen woorden. Uitvoer: JSON op stdout.
+Met --luister schrijft het de kandidaten ook uit: wordt er iets geroepen ("NEE!", "wat?!"), dan schuift dat moment op.
+Uitvoer: JSON op stdout.
 Leest alleen bestanden via ffmpeg/ffprobe en rekent met numpy en faster_whisper.vad.
 """
-import argparse, json, subprocess
+import argparse, importlib.util, json, os, subprocess, time
 import numpy as np
 from faster_whisper.vad import VadOptions, get_speech_timestamps
 
@@ -209,12 +210,67 @@ def met_voorkeur(quotum, volgorde, voorkeur):
     return nieuw, sorted(volgorde, key=lambda s: -voorkeur.get(s, 1.0))
 
 
+# ----------------------------------------------------------------------------- wat er geroepen wordt
+ROEP_VOORSPRONG = 4.0     # hoogstens zoveel plekken schuift een moment op in de lijst van zijn soort
+ROEP_MODEL = "large-v3-turbo"
+
+
+def _roep_kracht():
+    """roep_kracht uit uitroepen.py. Via het pad, want Kliplab start Python zonder de programmamap in het zoekpad (-P)."""
+    spec = importlib.util.spec_from_file_location(
+        "kliplab_uitroepen", os.path.join(os.path.dirname(os.path.abspath(__file__)), "uitroepen.py"))
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m.roep_kracht
+
+
+def op_uitroepen(lijst):
+    """Momenten waarin geroepen wordt schuiven op. Zonder uitroepen blijft de volgorde precies gelijk."""
+    plek = sorted(range(len(lijst)), key=lambda i: (i - ROEP_VOORSPRONG * lijst[i].get("roep", 0.0), i))
+    return [lijst[i] for i in plek]
+
+
+def _whisper(taal):
+    from faster_whisper import WhisperModel
+    wm = WhisperModel(ROEP_MODEL, device="cpu", compute_type="int8", cpu_threads=max(2, (os.cpu_count() or 4) // 2))
+
+    def hoor(stuk):
+        segmenten, _ = wm.transcribe(stuk, language=taal or None, word_timestamps=True, vad_filter=True,
+                                     condition_on_previous_text=False, beam_size=1)
+        return [(w.word or "", float(w.start), float(w.probability)) for s in segmenten for w in (s.words or [])]
+    return hoor
+
+
+def luister_naar(lijsten, x, hard, hoor, tijd_max, klok=time.monotonic):
+    """Schrijft de kandidaten uit en zet er "roep" en "uitroepen" bij. De hoogste plekken van elke soort eerst, tot de
+    tijd op is. Is de tijd op, dan doet dat stuk van de lijst niet mee en blijft het achter de rest staan. Geeft het aantal."""
+    roep_kracht, begin, n = _roep_kracht(), klok(), 0
+    for plek in range(max([len(l) for l in lijsten.values()] or [0])):
+        for lijst in lijsten.values():
+            if plek >= len(lijst):
+                continue
+            if klok() - begin > tijd_max:
+                return n
+            g = lijst[plek]
+            # Rond het moment: 3 s ervoor tot 5 s erna. Lange momenten: hoogstens 30 s.
+            van = max(0.0, g["moment_begin"] - 3)
+            tot = min(len(x) / SR, g["moment_eind"] + 5, van + 30)
+            woorden = hoor(x[int(van * SR):int(tot * SR)])
+            g["roep"], g["uitroepen"] = roep_kracht(woorden, lambda t: hard(van + t))
+            g["roep"] = round(g["roep"], 2)
+            n += 1
+    return n
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("geluid")
     ap.add_argument("--zwart", default=None)
     ap.add_argument("--hud", default=None)
     ap.add_argument("--top", type=int, default=10)
+    ap.add_argument("--luister", action="store_true")   # uitschrijven wat er geroepen wordt en dat laten meewegen
+    ap.add_argument("--taal", default="nl")
+    ap.add_argument("--luister-max", dest="luister_max", type=float, default=900.0)     # hoogstens zoveel seconden
     ap.add_argument("--voorkeur", default="")   # "lachen of gillen=1.30,...": wat bij deze streamer meer of minder oplevert
     ap.add_argument("--aanloop", type=float, default=10.0)     # seconden voor het moment
     ap.add_argument("--min", dest="minimum", type=float, default=12.0)
@@ -397,6 +453,22 @@ def main():
     s4[(v_sp < 0.6) | (v_ander > 0.2)] = 0
     lijsten["druk gesprek met elkaar"] = gesprek(s4, "druk gesprek met elkaar", 8)
 
+    # Wat er geroepen wordt telt mee. Lukt het luisteren niet (model niet te downloaden, te weinig geheugen), dan kiest
+    # Kliplab zoals eerst, op het geluid alleen.
+    geluisterd, luister_fout = 0, ""
+    if a.luister and any(lijsten.values()):
+        def hard(t):
+            i = int(t * 10)
+            return float((luid + hv1)[max(0, i - 2):i + 6].max(initial=0.0)) >= 0.4
+        try:
+            geluisterd = luister_naar(lijsten, x, hard, _whisper(a.taal), a.luister_max)
+            lijsten = {s: op_uitroepen(l) for s, l in lijsten.items()}
+        except Exception as e:
+            luister_fout = ("%s: %s" % (type(e).__name__, e))[:200]
+            for l in lijsten.values():
+                for g in l:
+                    g.pop("roep", None); g.pop("uitroepen", None)
+
     # Verdelen: eerst van elke soort een paar, daarna aanvullen. Clips mogen elkaar niet overlappen.
     gekozen = []
 
@@ -432,6 +504,7 @@ def main():
     print(json.dumps({"seconden": n, "spraak_procent": round(100 * totaal_spraak, 1),
                       "zwart_beeld_keer": len(zwart), "beeld_gebruikt": bool(hud_ok),
                       "andere_spelers_procent": round(100 * float(ander.mean()), 1),
+                      "geluisterd": geluisterd, "luister_fout": luister_fout,
                       "gevonden": {s: len(lijsten[s]) for s in volgorde},
                       "momenten": gekozen}, indent=1))
 
