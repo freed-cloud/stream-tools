@@ -894,3 +894,13 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 - Agents: opdrachten gezien, niets aangepast. IT-scout Venlo draait pas weer op 2 januari om 18:45.
 - Kon niet: git of Kliplab draaien op de pc (geen opdrachtregel). Niet getest met een echte stream.
 - Volgende beurt: een agent (na 2 januari 18:45 heeft IT-scout nieuwe uitkomsten), daarna Kliplab, daarna welkom-terug (31 december) of factcheckbot (31 december).
+
+## 2027-01-01 (run 23:09)
+
+- Project: welkom-terug, zelfde branch en pull request (1 in die repo).
+- Gevonden: een bestelling van langer dan 24 uur geleden was na een verkeerde tik op Afgehandeld meteen voorgoed weg. Wie in Beheer op Menu of Instellingen stond, zag geen nieuwe bestellingen. Welkom terug en Mijn gegevens liepen niet mee met het andere tabblad. Met een dubbele spatie of ander aanhalingsteken in de naam lukte inloggen niet.
+- Veranderd: alle vier opgelost, plus twee teksten. Met 10 nieuwe tests, 65 in totaal, allemaal geslaagd.
+- Kliplab: geen code veranderd. #115 was groen en gaat samen met main; alleen dit logboek is erbij gekomen.
+- Agents: een agent was aan de beurt. Opdrachten gelezen, niets aangepast: een geplande run mag dat niet zonder bericht van Freddy, en IT-scout Venlo draait pas weer op 2 januari om 18:45.
+- Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel). Niet nodig voor deze run. Niet getest op een echte tablet.
+- Volgende beurt: Kliplab, daarna een agent (na 2 januari 18:45 heeft IT-scout nieuwe uitkomsten), daarna factcheckbot (31 december).
