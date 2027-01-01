@@ -874,3 +874,13 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 - Agents: opdrachten gezien, niets aangepast.
 - Kon niet: git of Kliplab draaien op de pc (geen opdrachtregel). Het lezen is getest met een andere tekstlezer dan die van Windows, en op klare clips in plaats van een hele opname.
 - Volgende beurt: een agent (na 2 januari heeft IT-scout nieuwe uitkomsten), daarna Kliplab, daarna privacytool (30 december).
+
+## 2027-01-01 (run 19:09)
+
+- Project: privacytool, zelfde branch en pull request (1 in die repo).
+- Gevonden, door de sites in Chrome te openen: opencompanies.nl geeft een foutpagina en bedrijvenbase.nl is nu een blog, dus die zoekopdrachten leverden alleen dode pagina's op. De link naar de Autoriteit Persoonsgegevens werkte, maar ging naar uitleg voor organisaties. Stap 5 zei "verlopen" terwijl de termijn kan stilstaan als een bedrijf om bewijs vraagt.
+- Veranderd: beide gidsen eruit, de link gaat naar de pagina voor slachtoffers, en er is een status "Bedrijf wacht op mij" die de termijn stilzet. Met 3 nieuwe tests, 44 in totaal, allemaal geslaagd.
+- Kliplab: geen code veranderd, alleen dit logboek. #115 was groen en gaat samen met main.
+- Agents: een agent was aan de beurt. Opdrachten gelezen, niets aangepast: de eerdere voorstellen wachten nog op Freddy en IT-scout draait pas weer op 2 januari.
+- Kon niet: gevonden.cc laadde niet, en een deel van de bedrijvenlijst is nog niet geopend. Op de pc waren geen mappen gekoppeld en er is geen opdrachtregel; niet nodig voor deze run.
+- Volgende beurt: Kliplab, daarna een agent (na 2 januari heeft IT-scout nieuwe uitkomsten), daarna ict-portfolio of freed-cloud.github.io (kijk welke het langst geleden is).
