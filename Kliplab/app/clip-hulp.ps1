@@ -823,23 +823,47 @@ function Volg-Storingen {
     Storing-Gemeld $hulpData $st
 }
 
+# Zelf kijken welke game het is: de tekst in beeld lezen (game-tekst.ps1). Niet tijdens een opname, dan heeft de stream
+# voorrang. Met -AlleenNieuw alleen nieuwe streams: dat gebeurt voor er staande clips van gemaakt worden, want de naam van
+# de game komt ook in de hooktekst.
+function Lees-Games([switch]$AlleenNieuw) {
+    while ($true) {
+        $bezig = @(Get-ChildItem -LiteralPath $videos -File -ErrorAction SilentlyContinue | Where-Object { $_.Extension -match '^\.(mp4|mkv|mov|flv|ts)$' } |
+            Sort-Object LastWriteTime -Descending | Select-Object -First 3 | Where-Object { Wordt-Opgenomen $_ }).Count
+        if ($bezig) { return }
+        $k = $null
+        try { $k = Kliplab-LeesVolgendeGame -Socials $socialsMap -Hulp $hulpData -OpnameMap $videos -ClipMappen @($aiMap, $f9Map) -Ffmpeg $ffmpeg -Ffprobe $ffprobe -AlleenNieuw:$AlleenNieuw -Tussen { Kijk-Live } }
+        catch { Zeg ('Game herkennen lukte niet: ' + $_.Exception.Message); return }
+        if (-not $k) { return }
+        if ($k.Game) { Zeg ('Game herkend aan de tekst in beeld: ' + $k.Stream + ' is ' + $k.Game + ' (' + $k.Tel[$k.Game] + ' van ' + $k.Beelden + ' beelden).') }
+        else { Zeg ('Game niet duidelijk aan de tekst in beeld: ' + $k.Stream + ' (' + $k.Beelden + ' beelden bekeken).') }
+        if ($k.Anders) { Meld-AndereGame $k }
+    }
+}
+# Er stond een verkeerde game bij clips die al klaarstonden: zeggen wat er veranderd is, en clips opnieuw laten maken waar
+# de verkeerde naam ook in de video staat.
+function Meld-AndereGame($k) {
+    $cfgG = GameHerkenning-Games
+    $n = Kliplab-VraagOpnieuw $hulpData @(Kliplab-VerkeerdeHook -Socials $socialsMap -Games $cfgG.Games -Stream $k.Stream -Oud $k.Anders.Oud)
+    $kent = [bool]@($cfgG.Games | Where-Object { $_.Naam -eq $k.Game }).Count
+    $m = 'Bij ' + $k.Anders.Aantal + ' clip(s) van de stream ' + $k.Stream + ' stond ' + $k.Anders.Oud + ', maar in beeld is het ' + $k.Game + '. ' +
+        $(if ($kent) { 'Kliplab heeft de game en de hashtag verbeterd.' } else { 'De verkeerde hashtag is weg.' })
+    if ($n) { $m += ' ' + $n + ' clip(s) worden opnieuw gemaakt, want daar stond de verkeerde game ook in beeld.' }
+    $m += ' Klopt het niet? Kies dan zelf bij Clips > Aanpassen > Game kiezen.'
+    Zeg $m
+    if (-not $cfgG.Ntfy) { return }
+    try {
+        Invoke-RestMethod -TimeoutSec 15 -Method Post -Uri ('https://ntfy.sh/' + $cfgG.Ntfy) -Body ([Text.Encoding]::UTF8.GetBytes($m)) `
+            -Headers @{ Title = 'Kliplab: andere game dan op Twitch'; Priority = 'default'; Tags = 'video_game' } -ContentType 'text/plain; charset=utf-8' | Out-Null
+    } catch { }
+}
+
 function Herken-Games {
     # Clips zonder game (geen #gta6 enz. in de tekst) worden niet gepost. Kliplab vult de game per stream aan
     # (game-herkenning.ps1). Weet hij de game van een stream niet, dan een keer een melding op de telefoon.
     if ((Get-Date) -lt $script:gameVolgende) { return }
     $script:gameVolgende = (Get-Date).AddMinutes(5)
-    # Eerst zelf kijken: de tekst in beeld lezen. Niet tijdens een opname, dan heeft de stream voorrang.
-    $bezig = @(Get-ChildItem -LiteralPath $videos -File -ErrorAction SilentlyContinue | Where-Object { $_.Extension -match '^\.(mp4|mkv|mov|flv|ts)$' } |
-        Sort-Object LastWriteTime -Descending | Select-Object -First 3 | Where-Object { Wordt-Opgenomen $_ }).Count
-    while (-not $bezig) {
-        $k = $null
-        try { $k = Kliplab-LeesVolgendeGame -Socials $socialsMap -Hulp $hulpData -OpnameMap $videos -ClipMappen @($aiMap, $f9Map) -Ffmpeg $ffmpeg -Ffprobe $ffprobe }
-        catch { Zeg ('Game herkennen lukte niet: ' + $_.Exception.Message); break }
-        if (-not $k) { break }
-        if ($k.Game) { Zeg ('Game herkend aan de tekst in beeld: ' + $k.Stream + ' is ' + $k.Game + ' (' + $k.Tel[$k.Game] + ' van ' + $k.Beelden + ' beelden).') }
-        else { Zeg ('Game niet duidelijk aan de tekst in beeld: ' + $k.Stream + ' (' + $k.Beelden + ' beelden bekeken).') }
-        $bezig = @(Get-ChildItem -LiteralPath $videos -File -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1 | Where-Object { Wordt-Opgenomen $_ }).Count
-    }
+    Lees-Games
     $r = Kliplab-HerkenGames -Socials $socialsMap -Hulp $hulpData
     if (-not $r) { return }
     if ($r.Gezet) {
@@ -899,6 +923,7 @@ while ($true) {
     Kijk-Live
     try { Knip-Spraak; Haal-Geluid; Kijk-Live; Zoek-Momenten; Kijk-Live; Knip-Momenten; Knip-Spraak; Sorteer-Clips; Toon-Status } catch { Zeg ('Fout: ' + $_.Exception.Message) }
     Kijk-Live
+    try { Lees-Games -AlleenNieuw } catch { Zeg ('Fout bij game herkennen: ' + $_.Exception.Message) }
     try {
         if (Test-Path -LiteralPath $staandScript) {
             # Python van de momenten-zoeker: daarmee maakt maak-staand de sterke start en de ondertitels.

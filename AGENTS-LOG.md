@@ -863,3 +863,14 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 - Agents: opdrachten gezien, niets aangepast.
 - Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel). Niet nodig voor deze run. De live pagina's zijn niet geopend.
 - Volgende beurt: Kliplab, daarna een agent (na 2 januari heeft IT-scout nieuwe uitkomsten), daarna privacytool (30 december).
+
+## 2027-01-01 (run 17:09)
+
+- Project: Kliplab, zelfde branch en pull request (#115), zodat er een ding te keuren is.
+- Pc: de clipsmap was na een vraag om toegang te lezen (alleen lezen). De 7 nieuwe clips van vandaag (stream 12:10, gemaakt met 1.35.2) bekeken.
+- Gevonden: in alle 7 is League of Legends te zien, maar ze hebben #ArmaReforger. In moment 04 en 07 staat "Arma Reforger" ook in de hooktekst in de video. Waarschijnlijk stond Twitch nog op de game van de avond ervoor; de meting op de pc zelf is niet te lezen. Ook gevonden: een game kiezen voor de hele stream (#114) sloeg clips van 1.35.2 over.
+- Veranderd: Kliplab leest van elke nieuwe stream de tekst in beeld voordat de clips gemaakt worden. Is dat duidelijk een andere game dan op Twitch, dan gaat het beeld voor, met een melding. Clips met de verkeerde game in de hooktekst worden opnieuw gemaakt. Wat je zelf koos of typte blijft staan. Kiezen voor de hele stream werkt nu ook bij oude clips. Met 19 nieuwe tests.
+- Gemeten op echte clips: 1 januari herkend als League of Legends, 31 december 21:41 als Arma Reforger. 31 december 15:21 had te weinig leesbare tekst; dan gokt Kliplab niet.
+- Agents: opdrachten gezien, niets aangepast.
+- Kon niet: git of Kliplab draaien op de pc (geen opdrachtregel). Het lezen is getest met een andere tekstlezer dan die van Windows, en op klare clips in plaats van een hele opname.
+- Volgende beurt: een agent (na 2 januari heeft IT-scout nieuwe uitkomsten), daarna Kliplab, daarna privacytool (30 december).

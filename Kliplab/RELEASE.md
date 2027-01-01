@@ -42,6 +42,7 @@
 **Ook nieuw in 1.41.0: een nieuwe game streamen**
 - *Kliplab noemt de game:* speel je iets dat nog niet in je lijst staat, dan zegt de melding welke game er op Twitch stond. Bij *Clips > Aanpassen > Game kiezen* zet je hem er met een klik bij, of je typt zelf een naam bij *Andere game*.
 - *Verkeerde game?* Kies je bij een clip een andere game, dan vervangt Kliplab de oude hashtag. Geldt je keuze voor de hele stream, dan gaat die voor wat er op Twitch stond.
+- *Twitch vergeten om te zetten?* Kliplab leest na je stream ook wat de game zelf in beeld zet. Is dat duidelijk een andere game dan op Twitch stond, dan verbetert Kliplab de hashtag en krijg je daar een melding van. Clips waar de verkeerde game ook in de hooktekst staat, worden opnieuw gemaakt. Werkt nu voor League of Legends, Arma Reforger en GTA 6. Bij andere games, of als er weinig tekst in beeld kwam, kies je de game zelf.
 
 **Ook nieuw in 1.38.0: het chatbericht waar je op reageert komt in beeld**
 - *Reageer je op je Twitch-chat?* Dan staat dat bericht in de clip, op de plek van de hooktekst: de naam in de kleur van de kijker, de tekst wit, de hele clip lang. De kijker ziet meteen waar het over gaat.

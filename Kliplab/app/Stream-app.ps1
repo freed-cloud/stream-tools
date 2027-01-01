@@ -2604,13 +2604,22 @@ function Zet-GameKeuze([string]$game) {
     $naam = Clip-Basisnaam $c
     $stream = GameHerkenning-Stream $naam
     $statusPad = $script:StatusFile
-    $n = 0
+    $n = 0; $hele = $false
     if ($stream -and (Vraag ('Speelde je ' + $game + ' in de hele stream van ' + $stream + '?' + "`r`n`r`n" + 'Ja = deze clip en alle clips van die stream zonder game of waar Kliplab de game zelf invulde (ook clips die nog gemaakt worden).' + "`r`n" + 'Nee = alleen deze clip.'))) {
+        $hele = $true
         $n = Kliplab-ZetGame -Socials $SocialsDir -Hulp $hulp -Games $script:Cfg.Games -Game $game -Stream $stream -Clip $naam -StatusPad $statusPad
     } else {
         $n = Kliplab-ZetGame -Socials $SocialsDir -Hulp $hulp -Games $script:Cfg.Games -Game $game -Clip $naam -StatusPad $statusPad
     }
     Set-Status ([string]$n + ' clip(s) hebben nu de game ' + $game + '.')
+    # De naam van de verkeerde game kan ook in de video staan (hooktekst): dat verandert alleen door hem opnieuw te maken.
+    $mis = @(Kliplab-VerkeerdeHook -Socials $SocialsDir -Games @(GameHerkenning-GamesUit $script:Cfg.Games) -Stream $(if ($hele) { $stream } else { '' }) -Clip $naam -StatusPad $statusPad)
+    if ($n -and $mis.Count -and (Vraag ('In ' + $mis.Count + ' clip(s) staat nog een andere game in de hooktekst of de titel. Zal Kliplab die opnieuw maken?' + "`r`n`r`n" +
+            'De oude versie gaat naar "_Oude versies" zodra de nieuwe klaar is.'))) {
+        [void](Kliplab-VraagOpnieuw $hulp $mis)
+        if (-not (Clip-Hulp-Draait)) { Start-ClipHulp }
+        Set-Status ([string]$n + ' clip(s) hebben nu de game ' + $game + '. ' + $mis.Count + ' worden opnieuw gemaakt.')
+    }
     Refresh-List
 }
 function Invoke-OpnieuwKnop($c = $null) {

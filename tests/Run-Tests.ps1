@@ -3813,6 +3813,11 @@ Check ((GameTekst-Oordeel @($gtGta, $gtGta, $gtGta, $gtArma, $gtArma, $gtArma) $
 Check ((GameTekst-Oordeel @('Restart mission', 'Restart mission', 'Retry checkpoint', 'Photo Studio') $gtGames).Game -eq '') 'alleen algemene woorden: niet gokken'
 Check ((GameTekst-Oordeel @('Party Grand Theft Auto VI', 'Party Grand Theft Auto VI', 'Party Grand Theft Auto VI', $gtArma, $gtArma, $gtArma) $gtGames).Game -eq 'Arma Reforger') 'gamenaam in het PS5-menu telt niet'
 Check ((GameTekst-Oordeel @() $gtGames).Game -eq '') 'geen tekst: niet gokken'
+# Zoals gelezen op de echte clips van 31 december en 1 januari (League of Legends, Twitch stond op Arma Reforger).
+$gtLol = @('Recommended All Items Item Sets Builds Into Plated Steelcaps', 'Purple team has slain the Ocean Drake', 'QUADRA KILL', 'Volg ons @playingparentsnl')
+Check ((GameTekst-Oordeel $gtLol $gtGames).Game -eq 'League of Legends') 'tekst in beeld: League of Legends herkend, ook als die niet is ingesteld'
+Check ((GameTekst-Oordeel $gtLol (@($gtGames) + [pscustomobject]@{ Naam = 'LoL'; Tags = @('lol') })).Game -eq 'LoL') 'is hij wel ingesteld, dan met jouw naam'
+Check ((GameTekst-Oordeel @('double kill', 'triple kill', 'all items', 'builds into') $gtGames).Game -eq '') 'League: alleen woorden die in meer games staan is niet genoeg'
 
 # Menu of laadscherm in beeld (menu-herkenning.ps1): alleen het oordeel, het lezen zelf kan alleen op Windows.
 # Teksten zoals ze uit de echte clip "2026-12-10 23-41-45 moment 10" (PS5-menu en partyscherm) en een gewone Arma-clip kwamen.
@@ -4187,6 +4192,69 @@ Check ((Kliplab-StreamGame $hulpT 'Kliplab 2026-12-31 15-21-30 moment 04' $games
 $n = Kliplab-ZetGame -Socials $soc -Hulp $hulpT -Games $gamesL -Game 'League of Legends' -Clip 'Kliplab 2026-12-31 15-21-30 moment 03' -StatusPad $stT
 $tV = [IO.File]::ReadAllText((Join-Path $soc 'Kliplab 2026-12-31 15-21-30 moment 03 - tekst.txt'))
 Check ($n -eq 1 -and $tV.Trim() -match '#playingparentsnl #leagueoflegends$' -and $tV -notmatch '#arma') "de clip die je kiest krijgt altijd jouw game: $($tV.Trim() -replace "`r?`n", ' / ')"
+# In beeld een andere game dan op Twitch (1 januari: League of Legends gespeeld, Twitch stond nog op Arma Reforger).
+# Het lezen van het beeld zelf is hier nagemaakt (kan alleen op Windows).
+$bdAi = Join-Path $gr 'AI-clips'; New-Item -ItemType Directory -Force $bdAi | Out-Null
+$bdS = (Get-Date).AddDays(-1).Date.AddHours(12).ToString('yyyy-MM-dd HH-mm-ss'); $bdD = $bdS.Substring(0, 10)
+[IO.File]::WriteAllText((Join-Path $hulpT 'twitch-games.txt'), "$bdD 12:01:00;Arma Reforger`r`n$bdD 12:31:00;Arma Reforger`r`n$bdD 17:00:00;Grand Theft Auto VI`r`n")
+function Bd-Clip([int]$nr, [string]$tags, [string]$info, [string]$titel = 'Dit ging mis') {
+    $base = 'Kliplab {0} moment {1:D2}' -f $bdS, $nr
+    [IO.File]::WriteAllText((Join-Path $soc ($base + ' - staand.mp4')), 'x')
+    [IO.File]::WriteAllText((Join-Path $soc ($base + ' - tekst.txt')), ($titel + "`r`n`r`n#playingparentsnl" + $tags + " #gamendeouders`r`n"))
+    [IO.File]::WriteAllText((Join-Path $soc ($base + ' - info.json')), $info)
+}
+function Bd-Tekst([int]$nr) { return [IO.File]::ReadAllText((Join-Path $soc ('Kliplab {0} moment {1:D2} - tekst.txt' -f $bdS, $nr))) }
+# 1 en 2: gemaakt met 1.35.2 (zonder gamebron). 3: via Twitch. 4: door jou gekozen. 5: door Claude. 6: hashtag zelf getypt.
+Bd-Clip 1 ' #ArmaReforger' '{"score":94,"game":"Arma Reforger","claude":"","hook":"Hier ging iedereen stuk"}'
+Bd-Clip 2 ' #ArmaReforger' '{"score":54,"game":"Arma Reforger","claude":"","hook":"Arma Reforger kent geen genade"}'
+Bd-Clip 3 ' #ArmaReforger' '{"score":60,"game":"Arma Reforger","gamebron":"stream","claude":"","hook":"Wat?"}' 'Lachen in Arma Reforger'
+Bd-Clip 4 ' #ArmaReforger' '{"score":60,"game":"Arma Reforger","gamebron":"gekozen","hook":"Wat?"}'
+Bd-Clip 5 ' #ArmaReforger' '{"score":60,"game":"Arma Reforger","claude":"80","hook":"Wat?"}'
+Bd-Clip 6 ' #ArmaReforger' '{"score":60,"game":"","claude":"","hook":"Wat?"}'
+$bdN = 'Kliplab ' + $bdS + ' moment 0'
+[IO.File]::WriteAllText((Join-Path $bdAi ($bdN + '1.mp4')), 'x')
+[IO.File]::WriteAllText((Join-Path $bdAi 'Kliplab 2026-01-02 10-00-00 moment 01.mp4'), 'x')
+Check ((@(GameTekst-NieuweStreams $bdAi) -join ',') -eq $bdS) 'alleen streams van de laatste dagen worden nagekeken'
+[ordered]@{ Games = $gamesT; NtfyTopic = '' } | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $cfgT -Encoding UTF8
+$bdGT = @(GameHerkenning-GamesUit $gamesT); $bdGL = @(GameHerkenning-GamesUit $gamesL)
+Check ((Kliplab-StreamGame $hulpT ($bdN + '9') $bdGT) -eq 'Arma Reforger') 'zonder nakijken: de game van Twitch'
+function GameTekst-Start { return $true }
+$script:bdGelezen = 0
+function Kliplab-LeesGame { param($Stream, $Games, $OpnameMap, $ClipMappen, $Hulp, $Ffmpeg, $Ffprobe, $Tussen) $script:bdGelezen++; [pscustomobject]@{ Game = 'League of Legends'; Tel = @{ 'League of Legends' = 5 }; Beelden = 60 } }
+$bdArg = @{ Socials = $soc; Hulp = $hulpT; OpnameMap = $gr; ClipMappen = @($bdAi); Ffmpeg = ''; Ffprobe = ''; ConfigPad = $cfgT; StatusPad = $stT; AlleenNieuw = $true }
+# Eerst: League of Legends staat nog niet in de instellingen.
+$k = Kliplab-LeesVolgendeGame @bdArg
+Check ($k.Stream -eq $bdS -and $k.Anders.Aantal -eq 3 -and $k.Anders.Oud -eq 'Arma Reforger' -and $k.Anders.Nieuw -eq 'League of Legends') "andere game in beeld dan op Twitch: gezien en verbeterd ($($k.Anders.Aantal) clips)"
+Check (-not @(1, 2, 3 | Where-Object { (Bd-Tekst $_) -match '(?i)#arma' }).Count -and (Bd-Tekst 1) -match '#playingparentsnl #gamendeouders') 'nog niet ingesteld: de verkeerde hashtag gaat weg, de rest blijft'
+Check (@(4, 5, 6 | Where-Object { (Bd-Tekst $_) -match '#ArmaReforger' }).Count -eq 3) 'door jou gekozen, door Claude gezien of zelf getypt: blijft staan'
+Check ((Kliplab-StreamGame $hulpT ($bdN + '9') $bdGT) -eq '') 'nieuwe clips krijgen dan geen game in plaats van de verkeerde'
+Check ($null -eq (Kliplab-LeesVolgendeGame @bdArg) -and $script:bdGelezen -eq 1) 'elke stream wordt een keer bekeken'
+$bdV = @((Kliplab-HerkenGames -Socials $soc -Hulp $hulpT -ConfigPad $cfgT -StatusPad $stT -Proef).Vragen | Where-Object { $_.Stream -eq $bdS })[0]
+Check ($bdV.Aantal -eq 3 -and $bdV.Twitch -eq 'League of Legends' -and (GameHerkenning-Vraag $bdV '1 jan 12:00' $false) -match 'zag Kliplab League of Legends in beeld') 'Kliplab vraagt om de game toe te voegen en noemt hem'
+$bdH = @(Kliplab-VerkeerdeHook -Socials $soc -Games $bdGT -Stream $bdS -Oud $k.Anders.Oud -StatusPad $stT)
+Check (($bdH -join ',') -eq ($bdN + '2,' + $bdN + '3')) "verkeerde game in de hooktekst of titel gevonden ($($bdH -join ', '))"
+New-Item -ItemType Directory -Force (Join-Path $hulpT 'opnieuw') | Out-Null
+[IO.File]::WriteAllText((Join-Path (Join-Path $hulpT 'opnieuw') ($bdN + '3.txt')), "telefoon`r`nkeuze=hook")
+Check ((Kliplab-VraagOpnieuw $hulpT $bdH) -eq 1 -and [IO.File]::ReadAllText((Join-Path (Join-Path $hulpT 'opnieuw') ($bdN + '3.txt'))) -match 'keuze=hook') 'die clips worden opnieuw gemaakt, een briefje van jou blijft zoals het was'
+# Daarna voeg je de game toe.
+[ordered]@{ Games = $gamesL; NtfyTopic = '' } | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $cfgT -Encoding UTF8
+$r = Kliplab-HerkenGames -Socials $soc -Hulp $hulpT -ConfigPad $cfgT -StatusPad $stT
+Check ($r.PerGame['League of Legends'] -eq 3 -and (Bd-Tekst 2) -match '#leagueoflegends') 'na het toevoegen krijgen die clips de goede hashtag'
+Check ((Kliplab-StreamGame $hulpT ($bdN + '9') $bdGL) -eq 'League of Legends') 'en nieuwe clips van die stream ook'
+# Staat de game al in de instellingen, dan meteen goed.
+Bd-Clip 1 ' #ArmaReforger' '{"score":94,"game":"Arma Reforger","claude":"","hook":"Hier ging iedereen stuk"}'
+$k = Kliplab-CorrigeerGame -Socials $soc -Hulp $hulpT -Games $bdGL -Stream $bdS -StatusPad $stT
+Check ($k.Aantal -eq 1 -and (Bd-Tekst 1) -match '#leagueoflegends' -and (Bd-Tekst 1) -notmatch '(?i)#arma') 'al ingesteld: hashtag meteen vervangen'
+# Wissel je op Twitch tijdens de stream van game, dan houdt iemand dat bij en gaat Twitch voor.
+[IO.File]::AppendAllText((Join-Path $hulpT 'twitch-games.txt'), "$bdD 12:40:00;Grand Theft Auto VI`r`n")
+Check ((Kliplab-StreamGame $hulpT ($bdN + '9') $bdGL) -ne 'League of Legends') 'wissel op Twitch tijdens de stream: Twitch per clip gaat voor'
+[IO.File]::WriteAllText((Join-Path $hulpT 'twitch-games.txt'), "$bdD 12:01:00;Arma Reforger`r`n$bdD 12:31:00;Arma Reforger`r`n")
+# Jouw keuze voor de hele stream gaat voor alles, en vervangt ook de game bij clips van voor 1.38 (zonder gamebron).
+Bd-Clip 1 ' #ArmaReforger' '{"score":94,"game":"Arma Reforger","claude":"","hook":"Hier ging iedereen stuk"}'
+$n = Kliplab-ZetGame -Socials $soc -Hulp $hulpT -Games $gamesL -Game 'GTA 6' -Stream $bdS -StatusPad $stT
+Check ((Bd-Tekst 1) -match '#gta6' -and (Bd-Tekst 1) -notmatch '(?i)#arma' -and (Bd-Tekst 4) -match '#ArmaReforger') "hele stream kiezen: ook clips van een oude versie ($n)"
+Check ((Kliplab-StreamGame $hulpT ($bdN + '9') $bdGL) -eq 'GTA 6' -and $null -eq (Kliplab-CorrigeerGame -Socials $soc -Hulp $hulpT -Games $bdGL -Stream $bdS -StatusPad $stT)) 'jouw keuze gaat ook voor wat er in beeld stond'
+. $gtSrc
 # Ophalen bij de server (nagebootst).
 function Invoke-RestMethod { param($Uri, $TimeoutSec) $script:twUri = $Uri; [pscustomobject]@{ live = $true; game = 'Fall Guys' } }
 $g = Kliplab-VolgTwitch $hulpT 'https://kliplab.example/' '@PlayingParentsNL'

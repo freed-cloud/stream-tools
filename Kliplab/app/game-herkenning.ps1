@@ -7,6 +7,7 @@
 #  - of als jij hem een keer kiest (Clips > Aanpassen > Game kiezen). Kliplab vraagt dat met een telefoonmelding.
 # Er wordt niets verwijderd; een tekst wordt alleen aangevuld. Geposte clips blijven zoals ze zijn.
 #  - of uit de Twitch-categorie die tijdens het opnemen live stond (via de Kliplab-server, zie Kliplab-VolgTwitch).
+#  - Staat er in beeld duidelijk een andere game dan op Twitch (game-tekst.ps1), dan gaat het beeld voor.
 # (Herkennen aan het beeld is getest op de echte clips en zat te vaak fout. Daarom niet.)
 
 # Games met hun hashtags uit de instellingen van de Clip-poster (hoofdkanaal). $Pad = alleen voor testen.
@@ -67,7 +68,7 @@ function GameHerkenning-Schrijf([string]$pad, [string]$tekst) {
 
 # Game per stream (en welke streams al gevraagd zijn), in Hulp\game-per-stream.json.
 function Lees-StreamGames([string]$Hulp) {
-    $r = [pscustomobject]@{ Games = @{}; Gevraagd = @{}; Gekozen = @{} }     # Gekozen = door jou, gaat voor alles
+    $r = [pscustomobject]@{ Games = @{}; Gevraagd = @{}; Gekozen = @{}; Beeld = @{} }     # Gekozen = door jou, gaat voor alles. Beeld = gelezen in beeld
     $p = Join-Path $Hulp 'game-per-stream.json'
     try {
         if (Test-Path -LiteralPath $p) {
@@ -75,18 +76,25 @@ function Lees-StreamGames([string]$Hulp) {
             if ($j.games) { foreach ($x in $j.games.PSObject.Properties) { $r.Games[$x.Name] = [string]$x.Value } }
             if ($j.gevraagd) { foreach ($x in $j.gevraagd.PSObject.Properties) { $r.Gevraagd[$x.Name] = [string]$x.Value } }
             if ($j.gekozen) { foreach ($x in $j.gekozen.PSObject.Properties) { $r.Gekozen[$x.Name] = [string]$x.Value } }
+            if ($j.beeld) { foreach ($x in $j.beeld.PSObject.Properties) { $r.Beeld[$x.Name] = [string]$x.Value } }
         }
     } catch { }
     return $r
 }
 function Bewaar-StreamGames([string]$Hulp, $sg) {
     New-Item -ItemType Directory -Force -Path $Hulp | Out-Null
-    $j = [ordered]@{ games = [pscustomobject]$sg.Games; gevraagd = [pscustomobject]$sg.Gevraagd; gekozen = [pscustomobject]$sg.Gekozen }
+    $j = [ordered]@{ games = [pscustomobject]$sg.Games; gevraagd = [pscustomobject]$sg.Gevraagd; gekozen = [pscustomobject]$sg.Gekozen; beeld = [pscustomobject]$sg.Beeld }
     GameHerkenning-Schrijf (Join-Path $Hulp 'game-per-stream.json') (([pscustomobject]$j) | ConvertTo-Json -Depth 4)
 }
-# De game van een stream ('' = nog niet bekend). Voor maak-staand: dan krijgt een nieuwe clip meteen de game.
+# De game die in beeld te zien was ('' = niet duidelijk, of beter niet gebruiken). Wisselde je op Twitch tijdens de stream
+# van categorie, dan houdt iemand Twitch bij en klopt die per clip beter dan een game voor de hele stream.
+function GameHerkenning-Beeld([string]$Hulp, [string]$stream, $sg) {
+    if (-not $stream -or $sg.Gekozen.ContainsKey($stream) -or -not $sg.Beeld.ContainsKey($stream)) { return '' }
+    if (@(GameHerkenning-TwitchTijdens $Hulp $stream 45 | Where-Object { $GameHerkenningGeenGame -notcontains (GameHerkenning-Normaal $_) }).Count -gt 1) { return '' }
+    return [string]$sg.Beeld[$stream]
+}
 # De game van een clip ('' = nog niet bekend). Voor maak-staand: dan krijgt een nieuwe clip meteen de game.
-# Koos jij de game voor de hele stream, dan die. Anders de Twitch-categorie op het moment van de clip, en anders de
+# Koos jij de game voor de hele stream, dan die. Anders de game die in beeld te zien was, de Twitch-categorie op het moment van de clip, en anders de
 # game die van de andere clips is afgeleid.
 function Kliplab-StreamGame([string]$Hulp, [string]$naam, $Games = $null) {
     $s = GameHerkenning-Stream $naam
@@ -94,6 +102,8 @@ function Kliplab-StreamGame([string]$Hulp, [string]$naam, $Games = $null) {
     # De Twitch-game is een extra: lukt die niet (geen instellingen, onleesbaar bestand), dan gewoon de game van de stream.
     try {
         if ($null -eq $Games) { $Games = @((GameHerkenning-Games).Games) }
+        # Zag Kliplab een game die nog niet is ingesteld, dan liever geen game dan de verkeerde van Twitch.
+        if ($s) { $b = GameHerkenning-Beeld $Hulp $s $sg; if ($b) { return [string](@($Games | Where-Object { $_.Naam -eq $b }) | Select-Object -First 1).Naam } }
         $t = Kliplab-TwitchGame $Hulp $naam $Games
         if ($t) { return $t }
     } catch { }
@@ -167,6 +177,17 @@ function Lees-TwitchGames([string]$Hulp) {
     }
     return $uit
 }
+# Welke categorieen stonden er tijdens deze stream op Twitch? Met $maxGat stopt het na zoveel minuten zonder meting
+# (er is er elke 5 minuten een): dan telt een volgende stream op dezelfde dag niet mee.
+function GameHerkenning-TwitchTijdens([string]$Hulp, [string]$stream, [int]$maxGat = 0) {
+    $start = [datetime]::ParseExact($stream, 'yyyy-MM-dd HH-mm-ss', [Globalization.CultureInfo]::InvariantCulture)
+    $uit = @(); $vorige = $start
+    foreach ($m in @(Lees-TwitchGames $Hulp | Where-Object { $_.Tijd -ge $start -and $_.Tijd -le $start.AddHours(8) } | Sort-Object Tijd)) {
+        if ($maxGat -and ($m.Tijd - $vorige).TotalMinutes -gt $maxGat) { break }
+        $uit += $m.Game; $vorige = $m.Tijd
+    }
+    return @($uit | Sort-Object -Unique)
+}
 # De Twitch-categorie op het moment van de clip, als ingestelde game ('' = onbekend, of niet ingesteld).
 function Kliplab-TwitchGame([string]$Hulp, [string]$naam, $games) { return (GameHerkenning-TwitchNaarGame (Kliplab-TwitchNaam $Hulp $naam) $games) }
 # Dezelfde categorie zoals Twitch hem noemt (dichtstbijzijnde meting, hooguit 15 minuten ernaast), ook als die game niet is ingesteld.
@@ -183,13 +204,17 @@ function Kliplab-TwitchNaam([string]$Hulp, [string]$naam) {
     # dezelfde game? Dan die.
     $s = GameHerkenning-Stream $naam
     if (-not $s) { return '' }
-    $start = [datetime]::ParseExact($s, 'yyyy-MM-dd HH-mm-ss', [Globalization.CultureInfo]::InvariantCulture)
-    $tijdens = @(Lees-TwitchGames $Hulp | Where-Object { $_.Tijd -ge $start -and $_.Tijd -le $start.AddHours(8) } | ForEach-Object { $_.Game } | Sort-Object -Unique)
+    $tijdens = @(GameHerkenning-TwitchTijdens $Hulp $s)
     if ($tijdens.Count -eq 1) { return [string]$tijdens[0] }
     return ''
 }
-# Speelde je volgens Twitch een game die nog niet is ingesteld? Dan die naam (de vaakste bij deze clips), anders ''.
+# Speelde je volgens Twitch (of volgens de tekst in beeld) een game die nog niet is ingesteld? Dan die naam, anders ''.
 function Kliplab-TwitchOnbekend([string]$Hulp, [string[]]$namen, $games) {
+    $sg = Lees-StreamGames $Hulp
+    foreach ($s in @($namen | ForEach-Object { GameHerkenning-Stream $_ } | Where-Object { $_ } | Sort-Object -Unique)) {
+        $b = GameHerkenning-Beeld $Hulp $s $sg
+        if ($b) { return $(if (@($games | Where-Object { $_.Naam -eq $b }).Count) { '' } else { $b }) }
+    }
     $al = @($namen | ForEach-Object { Kliplab-TwitchNaam $Hulp $_ } | Where-Object { $_ -and $GameHerkenningGeenGame -notcontains (GameHerkenning-Normaal $_) -and
         -not (GameHerkenning-TwitchNaarGame $_ $games) -and (GameHerkenning-NieuweGame $_) })
     if (-not $al.Count) { return '' }
@@ -199,6 +224,7 @@ function Kliplab-TwitchOnbekend([string]$Hulp, [string[]]$namen, $games) {
 function GameHerkenning-Vraag($v, [string]$wanneer, [bool]$verplicht) {
     $gevolg = $(if ($verplicht) { [string]$v.Aantal + ' clip(s) wachten daarop en worden tot dan niet gepost.' } else { [string]$v.Aantal + ' clip(s) gaan tot dan zonder de naam en hashtag van de game online.' })
     $pad = $(if ($verplicht) { 'Clips > lijst Overgeslagen > kies een clip > Aanpassen > Game kiezen' } else { 'Clips > kies een clip van die stream > Aanpassen > Game kiezen' })
+    if ($v.Twitch -and $v.Beeld) { return ('In de stream van ' + $wanneer + ' zag Kliplab ' + $v.Twitch + ' in beeld. Die game staat nog niet in Kliplab. ' + $gevolg + ' Voeg hem toe in Kliplab: ' + $pad + ' > ' + $v.Twitch + ' toevoegen.') }
     if ($v.Twitch) { return ('Volgens Twitch speelde je ' + $v.Twitch + ' in de stream van ' + $wanneer + '. Die game staat nog niet in Kliplab. ' + $gevolg + ' Voeg hem toe in Kliplab: ' + $pad + ' > ' + $v.Twitch + ' toevoegen.') }
     return ('Welke game speelde je in de stream van ' + $wanneer + '? ' + $gevolg + ' Kies het in Kliplab: ' + $pad + '. Staat hij er niet bij, kies dan Andere game.')
 }
@@ -246,12 +272,13 @@ function GameHerkenning-Gepost([string]$StatusPad) {
     return $r
 }
 # Zet de game bij een clip: hashtag in de tekst, game in info.json. $true = aangepast.
-# $weg: games waarvan de hashtag eruit gaat (jij koos een andere game dan er stond).
+# $weg: games waarvan de hashtag eruit gaat (er stond een andere game). $g = $null: alleen de verkeerde game eruit.
 function GameHerkenning-Zet($c, $g, [string]$bron, $weg = @()) {
     $nu = [IO.File]::ReadAllText($c.Txt)          # opnieuw lezen vlak voor het schrijven
+    if (-not $g) { $g = [pscustomobject]@{ Naam = ''; Tags = @() } }
     if ($bron -ne 'gekozen' -and -not @($weg).Count -and (GameHerkenning-UitTekst $nu @($g))) { return $false }
     foreach ($t in @($weg | Where-Object { $_ -and $_.Naam -ne $g.Naam } | ForEach-Object { $_.Tags } | Where-Object { $g.Tags -notcontains $_ })) { $nu = $nu -replace ('(?i)[ \t]*#' + [regex]::Escape($t) + '\b'), '' }
-    if (-not (GameHerkenning-UitTekst $nu @($g))) { $nu = GameHerkenning-TekstMetTag $nu ('#' + $g.Tags[0]) }
+    if ($g.Naam -and -not (GameHerkenning-UitTekst $nu @($g))) { $nu = GameHerkenning-TekstMetTag $nu ('#' + $g.Tags[0]) }
     GameHerkenning-Schrijf $c.Txt $nu
     if ($c.Info) {
         $c.Info | Add-Member -NotePropertyName game -NotePropertyValue $g.Naam -Force
@@ -259,6 +286,58 @@ function GameHerkenning-Zet($c, $g, [string]$bron, $weg = @()) {
         GameHerkenning-Schrijf $c.InfoPad ($c.Info | ConvertTo-Json -Depth 4)
     }
     return $true
+}
+
+# Vulde Kliplab de game van deze clip zelf in (Twitch, stream)? Dan mag hij vervangen worden. Niet als jij hem koos of
+# typte, of als hij van Claude komt. Clips van voor 1.38 hebben geen gamebron: daar telt of Twitch of de stream dezelfde game gaf.
+function GameHerkenning-Zelf($c, [string]$Hulp, $games, $sg) {
+    if (-not $c.Game -or -not $c.Info) { return $false }
+    if ($c.Info.PSObject.Properties.Name -contains 'gamebron') { return [bool]($c.Bron -and $c.Bron -ne 'gekozen') }
+    if ([string]$c.Info.claude -or [string]$c.Info.game -ne $c.Game) { return $false }
+    return ((Kliplab-TwitchGame $Hulp $c.Naam $games) -eq $c.Game -or [string]$sg.Games[$c.Stream] -eq $c.Game)
+}
+
+# In beeld was een andere game te zien dan Kliplab bij de clips van deze stream zette (Twitch stond nog op de vorige).
+# Zet de goede game erbij, of haalt alleen de verkeerde weg als de goede nog niet is ingesteld (dan volgt de vraag).
+# Geeft Aantal, Oud (wat er stond) en Nieuw, of $null als er niets te verbeteren was.
+function Kliplab-CorrigeerGame {
+    param([string]$Socials, [string]$Hulp, $Games, [string]$Stream, [string]$StatusPad = '')
+    $sg = Lees-StreamGames $Hulp
+    $b = GameHerkenning-Beeld $Hulp $Stream $sg
+    if (-not $b) { return $null }
+    $g = @($Games | Where-Object { $_.Naam -eq $b }) | Select-Object -First 1
+    $n = 0; $oud = @{}
+    foreach ($c in @(GameHerkenning-Clips $Socials $Games (GameHerkenning-Gepost $StatusPad) | Where-Object { $_.Stream -eq $Stream -and -not $_.Gepost -and $null -ne $_.Tekst })) {
+        if ($c.Game -eq $b -or -not (GameHerkenning-Zelf $c $Hulp $Games $sg)) { continue }
+        try { if (GameHerkenning-Zet $c $g $(if ($g) { 'beeld' } else { '' }) $Games) { $n++; $oud[$c.Game] = $true } } catch { }
+    }
+    if (-not $n) { return $null }
+    return [pscustomobject]@{ Aantal = $n; Oud = ((@($oud.Keys) | Sort-Object) -join ', '); Nieuw = $b }
+}
+
+# Clips van een stream waar een andere game in de hooktekst (in de video zelf) of in de titel staat dan de game van de
+# clip. Een nieuwe hashtag verandert dat niet: die clips moeten opnieuw gemaakt worden. Geeft de namen.
+function Kliplab-VerkeerdeHook {
+    param([string]$Socials, $Games, [string]$Stream = '', [string]$Clip = '', [string]$Oud = '', [string]$StatusPad = '')
+    $uit = @()
+    foreach ($c in @(GameHerkenning-Clips $Socials $Games (GameHerkenning-Gepost $StatusPad))) {
+        if ($c.Gepost -or -not $c.Info -or $null -eq $c.Tekst -or -not (($Stream -and $c.Stream -eq $Stream) -or ($Clip -and $c.Naam -eq $Clip))) { continue }
+        $t = ' ' + (GameHerkenning-Normaal ([string]$c.Info.hook + ' ' + (@($c.Tekst -split "`r?`n") | Where-Object { $_.Trim() -and -not $_.Trim().StartsWith('#') } | Select-Object -First 1))) + ' '
+        $namen = @(@($Games | ForEach-Object { [string]$_.Naam }) + @($Oud -split ', ') | Where-Object { $_ -and $_ -ne $c.Game } | Sort-Object -Unique)
+        if (@($namen | Where-Object { $t.Contains(' ' + (GameHerkenning-Normaal $_) + ' ') }).Count) { $uit += $c.Naam }
+    }
+    return $uit
+}
+# Briefjes om clips opnieuw te maken. Ligt er al een briefje (met jouw opmerking), dan blijft dat. Geeft het aantal nieuwe.
+function Kliplab-VraagOpnieuw([string]$Hulp, [string[]]$Namen) {
+    $map = Join-Path $Hulp 'opnieuw'; $n = 0
+    foreach ($x in @($Namen | Where-Object { $_ })) {
+        $p = Join-Path $map ($x + '.txt')
+        if (Test-Path -LiteralPath $p) { continue }
+        New-Item -ItemType Directory -Force -Path $map | Out-Null
+        [IO.File]::WriteAllText($p, (Get-Date).ToString('yyyy-MM-dd HH:mm', [Globalization.CultureInfo]::InvariantCulture) + "`r`n"); $n++
+    }
+    return $n
 }
 
 # Vult de game aan bij clips zonder game, per stream. Geeft terug: Gezet, PerGame en Vragen (streams waarvan
@@ -276,17 +355,20 @@ function Kliplab-HerkenGames {
     # Eerst per clip de Twitch-categorie op het moment van de clip.
     $rest = @()
     foreach ($c in $open) {
-        $tg = $(if ($sg.Gekozen.ContainsKey($c.Stream)) { '' } else { Kliplab-TwitchGame $Hulp $c.Naam $games })     # jouw keuze gaat voor
+        $bg = GameHerkenning-Beeld $Hulp $c.Stream $sg      # wat er in beeld te zien was gaat voor Twitch
+        $tg = $(if ($sg.Gekozen.ContainsKey($c.Stream)) { '' } elseif ($bg) { $bg } else { Kliplab-TwitchGame $Hulp $c.Naam $games })     # jouw keuze gaat voor
         $g = @($games | Where-Object { $_.Naam -eq $tg }) | Select-Object -First 1
         if (-not $g) { $rest += $c; continue }
-        if ($Proef) { $gezet++ } else { try { if (GameHerkenning-Zet $c $g 'twitch') { $gezet++ } else { continue } } catch { continue } }
+        if ($Proef) { $gezet++ } else { try { if (GameHerkenning-Zet $c $g $(if ($bg) { 'beeld' } else { 'twitch' })) { $gezet++ } else { continue } } catch { continue } }
         if (-not $perGame.ContainsKey($g.Naam)) { $perGame[$g.Naam] = 0 }
         $perGame[$g.Naam]++
     }
     foreach ($grp in @($rest | Group-Object Stream)) {
         $s = [string]$grp.Name
         $naam = ''
-        if ($sg.Games.ContainsKey($s)) { $naam = [string]$sg.Games[$s] }
+        $bg = GameHerkenning-Beeld $Hulp $s $sg
+        if ($bg) { $naam = $bg }
+        elseif ($sg.Games.ContainsKey($s)) { $naam = [string]$sg.Games[$s] }
         else {
             # Andere clips van deze stream hebben de game al (Claude of eigen tekst)? Dan is het die game.
             $eigen = @($clips | Where-Object { $_.Stream -eq $s -and $_.Eigen } | ForEach-Object { $_.Game })
@@ -296,7 +378,7 @@ function Kliplab-HerkenGames {
             }
         }
         $g = @($games | Where-Object { $_.Naam -eq $naam }) | Select-Object -First 1
-        if (-not $g) { $vragen += [pscustomobject]@{ Stream = $s; Aantal = $grp.Count; Gevraagd = $sg.Gevraagd.ContainsKey($s)
+        if (-not $g) { $vragen += [pscustomobject]@{ Stream = $s; Aantal = $grp.Count; Gevraagd = $sg.Gevraagd.ContainsKey($s); Beeld = [bool]$bg
                 Twitch = (Kliplab-TwitchOnbekend $Hulp @($grp.Group | ForEach-Object { $_.Naam }) $games) }; continue }
         foreach ($c in $grp.Group) {
             if ($Proef) { $gezet++ } else { try { if (GameHerkenning-Zet $c $g 'stream') { $gezet++ } else { continue } } catch { continue } }
@@ -319,14 +401,15 @@ function Kliplab-ZetGame {
     if (-not $g) { throw ('Onbekende game: ' + $Game) }
     $clips = @(GameHerkenning-Clips $Socials $games (GameHerkenning-Gepost $StatusPad) | Where-Object { -not $_.Gepost -and $null -ne $_.Tekst })
     $n = 0
+    $sg = Lees-StreamGames $Hulp
+    $zelf = @{}; foreach ($c in $clips) { if ($Stream -and $c.Stream -eq $Stream -and (GameHerkenning-Zelf $c $Hulp $games $sg)) { $zelf[$c.Naam] = $true } }
     if ($Stream) {
-        $sg = Lees-StreamGames $Hulp
         $sg.Games[$Stream] = $g.Naam; $sg.Gekozen[$Stream] = $g.Naam
         Bewaar-StreamGames $Hulp $sg
     }
     foreach ($c in $clips) {
         $deze = ($Clip -and $c.Naam -eq $Clip); $mee = ($Stream -and $c.Stream -eq $Stream)
-        if (-not $deze -and -not ($mee -and (-not $c.Game -or ($c.Bron -and $c.Bron -ne 'gekozen')))) { continue }
+        if (-not $deze -and -not ($mee -and (-not $c.Game -or $zelf.ContainsKey($c.Naam)))) { continue }
         if ($c.Game -eq $g.Naam) { continue }
         if (GameHerkenning-Zet $c $g $(if ($Stream) { 'stream' } else { 'gekozen' }) $games) { $n++ }
     }

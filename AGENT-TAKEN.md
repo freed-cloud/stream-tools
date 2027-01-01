@@ -29,6 +29,9 @@ Nagekeken op de pc (21 december, alleen gelezen): 237 staande clips in `Clips vo
 - [ ] 5 clips wachten op een game (Clips > Overgeslagen).
 - [x] Nieuwe game: de 7 clips van 31 december zijn League of Legends, maar hebben geen game en geen hashtag. Staat een game niet in de instellingen, dan vroeg Kliplab "welke game?" terwijl hij er niet bij stond in Game kiezen. Nu noemt de melding de game van Twitch en voeg je hem daar toe. Zelf typen kan ook.
 - [x] Een verkeerde game (Twitch stond nog op de vorige) was niet te verbeteren: Game kiezen sloeg clips met een game over. Nu wordt hij vervangen.
+- [x] De 7 clips van 1 januari (stream 12:10) zijn League of Legends, maar kregen #ArmaReforger, en in moment 04 en 07 staat "Arma Reforger" in de hooktekst. Kliplab nam de categorie van Twitch over zonder in beeld te kijken. Nu leest Kliplab elke nieuwe stream voor de clips gemaakt worden, en gaat een duidelijk andere game in beeld voor. Kiezen voor de hele stream werkt nu ook bij clips van 1.35.2 (die hadden geen `gamebron` en werden overgeslagen).
+- [ ] Freddy: keur moment 04 en 07 van 1 januari 12:10 af. De andere 5 hebben alleen een verkeerde hashtag.
+- [ ] Nakijken op de pc: hoe vaak leest de tekstlezer van Windows genoeg in een hele opname van League of Legends? Getest met een andere tekstlezer op de klare clips: 1 januari herkend, 31 december 15:21 te weinig tekst in beeld (dan blijft de game van Twitch staan of vraagt Kliplab het).
 - [x] De melding zei altijd dat clips zonder game niet gepost worden. Dat klopt alleen met het vinkje "Clips zonder herkende game overslaan".
 - [ ] Freddy: kies na het bijwerken League of Legends bij een clip van 31 december, voor de hele stream. Voor die stream komt er geen nieuwe melding als de oude versie het al vroeg.
 - [ ] Nakijken op de pc: het menu Game kiezen met de nieuwe regels is niet op Windows bekeken.
