@@ -820,3 +820,13 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 - Agents: een agent was aan de beurt. Opdrachten bekeken, niets aangepast (de runs zelf niet nagelopen). De eerdere voorstellen wachten nog op Freddy.
 - Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel). Niet getest met echte OBS of een echte microfoon.
 - Volgende beurt: ict-portfolio of freed-cloud.github.io (kijk welke het langst geleden is), daarna Kliplab, daarna een agent.
+
+## 2027-01-01 (run 10:21)
+
+- Project: freed-cloud.github.io, nieuwe branch `claude/verbeter-20270101-10` (pull request 23 in die repo).
+- Gevonden: het privacybeleid zei niets over het meeluisteren met de microfoon (1.41) en microfoons apart opnemen (1.40), terwijl die al op main staan.
+- Veranderd: staat er nu in, Nederlands en Engels (versie 13), met "vanaf Kliplab 1.40" en "vanaf Kliplab 1.41" erbij. De bewaker en de laatste uploads van de site zijn groen.
+- Kliplab: #113 is los samengevoegd, waardoor #115 botste met main. Opgelost in de releasetekst en de tests, verder geen code veranderd. Alle controles op GitHub zijn groen.
+- Agents: niets aangepast.
+- Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel).
+- Volgende beurt: Kliplab, daarna een agent, daarna ict-portfolio (30 december).
