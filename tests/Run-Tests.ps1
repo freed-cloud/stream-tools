@@ -2428,14 +2428,16 @@ if ($ffmpegCmd -and $ffprobeCmd) {
             $staandScript = $staand; $ffmpeg = $soFf; $ffprobe = $soFp; $socials = 'van de clip-hulp'; $script:msKeer = 0; $script:msMis = @(); $script:soLog = @()
             function Kijk-Live { $script:msKeer++; if ($socials -ne 'van de clip-hulp' -or (Get-Command Start-Tool -ErrorAction SilentlyContinue)) { $script:msMis += 'ruimte' }; Zeg 'kijken'; 'rommel'; throw 'twitch weg' }
             $env:KLIPLAB_TESTROOT = $msRoot
-            try { $msUit = @(Maak-StaandeClip '' 1) } finally { Remove-Item Env:KLIPLAB_TESTROOT -ErrorAction SilentlyContinue }
+            $msLocal = $env:LOCALAPPDATA; if (-not $msLocal) { $env:LOCALAPPDATA = $soRoot }   # bestaat alleen op Windows; hier draait maak-staand.ps1 in dezelfde PowerShell
+            try { $msUit = @(Maak-StaandeClip '' 1) } finally { Remove-Item Env:KLIPLAB_TESTROOT -ErrorAction SilentlyContinue; $env:LOCALAPPDATA = $msLocal }
             Check ((Test-Path -LiteralPath (Join-Path $msSoc 'Kliplab 2026-12-29 20-00-00 - staand.mp4')) -and $script:msKeer -ge 1) "staande clip maken: Kliplab kijkt intussen door of je live bent ($($script:msKeer) keer), en een fout daarbij houdt de clip niet tegen"
             Check ($script:msMis.Count -eq 0 -and $script:soLog.Count -eq $script:msKeer -and $msUit -notcontains 'rommel' -and -not (Get-Command Start-Tool -ErrorAction SilentlyContinue)) 'staande clip maken: het kijken gebruikt de functies en instellingen van de clip-hulp, niet die van het clips maken'
         }
         # Blijft ffmpeg hangen bij het maken van een staande clip, dan stopt Kliplab hem.
         & {
             $script:stKeer = 0; $env:KLIPLAB_TESTROOT = $soRoot
-            try { . $staand -AlleenFuncties -Ffmpeg $soFf -Ffprobe $soFp -Tussendoor { $script:stKeer++ } -TussenSec 1 } finally { Remove-Item Env:KLIPLAB_TESTROOT -ErrorAction SilentlyContinue }
+            $stLocal = $env:LOCALAPPDATA; if (-not $stLocal) { $env:LOCALAPPDATA = $soRoot }
+            try { . $staand -AlleenFuncties -Ffmpeg $soFf -Ffprobe $soFp -Tussendoor { $script:stKeer++ } -TussenSec 1 } finally { Remove-Item Env:KLIPLAB_TESTROOT -ErrorAction SilentlyContinue; $env:LOCALAPPDATA = $stLocal }
             $stArg = @('-nostdin', '-v', 'error', '-re', '-f', 'lavfi', '-i', 'testsrc2=size=160x90:rate=5:duration=60', '-f', 'null', '-')
             $stT = Get-Date; $r = Start-Tool $soFf $stArg '' 3; $stDuur = ((Get-Date) - $stT).TotalSeconds
             Check ($r.Code -eq -1 -and $r.Fout -match 'duurde langer' -and $stDuur -ge 2.5 -and $stDuur -lt 20 -and $script:stKeer -ge 1) "staande clip: een ffmpeg die hangt wordt gestopt ($([Math]::Round($stDuur, 1)) seconden, $($script:stKeer) keer gekeken)"
