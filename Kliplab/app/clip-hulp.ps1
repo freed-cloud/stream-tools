@@ -294,7 +294,12 @@ function Knip-Spraak {
             }
             if ($opname.LastWriteTime -gt (Get-Date).AddMinutes(-2) -or (Wordt-Opgenomen $opname)) { continue }      # na de stream
             $eind = [double]$o.opname_sec - $SpraakVoor; $van = [Math]::Max(0.0, $eind - $SpraakSec)
-            if ($eind - $van -lt 5) { Remove-Item -LiteralPath $f.FullName -Force; continue }
+            if ($eind - $van -lt 5) {
+                $waar = $(if ($replay) { ' Wat er wel is, staat bij je F9-clips.' } else { '' })
+                Zeg ('Spraakcommando van ' + $begin.ToString('HH:mm') + ': de opname liep nog maar net, dus te kort voor een clip.')
+                Meld-Storing $sleutel ('Geen clip van je spraakcommando om ' + $begin.ToString('HH:mm') + ': de opname liep nog maar net.' + $waar) ''
+                Remove-Item -LiteralPath $f.FullName -Force; continue
+            }
             $stuk = @($van, $eind); $bron = $opname.FullName
         }
         $stream = $(if ($opname) { $opname.BaseName } else { '' })
@@ -339,6 +344,10 @@ function Knip-Spraak {
 # Luistert er iets naar je spraakcommando? Zo niet, en OBS staat open: starten. Het stopt zelf als OBS dichtgaat of het
 # vinkje uitgaat. De eerste keer worden de onderdelen opgehaald.
 $script:spraakVolgende = Get-Date; $script:spraakPoging = 0; $script:spraakFoutSinds = $null
+$script:spraakProces = $null         # het programma dat luistert
+$script:spraakStil = $null           # sinds wanneer dat draait zonder een teken te geven
+$script:spraakStuk = 0               # zo vaak stopte het zonder te zeggen waarom
+$script:spraakHersteld = $false      # de onderdelen al een keer opnieuw opgehaald?
 function Volg-Spraak {
     if (-not (Spraak-Aan $chatCfgPad)) { Storing-Weg $hulpData 'spraak'; return }
     if ((Get-Date) -lt $script:spraakVolgende) { return }
@@ -354,17 +363,47 @@ function Volg-Spraak {
         }
         $script:spraakPoging = 0; Storing-Weg $hulpData 'spraak'; Zeg 'Spraakcommando: klaar voor gebruik.'
     }
-    if (-not (Obs-Draait)) { return }
+    $code = 0; $loopt = $false
+    if ($script:spraakProces) {
+        if ($script:spraakProces.HasExited) { $code = [int]$script:spraakProces.ExitCode; $script:spraakProces = $null } else { $loopt = $true }
+    }
+    if (-not (Obs-Draait)) { $script:spraakFoutSinds = $null; $script:spraakStil = $null; return }
     $s = Spraak-Status $hulpData
+    # Gestopt met een foutcode, maar zonder reden: dan zag niemand dat het spraakcommando niet werkte.
+    $stuk = ($code -eq 5)
+    if ($code -ne 0 -and -not ($s -and ($s.NetFout -or (@(2, 3, 4, 5) -contains $code -and [string]$s.toestand -eq 'fout')))) {
+        $script:spraakStuk++; if ($script:spraakStuk -ge 2) { $stuk = $true }
+        Zeg ('Spraakcommando: het luisteren stopte onverwacht (code ' + $code + ').')
+        Spraak-ZetFout $hulpData 'Het luisteren stopte onverwacht.'; $s = Spraak-Status $hulpData
+    }
+    # Ligt het aan de onderdelen (Python bijgewerkt, bestand weg of kapot), dan een keer opnieuw ophalen.
+    if ($stuk -and -not $script:spraakHersteld) {
+        $script:spraakHersteld = $true; $script:spraakStuk = 0
+        Zeg 'Spraakcommando: de onderdelen werken niet. Kliplab haalt ze opnieuw op.'
+        Remove-Item -LiteralPath (Spraak-KlaarPad) -Force -ErrorAction SilentlyContinue
+        return
+    }
+    # Draait het nog, maar geeft het al 3 minuten geen teken (een microfoon die blijft hangen)? Stoppen en opnieuw beginnen.
+    if ($loopt -and -not ($s -and $s.Leeft)) {
+        if (-not $script:spraakStil) { $script:spraakStil = Get-Date }
+        if (((Get-Date) - $script:spraakStil).TotalMinutes -lt 3) { return }
+        try { $script:spraakProces.Kill(); [void]$script:spraakProces.WaitForExit(5000) } catch { }
+        $script:spraakProces = $null
+        Zeg 'Spraakcommando: het luisteren liep vast. Kliplab begint opnieuw.'
+        Spraak-ZetFout $hulpData 'Het luisteren loopt vast, misschien door een microfoon die niet reageert.'; $s = Spraak-Status $hulpData
+    }
+    $script:spraakStil = $null
     # Werkt het luisteren niet, dan merk je dat pas als er geen clip komt. Daarom na 2 minuten een melding.
-    if ($s -and [string]$s.toestand -eq 'fout') {
+    if ($s -and $s.NetFout) {
         if (-not $script:spraakFoutSinds) { $script:spraakFoutSinds = Get-Date }
-        elseif ($s.Leeft -and ((Get-Date) - $script:spraakFoutSinds).TotalMinutes -ge 2) { Storing-Zet $hulpData 'spraak' ('Het spraakcommando werkt nu niet. ' + [string]$s.tekst) }
+        elseif (((Get-Date) - $script:spraakFoutSinds).TotalMinutes -ge 2) { Storing-Zet $hulpData 'spraak' ('Het spraakcommando werkt nu niet. ' + [string]$s.tekst) }
     } elseif ($s -and $s.Leeft) { $script:spraakFoutSinds = $null; Storing-Weg $hulpData 'spraak' }
     if ($s -and $s.Leeft) { return }
     $map = Spraak-Map $hulpData; New-Item -ItemType Directory -Force -Path $map | Out-Null
     $a = '-E -P "{0}" --lib "{1}" --model "{2}" --map "{3}" --instellingen "{4}" --obs "{5}"' -f (Join-Path $PSScriptRoot 'spraak.py'), (Join-Path $KliplabSpraakLib 'lib'), (Join-Path $KliplabSpraakLib 'model'), $map, $chatCfgPad, (Obs-WebsocketBestand)
     $p = Start-Process -FilePath $script:python -ArgumentList $a -WindowStyle Hidden -PassThru
+    $null = $p.Handle                # anders is de foutcode straks niet te lezen
+    $script:spraakProces = $p
     # Iets boven gewoon: het is heel weinig werk, maar het moet wel doorgaan als een game alles vraagt.
     try { $p.PriorityClass = [System.Diagnostics.ProcessPriorityClass]::AboveNormal } catch { }
 }
