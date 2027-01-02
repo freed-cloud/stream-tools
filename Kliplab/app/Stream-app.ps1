@@ -3847,6 +3847,8 @@ function Ververs-Viraal {
     if ($script:posterGeladen) {
         try {
             $gi = Lees-GeleerdBestand; $deel = @()
+            # Welke clips brengen mensen naar je stream? (doorkliks.ps1)
+            if ($gi -and $gi.stream -and @($gi.stream.regels).Count) { $deel += (@($gi.stream.regels) -join "`r`n") }
             if ($gi -and $gi.kijkgedrag -and @($gi.kijkgedrag.regels).Count) {
                 $deel += 'Hoe lang kijken ze? ' + (@($gi.kijkgedrag.regels) -join ' ')
                 $lc = @(@($gi.kijkgedrag.clips) | Where-Object { $_ } | Select-Object -First 4 | ForEach-Object { '- ' + [string]$_.titel + ' (' + [string]$_.platform + '): ' + [string]$_.tekst })

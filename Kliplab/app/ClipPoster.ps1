@@ -137,6 +137,7 @@ if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'kluis.ps1')) { . (Join-Path
 . (Join-Path $PSScriptRoot 'verhaal.ps1')    # verhaal op Instagram als je gaat streamen
 . (Join-Path $PSScriptRoot 'tiktok-beste.ps1')   # de best bekeken clips met een klik naar TikTok
 . (Join-Path $PSScriptRoot 'leren.ps1')      # leren uit wegswipers, kijktijd en weergaven; wie kijkt er
+. (Join-Path $PSScriptRoot 'doorkliks.ps1')  # welke clips brengen mensen naar je stream
 $script:TelefoonMap = $(if ($env:CLIPPOSTER_TESTROOT) { Join-Path (Join-Path $env:CLIPPOSTER_TESTROOT 'AppData') 'Kliplab' } else { Join-Path $env:APPDATA 'Kliplab' })
 
 function Write-Log([string]$t) {
@@ -3644,8 +3645,36 @@ function Get-YouTubeStats {
     $rij = $rows.ToArray()
     try { Add-InstaCijfers $rij } catch { Write-Log ('Instagram-cijfers: ' + $_.Exception.Message) }
     try { Add-KijkLijnen $rij } catch { }
+    try { Update-Doorkliks $rij } catch { Write-Log ('Doorkliks meten lukte niet: ' + $_.Exception.Message) }
     try { Save-Cijfers $rij } catch { Write-Log ('Weergaven bewaren lukte niet: ' + $_.Exception.Message) }
     return $rij
+}
+
+# ---------------------------------------------------------------- wie komt er naar je stream? (doorkliks.ps1)
+function Get-DoorFile { return (Join-Path $script:AppDir 'doorkliks.json') }
+function Get-Doorkliks { return (Load-Json (Get-DoorFile) $null) }
+# De kijklink voor in je bio, met per platform een eigen adres, en hoe vaak er op geklikt is. Alleen voor wie Twitch
+# gekoppeld heeft: daarmee weet de server dat het jouw kanaal is. $null = kan nu niet.
+function Get-Kijklink {
+    if (-not (Test-TwitchGekoppeld)) { return $null }
+    for ($poging = 0; $poging -lt 2; $poging++) {
+        try { return (Invoke-RestMethod -TimeoutSec 30 -Uri ($KliplabServer + '/kijklink/stand') -Headers @{ Authorization = ('Bearer ' + (Get-TwitchToken -Vers:($poging -gt 0))) }) }
+        catch { if ((Get-HttpCode $_) -ne 401 -or $poging) { Write-Log ('Kijklink: ' + (Get-ApiFout $_)); return $null } }
+    }
+}
+# Een meting erbij (hooguit een per dag): nieuwe volgers, kliks op de kijklink, en welke clips er weergaven bij kregen.
+function Update-Doorkliks($rows, [datetime]$nu = (Get-Date)) {
+    $door = Get-Doorkliks; $gekoppeld = Test-TwitchGekoppeld
+    if (-not $door -and -not $gekoppeld) { return }
+    if ($door -and $door.stand) { $u = ($nu.ToUniversalTime() - (Door-Tijd $door.stand.tijd)).TotalHours; if ($u -ge 0 -and $u -lt $DoorMinUren) { return } }
+    $volgers = $null; $kliks = $null; $vods = @()
+    if ($gekoppeld) {
+        $id = [string](Get-Koppeling $TwitchFile).UserId
+        try { $v = Invoke-TwitchApi 'Get' '/channels/followers' ([ordered]@{ broadcaster_id = $id; first = 1 }); if ($null -ne $v.total) { $volgers = [int]$v.total } } catch { Write-Log ('Volgers op Twitch: ' + $_.Exception.Message) }
+        try { $vods = @((Invoke-TwitchApi 'Get' '/videos' ([ordered]@{ user_id = $id; type = 'archive'; first = 20 })).data) } catch { }
+        $kl = Get-Kijklink; if ($kl -and $kl.kliks) { $kliks = $kl.kliks }
+    }
+    Save-Json (Get-DoorFile) (Door-Meet $door $rows $volgers $kliks $vods $nu)
 }
 
 # ---------------------------------------------------------------- waar haken ze af? (kijklijn per clip, YouTube)
@@ -4009,19 +4038,47 @@ function Get-HashtagStand($rows) {
         $groepen[$t] = [ordered]@{ clips = $rijen.Count; bleef = (Get-BleefProcent $rijen); views = [int][math]::Round((($rijen | Measure-Object Views -Average).Average)) }
     }
     $gem = Get-BleefProcent $met
+    if ($groepen.Count -ge 2) {
+        $m = @(foreach ($t in @($groepen.Keys)) { foreach ($r in $per[$t].ToArray()) { foreach ($x in (Leer-Vast $r)) { $x['Groep'] = $t; $x } } })
+        # Alleen het effect van de lengte eruit: wat scheelt het als Kliplab er wel en niet voor corrigeert?
+        $met1 = Leer-Groepen $m @($groepen.Keys) $VastSpreiding -Lengte; $zonder1 = Leer-Groepen $m @($groepen.Keys) $VastSpreiding
+        foreach ($t in @($groepen.Keys)) { $groepen[$t].bleef = Get-EerlijkProcent $groepen[$t].bleef ($met1.groepen[$t].ruw - $zonder1.groepen[$t].ruw) }
+    }
     $beste = @(@($groepen.Keys) | Where-Object { [int]$groepen[$_].bleef -gt $gem } | Sort-Object { - [int]$groepen[$_].bleef } | Select-Object -First 3)
     return [ordered]@{ beste = $beste; groepen = $groepen; gemiddeld = $gem; nodig = $LeerMinimum }
 }
-# Per groep (bijv. per soort hook): aantal clips met kijkcijfers en hoeveel procent bleef kijken.
-# Beste = de groep met het hoogste "bleef kijken", maar alleen als minstens 2 groepen elk $LeerMinimum clips hebben.
-function Get-Leerstand($rows, [string]$veld, [string[]]$alleen = @()) {
+# "Bleef kijken" eerlijk vergeleken. Een lange clip wordt vanzelf voor een kleiner deel bekeken, en YouTube en Instagram
+# meten het anders. Kliplab rekent beide eruit (Leer-ZonderLengte in leren.ps1). Het procent dat je ziet is wat een groep
+# zou halen als al je clips even lang waren.
+$VastSpreiding = 0.35
+function Get-EerlijkProcent([double]$gemiddeld, [double]$verschil) { return [int][math]::Round([math]::Max(0.0, [math]::Min(100.0, $gemiddeld * [math]::Exp($verschil)))) }
+function Get-EerlijkeBleef($rows, [string]$veld) {
+    $met = @(@($rows) | Where-Object { [int]$_.AnViews -gt 0 -and [string]$_.$veld }); $uit = @{}
+    $namen = @($met | ForEach-Object { [string]$_.$veld } | Sort-Object -Unique); if (-not $namen.Count) { return $uit }
+    $gem = Get-BleefProcent $met
+    $l = Leer-Groepen (Leer-Metingen $met $veld { param($r) Leer-Vast $r }) $namen $VastSpreiding -Lengte
+    # Zo verschoven dat alle clips samen weer op het echte gemiddelde uitkomen.
+    $som = 0.0; $tel = 0; foreach ($g in @($met | Group-Object $veld)) { $som += $g.Count * [math]::Exp($l.groepen[[string]$g.Name].ruw); $tel += $g.Count }
+    foreach ($n in $namen) { $uit[$n] = Get-EerlijkProcent ($gem * $tel / $som) $l.groepen[$n].ruw }
+    return $uit
+}
+# Per groep (bijv. per soort hook): aantal clips met kijkcijfers en hoeveel procent bleef kijken, zonder het effect van de lengte.
+# Beste pas als minstens 2 groepen elk $LeerMinimum clips hebben en het verschil waarschijnlijk geen toeval is.
+# Wijzen de doorkliks zelf een winnaar aan ($door, doorkliks.ps1), dan gaat die voor: op = 'stream'.
+function Get-Leerstand($rows, [string]$veld, [string[]]$alleen = @(), $door = $null) {
     $met = @(@($rows) | Where-Object { [int]$_.AnViews -gt 0 -and [string]$_.$veld -and (-not $alleen.Count -or $alleen -contains [string]$_.$veld) })
+    $eerlijk = Get-EerlijkeBleef $met $veld
     $groepen = [ordered]@{}
-    foreach ($g in ($met | Group-Object $veld | Sort-Object Name)) { $groepen[[string]$g.Name] = [ordered]@{ clips = $g.Count; bleef = (Get-BleefProcent $g.Group) } }
+    foreach ($g in ($met | Group-Object $veld | Sort-Object Name)) { $groepen[[string]$g.Name] = [ordered]@{ clips = $g.Count; bleef = $eerlijk[[string]$g.Name] } }
     $genoeg = @($groepen.Keys | Where-Object { $groepen[$_].clips -ge $LeerMinimum })
-    $beste = ''
-    if ($genoeg.Count -ge 2) { $beste = @($genoeg | Sort-Object { - [int]$groepen[$_].bleef })[0] }
-    return [ordered]@{ beste = $beste; groepen = $groepen; nodig = $LeerMinimum }
+    $beste = ''; $op = 'kijken'
+    if ($genoeg.Count -ge 2) {
+        $m = Leer-Metingen @($met | Where-Object { $genoeg -contains [string]$_.$veld }) $veld { param($r) Leer-Vast $r }
+        $l = Leer-Groepen $m $genoeg $VastSpreiding -Lengte; if ($l.kans -ge $LeerZeker) { $beste = [string]$l.beste }
+        $d = Leer-Doel $met $veld $genoeg $door
+        if ($d) { $beste = [string]$d.beste; $op = 'stream' }
+    }
+    return [ordered]@{ beste = $beste; op = $op; groepen = $groepen; nodig = $LeerMinimum; vergeleken = $genoeg.Count }
 }
 # Hoeveel seconden keek men gemiddeld? YouTube en Instagram samen, elke weergave telt even zwaar. -1 = onbekend.
 function Get-KijkSeconden($rows) {
@@ -4067,18 +4124,20 @@ function Get-LengteStand($rows) {
 # Leert uit de cijfers welke soort hooktekst en zoom kijkers het best vasthouden en welke lengte het best loopt, en bewaart dat in
 # geleerd.json. Het maken van clips leest dat en kiest dan vaker wat werkt (en blijft af en toe iets anders proberen).
 function Update-Geleerd($rows, $publiek = $null) {
+    $door = Get-Doorkliks; if (-not (Door-Genoeg $door)) { $doorNu = $null } else { $doorNu = $door }
     $g = [ordered]@{
         datum = (Get-Date).ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)
         clips = @(@($rows) | Where-Object { [int]$_.AnViews -gt 0 }).Count
-        hooksoort = (Get-Leerstand $rows 'Hooksoort' $HookSoortNamen)
-        zoom = (Get-Leerstand $rows 'Zoom')
+        hooksoort = (Get-Leerstand $rows 'Hooksoort' $HookSoortNamen $doorNu)
+        zoom = (Get-Leerstand $rows 'Zoom' @() $doorNu)
         lengte = (Get-LengteStand $rows)
-        stijl = (Get-Leerstand $rows 'Stijl' $StijlNamen)
-        opmaak = (Get-Leerstand $rows 'Opmaak' @($OpmaakNamen.Keys))
+        stijl = (Get-Leerstand $rows 'Stijl' $StijlNamen $doorNu)
+        opmaak = (Get-Leerstand $rows 'Opmaak' @($OpmaakNamen.Keys) $doorNu)
         hashtags = (Get-HashtagStand $rows)
         soort = (Get-KanaalProfiel).Onderwerp
-        slim = (Leer-Alles $rows)                # opening, hooktekst, momenten en signalen (leren.ps1)
+        slim = (Leer-Alles $rows $doorNu)                # opening, hooktekst, momenten en signalen (leren.ps1)
         kijkgedrag = (Leer-Kijkgedrag $rows)     # hoe lang kijken ze, en waar gaat het mis
+        stream = (Door-Verslag $door $rows)      # welke clips brengen mensen naar je stream (doorkliks.ps1)
     }
     # Per game de beste clipstijl (alleen games met genoeg clips per stijl); maak-staand gebruikt die voor die game.
     $perGame = [ordered]@{}
@@ -4110,6 +4169,11 @@ function Update-Geleerd($rows, $publiek = $null) {
     } catch { Write-Log ('Geleerd bewaren lukte niet: ' + $_.Exception.Message) }
     return $g
 }
+# Waarom is deze groep de beste?
+function Get-GeleerdWaarom($st) {
+    if ([string]$st.op -eq 'stream') { return 'brengt de meeste mensen naar je stream (schatting)' }
+    return ('houdt kijkers het best vast ({0}% bleef kijken, bij gelijke lengte)' -f $st.groepen[$st.beste].bleef)
+}
 # Wat Kliplab geleerd heeft, in gewone taal (voor het weekrapport, de cijfers en de telefoon).
 function Format-Geleerd($g) {
     $regels = New-Object System.Collections.Generic.List[string]
@@ -4118,32 +4182,38 @@ function Format-Geleerd($g) {
     $prof = Get-KanaalProfiel
     if ($prof.Clips) {
         $h = $g.hooksoort; $sl = $g.slim
+        if ($g.stream) { foreach ($r in @($g.stream.regels)) { $regels.Add($r) } }
         if ($sl) { foreach ($r in @(Leer-Tekst $sl)) { $regels.Add($r) } }
         # Zijn er cijfers over de eerste 3 seconden, dan kiest Kliplab de hooktekst daarop (de regel staat dan hierboven).
         if ($sl -and [int]$sl.hook.metingen -gt 0) { }
-        elseif ($h.beste) { $regels.Add(('Hooktekst: de soort "{0}" houdt kijkers het best vast ({1}% bleef kijken). Kliplab gebruikt die nu bij ongeveer 3 van de 4 clips.' -f $h.beste, $h.groepen[$h.beste].bleef)) }
+        elseif ($h.beste) { $regels.Add(('Hooktekst: de soort "{0}" {1}. Kliplab gebruikt die nu bij ongeveer 3 van de 4 clips.' -f $h.beste, (Get-GeleerdWaarom $h))) }
+        elseif ($h.vergeleken -ge 2) { $regels.Add('Hooktekst: geen soort houdt kijkers duidelijk beter vast. Kliplab blijft wisselen.') }
         else {
             $nu = @($h.groepen.Keys | ForEach-Object { $_ + ' ' + $h.groepen[$_].clips }) -join ', '
             $regels.Add(('Hooktekst: Kliplab wisselt nog tussen 4 soorten. Nodig: per soort {0} clips met cijfers{1}.' -f $h.nodig, $(if ($nu) { ' (nu: ' + $nu + ')' } else { '' })))
         }
         $z = $g.zoom
-        if ($z.beste) {
+        if ($z.beste -and $z.op -eq 'stream') { $regels.Add(('Zoom: clips {0} brengen de meeste mensen naar je stream (schatting). Kliplab maakt er daar meer van.' -f $z.beste)) }
+        elseif ($z.beste) {
             if ($z.beste -eq 'zonder zoom') { $regels.Add(('Zoom: clips zonder zoom houden kijkers beter vast ({0}% tegen {1}%). Kliplab zoomt nu nog maar bij 1 van de 5 clips.' -f $z.groepen['zonder zoom'].bleef, $z.groepen['met zoom'].bleef)) }
             else { $regels.Add(('Zoom: clips met zoom houden kijkers beter vast ({0}% tegen {1}%). Kliplab blijft zoomen.' -f $z.groepen['met zoom'].bleef, $z.groepen['zonder zoom'].bleef)) }
-        } else { $regels.Add(('Zoom: nog te weinig clips om te vergelijken (nodig: {0} met en {0} zonder zoom).' -f $z.nodig)) }
+        } elseif ($z.vergeleken -ge 2) { $regels.Add('Zoom: met of zonder zoom maakt geen duidelijk verschil. Kliplab blijft meestal zoomen.') }
+        else { $regels.Add(('Zoom: nog te weinig clips om te vergelijken (nodig: {0} met en {0} zonder zoom).' -f $z.nodig)) }
     }
     $st = $g.stijl; if (-not $prof.Clips) { $st = $null }
     if ($st -and $st.beste) {
-        $regels.Add(('Clipstijl: "{0}" houdt kijkers het best vast ({1}% bleef kijken). Kliplab gebruikt die nu bij ongeveer 3 van de 4 clips (bij automatisch).' -f $st.beste, $st.groepen[$st.beste].bleef))
+        $regels.Add(('Clipstijl: "{0}" {1}. Kliplab gebruikt die nu bij ongeveer 3 van de 4 clips (bij automatisch).' -f $st.beste, (Get-GeleerdWaarom $st)))
         foreach ($k in @($st.games.Keys)) { $regels.Add(('Clipstijl bij {0}: "{1}" werkt het best.' -f $k, $st.games[$k])) }
+    } elseif ($st -and $st.vergeleken -ge 2) { $regels.Add('Clipstijl: geen stijl houdt kijkers duidelijk beter vast. Kliplab kiest per game en blijft afwisselen.')
     } elseif ($st) {
         $nu = @($st.groepen.Keys | ForEach-Object { $_ + ' ' + $st.groepen[$_].clips }) -join ', '
         $regels.Add(('Clipstijl: Kliplab kiest nog per game en probeert af en toe een andere stijl. Nodig: per stijl {0} clips met cijfers{1}.' -f $st.nodig, $(if ($nu) { ' (nu: ' + $nu + ')' } else { '' })))
     }
     $op = $g.opmaak; if (-not $prof.Clips) { $op = $null }
     if ($op -and ($op.beste -or @($op.momenten.Keys).Count)) {
-        if ($op.beste) { $regels.Add(('Opmaak: "{0}" houdt kijkers het best vast ({1}% bleef kijken). Kliplab kiest die vaker als hij bij het moment past.' -f $OpmaakNamen[$op.beste], $op.groepen[$op.beste].bleef)) }
+        if ($op.beste) { $regels.Add(('Opmaak: "{0}" {1}. Kliplab kiest die vaker als hij bij het moment past.' -f $OpmaakNamen[$op.beste], (Get-GeleerdWaarom $op))) }
         foreach ($k in @($op.momenten.Keys)) { $regels.Add(('Opmaak bij {0}: "{1}" werkt het best.' -f $MomentNamen[$k], $OpmaakNamen[$op.momenten[$k]])) }
+    } elseif ($op -and $op.vergeleken -ge 2) { $regels.Add('Opmaak: geen opmaak houdt kijkers duidelijk beter vast. Kliplab kijkt per moment wat past en wisselt af.')
     } elseif ($op) {
         $nu = @($op.groepen.Keys | ForEach-Object { $OpmaakNamen[$_] + ' ' + $op.groepen[$_].clips }) -join ', '
         $regels.Add(('Opmaak: Kliplab kijkt per moment welke opmaak past en wisselt af. Nodig: per opmaak {0} clips met cijfers{1}.' -f $op.nodig, $(if ($nu) { ' (nu: ' + $nu + ')' } else { '' })))
@@ -4267,9 +4337,9 @@ function Add-Vergelijking($sb, [string]$kop, $rows, [string]$veld) {
     $groepen = @(@($rows) | Where-Object { [int]$_.AnViews -gt 0 -and [string]$_.$veld } | Group-Object $veld | Sort-Object Name)
     if ($groepen.Count -lt 1) { return $null }
     [void]$sb.AppendLine(); [void]$sb.AppendLine($kop)
-    $beste = $null
+    $beste = $null; $eerlijk = Get-EerlijkeBleef $rows $veld
     foreach ($g in $groepen) {
-        $b = Get-BleefProcent $g.Group; $p = Get-GemProcent $g.Group
+        $b = $eerlijk[[string]$g.Name]; $p = Get-GemProcent $g.Group
         $v = [math]::Round((($g.Group | Measure-Object Views -Average).Average), 0)
         [void]$sb.AppendLine(('  {0}: {1}% bleef kijken, {2}% bekeken, {3} weergaven ({4} clips)' -f $g.Name, $b, $p, $v, $g.Count))
         if ($g.Count -ge 3 -and (-not $beste -or $b -gt $beste.Bleef)) { $beste = @{ Naam = $g.Name; Bleef = $b; Aantal = $g.Count } }
@@ -4330,6 +4400,7 @@ function Format-Stats($rows) {
             [void]$sb.AppendLine(('  Instagram: {0} weergaven op {1} Reels, gemiddeld {2} s bekeken (bleef kijken is daar geschat uit de kijktijd)' -f $igv, $ig.Count, $igk.ToString([Globalization.CultureInfo]'nl-NL')))
         }
         [void]$sb.AppendLine(('  Bleef kijken: {0}%   (van alle keren dat een clip in beeld kwam, keek men zo vaak verder dan het begin)' -f (Get-BleefProcent $metAn)))
+        [void]$sb.AppendLine('  Hieronder is "bleef kijken" omgerekend naar clips van gelijke lengte: lange clips worden vanzelf voor een kleiner deel bekeken.')
         [void]$sb.AppendLine(('  Gemiddeld bekeken: {0}% van de clip' -f (Get-GemProcent $metAn)))
         $d = ($metAn | Measure-Object Delen -Sum).Sum; $ab = ($metAn | Measure-Object Abonnees -Sum).Sum
         [void]$sb.AppendLine(('  Gedeeld: {0} keer   Nieuwe abonnees: {1}' -f $d, $ab))
@@ -4342,8 +4413,8 @@ function Format-Stats($rows) {
         [void](Add-Vergelijking $sb 'Soort hooktekst:' $rows 'Hooksoort')
         [void](Add-Vergelijking $sb 'Zoom op het hoogtepunt:' $rows 'Zoom')
         Add-LengteCijfers $sb $rows
-        $top = @($metAn | Where-Object { $_.Label -eq 'Top' }); $zwak = @($metAn | Where-Object { $_.Label -eq 'Zwak' })
-        if ($top.Count -ge 3 -and $zwak.Count -ge 3 -and (Get-BleefProcent $zwak) -ge (Get-BleefProcent $top)) {
+        $top = @($metAn | Where-Object { $_.Label -eq 'Top' }); $zwak = @($metAn | Where-Object { $_.Label -eq 'Zwak' }); $lb = Get-EerlijkeBleef $metAn 'Label'
+        if ($top.Count -ge 3 -and $zwak.Count -ge 3 -and $lb['Zwak'] -ge $lb['Top']) {
             $advies.Add('Zwakke clips doen het niet slechter dan Top-clips: zet de minimale viraal-score lager (Instellingen).')
         }
     } elseif ($script:AnalyticsFout) {
@@ -5782,7 +5853,15 @@ function Show-Twitch {
     $btnNu = New-Btn $cd 'Nu clips maken' 366 $y 190 40 $Kleur.Input $null
     $tip = New-Lbl $cd $TwitchClipsUitleg 20 ($y + 56) $Letter.Small $Kleur.Muted
     $tip.MaximumSize = New-Object System.Drawing.Size(548, 0); $tip.AutoSize = $true
-    $cd.Height = $tip.Bottom + 20
+    # Kijklink: zo ziet Kliplab welke clips mensen naar je stream brengen.
+    $y = $tip.Bottom + 18
+    $kop = New-Lbl $cd 'Kijklink voor in je bio' 20 $y $Letter.Body $Kleur.Text
+    $klt = New-Lbl $cd ('Zet deze link in je profiel in plaats van je gewone Twitch-link. Hij gaat naar je Twitch-kanaal, en Kliplab ' +
+        'telt hoeveel mensen er klikken. Kopieer voor elk platform de eigen link.') 20 ($kop.Bottom + 4) $Letter.Small $Kleur.Muted
+    $klt.MaximumSize = New-Object System.Drawing.Size(548, 0); $klt.AutoSize = $true
+    $y = $klt.Bottom + 10; $btnKl = @()
+    foreach ($pl in @(@('Instagram', 20, 'instagram'), @('TikTok', 202, 'tiktok'), @('YouTube', 384, 'youtube'))) { $bk = New-Btn $cd $pl[0] $pl[1] $y 172 40 $Kleur.Input $null; $bk.Tag = $pl[2]; $btnKl += $bk }
+    $cd.Height = $y + 60
     $lblSt = New-Lbl $d '' 16 ($cd.Bottom + 14) $Letter.Small $Kleur.Text
     $lblSt.AutoSize = $false; $lblSt.Size = New-Object System.Drawing.Size(430, 48)
     $btnKlaar = New-Btn $d 'Klaar' 464 ($cd.Bottom + 18) 140 40 $Kleur.Card $null
@@ -5796,6 +5875,7 @@ function Show-Twitch {
         } elseif ($k) { $lblTw.Text = 'Koppeling verlopen. Klik op Opnieuw koppelen.'; $lblTw.ForeColor = $Kleur.Amber; $btnK.Text = 'Opnieuw koppelen' }
         else { $lblTw.Text = 'Niet gekoppeld.'; $lblTw.ForeColor = $Kleur.Muted; $btnK.Text = 'Twitch koppelen' }
         $btnU.Enabled = [bool]$k; $btnNu.Enabled = (Test-TwitchGekoppeld)
+        foreach ($bk in $btnKl) { $bk.Enabled = (Test-TwitchGekoppeld) }
         $chkTw.Enabled = (Test-TwitchGekoppeld); $chkTw.Checked = [bool]($k -and $k.Auto)
     }
     $btnK.Add_Click({
@@ -5809,6 +5889,16 @@ function Show-Twitch {
         Remove-Item -LiteralPath $TwitchFile -ErrorAction SilentlyContinue; Write-Log 'Twitch ontkoppeld.'; $lblSt.Text = 'Twitch is ontkoppeld.'; & $ververs
     })
     $chkTw.Add_Click({ Set-TwitchAuto ([bool]$chkTw.Checked) })
+    foreach ($bk in $btnKl) {
+        $bk.Add_Click({
+            param($knop)
+            $lblSt.ForeColor = $Kleur.Text; $lblSt.Text = 'Link ophalen...'; $d.Refresh()
+            $kl = Get-Kijklink; $u = ''; if ($kl -and $kl.links) { $u = [string]$kl.links.([string]$knop.Tag) }
+            if (-not $u) { $lblSt.ForeColor = $Kleur.Amber; $lblSt.Text = 'De kijklink ophalen lukt nu niet. Probeer het later nog eens.' }
+            elseif (Zet-Klembord $u) { $lblSt.Text = 'Gekopieerd: ' + $u + '. Plak hem in je bio op ' + $knop.Text + '.' }
+            else { $lblSt.ForeColor = $Kleur.Amber; $lblSt.Text = 'Kopiëren lukte niet. Je link: ' + $u }
+        })
+    }
     $btnNu.Add_Click({
         $lblSt.ForeColor = $Kleur.Text; $lblSt.Text = 'Bezig met Twitch-clips maken...'; $d.Refresh()
         try {

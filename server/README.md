@@ -68,6 +68,8 @@ Nog niet gebouwd (heeft e-mail versturen nodig): e-mailadres bevestigen en wacht
    (categorie *Application Integration*, type *Confidential*, OAuth Redirect URL precies `http://localhost:53682/twitch/`).
    Zet de Client ID in `TWITCH_CLIENT_ID` (wrangler.toml of Variables) en `wrangler secret put TWITCH_CLIENT_SECRET`.
    Zonder deze twee geven de Twitch-routes 503, toont `/config` geen `twitch_client_id` en werkt de rest gewoon.
+   Dezelfde Client ID is nodig voor de kijklink: `GET /live/<kanaal>/<i|y|t>` stuurt door naar twitch.tv en telt een klik,
+   `GET /kijklink/stand` geeft de pc de links en de aantallen (Twitch-token in `Authorization`). De tabellen maken zichzelf.
 7. Na de TikTok Direct Post-audit: `TIKTOK_DIRECT_POST = "true"` en opnieuw `wrangler deploy`.
 
 Tests: `npm test` (Node 22.5 of nieuwer, geen pakketten nodig). De QR-code komt van `src/vendor/uqr.js` (MIT, ongewijzigd overgenomen).

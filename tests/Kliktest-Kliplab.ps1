@@ -340,13 +340,14 @@ function Test-TwitchVenster([string]$naam, [scriptblock]$doe) {
     if ($script:twFout) { $script:klikFouten.Add('Twitch-clips (' + $naam + '): ' + $script:twFout) }
 }
 $script:klikSluiter.Stop()
-$twApiOud = ${function:script:Invoke-TwitchApi}
+$twApiOud = ${function:script:Invoke-TwitchApi}; $twLinkOud = ${function:script:Get-Kijklink}
 try {
     Remove-Item -LiteralPath $TwitchFile -ErrorAction SilentlyContinue
     Test-TwitchVenster 'niet-gekoppeld' {
         param($f)
         if ((Zoek-Ctl $f 'Nu clips maken').Enabled) { throw '"Nu clips maken" hoort grijs te zijn zonder koppeling' }
         if ((Zoek-Ctl $f 'Ontkoppelen').Enabled) { throw '"Ontkoppelen" hoort grijs te zijn zonder koppeling' }
+        if ((Zoek-Ctl $f 'Instagram').Enabled) { throw 'de kijklink hoort grijs te zijn zonder koppeling' }
         if (-not (Zoek-Ctl $f 'Niet gekoppeld.')) { throw 'tekst "Niet gekoppeld." ontbreekt' }
         if (-not (Zoek-Ctl $f 'Twitch koppelen')) { throw 'knop "Twitch koppelen" ontbreekt' }
         $script:klikRegels.Add('TWITCH     venster zonder koppeling: Nu clips maken en Ontkoppelen grijs, knop Twitch koppelen (niet aangeklikt: opent de browser)')
@@ -361,8 +362,15 @@ try {
         if ($pad -eq '/videos/clips' -and $methode -eq 'Post') { $script:twClips.Add($query); return [pscustomobject]@{ data = @([pscustomobject]@{ id = ('NepClip' + $script:twClips.Count); edit_url = 'https://www.twitch.tv/x/clip/x' }) } }
         throw ('onverwachte Twitch-aanroep ' + $methode + ' ' + $pad)
     }
+    ${function:script:Get-Kijklink} = { return [pscustomobject]@{ links = [pscustomobject]@{ instagram = 'https://kliplab.test/live/nep/i'; youtube = 'https://kliplab.test/live/nep/y'; tiktok = 'https://kliplab.test/live/nep/t' } } }
     Test-TwitchVenster 'gekoppeld' {
         param($f)
+        foreach ($x in @(@('Instagram', 'i'), @('TikTok', 't'), @('YouTube', 'y'))) {
+            (Zoek-Ctl $f $x[0]).PerformClick(); [System.Windows.Forms.Application]::DoEvents()
+            $goed = '/live/nep/' + $x[1] + '. Plak hem in je bio op ' + $x[0]
+            if (-not @($f.Controls | Where-Object { $_ -is [System.Windows.Forms.Label] -and $_.Text -like ('Gekopieerd:*' + $goed + '.') }).Count) { throw ('kijklink voor ' + $x[0] + ' niet gekopieerd') }
+        }
+        $script:klikRegels.Add('TWITCH     kijklink voor je bio: Instagram, TikTok en YouTube gekopieerd, elk een eigen link')
         if (-not (Zoek-Ctl $f 'Gekoppeld: playingparentsnl')) { throw 'naam van het gekoppelde account staat er niet' }
         $nu = Zoek-Ctl $f 'Nu clips maken'
         if (-not $nu.Enabled) { throw '"Nu clips maken" staat grijs terwijl Twitch gekoppeld is' }
@@ -406,7 +414,7 @@ try {
     if ($spK) { $spK.AutoScrollPosition = New-Object System.Drawing.Point(0, 0) }
 } catch { $script:klikFouten.Add('Twitch-clips: ' + $_.Exception.Message + ' (regel ' + $_.InvocationInfo.ScriptLineNumber + ')') }
 finally {
-    ${function:script:Invoke-TwitchApi} = $twApiOud
+    ${function:script:Invoke-TwitchApi} = $twApiOud; ${function:script:Get-Kijklink} = $twLinkOud
     Remove-Item -LiteralPath $TwitchFile -ErrorAction SilentlyContinue
     try { Ververs-Koppelingen } catch { }
     $script:klikSluiter.Start()
