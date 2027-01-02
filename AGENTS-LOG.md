@@ -947,3 +947,13 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 - Agents: opdrachten gezien, niets aangepast. IT-scout Venlo draait vandaag om 18:45.
 - Kon niet: git of Kliplab draaien op de pc (geen opdrachtregel). Zien welke clips al gepost zijn: dat staat in de instellingen van Kliplab, daar kijk ik niet in.
 - Volgende beurt: een agent (na 18:45 heeft IT-scout nieuwe uitkomsten), daarna Kliplab (eerste clips van 1.41.0), daarna ict-portfolio (1 januari).
+
+## 2027-01-02 (run 17:09)
+
+- Project: ict-portfolio, zelfde branch en pull request (1 in die repo). Een agent was aan de beurt, maar IT-scout Venlo draait pas om 18:45.
+- Veranderd in het portfolio: Kliplab gelijkgetrokken met 1.41.0 (spraakcommando, kleur per spreker, chatbericht in beeld, privacy) en de tijdlijn aangevuld.
+- Ook freed-cloud.github.io, nieuwe pull request. Gevonden: de bewaker meldde vannacht om 01:24 weer dat de site onbereikbaar was. De server antwoordde wel, maar brak HTTP/2 af (curl-fout 92). Alle andere controles vielen daardoor weg, ook of de site onveranderd is. Nu probeert de bewaker HTTP/1.1 en gaan die controles door. De melding blijft komen en zegt wat er aan de hand is.
+- Kliplab (#115): `SECURITY.md` noemde het meeluisteren met de microfoon en het apart opnemen van microfoons nog niet, terwijl 1.41.0 is uitgebracht. Nu wel. Geen code veranderd.
+- Agents: opdrachten gelezen, niets aangepast. De eerdere voorstellen wachten nog op Freddy.
+- Kon niet: de clipsmap bekijken (er waren geen mappen gekoppeld) en git draaien op de pc. De HTTP/2-fout is nagebootst met een eigen server, niet met die van TransIP.
+- Volgende beurt: een agent (na 18:45 heeft IT-scout nieuwe uitkomsten), daarna Kliplab (eerste clips van 1.41.0), daarna privacytool (1 januari).
