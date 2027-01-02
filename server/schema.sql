@@ -59,3 +59,14 @@ CREATE TABLE IF NOT EXISTS telefoon_clips (
   uitleg TEXT NOT NULL DEFAULT '',
   PRIMARY KEY (user_id, naam)
 );
+-- Kijklink voor in je bio (/live/<kanaal>/<bron>): alleen een totaal per kanaal en platform, niet wie of wanneer.
+CREATE TABLE IF NOT EXISTS kijklinks (
+  kanaal TEXT PRIMARY KEY,
+  gemaakt INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS kijkkliks (
+  kanaal TEXT NOT NULL,
+  bron TEXT NOT NULL,
+  aantal INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (kanaal, bron)
+);

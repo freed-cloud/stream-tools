@@ -937,8 +937,8 @@ Check ($g.hooksoort.beste -eq 'vraag' -and $g.hooksoort.groepen['vraag'].clips -
 Check ($g.zoom.beste -eq 'met zoom') "zoom: $($g.zoom.beste)"
 $gj = Get-Content -LiteralPath $GeleerdFile -Raw | ConvertFrom-Json
 Check ($gj.hooksoort.beste -eq 'vraag' -and $gj.clips -eq 20 -and $GeleerdFile -like '*AppData*Kliplab*geleerd.json') 'geleerd.json staat bij de Kliplab-instellingen'
-# Opmaak: bij gesprekken werkt webcam groot, bij actie heel streambeeld (elk 5 clips).
-$or = foreach ($x in @(@('gesprek', 'webcam', 160), @('gesprek', 'gesplitst', 90), @('actie', 'heel', 150), @('actie', 'gesplitst', 100), @('samen', 'gesplitst', 180))) {
+# Opmaak: bij gesprekken werkt webcam groot, bij actie heel streambeeld (elk 5 clips), met duidelijk verschil: pas dan is er een winnaar.
+$or = foreach ($x in @(@('gesprek', 'webcam', 190), @('gesprek', 'gesplitst', 60), @('actie', 'heel', 110), @('actie', 'gesplitst', 50), @('samen', 'gesplitst', 110))) {
     1..5 | % { $r = $lr[0].PSObject.Copy(); $r.Engaged = $x[2]; $r | Add-Member -NotePropertyName Moment -NotePropertyValue $x[0]; $r | Add-Member -NotePropertyName Opmaak -NotePropertyValue $x[1]; $r } }
 $go = Update-Geleerd $or
 $goj = (Get-Content -LiteralPath $GeleerdFile -Raw | ConvertFrom-Json).opmaak
@@ -1155,6 +1155,109 @@ Check ($kg.weg3 -eq 44 -and ($kg.regels -join ' ') -match 'swipet 44% binnen 3 s
 Check (@((Leer-Kijkgedrag @()).regels).Count -eq 0) 'zonder cijfers geen verhaal'
 $ds = Format-Stats $dr
 Check ($ds -match 'Hoe lang kijken ze\?' -and $ds -match 'slecht verhaal \(Instagram\): het begin was goed, maar daarna haakte men af') 'en dat staat bij Cijfers'
+"== Lange en korte clips eerlijk vergelijken"
+# Nagemaakte clips: wie een clip van $sec seconden ziet, kijkt gemiddeld 4 keer de wortel daarvan. Een lange clip wordt dus
+# voor een kleiner deel bekeken, precies zoals in het echt. $beter: zoveel keer langer keken ze bij deze stijl.
+function Ln-Rijen([string]$veld, [string]$groep, $seconden, [double]$beter = 1, [string]$waar = 'ig') {
+    $i = 0
+    foreach ($sec in $seconden) { $i++; $kijk = 1.6 * [math]::Sqrt($sec) * $beter * (1 + $ruis[$i % 20] / 200.0)
+        $r = Lr-Rij "$groep $i" @{ Duur = [double]$sec; AnViews = 200; Engaged = [int](200 * [math]::Min(1.0, $kijk / $sec)) }
+        $r | Add-Member -NotePropertyName Zoom -NotePropertyValue ''; $r | Add-Member -NotePropertyName Stijl -NotePropertyValue ''; $r | Add-Member -NotePropertyName Opmaak -NotePropertyValue ''
+        if ($waar -eq 'ig') { $r.IgViews = 200; $r.IgKijk = $kijk } else { $r.YtGezien = 200; $r.YtBleef = $r.Engaged }
+        $r.$veld = $groep; $r }
+}
+$kortS = 10, 12, 14, 11, 16, 13, 30, 15, 12, 40; $langS = 45, 50, 30, 55, 40, 35, 14, 48, 52, 12
+foreach ($v in @(@('Hooksoort', 'vraag', 'schok'), @('Zoom', 'met zoom', 'zonder zoom'), @('Stijl', 'chaos', 'filmisch'), @('Opmaak', 'heel', 'webcam'))) {
+    $oudKort = @(Ln-Rijen $v[0] $v[1] $kortS); $oudLang = @(Ln-Rijen $v[0] $v[2] $langS)
+    $ls1 = Get-Leerstand ($oudKort + $oudLang) $v[0]
+    Check ($ls1.beste -eq '' -and $ls1.vergeleken -eq 2 -and (Get-BleefProcent $oudKort) -gt 1.3 * (Get-BleefProcent $oudLang)) ("{0}: even goed, alleen langer: geen winnaar (ruw was het {1}% tegen {2}%)" -f $v[0], (Get-BleefProcent $oudKort), (Get-BleefProcent $oudLang))
+    Check ([math]::Abs($ls1.groepen[$v[1]].bleef - $ls1.groepen[$v[2]].bleef) -le 4) ("{0}: bij gelijke lengte {1}% en {2}%" -f $v[0], $ls1.groepen[$v[1]].bleef, $ls1.groepen[$v[2]].bleef)
+}
+$ls1 = Get-Leerstand (@(Ln-Rijen 'Stijl' 'chaos' $kortS) + @(Ln-Rijen 'Stijl' 'filmisch' $langS 1.5)) 'Stijl' $StijlNamen
+Check ($ls1.beste -eq 'filmisch') 'de stijl met lange clips houdt ze echt langer vast: die wint nu (eerder leek hij slechter)'
+$ls1 = Get-Leerstand (@(Ln-Rijen 'Stijl' 'chaos' $kortS 1.5) + @(Ln-Rijen 'Stijl' 'filmisch' $langS)) 'Stijl' $StijlNamen
+Check ($ls1.beste -eq 'chaos') 'en een stijl met korte clips die echt beter is, wint nog steeds'
+$ls1 = Get-Leerstand (@(Ln-Rijen 'Stijl' 'chaos' (10, 11, 12, 11, 10, 12, 11, 10)) + @(Ln-Rijen 'Stijl' 'filmisch' (50, 52, 55, 51, 50, 54, 52, 53))) 'Stijl' $StijlNamen
+Check ($ls1.beste -eq '') 'de ene stijl alleen kort, de andere alleen lang: niet te zeggen waar het aan ligt, dus geen winnaar'
+$ls1 = Get-Leerstand (@(Ln-Rijen 'Zoom' 'met zoom' $kortS 1 'yt') + @(Ln-Rijen 'Zoom' 'zonder zoom' $langS 1 'yt')) 'Zoom'
+Check ($ls1.beste -eq '') 'ook met cijfers van YouTube'
+$eenLang = @(Ln-Rijen 'Zoom' 'met zoom' $kortS) + @(Ln-Rijen 'Zoom' 'zonder zoom' $langS); $eenLang | ForEach-Object { $_.Duur = 0.0 }
+Check ((Get-Leerstand $eenLang 'Zoom').groepen.Count -eq 2) 'lengte onbekend: gaat niet mis'
+Check ((@(Format-Geleerd (Update-Geleerd (@(Ln-Rijen 'Zoom' 'met zoom' $kortS) + @(Ln-Rijen 'Zoom' 'zonder zoom' $langS)))) -join ' ') -match 'Zoom: met of zonder zoom maakt geen duidelijk verschil') 'en dat staat in gewone taal bij wat Kliplab leert'
+"== Welke clips brengen mensen naar je stream? (doorkliks.ps1)"
+$dT = [datetime]::new(2027, 1, 1, 12, 0, 0, [DateTimeKind]::Utc)
+function Dr-Rij([string]$key, [int]$yt, [int]$ig, [double]$oud = 30) { return (Lr-Rij $key @{ Views = $yt; IgViews = $ig; Oud = $oud }) }
+function Dr-Kliks([int]$i, [int]$y, [int]$t = 0) { return [pscustomobject]@{ overig = 0; instagram = $i; youtube = $y; tiktok = $t } }
+function Dr-Json($x) { return ($x | ConvertTo-Json -Depth 8 | ConvertFrom-Json) }     # zoals het uit doorkliks.json terugkomt
+$d1 = Dr-Json (Door-Meet $null @((Dr-Rij 'a' 100 50), (Dr-Rij 'b' 10 20)) 40 (Dr-Kliks 5 2) @() $dT)
+Check (@($d1.perioden | Where-Object { $_ }).Count -eq 0 -and $d1.stand.volgers -eq 40 -and @($d1.stand.clips.a)[1] -eq 50) 'eerste meting: alleen de beginstand'
+$vod = @([pscustomobject]@{ created_at = '2027-01-01T20:00:00Z'; duration = '3h0m0s' })
+$d2 = Dr-Json (Door-Meet $d1 @((Dr-Rij 'a' 130 50), (Dr-Rij 'b' 10 90), (Dr-Rij 'nieuw' 8 9 0.5), (Dr-Rij 'later gekoppeld' 500 900 20)) 43 (Dr-Kliks 9 2 1) $vod $dT.AddDays(1))
+$p2 = @($d2.perioden)[0]
+Check ($p2.volgers -eq 3 -and $p2.kliks.instagram -eq 4 -and $p2.kliks.youtube -eq 0 -and $p2.kliks.tiktok -eq 1 -and $p2.live -eq 3) 'een dag later: 3 volgers, 4 kliks van Instagram en 3 uur live erbij'
+Check ($p2.yt.a -eq 30 -and $p2.ig.b -eq 70 -and $p2.yt.nieuw -eq 8 -and -not $p2.ig.PSObject.Properties['a'] -and -not $p2.yt.PSObject.Properties['later gekoppeld']) 'per clip alleen de weergaven van die dag; een oude clip die nieuw in de lijst staat telt pas vanaf nu'
+Check (@((Door-Meet $d2 @((Dr-Rij 'a' 140 50)) 43 (Dr-Kliks 9 2) @() $dT.AddDays(1).AddHours(5)).perioden).Count -eq 1) 'een paar uur later: nog geen nieuwe meting'
+Check (@((Door-Meet $d2 @((Dr-Rij 'a' 140 60)) 45 $null @() $dT.AddDays(2)).perioden).Count -eq 1) 'server onbereikbaar: wachten, zodat kliks en weergaven van dezelfde dagen zijn'
+$d3 = Door-Meet $d2 @((Dr-Rij 'a' 140 60)) 45 $null @() $dT.AddDays(5)
+Check (@($d3.perioden).Count -eq 2 -and @($d3.perioden)[1].volgers -eq 2 -and -not @($d3.perioden)[1].PSObject.Properties['kliks']) 'na 3 dagen zonder server verder met alleen de volgers'
+Check (@((Door-Meet $d2 @((Dr-Rij 'a' 140 60)) 45 (Dr-Kliks 9 2) @() $dT.AddDays(-3)).perioden).Count -eq 1) 'klok teruggezet: geen onzin-meting'
+Check ((Door-Meet $d2 @((Dr-Rij 'a' 90 50)) 41 (Dr-Kliks 0 0) @() $dT.AddDays(2)).perioden[1].volgers -eq 0) 'minder volgers of weergaven dan eerst: telt als nul, niet als min'
+# Nagemaakte maanden (vast toeval): op dagen met gesprekken komen er meer mensen, of juist niet.
+function Dr-Maanden([int]$seed, [int]$dagen, [double]$keer) {
+    $rnd = New-Object Random $seed
+    $pois = { param([double]$l) $grens = [math]::Exp(-$l); $k = 0; $p = 1.0; do { $k++; $p *= $rnd.NextDouble() } while ($p -gt $grens); $k - 1 }
+    $per = @(); $rijen = @()
+    for ($d = 0; $d -lt $dagen; $d++) {
+        $ig = [ordered]@{}; $yt = [ordered]@{}; $ei = 0.0; $ey = 0.0
+        for ($c = 0; $c -lt 4; $c++) {
+            $soort = @('praten met anderen', 'dood met reactie')[$rnd.Next(2)]; $vi = [int](60 * [math]::Exp(2 * $rnd.NextDouble())); $vy = [int](30 * [math]::Exp(2 * $rnd.NextDouble()))
+            $k = "d$d c$c"; $ig[$k] = $vi; $yt[$k] = $vy; $f = $(if ($soort -eq 'praten met anderen') { $keer } else { 1.0 }); $ei += $f * $vi; $ey += $f * $vy
+            $rijen += Lr-Rij $k @{ Titel = $k; Soort = $soort; Views = $vy; IgViews = $vi; Hooksoort = $(if ($soort -eq 'praten met anderen') { 'vraag' } else { 'schok' }) }
+        }
+        $live = @(0, 0, 3, 4)[$rnd.Next(4)]
+        $per += [pscustomobject]@{ van = $dT.AddDays($d).ToString('yyyy-MM-ddTHH:mm:ssZ'); tot = $dT.AddDays($d + 1).ToString('yyyy-MM-ddTHH:mm:ssZ'); live = $live
+            volgers = (& $pois (0.3 + 0.5 * $live + 0.0015 * ($ei + $ey))); kliks = (Dr-Kliks (& $pois (0.2 + 0.002 * $ei)) (& $pois (0.1 + 0.002 * $ey))); ig = [pscustomobject]$ig; yt = [pscustomobject]$yt }
+    }
+    return @{ Door = [pscustomobject]@{ versie = 1; stand = $null; perioden = $per }; Rijen = $rijen }
+}
+$dm = Dr-Maanden 7 60 3
+$a1 = Leer-Alles $dm.Rijen $dm.Door
+Check ($a1.moment.beste -eq 'praten met anderen' -and $a1.moment.op -eq 'stream' -and $a1.moment.keer['praten met anderen'] -gt $a1.moment.keer['dood met reactie']) "gesprekken brengen 3 keer zoveel mensen per weergave: die zoekt Kliplab nu vaker (factor $($a1.moment.keer['praten met anderen']))"
+Check ((Leer-Alles $dm.Rijen).moment.beste -eq '') 'op weergaven alleen was dat niet te zien'
+Check ($a1.hook.beste -eq 'vraag' -and $a1.hook.op -eq 'stream' -and (@(Leer-Tekst (Dr-Json $a1)) -join ' ') -match 'Soort hooktekst: "vraag" brengt \w+ de meeste mensen naar je stream \(schatting\)') 'hooktekst: volgt de doorkliks als die een winnaar aanwijzen'
+Check ((Get-Leerstand @($dm.Rijen | ForEach-Object { $_.AnViews = 100; $_.Engaged = 60; $_ }) 'Hooksoort' $HookSoortNamen $dm.Door).op -eq 'stream') 'ook voor wat het maken van clips gebruikt'
+$vals = 0; foreach ($s in 1..10) { $x = Dr-Maanden $s 40 1; if ((Leer-Alles $x.Rijen $x.Door).moment.zeker -eq 'duidelijk') { $vals++ } }
+Check ($vals -le 2) "geen echt verschil: bijna nooit een duidelijke winnaar ($vals van 10)"
+$w1 = Dr-Maanden 7 9 3
+Check (-not (Door-Genoeg $w1.Door) -and $null -eq (Door-Groepen $w1.Door @{} @('a', 'b')) -and -not (Leer-Alles $w1.Rijen $w1.Door).moment.Contains('op')) '9 metingen: nog te weinig, Kliplab leert er niets van'
+$pc = Door-PerClip $dm.Door; $echt = (Door-Telling $dm.Door); $somC = ($pc.Values | Measure-Object -Sum).Sum
+Check ($somC -gt 0.3 * ($echt.kliks + $echt.volgers) -and $somC -lt ($echt.kliks + $echt.volgers)) "per clip geschat: samen $([int]$somC) van de $($echt.kliks + $echt.volgers) kliks en volgers, de rest kwam niet door clips"
+$dv = Door-Verslag $dm.Door $dm.Rijen
+Check (@($dv.clips).Count -eq 3 -and ($dv.regels -join ' ') -match 'Mensen naar je stream: \d+ kliks op je kijklink en \d+ nieuwe volgers op Twitch in 60 metingen' -and ($dv.regels -join ' ') -match 'Deze clips brachten naar schatting de meeste mensen') "in gewone taal: $($dv.regels[0])"
+Check (((Door-Verslag $w1.Door $w1.Rijen).regels -join ' ') -match 'Nog te weinig om er clips op te kiezen') 'te weinig gemeten: dat staat er eerlijk bij'
+Check (((Door-Verslag $null @()).regels -join ' ') -match 'Koppel Twitch') 'nog niets gemeten: uitleg wat te doen'
+# Het hele stuk in de Clip-poster met een nep-Twitch en een nep-server.
+$dOud = @{}; foreach ($n in 'Test-TwitchGekoppeld', 'Invoke-TwitchApi', 'Get-TwitchToken', 'Get-Koppeling') { $dOud[$n] = (Get-Item "function:$n").ScriptBlock }
+function Test-TwitchGekoppeld { return $true }
+function Get-Koppeling($f) { return [pscustomobject]@{ UserId = '4242' } }
+function Get-TwitchToken([switch]$Vers) { return 'nep' }
+$script:nepVolgers = 10; $script:nepKliks = Dr-Kliks 1 1; $script:nepStuk = $false
+function Invoke-TwitchApi([string]$methode, [string]$pad, $query) { if ($pad -eq '/channels/followers') { return [pscustomobject]@{ total = $script:nepVolgers; data = @() } }; return [pscustomobject]@{ data = @() } }
+function Invoke-RestMethod { param($Uri, $Headers, $TimeoutSec)
+    if ($Uri -notlike '*/kijklink/stand' -or $Headers.Authorization -ne 'Bearer nep') { throw "onverwacht: $Uri" }
+    if ($script:nepStuk) { throw 'server stuk' }
+    return [pscustomobject]@{ kanaal = 'x'; links = [pscustomobject]@{ instagram = 'https://x/live/x/i' }; kliks = $script:nepKliks } }
+Remove-Item -LiteralPath (Get-DoorFile) -ErrorAction SilentlyContinue
+Update-Doorkliks @(Dr-Rij 'a' 100 50) $dT
+$script:nepVolgers = 12; $script:nepKliks = Dr-Kliks 4 1
+Update-Doorkliks @(Dr-Rij 'a' 120 90) $dT.AddDays(1)
+$dd = Get-Doorkliks
+Check (@($dd.perioden).Count -eq 1 -and @($dd.perioden)[0].volgers -eq 2 -and @($dd.perioden)[0].kliks.instagram -eq 3 -and @($dd.perioden)[0].ig.a -eq 40) 'doorkliks.json: volgers, kliks en weergaven van een dag'
+$script:nepStuk = $true; Update-Doorkliks @(Dr-Rij 'a' 130 95) $dT.AddDays(2)
+Check (@((Get-Doorkliks).perioden).Count -eq 1) 'server stuk: geen fout, morgen verder'
+Check ((@(Format-Geleerd (Update-Geleerd $lr)) -join ' ') -match 'Mensen naar je stream: 3 kliks op je kijklink en 2 nieuwe volgers op Twitch in 1 meting\.' -and (Get-Content -LiteralPath $GeleerdFile -Raw | ConvertFrom-Json).stream.kliks -eq 3) 'en het staat bij wat Kliplab leert'
+foreach ($n in $dOud.Keys) { Set-Item "function:$n" $dOud[$n] }
+Remove-Item -LiteralPath (Get-DoorFile) -ErrorAction SilentlyContinue; Remove-Item function:Invoke-RestMethod -ErrorAction SilentlyContinue
 "== Wegswipers van Instagram"
 $script:Done = @{ 'w1' = [pscustomobject]@{ instagram = '1911'; duur = 20.0; datum = '2026-12-01 10:00' }; 'w2' = [pscustomobject]@{ instagram = '1912'; duur = 20.0; datum = '2026-12-02 10:00' } }
 $script:wegGetal = @{ '1911' = 34.7; '1912' = 61.2 }; $script:oudAccount = $false; $script:igVraag = @()

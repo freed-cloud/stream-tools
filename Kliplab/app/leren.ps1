@@ -9,6 +9,9 @@
 #     Een uitschieter kan dus niet in zijn eentje bepalen wat Kliplab maakt.
 #  3. Per clip en over alles: waar gaat het mis? Het begin, het verhaal of het bereik.
 #  4. Wie kijkt er: leeftijd, geslacht en land, zodra YouTube en Instagram dat geven.
+#  5. Lange en korte clips eerlijk vergelijken: een lange clip wordt vanzelf voor een kleiner deel bekeken. Kliplab meet hoeveel
+#     dat bij jou scheelt en rekent het eruit, zodat een stijl met vaak lange clips niet vanzelf slechter lijkt.
+# Welke clips mensen naar je stream brengen staat in doorkliks.ps1.
 # Elke pc (en elk kanaal) leert van de eigen clips. Een nieuwe gebruiker begint neutraal.
 
 # De drie openingen (zie viraal.py --opening en maak-staand.ps1).
@@ -16,6 +19,7 @@ $OpeningNamen = [ordered]@{ hoogtepunt = 'eerst een stukje hoogtepunt'; direct =
 $LeerSoorten = @('lachen of gillen', 'dood met reactie', 'praten met anderen', 'druk gesprek met elkaar')
 $SignaalNamen = [ordered]@{ lach = 'hard gelachen of gegild wordt'; piek = 'een groot hoogtepunt zit'; spraak = 'veel gepraat wordt'; roep = 'iets geroepen wordt ("nee!", "wat?!")' }
 $LeerVooraf = 3.0          # zo zwaar (in clips) telt "geen verschil" mee, tot er cijfers zijn
+$LeerZeker = 0.9            # zo zeker moet een winnaar zijn voor Kliplab er de meeste clips naar maakt (hooktekst, zoom, stijl, opmaak)
 $LeerProef = 0.30          # dit deel van de clips blijft gelijk verdeeld, zodat er altijd iets te vergelijken is
 $BeginNodig = 5            # zoveel gemeten clips voor een oordeel over een losse clip
 
@@ -58,14 +62,18 @@ function Leer-Kansen($stand) {
 # $metingen: @{ Groep; Bron; Waarde; Views }. Elke waarde telt als verschil met de middelste clip van dezelfde bron, dus
 # Instagram en YouTube zijn eerlijk te vergelijken. Een clip met weinig weergaven telt minder zwaar.
 # $opties: alle groepen die mogelijk zijn (ook zonder cijfers). $spreiding: gewone spreiding als er nog te weinig is.
-function Leer-Groepen($metingen, [string[]]$opties, [double]$spreiding) {
+# -Lengte: haal eruit wat alleen door de lengte van de clip komt (veld Duur in elke meting, zie Leer-ZonderLengte).
+# $door: wat er per groep bekend is over doorkliks (Door-Groepen in doorkliks.ps1): groep -> @{ Gem; Fout }, op dezelfde
+# verhoudingsschaal als de weergaven. Weergaven keer doorkliks per weergave = hoeveel mensen een clip naar je stream brengt.
+function Leer-Groepen($metingen, [string[]]$opties, [double]$spreiding, [switch]$Lengte, $door = $null) {
     $alle = @(@($metingen) | Where-Object { $_ })
+    $lijn = $null; if ($Lengte) { $lijn = Leer-ZonderLengte $alle $spreiding; $alle = @($lijn.Metingen) }
     $mid = @{}
     foreach ($b in @($alle | Group-Object { [string]$_.Bron })) { $mid[[string]$b.Name] = Leer-Mediaan @($b.Group | ForEach-Object { $_.Waarde }) }
     # Hoogstens 3 keer de gewone spreiding: zo weegt een uitschieter mee, maar niet voor alles.
     $rij = @($alle | Where-Object { $opties -contains [string]$_.Groep } | ForEach-Object {
         $v = [double]$_.Waarde - $mid[[string]$_.Bron]
-        [pscustomobject]@{ Groep = [string]$_.Groep; V = [math]::Max(-3 * $spreiding, [math]::Min(3 * $spreiding, $v)); W = [double]$_.Views / ([double]$_.Views + 50.0); Clip = [string]$_.Clip }
+        [pscustomobject]@{ Groep = [string]$_.Groep; V = [math]::Max(-3 * $spreiding, [math]::Min(3 * $spreiding, $v)); W = [double]$_.Views / ([double]$_.Views + 50.0); Clip = [string]$_.Clip; Scheef = $(if ($lijn) { [double]$_.Scheef } else { 0.0 }); Bron = [string]$_.Bron }
     })
     $per = @{}; $som2 = 0.0; $w2 = 0.0; $vrij = 0
     foreach ($o in $opties) {
@@ -74,15 +82,21 @@ function Leer-Groepen($metingen, [string[]]$opties, [double]$spreiding) {
         $ruw = $(if ($w -gt 0) { $wv / $w } else { 0.0 })
         foreach ($x in $g) { $som2 += $x.W * ($x.V - $ruw) * ($x.V - $ruw); $w2 += $x.W }
         if ($g.Count) { $vrij += $g.Count - 1 }
-        $per[$o] = @{ N = @($g | ForEach-Object { $_.Clip } | Sort-Object -Unique).Count; W = $w; Wv = $wv; Ruw = $ruw }
+        # Hoe ver ligt deze groep in lengte van de rest af? Hoe verder, hoe meer het oordeel leunt op de correctie.
+        $sf = 0.0
+        if ($lijn -and $w -gt 0) { foreach ($b in @($g | Group-Object Bron)) { $s = 0.0; foreach ($x in $b.Group) { $s += $x.W * $x.Scheef }; $sf += $s * $s * [double]$lijn.Fout2[[string]$b.Name] }; $sf = $sf / ($w * $w) }
+        $per[$o] = @{ Scheef2 = $sf; N = @($g | ForEach-Object { $_.Clip } | Sort-Object -Unique).Count; W = $w; Wv = $wv; Ruw = $ruw }
     }
     # Spreiding binnen de groepen, met de gewone spreiding erbij zolang er weinig clips zijn.
     $var = ($som2 + 6 * $spreiding * $spreiding) / ($w2 + 6)
     $stand = [ordered]@{}; $groepen = [ordered]@{}
     foreach ($o in $opties) {
         $n = $per[$o].W + $LeerVooraf
-        $stand[$o] = @{ Gem = $per[$o].Wv / $n; Fout = [math]::Sqrt($var / $n) }
-        $groepen[$o] = [ordered]@{ clips = $per[$o].N; verschil = [math]::Round($stand[$o].Gem, 3) }
+        # (Keer 2: klopt de lijn niet, dan valt de ene groep te hoog en de andere te laag uit.)
+        $krimp = $per[$o].W / $n
+        $stand[$o] = @{ Gem = $per[$o].Wv / $n; Fout = [math]::Sqrt($var / $n + 2 * $krimp * $krimp * $per[$o].Scheef2) }
+        if ($door -and $door.Contains($o)) { $stand[$o].Gem += [double]$door[$o].Gem; $stand[$o].Fout = [math]::Sqrt($stand[$o].Fout * $stand[$o].Fout + [double]$door[$o].Fout * [double]$door[$o].Fout) }
+        $groepen[$o] = [ordered]@{ clips = $per[$o].N; verschil = [math]::Round($stand[$o].Gem, 3); ruw = [math]::Round($per[$o].Ruw, 3) }
     }
     $p = Leer-Kansen $stand; $kansen = [ordered]@{}
     foreach ($o in $opties) { $kansen[$o] = [math]::Round($LeerProef / $opties.Count + (1 - $LeerProef) * $p[$o], 3) }
@@ -92,6 +106,37 @@ function Leer-Groepen($metingen, [string[]]$opties, [double]$spreiding) {
         if ($p[$beste] -ge 0.95 -and $per[$beste].N -ge 8) { $zeker = 'duidelijk' } elseif ($p[$beste] -ge 0.75) { $zeker = 'aanwijzing' }
     }
     return [ordered]@{ zeker = $zeker; beste = $(if ($zeker -ne 'niets') { $beste } else { '' }); kans = [math]::Round($p[$beste], 2); kansen = $kansen; groepen = $groepen; metingen = $rij.Count }
+}
+# Haalt het effect van de lengte uit de metingen. Per bron een lijn door de waarde tegen de lengte (op verhoudingsschaal),
+# gemeten BINNEN de groepen: korte en lange clips van dezelfde stijl naast elkaar. Zo blijft een echt verschil tussen de
+# stijlen staan, ook als de ene stijl vaak langer is. Maakt een stijl alleen lange en de andere alleen korte clips, dan is
+# niet te zeggen waar het aan ligt: Fout2 wordt groot en Kliplab noemt geen winnaar.
+# Een clip zonder bekende lengte telt als een gemiddelde. Geeft Metingen (met Scheef = verschil in lengte met de
+# middelste clip) en per bron Fout2 (onzekerheid van de lijn) en Helling.
+function Leer-ZonderLengte($metingen, [double]$spreiding) {
+    $uit = @(); $fout2 = @{}; $hel = @{}; $vrijheid = 0.4 * 0.4
+    foreach ($b in @(@($metingen) | Group-Object { [string]$_.Bron })) {
+        $lg = @($b.Group | Where-Object { [double]$_.Duur -gt 0 } | ForEach-Object { [math]::Log([double]$_.Duur) })
+        $mid = Leer-Mediaan $lg
+        $rij = @(foreach ($m in $b.Group) { $k = $m.Clone(); $k['Scheef'] = $(if ([double]$m.Duur -gt 0) { [math]::Log([double]$m.Duur) - $mid } else { 0.0 }); $k })
+        $sxx = 0.0; $sxy = 0.0; $delen = @(); $vrij = 0
+        foreach ($g in @($rij | Group-Object { [string]$_.Groep })) {
+            $n = $g.Count; if ($n -lt 2) { continue }
+            # Het midden is de middelste clip, en hoogstens 3 keer de gewone spreiding: een uitschieter bepaalt de lijn niet.
+            $mx = ($g.Group | ForEach-Object { $_.Scheef } | Measure-Object -Average).Average; $my = Leer-Mediaan @($g.Group | ForEach-Object { $_.Waarde })
+            $punt = @(foreach ($m in $g.Group) { , @(($m.Scheef - $mx), [math]::Max(-3 * $spreiding, [math]::Min(3 * $spreiding, ([double]$m.Waarde - $my)))) })
+            foreach ($p in $punt) { $sxx += $p[0] * $p[0]; $sxy += $p[0] * $p[1] }
+            $delen += , $punt; $vrij += $n - 1
+        }
+        # Met weinig verschil in lengte binnen de groepen valt er weinig te meten. Daarom telt mee wat vooraf te verwachten is
+        # (Vooraf in de meting, anders "lengte maakt niets uit"), met een ruime marge.
+        $h0 = [double]$rij[0].Vooraf; $h = $h0 + ($sxy - $h0 * $sxx) / ($sxx + $spreiding * $spreiding / $vrijheid); $rest = 0.0
+        foreach ($punt in $delen) { foreach ($p in $punt) { $e = $p[1] - $h * $p[0]; $rest += $e * $e } }
+        $var = ($rest + 6 * $spreiding * $spreiding) / ([math]::Max(0, $vrij - 1) + 6)
+        $fout2[[string]$b.Name] = $var / ($sxx + $var / $vrijheid); $hel[[string]$b.Name] = $h
+        foreach ($k in $rij) { $k['Waarde'] = [double]$k.Waarde - $h * $k.Scheef; $uit += $k }
+    }
+    return @{ Metingen = $uit; Fout2 = $fout2; Helling = $hel }
 }
 # Kies een groep met de geleerde kansen. $getal: vast getal per clip, zodat dezelfde clip steeds hetzelfde krijgt.
 # $smaak: wat je bij het keuren het vaakst goedkeurt telt anderhalf keer zo zwaar.
@@ -135,11 +180,11 @@ function Leer-Begin($r) {
     $uit = @(); $oud = [double](Leer-Veld $r 'Oud' -1)
     if ($oud -lt 2) { return , $uit }
     $weg = [double](Leer-Veld $r 'IgWeg' -1); $ig = [int](Leer-Veld $r 'IgViews' 0)
-    if ($weg -ge 0 -and $ig -ge 20) { $uit += @{ Bron = 'Instagram'; Waarde = 100 - $weg; Views = $ig; Clip = [string](Leer-Veld $r 'Key' '') } }
+    if ($weg -ge 0 -and $ig -ge 20) { $uit += @{ Bron = 'Instagram'; Waarde = 100 - $weg; Views = $ig; Clip = [string](Leer-Veld $r 'Key' ''); Duur = [double](Leer-Veld $r 'Duur' 0) } }
     $yt = [int](Leer-Veld $r 'YtGezien' 0); $na3 = [double](Leer-Veld $r 'YtNa3' -1)
     if ($yt -ge 20) {
-        if ($na3 -ge 0) { $uit += @{ Bron = 'YouTube'; Waarde = $na3; Views = $yt; Clip = [string](Leer-Veld $r 'Key' '') } }
-        else { $uit += @{ Bron = 'YouTube-begin'; Waarde = [math]::Min(100.0, 100.0 * [int](Leer-Veld $r 'YtBleef' 0) / $yt); Views = $yt; Clip = [string](Leer-Veld $r 'Key' '') } }
+        if ($na3 -ge 0) { $uit += @{ Bron = 'YouTube'; Waarde = $na3; Views = $yt; Clip = [string](Leer-Veld $r 'Key' ''); Duur = [double](Leer-Veld $r 'Duur' 0) } }
+        else { $uit += @{ Bron = 'YouTube-begin'; Waarde = [math]::Min(100.0, 100.0 * [int](Leer-Veld $r 'YtBleef' 0) / $yt); Views = $yt; Clip = [string](Leer-Veld $r 'Key' ''); Duur = [double](Leer-Veld $r 'Duur' 0) } }
     }
     return , $uit
 }
@@ -149,8 +194,20 @@ function Leer-Bereik($r) {
     if ([double](Leer-Veld $r 'Oud' -1) -lt 3) { return , $uit }
     foreach ($p in @(@('Instagram', 'IgViews'), @('YouTube', 'Views'))) {
         $v = [int](Leer-Veld $r $p[1] 0)
-        if ($v -gt 0) { $uit += @{ Bron = $p[0]; Waarde = [math]::Log($v); Views = 200; Clip = [string](Leer-Veld $r 'Key' '') } }
+        if ($v -gt 0) { $uit += @{ Bron = $p[0]; Waarde = [math]::Log($v); Views = 200; Clip = [string](Leer-Veld $r 'Key' ''); Duur = [double](Leer-Veld $r 'Duur' 0) } }
     }
+    return , $uit
+}
+# Hoeveel bleef er hangen? Per platform apart, op een verhoudingsschaal: Instagram geeft het bekeken deel van de clip
+# (kijktijd gedeeld door lengte), YouTube hoeveel mensen verder keken dan het begin. Alleen samen met -Lengte eerlijk.
+function Leer-Vast($r) {
+    $uit = @(); $key = [string](Leer-Veld $r 'Key' ''); if (-not $key) { $key = [guid]::NewGuid().ToString() }; $duur = [double](Leer-Veld $r 'Duur' 0)
+    $ig = [int](Leer-Veld $r 'IgViews' 0); $kijk = [double](Leer-Veld $r 'IgKijk' 0); $yt = [int](Leer-Veld $r 'YtGezien' 0); $an = [int](Leer-Veld $r 'AnViews' 0)
+    $ln = { param([double]$deel) [math]::Log([math]::Max(0.02, [math]::Min(3.0, $deel))) }     # boven 1: nog een keer gekeken
+    # Vooraf: twee keer zo lang geeft iets tussen "evenveel procent" (0) en "evenveel seconden" (-1) in.
+    if ($ig -gt 0 -and $kijk -gt 0 -and $duur -gt 0) { $uit += @{ Bron = 'Instagram'; Waarde = (& $ln ($kijk / $duur)); Views = $ig; Clip = $key; Duur = $duur; Vooraf = -0.5 } }
+    if ($yt -gt 0) { $uit += @{ Bron = 'YouTube'; Waarde = (& $ln ([int](Leer-Veld $r 'YtBleef' 0) / $yt)); Views = $yt; Clip = $key; Duur = $duur } }
+    if (-not $uit.Count -and $an -gt 0) { $uit += @{ Bron = 'samen'; Waarde = (& $ln ([int](Leer-Veld $r 'Engaged' 0) / $an)); Views = $an; Clip = $key; Duur = $duur } }
     return , $uit
 }
 function Leer-Metingen($rows, [string]$veld, [scriptblock]$maat) {
@@ -161,15 +218,48 @@ function Leer-Metingen($rows, [string]$veld, [scriptblock]$maat) {
     }
     return , $uit
 }
+# Doorkliks per groep van $veld, of $null als er nog te weinig gemeten is.
+function Leer-Door($door, $rows, [string]$veld, [string[]]$opties) {
+    if (-not $door) { return $null }
+    $wie = @{}; foreach ($r in @($rows)) { $k = [string](Leer-Veld $r 'Key' ''); if ($k) { $wie[$k] = [string](Leer-Veld $r $veld '') } }
+    return (Door-Groepen $door $wie $opties)
+}
+# Welke groep brengt de meeste mensen naar je stream (weergaven keer doorkliks per weergave, zonder het effect van de
+# lengte)? $null zolang dat geen winnaar aanwijst.
+function Leer-Doel($rows, [string]$veld, [string[]]$opties, $door) {
+    if (-not $door) { return $null }
+    # Alleen wat al te vergelijken is. Wat nog nooit gemaakt is houdt zijn vaste deel van de proefclips.
+    $m = Leer-Metingen $rows $veld { param($r) Leer-Bereik $r }
+    $met = @($opties | Where-Object { $o = $_; @($m | Where-Object { $_.Groep -eq $o }).Count }); if ($met.Count -lt 2) { return $null }
+    $d = Leer-Door $door $rows $veld $met; if (-not $d) { return $null }
+    $l = Leer-Groepen $m $met 0.7 -Lengte -door $d
+    if ($l.zeker -eq 'niets' -or $l.kans -lt $LeerZeker) { return $null }
+    $vast = $LeerProef / $opties.Count; $over = 1 - $vast * ($opties.Count - $met.Count); $kansen = [ordered]@{}; $groepen = [ordered]@{}
+    foreach ($o in $opties) {
+        if ($met -contains $o) { $kansen[$o] = [math]::Round($over * $l.kansen[$o], 3); $groepen[$o] = $l.groepen[$o] }
+        else { $kansen[$o] = [math]::Round($vast, 3); $groepen[$o] = [ordered]@{ clips = 0; verschil = 0.0; ruw = 0.0 } }
+    }
+    $l['kansen'] = $kansen; $l['groepen'] = $groepen
+    return $l
+}
 # Alles wat het maken van clips gebruikt: opening en hooktekst (op het begin), soort moment en signalen (op bereik).
-function Leer-Alles($rows) {
+# $door = de metingen uit doorkliks.json (doorkliks.ps1). Zijn er genoeg doorkliks gemeten, dan telt bij momenten en signalen niet
+# alleen hoe vaak een clip bekeken is, maar hoeveel mensen hij naar je stream brengt. Opening en hooktekst volgen de
+# doorkliks pas als die zelf een winnaar aanwijzen; tot dan telt wie er na 3 seconden nog kijkt.
+function Leer-Alles($rows, $door = $null) {
     $rows = @(@($rows) | Where-Object { $_ })
     $begin = { param($r) Leer-Begin $r }; $bereik = { param($r) Leer-Bereik $r }
+    $doorMoment = Leer-Door $door $rows 'Soort' $LeerSoorten
     $uit = [ordered]@{
         versie = 1
         opening = (Leer-Groepen (Leer-Metingen $rows 'Opening' $begin) @($OpeningNamen.Keys) 12.0)
         hook = (Leer-Groepen (Leer-Metingen $rows 'Hooksoort' $begin) @('vraag', 'schok', 'uitspraak', 'herkenning', 'eigen') 12.0)
-        moment = (Leer-Groepen (Leer-Metingen $rows 'Soort' $bereik) $LeerSoorten 0.7)
+        moment = (Leer-Groepen (Leer-Metingen $rows 'Soort' $bereik) $LeerSoorten 0.7 -door $doorMoment)
+    }
+    if ($doorMoment) { $uit.moment['op'] = 'stream' }
+    foreach ($x in @(@('opening', 'Opening', @($OpeningNamen.Keys)), @('hook', 'Hooksoort', @('vraag', 'schok', 'uitspraak', 'herkenning', 'eigen')))) {
+        $d = Leer-Doel $rows $x[1] $x[2] $door
+        if ($d) { $d['op'] = 'stream'; $uit[$x[0]] = $d }
     }
     # Per soort moment: hoeveel keer zoveel weergaven als je middelste clip (0,7 tot 1,4). Met weinig clips blijft dat bij 1.
     $f = [ordered]@{}
@@ -182,7 +272,9 @@ function Leer-Alles($rows) {
         if ($met.Count -lt 8) { continue }
         $grens = Leer-Mediaan @($met | ForEach-Object { [double]$_.Signalen.$naam })
         $m = @(); foreach ($r in $met) { foreach ($x in (Leer-Bereik $r)) { $x['Groep'] = $(if ([double]$r.Signalen.$naam -gt $grens) { 'veel' } else { 'weinig' }); $m += $x } }
-        $l = Leer-Groepen $m @('veel', 'weinig') 0.7
+        $dr = $null
+        if ($door) { $wie = @{}; foreach ($r in $met) { $wie[[string]$r.Key] = $(if ([double]$r.Signalen.$naam -gt $grens) { 'veel' } else { 'weinig' }) }; $dr = Door-Groepen $door $wie @('veel', 'weinig') }
+        $l = Leer-Groepen $m @('veel', 'weinig') 0.7 -door $dr
         $sig[$naam] = [ordered]@{ grens = [math]::Round($grens, 3); zeker = $l.zeker; beste = $l.beste; clips = $met.Count
             verschil = [math]::Round([double]$l.groepen['veel'].verschil - [double]$l.groepen['weinig'].verschil, 3) }
     }
@@ -326,13 +418,17 @@ function Leer-Tekst($slim) {
     $t = @(); if (-not $slim) { return $t }
     $o = $slim.opening
     $tel = @(foreach ($k in @($OpeningNamen.Keys)) { $OpeningNamen[$k] + ' ' + [int]$o.groepen.$k.clips }) -join ', '
-    if ([string]$o.beste) { $t += ('Opening: "{0}" houdt {1} de meeste mensen vast in de eerste seconden. Kliplab gebruikt die nu vaker ({2}% van de clips).' -f $OpeningNamen[[string]$o.beste], $(if ($o.zeker -eq 'duidelijk') { 'duidelijk' } else { 'waarschijnlijk' }), [int][math]::Round(100 * [double]$o.kansen.([string]$o.beste))) }
+    $naarStream = { param($x) [string](Leer-Veld ([pscustomobject]$x) 'op' '') -eq 'stream' }
+    if ([string]$o.beste -and (& $naarStream $o)) { $t += ('Opening: "{0}" brengt {1} de meeste mensen naar je stream (schatting). Kliplab gebruikt die nu vaker ({2}% van de clips).' -f $OpeningNamen[[string]$o.beste], $(if ($o.zeker -eq 'duidelijk') { 'duidelijk' } else { 'waarschijnlijk' }), [int][math]::Round(100 * [double]$o.kansen.([string]$o.beste))) }
+    elseif ([string]$o.beste) { $t += ('Opening: "{0}" houdt {1} de meeste mensen vast in de eerste seconden. Kliplab gebruikt die nu vaker ({2}% van de clips).' -f $OpeningNamen[[string]$o.beste], $(if ($o.zeker -eq 'duidelijk') { 'duidelijk' } else { 'waarschijnlijk' }), [int][math]::Round(100 * [double]$o.kansen.([string]$o.beste))) }
     else { $t += ('Opening: Kliplab wisselt nog af tussen drie openingen en meet welke werkt (gemeten: ' + $tel + ').') }
     $h = $slim.hook
-    if ([string]$h.beste) { $t += ('Soort hooktekst in de eerste 3 seconden: "{0}" werkt {1} het best.' -f [string]$h.beste, $(if ($h.zeker -eq 'duidelijk') { 'duidelijk' } else { 'waarschijnlijk' })) }
+    if ([string]$h.beste -and (& $naarStream $h)) { $t += ('Soort hooktekst: "{0}" brengt {1} de meeste mensen naar je stream (schatting).' -f [string]$h.beste, $(if ($h.zeker -eq 'duidelijk') { 'duidelijk' } else { 'waarschijnlijk' })) }
+    elseif ([string]$h.beste) { $t += ('Soort hooktekst in de eerste 3 seconden: "{0}" werkt {1} het best.' -f [string]$h.beste, $(if ($h.zeker -eq 'duidelijk') { 'duidelijk' } else { 'waarschijnlijk' })) }
     elseif ([int]$h.metingen -gt 0) { $t += 'Soort hooktekst: nog geen duidelijk verschil. Kliplab wisselt af en kiest iets vaker wat het beter doet.' }
     $m = $slim.moment
-    if ([string]$m.beste) { $t += ('Momenten: "{0}" haalt {1} de meeste weergaven. Kliplab zoekt daar nu meer van en geeft ze een hogere score.' -f [string]$m.beste, $(if ($m.zeker -eq 'duidelijk') { 'duidelijk' } else { 'waarschijnlijk' })) }
+    if ([string]$m.beste -and (& $naarStream $m)) { $t += ('Momenten: "{0}" brengt {1} de meeste mensen naar je stream (schatting). Kliplab zoekt daar nu meer van en geeft ze een hogere score.' -f [string]$m.beste, $(if ($m.zeker -eq 'duidelijk') { 'duidelijk' } else { 'waarschijnlijk' })) }
+    elseif ([string]$m.beste) { $t += ('Momenten: "{0}" haalt {1} de meeste weergaven. Kliplab zoekt daar nu meer van en geeft ze een hogere score.' -f [string]$m.beste, $(if ($m.zeker -eq 'duidelijk') { 'duidelijk' } else { 'waarschijnlijk' })) }
     foreach ($n in @($SignaalNamen.Keys)) {
         $x = Leer-Veld ([pscustomobject]$slim.signalen) $n $null
         if ($x -and [string]$x.zeker -ne 'niets') { $t += ('Clips waarin {0} lopen bij jou {1}.' -f $SignaalNamen[$n], $(if ([string]$x.beste -eq 'veel') { 'beter' } else { 'minder goed' })) }

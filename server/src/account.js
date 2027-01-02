@@ -363,7 +363,7 @@ async function opSlot(env, id) {
 
 // Telt een verzoek mee. Geeft 0 als het mag, anders over hoeveel minuten het weer mag. In de database staat alleen een
 // HMAC van het internet- of e-mailadres, en verlopen regels worden opgeruimd.
-async function telLimiet(env, naam, [max, minuten]) {
+export async function telLimiet(env, naam, [max, minuten]) {
   const t = nu();
   const k = await crypto.subtle.importKey('raw', sleutelBytes(env.ACCOUNT_SLEUTEL), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
   const sleutel = b64url(new Uint8Array(await crypto.subtle.sign('HMAC', k, enc.encode('limiet|' + naam))));

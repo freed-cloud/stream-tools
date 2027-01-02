@@ -7,6 +7,11 @@
 - *Verkeerde game?* Kies je bij een clip een andere game, dan vervangt Kliplab de oude hashtag. Geldt je keuze voor de hele stream, dan gaat die voor wat er op Twitch stond.
 - *Twitch vergeten om te zetten?* Kliplab leest na je stream ook wat de game zelf in beeld zet. Is dat duidelijk een andere game dan op Twitch stond, dan verbetert Kliplab de hashtag en krijg je daar een melding van. Clips waar de verkeerde game ook in de hooktekst staat, worden opnieuw gemaakt. Werkt nu voor League of Legends, Arma Reforger en GTA 6. Bij andere games, of als er weinig tekst in beeld kwam, kies je de game zelf.
 
+**Nieuw sinds 1.41.0: welke clips brengen mensen naar je stream?**
+- *Kijklink voor in je bio:* bij *Instellingen > Koppelingen > Twitch-clips* kopieer je voor Instagram, TikTok en YouTube een eigen link naar je Twitch-kanaal. Kliplab telt hoe vaak erop geklikt wordt en hoeveel nieuwe volgers je op Twitch krijgt.
+- *Kliplab leert ervan:* geen enkel platform vertelt per clip wie er doorklikt. Kliplab vergelijkt daarom welke clips bekeken werden in de dagen dat er meer mensen kwamen. Het blijft een schatting en telt pas mee vanaf 20 kliks en volgers over 10 dagen. Je ziet het op het tabblad *Viraal*.
+- *Lange clips eerlijk vergeleken:* een lange clip wordt vanzelf voor een kleiner deel bekeken. Hooktekst, zoom, clipstijl en opmaak met vaak lange clips leken daardoor slechter. Kliplab rekent de lengte er nu uit, en kiest pas een winnaar als het verschil waarschijnlijk geen toeval is.
+
 **Ook verbeterd sinds 1.41.0: het spraakcommando valt niet meer stil**
 - *Te korte replaybuffer:* staat die in OBS op 20 seconden, dan kan de clip geen 30 seconden worden. Kliplab zegt dat bij het vinkje. Zet hem in OBS op 40 seconden.
 - *Werkt het luisteren niet?* Dan staat dat op Overzicht en krijg je een melding, bijvoorbeeld als de microfoon niet opengaat. Valt OBS net weg als je het zegt, dan probeert Kliplab het nog 25 seconden en hoor je anders de lage toon.
