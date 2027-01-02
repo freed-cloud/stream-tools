@@ -914,3 +914,14 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 - Agents: opdrachten gezien, niets aangepast. IT-scout Venlo draait vandaag om 18:45.
 - Kon niet: git of Kliplab draaien op de pc (geen opdrachtregel). Klaarstaande clips veranderen niet vanzelf.
 - Volgende beurt: een agent (na 18:45 heeft IT-scout nieuwe uitkomsten), daarna Kliplab, daarna factcheckbot (31 december).
+
+## 2027-01-02 (run 11:09)
+
+- Project: factcheckbot, zelfde branch en pull request (#3 in die repo).
+- Gevonden: deelde iemand een filmpje via `youtu.be/...`, dan kon datzelfde filmpje als bron terugkomen onder `youtube.com/watch?v=...`. Hetzelfde bij X, Instagram en de mobiele Wikipedia. En bij "(zie [1])" bleef er "(zie)" in de uitleg staan.
+- Veranderd: beide opgelost. Met 19 nieuwe tests, 237 in totaal, allemaal geslaagd.
+- Dubbel werk: de run van 10:56 was nog bezig toen deze begon. Allebei losten ze de teksten over elkaar in Kliplab op. De versie van 10:56 is gebleven, die van deze run is weggegooid.
+- Agents: opdrachten gezien, niets aangepast. IT-scout Venlo draait vandaag om 18:45.
+- Kon niet: testen met een echt WhatsApp-bericht en een echte Perplexity-sleutel.
+- Voor de volgende run: kijk eerst met `git fetch` en `list_triggers` of er nog een run bezig is, en kies dan een ander project.
+- Volgende beurt: Kliplab, daarna een agent (na 18:45 heeft IT-scout nieuwe uitkomsten), daarna ict-portfolio of freed-cloud.github.io (kijk welke het langst geleden is).
