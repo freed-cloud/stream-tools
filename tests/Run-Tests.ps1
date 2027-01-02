@@ -686,6 +686,20 @@ $nkObj | Add-Member -NotePropertyName nakijken -NotePropertyValue @('bedreiging'
 $nkAll = @(Get-AllClips); $nkClip = $nkAll | ? Key -eq '2026-11-17 21-23-08 m09'
 Check ($nkClip.Score -eq 92 -and $nkClip.Zwak -and $nkClip.ZwakReden -like 'eerst zelf luisteren*' -and -not (@(Get-Queue $nkAll).Key -contains '2026-11-17 21-23-08 m09')) 'Top-clip met een uitspraak om na te kijken: niet in de wachtrij, met de reden'
 [IO.File]::WriteAllText($nkPad, $nkOud, (New-Object System.Text.UTF8Encoding($false)))
+# Gevonden toen de clip al online stond: niet vanzelf naar Instagram of TikTok, en Controle van de wachtrij zegt het.
+$nkS = Get-State '2026-11-17 21-23-08 m09'; $nkS.youtube = 'nkOnline'; $nkS.datum = (Get-Date).ToString('yyyy-MM-dd HH:mm'); Set-Prop $nkS 'instaPogingen' 1; Save-Status
+$nkTt = @(Get-TikTokBeste @(Get-AllClips)).Clip.Key -contains '2026-11-17 21-23-08 m09'; $nkIg = (Get-InstaHerkansing @(Get-AllClips)).Key
+$nkObj | Add-Member -NotePropertyName nakijkOnline -NotePropertyValue (Get-Date).ToString('yyyy-MM-dd')
+[IO.File]::WriteAllText($nkPad, ($nkObj | ConvertTo-Json), (New-Object System.Text.UTF8Encoding($false)))
+$nkAll = @(Get-AllClips); $nkClip = $nkAll | ? Key -eq '2026-11-17 21-23-08 m09'
+Check ($nkTt -and $nkIg -eq '2026-11-17 21-23-08 m09' -and $nkClip.Gepost -and -not $nkClip.Nakijken -and $nkClip.Uitspraak -match 'bedreiging') 'al online en iets gevonden: de clip onthoudt de reden'
+Check (-not (@(Get-TikTokBeste $nkAll).Clip.Key -contains $nkClip.Key) -and $null -eq (Get-InstaHerkansing $nkAll)) 'al online en iets gevonden: niet voorgesteld voor TikTok, niet opnieuw naar Instagram'
+Check ((Invoke-TikTokTelKeuze $nkClip).Uitleg -match 'Luister de clip eerst') 'al online en iets gevonden: kiezen op de telefoon stuurt niets'
+Check (@((Get-Checks $nkAll) -match '1 clip staat al online terwijl.*moment 09: mogelijk bedreiging').Count -eq 1 -and (Get-UitspraakOnlineTekst $nkAll (Get-Date).AddDays(31)) -eq '') 'al online en iets gevonden: Controle van de wachtrij noemt hem, 30 dagen lang'
+$nkObj.PSObject.Properties.Remove('nakijkOnline'); [IO.File]::WriteAllText($nkPad, ($nkObj | ConvertTo-Json), (New-Object System.Text.UTF8Encoding($false)))
+Check (-not (Get-AllClips | ? Key -eq '2026-11-17 21-23-08 m09').Uitspraak) 'reden van voor het posten: die heb je zelf laten gaan, geen melding'
+$nkS = Get-State '2026-11-17 21-23-08 m09'; $nkS.youtube = ''; $nkS.datum = ''; Set-Prop $nkS 'instaPogingen' 0; Save-Status
+[IO.File]::WriteAllText($nkPad, $nkOud, (New-Object System.Text.UTF8Encoding($false)))
 # Kliplab zegt ook waarom een clip zwak is (uit info.json, ook bij clips die er al stonden).
 Check ((Get-ZwakReden ([pscustomobject]@{ keuze = 'rustig'; menu = 0 })) -eq 'geen lach, gil of harde roep gehoord') 'reden zwak: geen hoogtepunt'
 Check ((Get-ZwakReden ([pscustomobject]@{ keuze = 'rustig'; menu = 0.4 })) -like 'veel menu*') 'reden zwak: menu in beeld'
@@ -805,8 +819,17 @@ $usI = Us-Info 'Kliplab 2026-12-27 20-00-00 moment 05'
 Check ((Get-NakijkReden $usI) -match 'discriminatie' -and $usI.score -eq 64 -and @($usI.edits)[0] -eq 'balken') 'uitspraken: de clip gaat niet vanzelf online, de rest van de gegevens blijft'
 Check ((Us-Info 'Kliplab 2026-12-26 18-30-48 moment 01').nakijkCheck -eq $script:NakijkVersie -and (Get-NakijkReden (Us-Info 'Kliplab 2026-12-26 18-30-48 moment 01')) -eq '' -and (Get-NakijkReden (Us-Info 'Kliplab 2026-12-26 18-30-48 moment 04')) -match 'bedreiging') 'uitspraken: al beluisterd is meteen klaar, een eerdere reden blijft staan'
 1..6 | ForEach-Object { $null = @(Uitspraak-ControleerKlaar @usArg) }
-Check (@($script:usGehoord -like '*12-25*').Count -eq 3 -and $script:usGehoord[-1] -like '*moment 09' -and $script:usGehoord.Count -eq 5) "uitspraken: mislukt hooguit 3 keer, zwak als laatste ($($script:usGehoord -join ', '))"
-Check (-not ((Us-Info 'Kliplab 2026-12-26 18-30-48 moment 02').PSObject.Properties.Name -contains 'nakijkCheck') -and -not ((Us-Info 'Kliplab 2026-12-26 18-30-48 moment 03').PSObject.Properties.Name -contains 'nakijkCheck')) 'uitspraken: gepost en zelf goedgekeurd blijven zoals ze zijn'
+Check (@($script:usGehoord -like '*12-25*').Count -eq 3 -and $script:usGehoord[-1] -like '*moment 09' -and $script:usGehoord[-2] -like '*moment 02' -and $script:usGehoord.Count -eq 6) "uitspraken: mislukt hooguit 3 keer, dan wat al online staat, zwak als laatste ($($script:usGehoord -join ', '))"
+Check (-not ((Us-Info 'Kliplab 2026-12-26 18-30-48 moment 03').PSObject.Properties.Name -contains 'nakijkCheck')) 'uitspraken: zelf goedgekeurd blijft zoals hij is'
+$usO = Us-Info 'Kliplab 2026-12-26 18-30-48 moment 02'
+Check ($usO.nakijkCheck -eq $script:NakijkVersie -and -not ($usO.PSObject.Properties.Name -contains 'nakijkOnline') -and $usO.score -eq 64) 'uitspraken: wat al online staat wordt ook beluisterd; niets gevonden, dan geen melding'
+# Gevonden in een clip die al online staat: met de dag erbij. Stond de reden er al voor het posten, dan heb je hem zelf laten gaan.
+Us-Clip 'Kliplab 2026-12-26 18-30-48 moment 05' 'Top'; Us-Clip 'Kliplab 2026-12-26 18-30-48 moment 06' 'Top' ',"nakijken":["bedreiging"]'
+Prive-BewaarGesproken $usMap (Join-Path $usS 'Kliplab 2026-12-26 18-30-48 moment 06 - staand.mp4') 'gewoon een potje'
+$usArg.Gepost['2026-12-26 18-30-48 m05'] = $true; $usArg.Gepost['2026-12-26 18-30-48 m06'] = $true
+$us5 = @(Uitspraak-ControleerKlaar @usArg)
+Check ((Us-Info 'Kliplab 2026-12-26 18-30-48 moment 05').nakijkOnline -match '^\d{4}-\d\d-\d\d$' -and @($us5 | Where-Object { $_.Online -and $_.Gevonden }).Count -eq 1 -and -not ((Us-Info 'Kliplab 2026-12-26 18-30-48 moment 06').PSObject.Properties.Name -contains 'nakijkOnline')) 'uitspraken: gevonden in een clip die al online staat krijgt de datum, een eerdere reden niet'
+$null = @(Uitspraak-ControleerKlaar @usArg)
 Check (Test-Path -LiteralPath $usK) 'uitspraken: daarna klaar'
 Us-Clip 'Kliplab 2026-12-28 13-00-00' 'Top'; $null = @(Uitspraak-ControleerKlaar @usArg)
 Check ($script:usGehoord[-1] -like '*12-28 13-00-00') 'uitspraken: komt er een clip bij zonder controle, dan kijkt Kliplab die ook na'
@@ -1580,7 +1603,26 @@ $env:KLIPLAB_TESTROOT = $kroot
     }
     Check (Gloed-Gelijk $aC) 'chaos: de gloed loopt gelijk met de tekst (ook als een woord even groter plopt)'
     Check (-not (Gloed-Gelijk ($aC -replace '(,Gloed,[^\r\n]*?)\\fscx118\\fscy118', '$1\fscx100\fscy100'))) 'chaos: de test ziet het als de gloed een andere grootte heeft dan de tekst'
-    Check ($aC -match ('Dialogue: 2,0:00:02\.00,0:00:03\.60,Eerder,,0,0,0,,\{\\pos\(540,' + ($lay.GameY + 70) + '\)')) 'chaos: "8 seconden eerder..." na de teaser'
+    Check ($aC -match ('Dialogue: 2,0:00:02\.00,0:00:03\.60,Eerder,,0,0,0,,\{\\pos\(540,' + (Eerder-Y $lay 55) + '\)')) 'chaos: "8 seconden eerder..." na de teaser'
+    # Echte clip van 1 januari (20-11-38 moment 08): de hooktekst kwam op twee regels en "17 seconden eerder..." stond eroverheen.
+    Check ((Tel-Regels 'Praten met onbekenden in Arma Reforger' 70 880) -eq 2 -and (Tel-Regels 'Dit klinkt als pure chaos' 70 880) -eq 1 -and (Tel-Regels '' 70 880) -eq 1) 'hooktekst: aantal regels klopt met de echte clips'
+    function Ass-Y([string]$ass, [string]$soort) { $m = [regex]::Match($ass, 'Dialogue: \d,[^\r\n]*?,' + $soort + ',,0,0,0,,\{(?:\\q2)?\\pos\(540,(\d+)\)'); if ($m.Success) { return [int]$m.Groups[1].Value } else { return -1 } }
+    $eTest = [pscustomobject]@{ Van = 2.0; Tekst = '17 seconden eerder...' }
+    $camT = [pscustomobject]@{ X = 1258; Y = 608; W = 658; H = 354 }
+    $uTest = [pscustomobject]@{ X = 0; Y = 0; W = 500; H = 360; Hoog = 778 }
+    foreach ($lt in @(@('gesplitst', $lay), @('webcam', (Bepaal-Layout $camT 'webcam' $uTest)), @('heel', (Bepaal-Layout $camT 'heel')))) {
+        foreach ($ht in @(@('Welke fout?', 1), @('Praten met onbekenden in Arma Reforger', 2))) {
+            $aE = Maak-Ass $w $ht[0] 3.2 $lt[1] 'Arial Black' $ClipStijlen['chaos'] $eTest
+            $yE = Ass-Y $aE 'Eerder'; $yH = Ass-Y $aE 'Hook'; $onder = $yH + $ht[1] * 35 + 20
+            Check ($yH -gt 0 -and $yE - 39 -gt $onder -and $yE + 39 -lt $lt[1].OnderY - 50) "seconden eerder: vrij van hooktekst en ondertitels ($($lt[0]), $($ht[1]) regel(s): $onder < $yE < $($lt[1].OnderY))"
+        }
+    }
+    $layVer = [pscustomobject]@{ GameY = 656; HookY = 190 }
+    Check ((Eerder-Y $layVer 90) -eq 726 -and (Eerder-Y $layVer 0) -eq 726) 'seconden eerder: zonder tekst in de buurt op de oude plek'
+    "== @kanaal onderin"
+    $kFout = @(600..1920 | Where-Object { $ky = Kanaal-Y ([pscustomobject]@{ GameY = 0; GameH = $_ }); -not (($ky -ge $_ + 20) -or ($ky + 64 -le $_ - 45)) -or $ky -lt 1620 -or $ky -gt 1760 })
+    Check ($kFout.Count -eq 0) "@kanaal: nooit op de rand van het spelbeeld, en altijd onderin$(if ($kFout.Count) { ': fout bij ' + $kFout[0] })"
+    Check ((Kanaal-Y ([pscustomobject]@{ GameY = 656; GameH = 608 })) -eq 1690) '@kanaal: raakt het de rand niet, dan blijft het op de oude plek'
     $aF = Maak-Ass $w 'Hook' 3.2 $lay 'Arial Black' $ClipStijlen['filmisch']
     Check ($aF -match 'Style: Onder,Arial Black,58,' -and ([regex]::Matches($aF, ',Onder,')).Count -eq 3 -and $aF -notmatch '\\c&H' -and $aF -match '\\fad\(80,80\)\}Kijk uit, daar komt een') 'filmisch: kleine ondertitels, hele zin in een keer, geen kleur'
     $sfC = Spel-Filter 70 1180 $z 1.3 3
@@ -2139,6 +2181,7 @@ if (-not $ffmpegCmd -or -not $ffprobeCmd -or -not $pyNumpy) {
     Check ($pRegel -match '^"Wat HELP!" ' -and $pRegel -notmatch 'Weer een moment') "eigen titel uit wat er gezegd wordt: $pRegel"
     Check ($pInfo -and [string]$pInfo.hook -and [string]$pInfo.hook -notmatch '"|(?i)help' -and [string]$pInfo.hooksoort -in 'vraag', 'schok', 'uitspraak', 'herkenning') "hooktekst zonder Claude: geen citaat uit de ondertitels, maar een zin bij het moment ($($pInfo.hook))"
     # Zelfde regel als de Clip-poster: de game staat als hashtag in de tekst (anders blijft de clip bij Overgeslagen).
+    Check ([string]$pInfo.gamebron -eq 'stream') 'info.json: Kliplab vulde de game zelf in (dan mag jouw keuze voor de stream hem vervangen)'
     Check ($pInfo -and [string]$pInfo.game -eq 'GTA 6' -and $pTekst -match '(?i)#gta6\b') "game van de stream staat in info.json en als hashtag in de tekst ($((@($pTekst.Trim() -split "`r?`n"))[-1]))"
     # Het geluid in blokjes van een halve seconde: de langste reeks blokjes achter elkaar die stil zijn (onder de
     # -40 dB). De laatste seconde telt niet mee (daar loopt het geluid af). -1 = niet te meten.
@@ -2400,6 +2443,83 @@ if ($ffmpegCmd -and $ffprobeCmd) {
         Check (@(Storing-Nu $hulpData | Where-Object { $_.Tekst -match '2026-12-25 20-00-00: de opname staat niet meer in je opnamemap' }).Count -eq 1) 'opname weg: Kliplab zegt waarom er geen clips komen'
         $pogingen['knip:2026-12-27 21-00-00'].Volgende = (Get-Date).AddMinutes(-1); Knip-Momenten
         Check ((Test-Path -LiteralPath (Join-Path $aiMap 'Kliplab 2026-12-27 21-00-00 moment 01.mp4')) -and (Test-Path -LiteralPath (Join-Path $knippen '2026-12-27 21-00-00.gedaan.txt'))) 'knippen mislukt: later opnieuw, zonder de clip-hulp te herstarten'
+        # Lange stappen (geluid uit een opname halen, beeld bekijken, knippen): intussen kijkt Kliplab door of je live bent.
+        & {
+            $videos = Join-Path $soRoot 'Mijn opnames (nieuw)'; $geluid = Join-Path $soRoot 'Mijn geluid'; foreach ($d in $videos, $geluid) { New-Item -ItemType Directory -Force $d | Out-Null }
+            $script:lsLive = 0; function Kijk-Live { $script:lsLive++; 'rommel' }
+            $ls = Join-Path $videos '2026-12-28 20-00-00.mp4'
+            $null = Invoke-Native $soFf @('-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=320x180:rate=10:duration=8', '-f', 'lavfi', '-i', 'sine=duration=8', '-vf', "drawbox=c=black:t=fill:enable='between(t,2,6)'", '-g', '5', '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', $ls)
+            (Get-Item -LiteralPath $ls).LastWriteTime = (Get-Date).AddMinutes(-10)
+            Haal-Geluid
+            $lsZ = Join-Path $geluid '2026-12-28 20-00-00.zwart.txt'; $lsR = $(if (Test-Path -LiteralPath $lsZ) { [IO.File]::ReadAllText($lsZ) } else { '' })
+            Check ((Test-Path -LiteralPath (Join-Path $geluid '2026-12-28 20-00-00.m4a')) -and (Test-Path -LiteralPath (Join-Path $geluid '2026-12-28 20-00-00.hud.mp4')) -and $lsR -match '(?m)^2(\.\d+)?;[56]') "opname in een map met spaties: geluid, zwart beeld en het strookje links ($($lsR -replace '\s+', ' '))"
+            $r = Draai-Programma $soFf ('-nostdin -v error -re -i "' + $ls + '" -t 3 -f null -') 5 1
+            Check ($r -isnot [array] -and $r.Code -eq 0 -and $script:lsLive -ge 1) "ffmpeg duurt lang: Kliplab kijkt intussen door of je live bent ($($script:lsLive) keer)"
+            $r = Draai-Programma $soFf ('-nostdin -v error -re -i "' + $ls + '" -f null -') 0.02 1
+            Check ($r.Code -eq -1 -and $r.Fout -match 'duurde langer') "ffmpeg blijft hangen: Kliplab stopt hem ($($r.Fout))"
+            $r = Draai-Programma (Join-Path $soRoot 'bestaat-niet') '' 1
+            Check ($r.Code -eq -1 -and $r.Fout) 'programma weg: geen stille fout'
+            foreach ($f in 'Zoek-Beeld', 'Haal-Geluid', 'Knip-Momenten') { $d = (Get-Command $f).Definition; Check ($d -match 'Draai-Ffmpeg' -and $d -notmatch '& \$ffmpeg') "$f`: wacht niet stil op ffmpeg" }
+        }
+        # Een staande clip maken met de echte maak-staand.ps1: intussen kijkt Kliplab door of je live bent, met zijn eigen functies.
+        & {
+            $msRoot = Join-Path $soRoot 'Staand tussendoor'; $msV = Join-Path $msRoot 'Videos'; $msSoc = Join-Path (Join-Path $msRoot 'Desktop') 'Clips voor socials'; $msF9 = Join-Path $msV 'F9-clips'
+            foreach ($d in $msSoc, $msF9, (Join-Path (Join-Path $msV 'Hele streams') 'Hulp'), (Join-Path (Join-Path $msRoot 'AppData') 'Kliplab')) { New-Item -ItemType Directory -Force $d | Out-Null }
+            [IO.File]::WriteAllText((Join-Path $msSoc 'verwerkt.txt'), '')
+            $msClip = Join-Path $msF9 'Kliplab 2026-12-29 20-00-00.mp4'; Copy-Item -LiteralPath $soGoed -Destination $msClip; (Get-Item -LiteralPath $msClip).LastWriteTime = (Get-Date).AddMinutes(-10)
+            $staandScript = $staand; $ffmpeg = $soFf; $ffprobe = $soFp; $socials = 'van de clip-hulp'; $script:msKeer = 0; $script:msMis = @(); $script:soLog = @()
+            function Kijk-Live { $script:msKeer++; if ($socials -ne 'van de clip-hulp' -or (Get-Command Start-Tool -ErrorAction SilentlyContinue)) { $script:msMis += 'ruimte' }; Zeg 'kijken'; 'rommel'; throw 'twitch weg' }
+            $env:KLIPLAB_TESTROOT = $msRoot
+            $msLocal = $env:LOCALAPPDATA; if (-not $msLocal) { $env:LOCALAPPDATA = $soRoot }   # bestaat alleen op Windows; hier draait maak-staand.ps1 in dezelfde PowerShell
+            try { $msUit = @(Maak-StaandeClip '' 1) } finally { Remove-Item Env:KLIPLAB_TESTROOT -ErrorAction SilentlyContinue; $env:LOCALAPPDATA = $msLocal }
+            Check ((Test-Path -LiteralPath (Join-Path $msSoc 'Kliplab 2026-12-29 20-00-00 - staand.mp4')) -and $script:msKeer -ge 1) "staande clip maken: Kliplab kijkt intussen door of je live bent ($($script:msKeer) keer), en een fout daarbij houdt de clip niet tegen"
+            Check ($script:msMis.Count -eq 0 -and $script:soLog.Count -eq $script:msKeer -and $msUit -notcontains 'rommel' -and -not (Get-Command Start-Tool -ErrorAction SilentlyContinue)) 'staande clip maken: het kijken gebruikt de functies en instellingen van de clip-hulp, niet die van het clips maken'
+        }
+        # Blijft ffmpeg hangen bij het maken van een staande clip, dan stopt Kliplab hem.
+        & {
+            $script:stKeer = 0; $env:KLIPLAB_TESTROOT = $soRoot
+            $stLocal = $env:LOCALAPPDATA; if (-not $stLocal) { $env:LOCALAPPDATA = $soRoot }
+            try { . $staand -AlleenFuncties -Ffmpeg $soFf -Ffprobe $soFp -Tussendoor { $script:stKeer++ } -TussenSec 1 } finally { Remove-Item Env:KLIPLAB_TESTROOT -ErrorAction SilentlyContinue; $env:LOCALAPPDATA = $stLocal }
+            $stArg = @('-nostdin', '-v', 'error', '-re', '-f', 'lavfi', '-i', 'testsrc2=size=160x90:rate=5:duration=60', '-f', 'null', '-')
+            $stT = Get-Date; $r = Start-Tool $soFf $stArg '' 3; $stDuur = ((Get-Date) - $stT).TotalSeconds
+            Check ($r.Code -eq -1 -and $r.Fout -match 'duurde langer' -and $stDuur -ge 2.5 -and $stDuur -lt 20 -and $script:stKeer -ge 1) "staande clip: een ffmpeg die hangt wordt gestopt ($([Math]::Round($stDuur, 1)) seconden, $($script:stKeer) keer gekeken)"
+            $r = Start-Tool $soFf @('-hide_banner', '-version')
+            Check ($r.Code -eq 0 -and $r.Uit -match 'ffmpeg version' -and (Get-Command Start-Tool).Definition -notmatch '\$maxSec = 0') 'staande clip: een gewoon programma geeft zijn uitvoer, en elk programma heeft een grens'
+        }
+        # Momenten zoeken met luisteren (--luister): valt de zoeker daarbij om of blijft hij hangen, dan zonder luisteren verder.
+        & {
+            . (Join-Path $repo 'Kliplab/app/spraak.ps1')
+            $zmPy = (Get-Command $py).Source; $script:python = $zmPy; $twitchKanaal = ''; $cfg = $null
+            $zoekScript = Join-Path $soRoot 'nep-zoeker.py'; $zmTel = Join-Path $soRoot 'nep-zoeker.txt'
+            [IO.File]::WriteAllText($zoekScript, (@('import os, sys, json, time', ('log = ' + (ConvertTo-Json $zmTel)), 'l = "--luister" in sys.argv', 'open(log, "a").write("L" if l else "z")',
+                'wat = os.environ.get("KLIPLAB_TEST_ZOEKER", "")', 'if l and wat == "om": os._exit(3)', 'if l and wat == "hangt": time.sleep(60)', 'if wat == "stuk": sys.exit("model is stuk")', 'print("x" * 200000, file=sys.stderr)',
+                'print(json.dumps({"spraak_procent": 50, "geluisterd": 4 if l else 0, "momenten": [{"start": 1, "duur": 2, "moment_begin": 1.5, "moment_eind": 2, "soort": "lachen of gillen", "score": 0.5}]}))') -join "`n"))
+            function Python-Klaar { return $true }
+            $script:zmLive = 0
+            function Kijk-Live { $script:zmLive++ }
+            function Zm-Ronde([string]$wat, [string]$stream) {
+                $env:KLIPLAB_TEST_ZOEKER = $wat; Remove-Item -LiteralPath $zmTel -Force -ErrorAction SilentlyContinue
+                Get-ChildItem -LiteralPath $geluid -Filter '*.m4a' | Remove-Item -Force
+                [IO.File]::WriteAllText((Join-Path $geluid ($stream + '.m4a')), 'x'); $script:soLog = @()
+                Zoek-Momenten
+                $lijst = Join-Path $knippen ($stream + '.txt'); $regel = $(if (Test-Path -LiteralPath $lijst) { [IO.File]::ReadAllText($lijst).Trim() } else { '' }); Remove-Item -LiteralPath $lijst -Force -ErrorAction SilentlyContinue
+                return [pscustomobject]@{ Keer = $(if (Test-Path -LiteralPath $zmTel) { [IO.File]::ReadAllText($zmTel) } else { '' }); Lijst = $regel; Log = ($script:soLog -join ' / ') }
+            }
+            $script:luisterLuktNiet = $false
+            $z = Zm-Ronde '' '2026-12-26 20-00-00'
+            Check ($z.Keer -eq 'L' -and $z.Lijst -match 'moment 01\.mp4;lachen of gillen' -and $z.Log -match '4 stukken beluisterd') "momenten zoeken met luisteren ($($z.Keer): $($z.Log))"
+            $z = Zm-Ronde 'om' '2026-12-26 20-00-01'
+            Check ($z.Keer -eq 'Lz' -and $z.Lijst -match 'moment 01\.mp4' -and $z.Log -match 'luisteren naar uitroepen lukte niet \(.*code 3' -and -not $pogingen.ContainsKey('zoek:2026-12-26 20-00-01')) "zoeker valt om bij het luisteren: toch clips, op geluid alleen ($($z.Keer): $($z.Log))"
+            $z = Zm-Ronde 'om' '2026-12-26 20-00-02'
+            Check ($z.Keer -eq 'z' -and $z.Lijst -match 'moment 01\.mp4') "de volgende stream slaat het luisteren over ($($z.Keer))"
+            $script:luisterLuktNiet = $false; $z = Zm-Ronde 'stuk' '2026-12-26 20-00-03'
+            Check ($z.Keer -eq 'Lz' -and -not $z.Lijst -and $z.Log -match 'mislukt bij 2026-12-26 20-00-03\. model is stuk' -and $pogingen.ContainsKey('zoek:2026-12-26 20-00-03') -and -not $script:luisterLuktNiet) "lukt het ook zonder luisteren niet, dan later opnieuw ($($z.Log))"
+            [void]$pogingen.Remove('zoek:2026-12-26 20-00-03')
+            $env:KLIPLAB_TEST_ZOEKER = 'hangt'; $script:zmLive = 0
+            $arg = '"' + $zoekScript + '" --luister'; $zmT = Get-Date; $d = Draai-Zoeker $arg 0.05 1
+            Check (-not $d.Uit -and $d.Fout -match 'duurde langer' -and $script:zmLive -ge 1) "zoeker blijft hangen: Kliplab kijkt intussen door of je live bent, en stopt hem ($($d.Fout), $([int]((Get-Date) - $zmT).TotalSeconds) s)"
+            $env:KLIPLAB_TEST_ZOEKER = ''; Get-ChildItem -LiteralPath $geluid -Filter '2026-12-26*.m4a' | Remove-Item -Force
+        }
         # Microfoons op een eigen spoor: die sporen gaan mee in de geknipte clip, anders alleen het gewone geluid.
         $o3 = Join-Path $videos '2026-12-27 22-00-00.mkv'
         $null = Invoke-Native $soFf @('-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=320x180:rate=10:duration=4', '-f', 'lavfi', '-i', 'sine=duration=4', '-map', '0:v', '-map', '1:a', '-map', '1:a', '-map', '1:a', '-c:v', 'libx264', '-preset', 'ultrafast', '-c:a', 'aac', $o3)
@@ -2458,6 +2578,41 @@ if ($ffmpegCmd -and $ffprobeCmd) {
         Check ($spA -match 'blijft op deze pc' -and $spB -match 'haalt de onderdelen op' -and $spC -match 'OBS open' -and $spE -eq 'Luistert mee. Laatste commando: 21:14.' -and $spG -match 'OBS open') "spraakcommando: de regel bij het vinkje klopt met wat er gebeurt ($spE / $spG)"
         $spCfg = Join-Path $soRoot 'spraak-inst.json'; [IO.File]::WriteAllText($spCfg, '{"SpraakClip":true}'); $spAan = Spraak-Aan $spCfg; [IO.File]::WriteAllText($spCfg, '{"DataMap":"x"}')
         Check ($spAan -and -not (Spraak-Aan $spCfg) -and -not (Spraak-Aan (Join-Path $soRoot 'bestaat-niet.json'))) 'spraakcommando: luistert alleen als het vinkje aan staat'
+        # Knippen mislukt: de replay blijft staan voor de volgende poging, ook als de clip-hulp intussen F9-clips opruimt.
+        Get-ChildItem -LiteralPath $spMap -Filter 'opdracht*' | Remove-Item -Force; $pogingen.Clear()
+        $spRep = Join-Path $videos 'Replay 2026-12-30 20-01-00.mp4'; $spF9 = Join-Path $f9Map (Split-Path -Leaf $spRep)
+        $spAnder = Join-Path $videos 'Replay 2026-12-30 19-00-00.mp4'
+        foreach ($x in $spRep, $spAnder) { Copy-Item -LiteralPath $spOpn -Destination $x; (Get-Item -LiteralPath $x).LastWriteTime = (Get-Date).AddMinutes(-10) }
+        $spDertig = [datetime]'2026-12-30 20:00:35'
+        Sp-Opdracht '5' $spDertig ($spRep -replace '\\', '/') $null; $ffmpeg = $soFp; Knip-Spraak; $ffmpeg = $soFf; Sorteer-Clips
+        Check ((Test-Path -LiteralPath $spRep) -and -not (Test-Path -LiteralPath $spF9) -and (Test-Path -LiteralPath (Join-Path $f9Map (Split-Path -Leaf $spAnder)))) 'spraakcommando: knippen mislukt, dan blijft de replay staan (een gewone F9-replay gaat wel naar de F9-clips)'
+        $pogingen['spraak:opdracht 5'].Volgende = (Get-Date).AddMinutes(-1); Knip-Spraak
+        Check ((Test-Path -LiteralPath (Join-Path $f9Map 'Replay 2026-12-30 20-00-35.mp4')) -and -not (Test-Path -LiteralPath $spRep)) 'spraakcommando: de tweede poging lukt gewoon'
+        # Blijft het misgaan, dan gaat de hele replay naar de F9-clips en zegt Kliplab dat.
+        [IO.File]::WriteAllText($spRep, 'kapot'); Copy-Item -LiteralPath $spOpn -Destination $spRep -Force; (Get-Item -LiteralPath $spRep).LastWriteTime = (Get-Date).AddMinutes(-10)
+        Sp-Opdracht '6' $spDertig $spRep $null; $ffmpeg = $soFp
+        foreach ($x in 1..3) { if ($pogingen.ContainsKey('spraak:opdracht 6')) { $pogingen['spraak:opdracht 6'].Volgende = (Get-Date).AddMinutes(-1) }; Knip-Spraak }
+        $ffmpeg = $soFf; Sorteer-Clips
+        Check ((Test-Path -LiteralPath $spF9) -and @(Get-ChildItem -LiteralPath $spMap -Filter 'opdracht*').Count -eq 0 -and @(Storing-Nu $hulpData | Where-Object { $_.Tekst -match 'spraakcommando om 20:00.*F9-clips' }).Count -eq 1) 'spraakcommando: drie keer mislukt, dan staat de hele replay bij de F9-clips en staat dat in Kliplab'
+        # Elke microfoon op een eigen spoor (obs-sporen.ps1): ook in de clip van je stem moet te horen zijn wie er praat.
+        $spRep = Join-Path $videos 'Replay 2026-12-30 21-01-00.mp4'
+        $null = Invoke-Native $soFf @('-v', 'error', '-y', '-i', $spOpn, '-map', '0:v', '-map', '0:a', '-map', '0:a', '-map', '0:a', '-c', 'copy', $spRep)
+        $geluidMap = '0:a'; Sp-Opdracht '7' ([datetime]'2026-12-30 21:00:35') $spRep $null; Knip-Spraak; $geluidMap = '0:a:0'
+        $spZ = Join-Path $f9Map 'Replay 2026-12-30 21-00-35.mp4'
+        $spN = $(if (Test-Path -LiteralPath $spZ) { @(& $soFp -v error -select_streams a -show_entries stream=index -of csv=p=0 $spZ).Count } else { 0 })
+        Check ($spN -eq 3) "spraakcommando: de microfoonsporen gaan mee in de clip ($spN)"
+        # Luisteren lukt niet: na 2 minuten staat dat op Overzicht en komt er een melding, en als het weer werkt is die weg.
+        $chatCfgPad = $spCfg; [IO.File]::WriteAllText($spCfg, '{"SpraakClip":true}')
+        function Python-Klaar { return $true }
+        function Spraak-Klaar { return $true }
+        function Obs-Draait { return $true }
+        function Sp-Stand([string]$toestand, [string]$tekst) { [IO.File]::WriteAllText((Join-Path $spMap 'status.json'), (@{ toestand = $toestand; tekst = $tekst; laatste = ''; tijd = ([datetime]::UtcNow - [datetime]::new(1970, 1, 1, 0, 0, 0, [DateTimeKind]::Utc)).TotalSeconds } | ConvertTo-Json)) }
+        function Sp-Storing { return @(Storing-Nu $hulpData | Where-Object { $_.Sleutel -eq 'spraak' -and $_.Tekst -match 'microfoon gaat niet open' }).Count }
+        $script:spraakVolgende = (Get-Date).AddMinutes(-1); $script:spraakFoutSinds = $null
+        Sp-Stand 'fout' 'De microfoon gaat niet open: bezet'; Volg-Spraak; $spS1 = Sp-Storing
+        $script:spraakFoutSinds = (Get-Date).AddMinutes(-3); Volg-Spraak; $spS2 = Sp-Storing
+        Sp-Stand 'luistert' 'Luistert.'; Volg-Spraak; $spS3 = Sp-Storing
+        Check ("$spS1$spS2$spS3" -eq '010') "spraakcommando: werkt het luisteren niet, dan zegt Kliplab dat na 2 minuten, en als het weer werkt niet meer ($spS1$spS2$spS3)"
     }
 } else { '  (ffmpeg niet gevonden: test met een kapotte clip overgeslagen)' }
 $chBron = [IO.File]::ReadAllText((Join-Path $repo 'Kliplab/app/clip-hulp.ps1'))
@@ -3278,6 +3433,7 @@ $clChat = [IO.File]::ReadAllText((Join-Path $repo 'Kliplab/app/chat-luisteraar.p
 $clMist = @([regex]::Matches([regex]::Match($chChat, '-File "\{0\}" -Kanaal[^'']+').Value, ' -([A-Z]\w+)') | ForEach-Object { $_.Groups[1].Value } | Where-Object { $_ -ne 'File' -and $clChat -notmatch ('\]\$' + $_ + '\b') })
 Check ($chChat -match '-HulpPid \{3\}' -and $clMist.Count -eq 0) ('clip-hulp: geeft het meelezen door wat het nodig heeft (onbekend: ' + ($clMist -join ', ') + ')')
 Check ([regex]::Matches($chChat, '(?m)^    Kijk-Live\r?$').Count -eq 3 -and $chChat -match 'Haal-Geluid; Kijk-Live; Zoek-Momenten; Kijk-Live;') 'clip-hulp: kijkt ook tussen lange stappen door of je live bent'
+Check ($chChat -match 'if \(\(Lees-Wijziging \$lijst\) -ne \$voor\) \{ Kijk-Live; Maak-StaandeClip \$py \}' -and $chChat -notmatch '(?m)^\s*& \$staandScript') 'clip-hulp: kijkt ook tussen en tijdens staande clips door of je live bent'
 
 "== Twitch-clips (rekenwerk: tijden, uitzending, titel)"
 $twSrc = Join-Path (Join-Path (Join-Path $repo 'Kliplab') 'app') 'twitch-clips.ps1'
@@ -3724,6 +3880,11 @@ Check ((GameTekst-Oordeel @($gtGta, $gtGta, $gtGta, $gtArma, $gtArma, $gtArma) $
 Check ((GameTekst-Oordeel @('Restart mission', 'Restart mission', 'Retry checkpoint', 'Photo Studio') $gtGames).Game -eq '') 'alleen algemene woorden: niet gokken'
 Check ((GameTekst-Oordeel @('Party Grand Theft Auto VI', 'Party Grand Theft Auto VI', 'Party Grand Theft Auto VI', $gtArma, $gtArma, $gtArma) $gtGames).Game -eq 'Arma Reforger') 'gamenaam in het PS5-menu telt niet'
 Check ((GameTekst-Oordeel @() $gtGames).Game -eq '') 'geen tekst: niet gokken'
+# Zoals gelezen op de echte clips van 31 december en 1 januari (League of Legends, Twitch stond op Arma Reforger).
+$gtLol = @('Recommended All Items Item Sets Builds Into Plated Steelcaps', 'Purple team has slain the Ocean Drake', 'QUADRA KILL', 'Volg ons @playingparentsnl')
+Check ((GameTekst-Oordeel $gtLol $gtGames).Game -eq 'League of Legends') 'tekst in beeld: League of Legends herkend, ook als die niet is ingesteld'
+Check ((GameTekst-Oordeel $gtLol (@($gtGames) + [pscustomobject]@{ Naam = 'LoL'; Tags = @('lol') })).Game -eq 'LoL') 'is hij wel ingesteld, dan met jouw naam'
+Check ((GameTekst-Oordeel @('double kill', 'triple kill', 'all items', 'builds into') $gtGames).Game -eq '') 'League: alleen woorden die in meer games staan is niet genoeg'
 
 # Menu of laadscherm in beeld (menu-herkenning.ps1): alleen het oordeel, het lezen zelf kan alleen op Windows.
 # Teksten zoals ze uit de echte clip "2026-12-10 23-41-45 moment 10" (PS5-menu en partyscherm) en een gewone Arma-clip kwamen.
@@ -4072,6 +4233,95 @@ $r = Kliplab-HerkenGames -Socials $soc -Hulp $hulpT -ConfigPad $cfgT -StatusPad 
 Check ($r.Gezet -eq 2 -and @($r.Vragen | Where-Object { $_.Stream -eq '2026-12-16 20-00-00' }).Count -eq 0) "clips via Twitch aangevuld zonder te vragen (gezet $($r.Gezet))"
 Check ([IO.File]::ReadAllText((Join-Path $soc 'Kliplab 2026-12-16 20-00-00 moment 02 - tekst.txt')) -match '#armareforger') 'clip na de wissel krijgt #armareforger'
 Check ((Get-Content -Raw -LiteralPath (Join-Path $soc 'Kliplab 2026-12-16 20-00-00 moment 01 - info.json') | ConvertFrom-Json).gamebron -eq 'twitch') 'bron is twitch'
+# Een nieuwe game (31 december: League of Legends stond wel op Twitch, niet in de instellingen).
+[IO.File]::AppendAllText((Join-Path $hulpT 'twitch-games.txt'), "2026-12-31 15:22:00;League of Legends`r`n2026-12-31 15:27:00;League of Legends`r`n2026-12-30 20:01:00;Just Chatting`r`n")
+1..3 | ForEach-Object { Maak-Clip '2026-12-31 15-21-30' $_ '' }; Maak-Clip '2026-12-30 20-00-00' 1 ''
+$r = Kliplab-HerkenGames -Socials $soc -Hulp $hulpT -ConfigPad $cfgT -StatusPad $stT
+$vL = @($r.Vragen | Where-Object { $_.Stream -eq '2026-12-31 15-21-30' })[0]; $vJ = @($r.Vragen | Where-Object { $_.Stream -eq '2026-12-30 20-00-00' })[0]
+Check ($vL.Twitch -eq 'League of Legends' -and $vL.Aantal -eq 3 -and $vJ -and $vJ.Twitch -eq '') "nieuwe game op Twitch: Kliplab noemt hem, Just Chatting niet ($($vL.Twitch) / $($vJ.Twitch))"
+$mL = GameHerkenning-Vraag $vL '31 dec 15:21' $true; $mL2 = GameHerkenning-Vraag $vL '31 dec 15:21' $false; $mJ = GameHerkenning-Vraag $vJ '30 dec 20:00' $true
+Check ($mL -match 'speelde je League of Legends' -and $mL -match 'staat nog niet in Kliplab' -and $mL -match 'niet gepost' -and $mL2 -notmatch 'niet gepost|Overgeslagen' -and $mJ -match 'Welke game' -and $mJ -match 'Andere game') 'de melding zegt wat er is, en alleen "niet gepost" als dat zo is'
+$ng = GameHerkenning-NieuweGame ('Pok' + [char]0xE9 + 'mon Legends: Z-A')
+Check ($ng.Naam -eq 'Pokemon Legends Z-A' -and $ng.Tags[0] -eq 'pokemonlegendsza' -and $null -eq (GameHerkenning-NieuweGame '2048') -and $null -eq (GameHerkenning-NieuweGame ' ')) "nieuwe game: naam en hashtag ($($ng.Naam), $($ng.Tags[0]))"
+Check ((GameHerkenning-TwitchNaarGame ('Pok' + [char]0xE9 + 'mon Legends: Z-A') @($ng)) -eq $ng.Naam) 'nieuwe game: Twitch wijst daarna naar die game'
+$gamesL = @($gamesT) + (GameHerkenning-NieuweGame $vL.Twitch)
+[ordered]@{ Games = $gamesL; NtfyTopic = '' } | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $cfgT -Encoding UTF8
+$r = Kliplab-HerkenGames -Socials $soc -Hulp $hulpT -ConfigPad $cfgT -StatusPad $stT
+Check ($r.PerGame['League of Legends'] -eq 3 -and [IO.File]::ReadAllText((Join-Path $soc 'Kliplab 2026-12-31 15-21-30 moment 02 - tekst.txt')) -match '#leagueoflegends') 'na het toevoegen krijgen alle clips van die stream de game'
+# Verkeerde game (Twitch stond nog op de vorige): zelf kiezen vervangt hem, ook voor clips die nog komen.
+[IO.File]::WriteAllText((Join-Path $soc 'Kliplab 2026-12-31 15-21-30 moment 03 - tekst.txt'), "Zelf getypt`r`n`r`n#playingparentsnl #arma #armareforger`r`n")
+[IO.File]::WriteAllText((Join-Path $soc 'Kliplab 2026-12-31 15-21-30 moment 03 - info.json'), '{"score":60,"game":"Arma Reforger"}')
+$n = Kliplab-ZetGame -Socials $soc -Hulp $hulpT -Games $gamesL -Game 'GTA 6' -Stream '2026-12-31 15-21-30' -Clip 'Kliplab 2026-12-31 15-21-30 moment 01' -StatusPad $stT
+$tV = [IO.File]::ReadAllText((Join-Path $soc 'Kliplab 2026-12-31 15-21-30 moment 02 - tekst.txt'))
+Check ($n -eq 2 -and $tV -match '#gta6' -and $tV -notmatch '#league' -and $tV -match '#playingparentsnl #gamendeouders') "verkeerde game vervangen ($n clips): $($tV.Trim() -replace "`r?`n", ' / ')"
+Check ([IO.File]::ReadAllText((Join-Path $soc 'Kliplab 2026-12-31 15-21-30 moment 03 - tekst.txt')) -match '#armareforger') 'een game die je zelf typte blijft staan bij een keuze voor de hele stream'
+Check ((Kliplab-StreamGame $hulpT 'Kliplab 2026-12-31 15-21-30 moment 04' $gamesL) -eq 'GTA 6') 'jouw keuze voor de stream gaat voor de Twitch-categorie'
+$n = Kliplab-ZetGame -Socials $soc -Hulp $hulpT -Games $gamesL -Game 'League of Legends' -Clip 'Kliplab 2026-12-31 15-21-30 moment 03' -StatusPad $stT
+$tV = [IO.File]::ReadAllText((Join-Path $soc 'Kliplab 2026-12-31 15-21-30 moment 03 - tekst.txt'))
+Check ($n -eq 1 -and $tV.Trim() -match '#playingparentsnl #leagueoflegends$' -and $tV -notmatch '#arma') "de clip die je kiest krijgt altijd jouw game: $($tV.Trim() -replace "`r?`n", ' / ')"
+# In beeld een andere game dan op Twitch (1 januari: League of Legends gespeeld, Twitch stond nog op Arma Reforger).
+# Het lezen van het beeld zelf is hier nagemaakt (kan alleen op Windows).
+$bdAi = Join-Path $gr 'AI-clips'; New-Item -ItemType Directory -Force $bdAi | Out-Null
+$bdS = (Get-Date).AddDays(-1).Date.AddHours(12).ToString('yyyy-MM-dd HH-mm-ss'); $bdD = $bdS.Substring(0, 10)
+[IO.File]::WriteAllText((Join-Path $hulpT 'twitch-games.txt'), "$bdD 12:01:00;Arma Reforger`r`n$bdD 12:31:00;Arma Reforger`r`n$bdD 17:00:00;Grand Theft Auto VI`r`n")
+function Bd-Clip([int]$nr, [string]$tags, [string]$info, [string]$titel = 'Dit ging mis') {
+    $base = 'Kliplab {0} moment {1:D2}' -f $bdS, $nr
+    [IO.File]::WriteAllText((Join-Path $soc ($base + ' - staand.mp4')), 'x')
+    [IO.File]::WriteAllText((Join-Path $soc ($base + ' - tekst.txt')), ($titel + "`r`n`r`n#playingparentsnl" + $tags + " #gamendeouders`r`n"))
+    [IO.File]::WriteAllText((Join-Path $soc ($base + ' - info.json')), $info)
+}
+function Bd-Tekst([int]$nr) { return [IO.File]::ReadAllText((Join-Path $soc ('Kliplab {0} moment {1:D2} - tekst.txt' -f $bdS, $nr))) }
+# 1 en 2: gemaakt met 1.35.2 (zonder gamebron). 3: via Twitch. 4: door jou gekozen. 5: door Claude. 6: hashtag zelf getypt.
+Bd-Clip 1 ' #ArmaReforger' '{"score":94,"game":"Arma Reforger","claude":"","hook":"Hier ging iedereen stuk"}'
+Bd-Clip 2 ' #ArmaReforger' '{"score":54,"game":"Arma Reforger","claude":"","hook":"Arma Reforger kent geen genade"}'
+Bd-Clip 3 ' #ArmaReforger' '{"score":60,"game":"Arma Reforger","gamebron":"stream","claude":"","hook":"Wat?"}' 'Lachen in Arma Reforger'
+Bd-Clip 4 ' #ArmaReforger' '{"score":60,"game":"Arma Reforger","gamebron":"gekozen","hook":"Wat?"}'
+Bd-Clip 5 ' #ArmaReforger' '{"score":60,"game":"Arma Reforger","claude":"80","hook":"Wat?"}'
+Bd-Clip 6 ' #ArmaReforger' '{"score":60,"game":"","claude":"","hook":"Wat?"}'
+$bdN = 'Kliplab ' + $bdS + ' moment 0'
+[IO.File]::WriteAllText((Join-Path $bdAi ($bdN + '1.mp4')), 'x')
+[IO.File]::WriteAllText((Join-Path $bdAi 'Kliplab 2026-01-02 10-00-00 moment 01.mp4'), 'x')
+Check ((@(GameTekst-NieuweStreams $bdAi) -join ',') -eq $bdS) 'alleen streams van de laatste dagen worden nagekeken'
+[ordered]@{ Games = $gamesT; NtfyTopic = '' } | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $cfgT -Encoding UTF8
+$bdGT = @(GameHerkenning-GamesUit $gamesT); $bdGL = @(GameHerkenning-GamesUit $gamesL)
+Check ((Kliplab-StreamGame $hulpT ($bdN + '9') $bdGT) -eq 'Arma Reforger') 'zonder nakijken: de game van Twitch'
+function GameTekst-Start { return $true }
+$script:bdGelezen = 0
+function Kliplab-LeesGame { param($Stream, $Games, $OpnameMap, $ClipMappen, $Hulp, $Ffmpeg, $Ffprobe, $Tussen) $script:bdGelezen++; [pscustomobject]@{ Game = 'League of Legends'; Tel = @{ 'League of Legends' = 5 }; Beelden = 60 } }
+$bdArg = @{ Socials = $soc; Hulp = $hulpT; OpnameMap = $gr; ClipMappen = @($bdAi); Ffmpeg = ''; Ffprobe = ''; ConfigPad = $cfgT; StatusPad = $stT; AlleenNieuw = $true }
+# Eerst: League of Legends staat nog niet in de instellingen.
+$k = Kliplab-LeesVolgendeGame @bdArg
+Check ($k.Stream -eq $bdS -and $k.Anders.Aantal -eq 3 -and $k.Anders.Oud -eq 'Arma Reforger' -and $k.Anders.Nieuw -eq 'League of Legends') "andere game in beeld dan op Twitch: gezien en verbeterd ($($k.Anders.Aantal) clips)"
+Check (-not @(1, 2, 3 | Where-Object { (Bd-Tekst $_) -match '(?i)#arma' }).Count -and (Bd-Tekst 1) -match '#playingparentsnl #gamendeouders') 'nog niet ingesteld: de verkeerde hashtag gaat weg, de rest blijft'
+Check (@(4, 5, 6 | Where-Object { (Bd-Tekst $_) -match '#ArmaReforger' }).Count -eq 3) 'door jou gekozen, door Claude gezien of zelf getypt: blijft staan'
+Check ((Kliplab-StreamGame $hulpT ($bdN + '9') $bdGT) -eq '') 'nieuwe clips krijgen dan geen game in plaats van de verkeerde'
+Check ($null -eq (Kliplab-LeesVolgendeGame @bdArg) -and $script:bdGelezen -eq 1) 'elke stream wordt een keer bekeken'
+$bdV = @((Kliplab-HerkenGames -Socials $soc -Hulp $hulpT -ConfigPad $cfgT -StatusPad $stT -Proef).Vragen | Where-Object { $_.Stream -eq $bdS })[0]
+Check ($bdV.Aantal -eq 3 -and $bdV.Twitch -eq 'League of Legends' -and (GameHerkenning-Vraag $bdV '1 jan 12:00' $false) -match 'zag Kliplab League of Legends in beeld') 'Kliplab vraagt om de game toe te voegen en noemt hem'
+$bdH = @(Kliplab-VerkeerdeHook -Socials $soc -Games $bdGT -Stream $bdS -Oud $k.Anders.Oud -StatusPad $stT)
+Check (($bdH -join ',') -eq ($bdN + '2,' + $bdN + '3')) "verkeerde game in de hooktekst of titel gevonden ($($bdH -join ', '))"
+New-Item -ItemType Directory -Force (Join-Path $hulpT 'opnieuw') | Out-Null
+[IO.File]::WriteAllText((Join-Path (Join-Path $hulpT 'opnieuw') ($bdN + '3.txt')), "telefoon`r`nkeuze=hook")
+Check ((Kliplab-VraagOpnieuw $hulpT $bdH) -eq 1 -and [IO.File]::ReadAllText((Join-Path (Join-Path $hulpT 'opnieuw') ($bdN + '3.txt'))) -match 'keuze=hook') 'die clips worden opnieuw gemaakt, een briefje van jou blijft zoals het was'
+# Daarna voeg je de game toe.
+[ordered]@{ Games = $gamesL; NtfyTopic = '' } | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $cfgT -Encoding UTF8
+$r = Kliplab-HerkenGames -Socials $soc -Hulp $hulpT -ConfigPad $cfgT -StatusPad $stT
+Check ($r.PerGame['League of Legends'] -eq 3 -and (Bd-Tekst 2) -match '#leagueoflegends') 'na het toevoegen krijgen die clips de goede hashtag'
+Check ((Kliplab-StreamGame $hulpT ($bdN + '9') $bdGL) -eq 'League of Legends') 'en nieuwe clips van die stream ook'
+# Staat de game al in de instellingen, dan meteen goed.
+Bd-Clip 1 ' #ArmaReforger' '{"score":94,"game":"Arma Reforger","claude":"","hook":"Hier ging iedereen stuk"}'
+$k = Kliplab-CorrigeerGame -Socials $soc -Hulp $hulpT -Games $bdGL -Stream $bdS -StatusPad $stT
+Check ($k.Aantal -eq 1 -and (Bd-Tekst 1) -match '#leagueoflegends' -and (Bd-Tekst 1) -notmatch '(?i)#arma') 'al ingesteld: hashtag meteen vervangen'
+# Wissel je op Twitch tijdens de stream van game, dan houdt iemand dat bij en gaat Twitch voor.
+[IO.File]::AppendAllText((Join-Path $hulpT 'twitch-games.txt'), "$bdD 12:40:00;Grand Theft Auto VI`r`n")
+Check ((Kliplab-StreamGame $hulpT ($bdN + '9') $bdGL) -ne 'League of Legends') 'wissel op Twitch tijdens de stream: Twitch per clip gaat voor'
+[IO.File]::WriteAllText((Join-Path $hulpT 'twitch-games.txt'), "$bdD 12:01:00;Arma Reforger`r`n$bdD 12:31:00;Arma Reforger`r`n")
+# Jouw keuze voor de hele stream gaat voor alles, en vervangt ook de game bij clips van voor 1.38 (zonder gamebron).
+Bd-Clip 1 ' #ArmaReforger' '{"score":94,"game":"Arma Reforger","claude":"","hook":"Hier ging iedereen stuk"}'
+$n = Kliplab-ZetGame -Socials $soc -Hulp $hulpT -Games $gamesL -Game 'GTA 6' -Stream $bdS -StatusPad $stT
+Check ((Bd-Tekst 1) -match '#gta6' -and (Bd-Tekst 1) -notmatch '(?i)#arma' -and (Bd-Tekst 4) -match '#ArmaReforger') "hele stream kiezen: ook clips van een oude versie ($n)"
+Check ((Kliplab-StreamGame $hulpT ($bdN + '9') $bdGL) -eq 'GTA 6' -and $null -eq (Kliplab-CorrigeerGame -Socials $soc -Hulp $hulpT -Games $bdGL -Stream $bdS -StatusPad $stT)) 'jouw keuze gaat ook voor wat er in beeld stond'
+. $gtSrc
 # Ophalen bij de server (nagebootst).
 function Invoke-RestMethod { param($Uri, $TimeoutSec) $script:twUri = $Uri; [pscustomobject]@{ live = $true; game = 'Fall Guys' } }
 $g = Kliplab-VolgTwitch $hulpT 'https://kliplab.example/' '@PlayingParentsNL'

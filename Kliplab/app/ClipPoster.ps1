@@ -855,6 +855,8 @@ function New-Clip {
         Score = -1; Label = ''; Soort = ''; Hook = ''; Zwak = $false; ZwakReden = ''; Conclusie = ''
         # Eerst zelf nakijken (Nakijken = de reden), en of dat door je privélijst komt: 'gevonden' of 'onbekend' (zie prive-controle.ps1).
         Nakijken = ''; Prive = ''
+        # Gevonden toen de clip al online stond: dezelfde reden, en de dag waarop (zie Uitspraak-ControleerKlaar).
+        Uitspraak = ''; UitspraakOp = ''
         # Uit de .txt (zie Split-Stuurregels): niet meer posten na Tot, reclame ja/nee, en wanneer hij klaarkwam.
         Tot = $null; Reclame = $false; ReclameRegel = $null; Merk = ''; Toegevoegd = [datetime]::MinValue
         # Wanneer het moment echt gebeurde (UTC, uit info.json), en of je de clip zelf hebt goed- of afgekeurd (zie Set-Overlap).
@@ -1040,6 +1042,7 @@ function Get-AllClips {
             # Een uitspraak die je eerst zelf moet horen: ook met een hoge score, en ook als de minimale score op 0 staat.
             $nk = Get-NakijkReden $info
             if ($nk -and -not $c.Gepost) { $c.Zwak = $true; $c.ZwakReden = $nk; $c.Nakijken = $nk }
+            if ($nk -and $c.Gepost -and ($info.PSObject.Properties.Name -contains 'nakijkOnline') -and [string]$info.nakijkOnline) { $c.Uitspraak = $nk; $c.UitspraakOp = [string]$info.nakijkOnline }
         }
         # Clips keuren op je telefoon: goedgekeurd = mag (ook met een lage score), afgekeurd of nog niet gekeurd = wacht.
         if (-not $c.Gepost -and $c.Bron -eq 'Socials') {
@@ -1092,6 +1095,18 @@ function Get-NakijkTekst($all) {
     if ($n) { $t += (' {0} clip(s) moet je eerst zelf nakijken (Clips > Te keuren).' -f $n) }
     if ($l) { $t += (' {0} clip(s) worden nog beluisterd voor je privélijst; laat de clip-hulp aan staan.' -f $l) }
     return $t
+}
+
+# Clips die al online stonden toen Kliplab er iets in hoorde dat misschien niet online mag. Na 30 dagen noemt Kliplab ze niet
+# meer: dan heb je ze beluisterd of laten staan. Kliplab haalt zelf niets weg. '' = geen.
+function Get-UitspraakOnlineTekst($all, [datetime]$nu = (Get-Date)) {
+    $grens = $nu.AddDays(-30).ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)
+    $w = @($all | Where-Object { $_ -and $_.Uitspraak -and [string]$_.UitspraakOp -ge $grens } | Sort-Object Key -Descending)
+    if (-not $w.Count) { return '' }
+    $toon = @($w | Select-Object -First 5 | ForEach-Object { '"{0}" ({1}: {2})' -f $_.Title, (Get-OriginalName $_.Key), ($_.Uitspraak -replace '^eerst zelf luisteren, ', '') }) -join ', '
+    if ($w.Count -gt 5) { $toon += (' en nog {0}' -f ($w.Count - 5)) }
+    $een = ($w.Count -eq 1)
+    return ('{0} al online terwijl er misschien iets in gezegd wordt dat niet online mag: {1}. Luister {2} zelf na en haal weg wat echt niet kan (YouTube, Instagram). Kliplab stelt {2} niet meer voor TikTok voor en probeert {2} niet opnieuw op Instagram.' -f $(if ($een) { '1 clip staat' } else { '{0} clips staan' -f $w.Count }), $toon, $(if ($een) { 'hem' } else { 'ze' }))
 }
 
 # Welk deel (0 tot 1) van de kortste van twee clips zit ook in de andere? 0 = geen overlap of tijd onbekend.
@@ -1491,6 +1506,7 @@ function Get-Checks($all) {
     $kw = Get-KeurWacht $all
     if ($kw) { $msgs.Add((Get-KeurWachtTekst $kw)) }
     $nt = (Get-NakijkTekst $all).Trim(); if ($nt) { $msgs.Add($nt) }
+    $uo = Get-UitspraakOnlineTekst $all; if ($uo) { $msgs.Add($uo) }
     # Beluisteren lukte niet: zo'n clip kan online gaan zonder controle op uitspraken. Dat moet je dan wel weten.
     $nb = @(Get-Queue $all | Where-Object { $_.Bron -eq 'Socials' -and -not $_.Goed -and (Uitspraak-NietBeluisterd $script:TelefoonMap $_.Mp4) })
     if ($nb.Count) {
@@ -2566,7 +2582,7 @@ function Get-InstaHerkansing($all, [string]$behalve = '', [datetime]$nu = (Get-D
         if (-not [string]$s.youtube -or [string]$s.instagram) { continue }
         $p = [int]$s.instaPogingen
         if ($p -lt 1 -or $p -ge $script:InstaMaxPogingen) { continue }
-        if ([string]$c.Prive) { continue }   # iets van je privélijst: niet vanzelf
+        if ([string]$c.Prive -or [string]$c.Uitspraak) { continue }   # iets van je privélijst, of iets dat misschien niet online mag: niet vanzelf
         if ([string]$s.datum -lt $grens) { continue }
         if (-not $c.Mp4 -or -not (Test-Path -LiteralPath $c.Mp4)) { continue }
         return $c
@@ -3020,7 +3036,7 @@ function Invoke-TwitchClipsRonde([int]$max) {
     # Oudste eerst: die uitzending verdwijnt het eerst. (Get-AllClips geeft elk moment maar een keer.)
     # Een Twitch-clip is meteen openbaar: afgekeurd, zwak of eerst zelf nakijken slaat Kliplab dus over. Keur je hem later
     # toch goed, dan komt de Twitch-clip alsnog (als de uitzending er nog staat).
-    $kand = @(Get-AllClips | Where-Object { $_.Key -match '^\d{4}-\d{2}-\d{2} \d{2}-\d{2}-\d{2}( m\d+)?$' -and -not $_.Zwak -and -not $_.Prive -and -not $_.Afgekeurd } | Sort-Object Key)
+    $kand = @(Get-AllClips | Where-Object { $_.Key -match '^\d{4}-\d{2}-\d{2} \d{2}-\d{2}-\d{2}( m\d+)?$' -and -not $_.Zwak -and -not $_.Prive -and -not $_.Uitspraak -and -not $_.Afgekeurd } | Sort-Object Key)
     $gemaakt = 0
     foreach ($c in $kand) {
         if ($gemaakt -ge $max) { break }
@@ -3082,7 +3098,7 @@ function Test-FileReady([string]$path) {
 function Get-GeenGameTekst($all) {
     $n = @($all | Where-Object { -not $_.Gepost -and ([string]$_.Probleem) -like 'game onbekend*' }).Count
     if (-not $n) { return '' }
-    return (' {0} clips wachten op een game: kies die bij Clips > Overgeslagen > kies een clip > Aanpassen > Game kiezen.' -f $n)
+    return (' {0} clips wachten op een game: kies die bij Clips > Overgeslagen > kies een clip > Aanpassen > Game kiezen. Een nieuwe game voeg je daar ook toe.' -f $n)
 }
 # Bijna geen clips meer? Een keer per dag een melding op de telefoon, voordat de wachtrij echt leeg is.
 function Send-VoorraadLaag($all, $q) {

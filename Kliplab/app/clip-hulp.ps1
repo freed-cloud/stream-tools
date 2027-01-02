@@ -135,11 +135,11 @@ function Zoek-Beeld($o) {
     if (Test-Path -LiteralPath $zwart) { return }
     Zeg ('Beeld bekijken van ' + $o.Name + ' (zwart beeld en praat-icoon)...')
     $fc = '[0:v]split[a][b];[a]crop=iw*0.5:ih*0.5:iw*0.1:ih*0.3,scale=160:90,blackdetect=d=1.5:pic_th=0.90:pix_th=0.08[z];[b]crop=iw*0.25:ih*0.1:0:ih*0.33,format=gray[h]'
-    $uit = & $ffmpeg -hide_banner -nostats -loglevel info -y -discard nokey -i $o.FullName -an -filter_complex $fc `
-        -map '[z]' -f null - -map '[h]' -fps_mode passthrough -c:v libx264 -crf 28 -preset veryfast $hudBezig 2>&1
-    $code = $LASTEXITCODE
+    $b = Draai-Ffmpeg @('-hide_banner', '-nostats', '-loglevel', 'info', '-y', '-discard', 'nokey', '-i', $o.FullName, '-an', '-filter_complex', $fc,
+        '-map', '[z]', '-f', 'null', '-', '-map', '[h]', '-fps_mode', 'passthrough', '-c:v', 'libx264', '-crf', '28', '-preset', 'veryfast', $hudBezig)
+    $code = $b.Code
     $regels = @()
-    foreach ($r in $uit) {
+    foreach ($r in ($b.Fout -split '\r?\n')) {
         $t = [string]$r
         if ($t -match 'black_start:([0-9.]+)\s+black_end:([0-9.]+)') { $regels += ($Matches[1] + ';' + $Matches[2]) }
     }
@@ -193,16 +193,16 @@ function Haal-Geluid {
         }
         Zeg ('Geluid halen uit ' + $o.Name + ' (' + [math]::Round($duur / 60) + ' minuten)...')
         $tijdelijk = Join-Path $geluid ($o.BaseName + '.bezig.m4a')
-        $uit = & $ffmpeg -hide_banner -loglevel error -y -i $o.FullName -vn -map 0:a:0 -ac 1 -ar 16000 -c:a aac -b:a 32k $tijdelijk 2>&1
-        if ($LASTEXITCODE -eq 0 -and (Test-Path -LiteralPath $tijdelijk)) {
+        $g = Draai-Ffmpeg @('-hide_banner', '-loglevel', 'error', '-y', '-i', $o.FullName, '-vn', '-map', '0:a:0', '-ac', '1', '-ar', '16000', '-c:a', 'aac', '-b:a', '32k', $tijdelijk)
+        if ($g.Code -eq 0 -and (Test-Path -LiteralPath $tijdelijk)) {
             Zoek-Beeld $o
             Move-Item -LiteralPath $tijdelijk -Destination $doel -Force
             Zet-Gelukt ('geluid:' + $o.BaseName)
             Zeg ('Klaar. Nu worden de momenten gezocht.')
         } else {
             Remove-Item -LiteralPath $tijdelijk -ErrorAction SilentlyContinue
-            $geenGeluid = ((@($uit) | ForEach-Object { [string]$_ }) -join ' ') -match 'matches no streams'
-            Zeg ('Mislukt bij ' + $o.Name + '. Ik probeer het later opnieuw. ' + $(if ($geenGeluid) { 'Er zit geen geluid in deze opname.' } else { [string](@($uit) | Select-Object -Last 1) }))
+            $geenGeluid = $g.Fout -match 'matches no streams'
+            Zeg ('Mislukt bij ' + $o.Name + '. Ik probeer het later opnieuw. ' + $(if ($geenGeluid) { 'Er zit geen geluid in deze opname.' } else { [string](@($g.Fout.Trim() -split '\r?\n') | Select-Object -Last 1) }))
             Zet-Mislukking ('geluid:' + $o.BaseName) ('Geen clips uit de opname ' + $o.Name + ': ' + $(if ($geenGeluid) { 'er zit geen geluid in. Kijk in OBS of het geluid wordt opgenomen.' } else { 'het geluid eruit halen lukt niet.' })) $o.FullName
         }
     }
@@ -243,15 +243,15 @@ function Knip-Momenten {
             if (Test-Path -LiteralPath (Join-Path $videos $naam)) { continue }
             Zeg ('Knippen: ' + $naam)
             $tijdelijk = Join-Path $knippen ($naam + '.bezig.mp4')
-            & $ffmpeg -hide_banner -loglevel error -y -ss $start.ToString($inv) -i $opname.FullName -t $duur.ToString($inv) `
-                -map 0:v:0 -map $geluidMap -c:v libx264 -preset veryfast -crf 21 -maxrate 14M -bufsize 28M `
-                -c:a aac -b:a 192k -movflags +faststart $tijdelijk
-            if ($LASTEXITCODE -eq 0 -and (Test-Path -LiteralPath $tijdelijk)) {
+            $k = Draai-Ffmpeg @('-hide_banner', '-loglevel', 'error', '-y', '-ss', $start.ToString($inv), '-i', $opname.FullName, '-t', $duur.ToString($inv),
+                '-map', '0:v:0', '-map', $geluidMap, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '21', '-maxrate', '14M', '-bufsize', '28M',
+                '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', $tijdelijk) 60
+            if ($k.Code -eq 0 -and (Test-Path -LiteralPath $tijdelijk)) {
                 Move-Item -LiteralPath $tijdelijk -Destination $doel -Force
             } else {
                 Remove-Item -LiteralPath $tijdelijk -ErrorAction SilentlyContinue
                 $allesGoed = $false
-                Zeg ('Mislukt: ' + $naam)
+                Zeg ('Mislukt: ' + $naam + '. ' + [string](@($k.Fout.Trim() -split '\r?\n') | Select-Object -Last 1))
             }
         }
         if ($allesGoed) {
@@ -283,8 +283,13 @@ function Knip-Spraak {
         if (-not $stuk) {
             if (-not $opname) {
                 if ($f.LastWriteTime -gt (Get-Date).AddMinutes(-10)) { continue }      # misschien schrijft OBS nog
-                Zeg ('Spraakcommando van ' + $begin.ToString('HH:mm') + ': er is geen replay en geen opname, dus geen clip.')
-                Meld-Storing $sleutel ('Geen clip van je spraakcommando om ' + $begin.ToString('HH:mm') + ': OBS bewaarde niets. Zet in OBS de replaybuffer aan (Instellingen > Uitvoer).') ''
+                if ($replay) {
+                    Zeg ('Spraakcommando van ' + $begin.ToString('HH:mm') + ': de replaybuffer liep nog maar net, dus te kort voor een clip.')
+                    Meld-Storing $sleutel ('Geen clip van je spraakcommando om ' + $begin.ToString('HH:mm') + ': de replaybuffer van OBS liep nog maar net. Wat er wel is, staat bij je F9-clips.') ''
+                } else {
+                    Zeg ('Spraakcommando van ' + $begin.ToString('HH:mm') + ': er is geen replay en geen opname, dus geen clip.')
+                    Meld-Storing $sleutel ('Geen clip van je spraakcommando om ' + $begin.ToString('HH:mm') + ': OBS bewaarde niets. Zet in OBS de replaybuffer aan (Instellingen > Uitvoer).') ''
+                }
                 Remove-Item -LiteralPath $f.FullName -Force; continue
             }
             if ($opname.LastWriteTime -gt (Get-Date).AddMinutes(-2) -or (Wordt-Opgenomen $opname)) { continue }      # na de stream
@@ -304,6 +309,13 @@ function Knip-Spraak {
         & $ffmpeg @alles
         if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $tijdelijk) -or (Get-Duur $tijdelijk) -lt 5) {
             Remove-Item -LiteralPath $tijdelijk -Force -ErrorAction SilentlyContinue
+            # Drie keer mislukt: de replay loslaten. Hij gaat dan naar de F9-clips, met alles wat er op staat.
+            if ($bron -eq $replay -and $pogingen.ContainsKey($sleutel) -and $pogingen[$sleutel].N -ge 2) {
+                Zeg 'Dat lukte weer niet. De hele replay gaat naar je F9-clips.'
+                Zet-Gelukt $sleutel
+                Meld-Storing $sleutel ('De clip van je spraakcommando om ' + $begin.ToString('HH:mm') + ' kon niet geknipt worden. De hele replay staat bij je F9-clips.') ''
+                Remove-Item -LiteralPath $f.FullName -Force; continue
+            }
             Zeg 'Dat lukte niet. Ik probeer het later opnieuw.'
             Zet-Mislukking $sleutel ('De clip van je spraakcommando om ' + $begin.ToString('HH:mm') + ' kon niet geknipt worden.') $f.FullName
             continue
@@ -317,7 +329,8 @@ function Knip-Spraak {
         Move-Item -LiteralPath $tijdelijk -Destination $doel -Force
         Remove-Item -LiteralPath $f.FullName -Force
         # Deze replay liet Kliplab zelf bewaren, alleen voor deze clip. Blijft hij staan, dan komt er nog een clip van.
-        if ($bron -eq $replay) { Remove-Item -LiteralPath $replay -Force -ErrorAction SilentlyContinue }
+        # (Ook als hij te kort was en de clip uit de opname komt: het staat daar allemaal in.)
+        if ($replay) { Remove-Item -LiteralPath $replay -Force -ErrorAction SilentlyContinue }
         Zet-Gelukt $sleutel
         Zeg ('Klaar: ' + $naam + '. De staande versie volgt.')
     }
@@ -325,7 +338,7 @@ function Knip-Spraak {
 
 # Luistert er iets naar je spraakcommando? Zo niet, en OBS staat open: starten. Het stopt zelf als OBS dichtgaat of het
 # vinkje uitgaat. De eerste keer worden de onderdelen opgehaald.
-$script:spraakVolgende = Get-Date; $script:spraakPoging = 0
+$script:spraakVolgende = Get-Date; $script:spraakPoging = 0; $script:spraakFoutSinds = $null
 function Volg-Spraak {
     if (-not (Spraak-Aan $chatCfgPad)) { Storing-Weg $hulpData 'spraak'; return }
     if ((Get-Date) -lt $script:spraakVolgende) { return }
@@ -343,6 +356,11 @@ function Volg-Spraak {
     }
     if (-not (Obs-Draait)) { return }
     $s = Spraak-Status $hulpData
+    # Werkt het luisteren niet, dan merk je dat pas als er geen clip komt. Daarom na 2 minuten een melding.
+    if ($s -and [string]$s.toestand -eq 'fout') {
+        if (-not $script:spraakFoutSinds) { $script:spraakFoutSinds = Get-Date }
+        elseif ($s.Leeft -and ((Get-Date) - $script:spraakFoutSinds).TotalMinutes -ge 2) { Storing-Zet $hulpData 'spraak' ('Het spraakcommando werkt nu niet. ' + [string]$s.tekst) }
+    } elseif ($s -and $s.Leeft) { $script:spraakFoutSinds = $null; Storing-Weg $hulpData 'spraak' }
     if ($s -and $s.Leeft) { return }
     $map = Spraak-Map $hulpData; New-Item -ItemType Directory -Force -Path $map | Out-Null
     $a = '-E -P "{0}" --lib "{1}" --model "{2}" --map "{3}" --instellingen "{4}" --obs "{5}"' -f (Join-Path $PSScriptRoot 'spraak.py'), (Join-Path $KliplabSpraakLib 'lib'), (Join-Path $KliplabSpraakLib 'model'), $map, $chatCfgPad, (Obs-WebsocketBestand)
@@ -354,7 +372,10 @@ function Volg-Spraak {
 function Sorteer-Clips {
     $clips = Get-ChildItem -LiteralPath $videos -File |
         Where-Object { $_.Name -match '^Replay .+\.mp4$' }   # OBS-replays houden hun OBS-naam ("Replay ...")
+    # Wacht er nog een spraakcommando op deze replay, dan blijft hij staan: anders komt er een clip met het commando erin.
+    $bezet = @(Spraak-Replays $hulpData)
     foreach ($c in $clips) {
+        if ($bezet -contains $c.Name) { continue }
         if ($c.LastWriteTime -gt (Get-Date).AddMinutes(-2)) { continue }    # wordt nog geschreven
         if ($c.Name -match ' moment \d{2}\.mp4$') { $map = $aiMap; $soort = 'AI-clips' } else { $map = $f9Map; $soort = 'F9-clips' }
         $doel = Join-Path $map $c.Name
@@ -392,6 +413,47 @@ function Python-Klaar {
     return $false
 }
 
+# Start een programma en wacht tot het klaar is. Dat duurt soms lang: intussen kijkt Kliplab gewoon door of je live bent, en
+# met lage prioriteit hebben je game en je stream er geen last van. Geeft Code (-1 = niet gestart of gestopt), Uit en Fout.
+function Draai-Programma([string]$exe, [string]$arg, [double]$maxMin, [int]$stapSec = 15) {
+    $psi = New-Object System.Diagnostics.ProcessStartInfo
+    $psi.FileName = $exe; $psi.Arguments = $arg; $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true
+    $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true
+    try { $p = [System.Diagnostics.Process]::Start($psi) } catch { return [pscustomobject]@{ Code = -1; Uit = ''; Fout = $_.Exception.GetBaseException().Message } }
+    try { $p.PriorityClass = [System.Diagnostics.ProcessPriorityClass]::BelowNormal } catch { }
+    $uit = $p.StandardOutput.ReadToEndAsync(); $fout = $p.StandardError.ReadToEndAsync()
+    $eind = (Get-Date).AddMinutes($maxMin)
+    while (-not $p.WaitForExit($stapSec * 1000)) {
+        if ((Get-Date) -ge $eind) {
+            try { $p.Kill(); [void]$p.WaitForExit(10000) } catch { }      # eerst echt weg, anders is zijn bestand nog bezet
+            return [pscustomobject]@{ Code = -1; Uit = ''; Fout = ('gestopt: duurde langer dan ' + $maxMin + ' minuten') }
+        }
+        $null = Kijk-Live
+    }
+    $p.WaitForExit()
+    return [pscustomobject]@{ Code = $p.ExitCode; Uit = [string]$uit.Result; Fout = [string]$fout.Result }
+}
+
+# ffmpeg op dezelfde manier. Aanhalingstekens alleen waar het nodig is (zelfde regels als Q in maak-staand.ps1).
+function Draai-Ffmpeg([string[]]$argumenten, [double]$maxMin = 180) {
+    $a = @('-nostdin') + $argumenten | ForEach-Object {
+        if ($_ -eq '') { '""' } elseif ($_ -notmatch '[\s"]') { $_ } else { '"' + (($_ -replace '(\\*)"', '$1$1\"') -replace '(\\+)$', '$1$1') + '"' }
+    }
+    return (Draai-Programma $ffmpeg ($a -join ' ') $maxMin)
+}
+
+# De momenten-zoeker. Geeft Uit (de JSON of $null) en Fout (waarom niet).
+function Draai-Zoeker([string]$arg, [double]$maxMin, [int]$stapSec = 15) {
+    $r = Draai-Programma $script:python $arg $maxMin $stapSec
+    if ($r.Code -eq -1) { return [pscustomobject]@{ Uit = $null; Fout = $r.Fout } }
+    $j = $null
+    if ($r.Code -eq 0) { try { $j = $r.Uit | ConvertFrom-Json } catch { $j = $null } }
+    $laatste = [string](@($r.Fout.Trim() -split "`n")[-1]).Trim()
+    if (-not $j -and -not $laatste) { $laatste = 'de zoeker stopte zonder melding (code ' + $r.Code + ')' }
+    return [pscustomobject]@{ Uit = $j; Fout = $laatste }
+}
+
+$script:luisterLuktNiet = $false
 function Zoek-Momenten {
     # Zoekt zelf de leukste momenten in nieuwe streams en schrijft de kniplijst. Alles op deze pc.
     $nieuw = @(Get-ChildItem -LiteralPath $geluid -File -Filter '*.m4a' -ErrorAction SilentlyContinue |
@@ -415,23 +477,23 @@ function Zoek-Momenten {
         $arg += ' --top 10'
         # Ook luisteren wat er geroepen wordt (hoogstens een kwartier extra). In instellingen.json uit te zetten met
         # MomentenLuisteren = false.
-        if (-not ($cfg -and $cfg.PSObject.Properties.Name -contains 'MomentenLuisteren' -and $cfg.MomentenLuisteren -eq $false)) { $arg += ' --luister' }
+        $luister = (-not $script:luisterLuktNiet -and -not ($cfg -and $cfg.PSObject.Properties.Name -contains 'MomentenLuisteren' -and $cfg.MomentenLuisteren -eq $false))
         # Wat bij jouw kijkers meer weergaven haalt, krijgt meer plek (geleerd.json, zie leren.ps1).
         $vk = ''
         try { $vk = Leer-Voorkeur (Get-Content -LiteralPath (Join-Path (Join-Path $env:APPDATA 'Kliplab') 'geleerd.json') -Raw -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json).slim } catch { }
         if ($vk) { $arg += ' --voorkeur "' + $vk + '"'; Zeg ('Geleerd van je weergaven: ' + $vk + '.') }
-        Zeg ('Momenten zoeken in ' + $naam + '... (dit duurt een paar minuten)')
-        $uitF  = Join-Path $env:TEMP 'kliplab-momenten.json'
-        $foutF = Join-Path $env:TEMP 'kliplab-momenten-fout.txt'
-        Remove-Item -LiteralPath $uitF, $foutF -ErrorAction SilentlyContinue
-        $p = Start-Process -FilePath $script:python -ArgumentList $arg -NoNewWindow -Wait -PassThru `
-            -RedirectStandardOutput $uitF -RedirectStandardError $foutF
-        $j = $null
-        if ($p.ExitCode -eq 0) { try { $j = Get-Content -LiteralPath $uitF -Raw | ConvertFrom-Json } catch { $j = $null } }
+        Zeg ('Momenten zoeken in ' + $naam + '... (dit duurt een paar minuten' + $(if ($luister) { ', met luisteren erbij hoogstens een kwartier langer' } else { '' }) + ')')
+        $r = Draai-Zoeker ($arg + $(if ($luister) { ' --luister' } else { '' })) $(if ($luister) { 60 } else { 120 })
+        # Loopt het vast of stopt het ermee terwijl er geluisterd wordt (te weinig geheugen, downloaden blijft hangen), dan
+        # meteen nog een keer zonder luisteren: anders kwamen er van die stream helemaal geen clips.
+        if (-not $r.Uit -and $luister) {
+            Zeg ('Zoeken met luisteren naar uitroepen lukte niet (' + $r.Fout + '). Kliplab zoekt nu op het geluid alleen.')
+            $r = Draai-Zoeker $arg 120
+            if ($r.Uit) { $script:luisterLuktNiet = $true }      # tot de clip-hulp opnieuw start niet meer proberen
+        }
+        $j = $r.Uit
         if (-not $j) {
-            $laatste = ''
-            if (Test-Path -LiteralPath $foutF) { $laatste = (Get-Content -LiteralPath $foutF -Tail 1) -join '' }
-            Zeg ('Momenten zoeken is mislukt bij ' + $naam + '. ' + $laatste)
+            Zeg ('Momenten zoeken is mislukt bij ' + $naam + '. ' + $r.Fout)
             Zet-Mislukking ('zoek:' + $naam) ('Geen clips uit de stream ' + $naam + ': het zoeken naar leuke momenten lukt niet. Helpt het niet vanzelf, installeer dan de onderdelen opnieuw via Instellingen > Onderhoud.') $g.FullName
             continue
         }
@@ -761,23 +823,47 @@ function Volg-Storingen {
     Storing-Gemeld $hulpData $st
 }
 
+# Zelf kijken welke game het is: de tekst in beeld lezen (game-tekst.ps1). Niet tijdens een opname, dan heeft de stream
+# voorrang. Met -AlleenNieuw alleen nieuwe streams: dat gebeurt voor er staande clips van gemaakt worden, want de naam van
+# de game komt ook in de hooktekst.
+function Lees-Games([switch]$AlleenNieuw) {
+    while ($true) {
+        $bezig = @(Get-ChildItem -LiteralPath $videos -File -ErrorAction SilentlyContinue | Where-Object { $_.Extension -match '^\.(mp4|mkv|mov|flv|ts)$' } |
+            Sort-Object LastWriteTime -Descending | Select-Object -First 3 | Where-Object { Wordt-Opgenomen $_ }).Count
+        if ($bezig) { return }
+        $k = $null
+        try { $k = Kliplab-LeesVolgendeGame -Socials $socialsMap -Hulp $hulpData -OpnameMap $videos -ClipMappen @($aiMap, $f9Map) -Ffmpeg $ffmpeg -Ffprobe $ffprobe -AlleenNieuw:$AlleenNieuw -Tussen { Kijk-Live } }
+        catch { Zeg ('Game herkennen lukte niet: ' + $_.Exception.Message); return }
+        if (-not $k) { return }
+        if ($k.Game) { Zeg ('Game herkend aan de tekst in beeld: ' + $k.Stream + ' is ' + $k.Game + ' (' + $k.Tel[$k.Game] + ' van ' + $k.Beelden + ' beelden).') }
+        else { Zeg ('Game niet duidelijk aan de tekst in beeld: ' + $k.Stream + ' (' + $k.Beelden + ' beelden bekeken).') }
+        if ($k.Anders) { Meld-AndereGame $k }
+    }
+}
+# Er stond een verkeerde game bij clips die al klaarstonden: zeggen wat er veranderd is, en clips opnieuw laten maken waar
+# de verkeerde naam ook in de video staat.
+function Meld-AndereGame($k) {
+    $cfgG = GameHerkenning-Games
+    $n = Kliplab-VraagOpnieuw $hulpData @(Kliplab-VerkeerdeHook -Socials $socialsMap -Games $cfgG.Games -Stream $k.Stream -Oud $k.Anders.Oud)
+    $kent = [bool]@($cfgG.Games | Where-Object { $_.Naam -eq $k.Game }).Count
+    $m = 'Bij ' + $k.Anders.Aantal + ' clip(s) van de stream ' + $k.Stream + ' stond ' + $k.Anders.Oud + ', maar in beeld is het ' + $k.Game + '. ' +
+        $(if ($kent) { 'Kliplab heeft de game en de hashtag verbeterd.' } else { 'De verkeerde hashtag is weg.' })
+    if ($n) { $m += ' ' + $n + ' clip(s) worden opnieuw gemaakt, want daar stond de verkeerde game ook in beeld.' }
+    $m += ' Klopt het niet? Kies dan zelf bij Clips > Aanpassen > Game kiezen.'
+    Zeg $m
+    if (-not $cfgG.Ntfy) { return }
+    try {
+        Invoke-RestMethod -TimeoutSec 15 -Method Post -Uri ('https://ntfy.sh/' + $cfgG.Ntfy) -Body ([Text.Encoding]::UTF8.GetBytes($m)) `
+            -Headers @{ Title = 'Kliplab: andere game dan op Twitch'; Priority = 'default'; Tags = 'video_game' } -ContentType 'text/plain; charset=utf-8' | Out-Null
+    } catch { }
+}
+
 function Herken-Games {
     # Clips zonder game (geen #gta6 enz. in de tekst) worden niet gepost. Kliplab vult de game per stream aan
     # (game-herkenning.ps1). Weet hij de game van een stream niet, dan een keer een melding op de telefoon.
     if ((Get-Date) -lt $script:gameVolgende) { return }
     $script:gameVolgende = (Get-Date).AddMinutes(5)
-    # Eerst zelf kijken: de tekst in beeld lezen. Niet tijdens een opname, dan heeft de stream voorrang.
-    $bezig = @(Get-ChildItem -LiteralPath $videos -File -ErrorAction SilentlyContinue | Where-Object { $_.Extension -match '^\.(mp4|mkv|mov|flv|ts)$' } |
-        Sort-Object LastWriteTime -Descending | Select-Object -First 3 | Where-Object { Wordt-Opgenomen $_ }).Count
-    while (-not $bezig) {
-        $k = $null
-        try { $k = Kliplab-LeesVolgendeGame -Socials $socialsMap -Hulp $hulpData -OpnameMap $videos -ClipMappen @($aiMap, $f9Map) -Ffmpeg $ffmpeg -Ffprobe $ffprobe }
-        catch { Zeg ('Game herkennen lukte niet: ' + $_.Exception.Message); break }
-        if (-not $k) { break }
-        if ($k.Game) { Zeg ('Game herkend aan de tekst in beeld: ' + $k.Stream + ' is ' + $k.Game + ' (' + $k.Tel[$k.Game] + ' van ' + $k.Beelden + ' beelden).') }
-        else { Zeg ('Game niet duidelijk aan de tekst in beeld: ' + $k.Stream + ' (' + $k.Beelden + ' beelden bekeken).') }
-        $bezig = @(Get-ChildItem -LiteralPath $videos -File -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1 | Where-Object { Wordt-Opgenomen $_ }).Count
-    }
+    Lees-Games
     $r = Kliplab-HerkenGames -Socials $socialsMap -Hulp $hulpData
     if (-not $r) { return }
     if ($r.Gezet) {
@@ -789,7 +875,7 @@ function Herken-Games {
         if ((Get-ChildItem -LiteralPath $knippen -Filter ($v.Stream + '.txt') -File -ErrorAction SilentlyContinue)) { continue }
         $wanneer = $v.Stream
         try { $wanneer = ([datetime]::ParseExact($v.Stream, 'yyyy-MM-dd HH-mm-ss', $inv)).ToString('d MMM HH:mm', [Globalization.CultureInfo]::GetCultureInfo('nl-NL')) } catch { }
-        $m = ('Welke game speelde je in de stream van ' + $wanneer + '? ' + $v.Aantal + ' clip(s) wachten daarop en worden tot dan niet gepost. Kies het in Kliplab: Clips > lijst Overgeslagen > kies een clip > Aanpassen > Game kiezen.')
+        $m = GameHerkenning-Vraag $v $wanneer ([bool]$r.Verplicht)
         Zeg $m
         if ($r.Ntfy) {
             try {
@@ -801,6 +887,18 @@ function Herken-Games {
         $sg.Gevraagd[$v.Stream] = (Get-Date).ToString('yyyy-MM-dd HH:mm')
         try { Bewaar-StreamGames $hulpData $sg } catch { }
     }
+}
+
+# Wanneer is dit bestand voor het laatst veranderd? (0 = het is er niet)
+function Lees-Wijziging([string]$pad) { $f = Get-Item -LiteralPath $pad -ErrorAction SilentlyContinue; if ($f) { return $f.LastWriteTimeUtc.Ticks }; return 0L }
+
+# Een staande clip maken. Dat duurt een paar minuten; intussen kijkt Kliplab door of je live bent ($tussenSec).
+# maak-staand.ps1 draait in een eigen ruimte (module): hij heeft functies en variabelen met dezelfde naam als de clip-hulp
+# (Zeg, $cfg, ...), en Kijk-Live moet die van de clip-hulp houden.
+$script:staandRuimte = $null
+function Maak-StaandeClip([string]$py, [int]$tussenSec = 15) {
+    if (-not $script:staandRuimte) { $script:staandRuimte = New-Module -ScriptBlock { } }
+    & $script:staandRuimte { param($s, $a) & $s @a } $staandScript @{ Ffmpeg = $ffmpeg; Ffprobe = $ffprobe; Python = $py; Max = 1; Tussendoor = { Kijk-Live }; TussenSec = $tussenSec }
 }
 
 function Toon-Status {
@@ -834,11 +932,17 @@ while ($true) {
     Kijk-Live
     try { Knip-Spraak; Haal-Geluid; Kijk-Live; Zoek-Momenten; Kijk-Live; Knip-Momenten; Knip-Spraak; Sorteer-Clips; Toon-Status } catch { Zeg ('Fout: ' + $_.Exception.Message) }
     Kijk-Live
+    try { Lees-Games -AlleenNieuw } catch { Zeg ('Fout bij game herkennen: ' + $_.Exception.Message) }
     try {
         if (Test-Path -LiteralPath $staandScript) {
             # Python van de momenten-zoeker: daarmee maakt maak-staand de sterke start en de ondertitels.
             $py = ''; if (Python-Klaar) { $py = [string]$script:python }
-            & $staandScript -Ffmpeg $ffmpeg -Ffprobe $ffprobe -Python $py
+            # Twee clips per ronde, een voor een: daartussen kijkt Kliplab of je live bent. De tweede alleen als de eerste
+            # ook echt iets deed (dan staat er een regel bij op verwerkt.txt).
+            $lijst = Join-Path $socialsMap 'verwerkt.txt'
+            $voor = Lees-Wijziging $lijst
+            Maak-StaandeClip $py
+            if ((Lees-Wijziging $lijst) -ne $voor) { Kijk-Live; Maak-StaandeClip $py }
         }
     } catch { Zeg ('Fout bij staande clips: ' + $_.Exception.Message) }
     Kijk-Live

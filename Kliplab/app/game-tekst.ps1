@@ -8,22 +8,29 @@
 # Per game (herkend aan een hashtag uit de instellingen): Eigen = komt alleen in deze game voor,
 # Extra = telt alleen mee als er ook iets eigens gezien is. Kleine letters, alleen a-z, woorden met een spatie.
 $script:GameTekstWoorden = @(
-    @{ Tags = @('gta6', 'gtavi')
+    @{ Naam = 'GTA 6'; Tags = @('gta6', 'gtavi')
        Eigen = @('jason lucia', 'lucia brief')
        Extra = @('brief progress', 'photo studio', 'retry checkpoint', 'restart mission') }
-    @{ Tags = @('armareforger', 'arma')
+    @{ Naam = 'Arma Reforger'; Tags = @('armareforger', 'arma')
        Eigen = @('object ownership', 'vanilla everon', 'capturing this base', 'base under attack')
        Extra = @('toggle object', 'active admins') }
+    # Winkel en meldingen in het spel, zoals gelezen op de echte clips van 31 december en 1 januari.
+    @{ Naam = 'League of Legends'; Tags = @('leagueoflegends', 'lol', 'league')
+       Eigen = @('item sets', 'quadra kill', 'penta kill', 'team has slain', 'enemy has been slain', 'slain an enemy', 'summoner s rift', 'howling abyss')
+       Extra = @('builds into', 'all items', 'double kill', 'triple kill') }
 )
-$script:GameTekstVersie = 1      # ophogen als de woorden veranderen: dan worden onbekende streams opnieuw bekeken
+$script:GameTekstVersie = 2      # ophogen als de woorden veranderen: dan worden onbekende streams opnieuw bekeken
 $script:GameTekstOcr = $null
 
 function GameTekst-Schoon([string]$t) { return ' ' + (($t.ToLower() -replace '[^a-z]+', ' ').Trim()) + ' ' }
 
 # Teksten (een per beeld) -> game. Zeker = minstens 3 beelden, waarvan 2 met iets eigens, en 85% dezelfde game.
+# Ook een game uit de lijst hierboven die nog niet is ingesteld telt mee: dan weet Kliplab dat Twitch ernaast zat.
 function GameTekst-Oordeel([string[]]$Teksten, $Games) {
     $tel = @{}
-    foreach ($g in @($Games)) {
+    $extraGames = @($script:GameTekstWoorden | Where-Object { $x = $_; -not @($Games | Where-Object { $_ -and @($_.Tags | Where-Object { $x.Tags -contains $_ }).Count }).Count } |
+        ForEach-Object { [pscustomobject]@{ Naam = $_.Naam; Tags = $_.Tags } })
+    foreach ($g in (@($Games | Where-Object { $_ }) + $extraGames)) {
         $w = $script:GameTekstWoorden | Where-Object { $x = $_; @($g.Tags | Where-Object { $x.Tags -contains $_ }).Count } | Select-Object -First 1
         if (-not $w) { continue }
         $eigen = 0; $extra = 0
@@ -115,7 +122,7 @@ function GameTekst-Momenten([string]$Stream, [string]$OpnameMap, [string[]]$Clip
 
 # Herkent een stream. Geeft Game ('' = niet duidelijk), Tel (beelden per game) en Beelden (gelezen).
 function Kliplab-LeesGame {
-    param([string]$Stream, $Games, [string]$OpnameMap, [string[]]$ClipMappen, [string]$Hulp, [string]$Ffmpeg, [string]$Ffprobe)
+    param([string]$Stream, $Games, [string]$OpnameMap, [string[]]$ClipMappen, [string]$Hulp, [string]$Ffmpeg, [string]$Ffprobe, [scriptblock]$Tussen = $null)
     $leeg = [pscustomobject]@{ Game = ''; Tel = @{}; Beelden = 0 }
     if (-not (GameTekst-Start)) { return $leeg }
     $inv = [Globalization.CultureInfo]::InvariantCulture
@@ -125,7 +132,9 @@ function Kliplab-LeesGame {
     $ik = [Diagnostics.Process]::GetCurrentProcess(); $was = $ik.PriorityClass
     try {
         try { $ik.PriorityClass = 'BelowNormal' } catch { }      # ffmpeg neemt dit over: de pc blijft vlot
+        $i = 0
         foreach ($m in @(GameTekst-Momenten $Stream $OpnameMap $ClipMappen $Ffprobe)) {
+            $i++; if ($Tussen -and $i % 10 -eq 0) { try { & $Tussen } catch { } }      # kijken of je live bent
             try {
                 Remove-Item -LiteralPath $beeld -Force -ErrorAction SilentlyContinue
                 & $Ffmpeg -y -nostdin -loglevel quiet -ss $m.Tijd.ToString('0.0', $inv) -i $m.Pad -frames:v 1 -vf 'scale=1920:-2' -q:v 3 $beeld 2>$null | Out-Null
@@ -141,28 +150,48 @@ function Kliplab-LeesGame {
     return [pscustomobject]@{ Game = $o.Game; Tel = $o.Tel; Beelden = $teksten.Count }
 }
 
-# Voor de clip-hulp: bekijkt de eerste stream met clips zonder game die nog niet bekeken is, en onthoudt de game in
-# game-per-stream.json. Een stream per keer, en elke stream maar een keer (game-tekst.json).
-# $null = niets te doen. Een game die al bekend of gekozen is, wordt nooit veranderd.
+# Streams van de laatste dagen waar clips van zijn (ook als die nog niet staand gemaakt zijn), de nieuwste eerst.
+function GameTekst-NieuweStreams([string]$ClipMap, [int]$Dagen = 3) {
+    $na = (Get-Date).AddDays(-$Dagen).ToString('yyyy-MM-dd HH-mm-ss', [Globalization.CultureInfo]::InvariantCulture)
+    return @(Get-ChildItem -LiteralPath $ClipMap -File -Filter '* moment *.mp4' -ErrorAction SilentlyContinue | ForEach-Object { GameHerkenning-Stream $_.Name } |
+        Where-Object { $_ -and $_ -ge $na } | Sort-Object -Unique -Descending)
+}
+
+# Voor de clip-hulp: bekijkt de eerste stream die nog niet bekeken is en onthoudt welke game er in beeld was
+# (game-per-stream.json). Een stream per keer, en elke stream maar een keer (game-tekst.json). Aan de beurt zijn:
+#  - streams van de laatste dagen, ook als Twitch een game noemt: die staat soms nog op je vorige game (1 januari: League
+#    of Legends gespeeld, Twitch op Arma Reforger, en dat kwam in de hashtag en de hooktekst van alle clips);
+#  - streams met clips zonder game. Met -AlleenNieuw niet (die vraag kost meer tijd, want dan gaan alle clips open).
+# $null = niets te doen. Een game die jij koos, wordt nooit veranderd.
 function Kliplab-LeesVolgendeGame {
     param([string]$Socials, [string]$Hulp, [string]$OpnameMap, [string[]]$ClipMappen, [string]$Ffmpeg, [string]$Ffprobe,
-          [string]$ConfigPad = '', [string]$StatusPad = '')
-    $open = Kliplab-HerkenGames -Socials $Socials -Hulp $Hulp -ConfigPad $ConfigPad -StatusPad $StatusPad -Proef
-    if (-not $open -or -not @($open.Vragen).Count -or -not (GameTekst-Start)) { return $null }
+          [string]$ConfigPad = '', [string]$StatusPad = '', [switch]$AlleenNieuw, [scriptblock]$Tussen = $null)
     $games = @((GameHerkenning-Games $ConfigPad).Games)
+    if (-not $games.Count) { return $null }
+    $kies = (Lees-StreamGames $Hulp).Gekozen
+    $streams = @(GameTekst-NieuweStreams $ClipMappen[0] | Where-Object { -not $kies.ContainsKey($_) })
+    if (-not $AlleenNieuw) {
+        $open = Kliplab-HerkenGames -Socials $Socials -Hulp $Hulp -ConfigPad $ConfigPad -StatusPad $StatusPad -Proef
+        if ($open) { $streams += @($open.Vragen | ForEach-Object { [string]$_.Stream }) }
+    }
+    if (-not $streams.Count) { return $null }
     $pad = Join-Path $Hulp 'game-tekst.json'
     $gezien = @{}
     try { if (Test-Path -LiteralPath $pad) { foreach ($p in ([IO.File]::ReadAllText($pad) | ConvertFrom-Json).PSObject.Properties) { $gezien[$p.Name] = $p.Value } } } catch { }
     # Opnieuw kijken als de woorden of de ingestelde games veranderd zijn.
     $merk = [string]$script:GameTekstVersie + '|' + ((@($games | ForEach-Object { $_.Naam }) | Sort-Object) -join ',')
-    $s = @($open.Vragen | ForEach-Object { [string]$_.Stream } | Where-Object { -not $gezien.ContainsKey($_) -or [string]$gezien[$_].merk -ne $merk } | Sort-Object -Descending) | Select-Object -First 1
-    if (-not $s) { return $null }
-    $r = Kliplab-LeesGame -Stream $s -Games $games -OpnameMap $OpnameMap -ClipMappen $ClipMappen -Hulp $Hulp -Ffmpeg $Ffmpeg -Ffprobe $Ffprobe
+    $s = @($streams | Where-Object { -not $gezien.ContainsKey($_) -or [string]$gezien[$_].merk -ne $merk } | Sort-Object -Unique -Descending) | Select-Object -First 1
+    if (-not $s -or -not (GameTekst-Start)) { return $null }
+    $r = Kliplab-LeesGame -Stream $s -Games $games -OpnameMap $OpnameMap -ClipMappen $ClipMappen -Hulp $Hulp -Ffmpeg $Ffmpeg -Ffprobe $Ffprobe -Tussen $Tussen
+    $anders = $null
     if ($r.Game) {
         $sg = Lees-StreamGames $Hulp
-        if (-not $sg.Games.ContainsKey($s)) { $sg.Games[$s] = $r.Game; Bewaar-StreamGames $Hulp $sg }
+        $sg.Beeld[$s] = $r.Game
+        if (-not $sg.Games.ContainsKey($s) -and @($games | Where-Object { $_.Naam -eq $r.Game }).Count) { $sg.Games[$s] = $r.Game }
+        Bewaar-StreamGames $Hulp $sg
+        $anders = Kliplab-CorrigeerGame -Socials $Socials -Hulp $Hulp -Games $games -Stream $s -StatusPad $StatusPad
     }
     $gezien[$s] = [pscustomobject]@{ game = $r.Game; beelden = $r.Beelden; tel = [pscustomobject]$r.Tel; merk = $merk; datum = (Get-Date).ToString('yyyy-MM-dd HH:mm') }
     GameHerkenning-Schrijf $pad (([pscustomobject]$gezien) | ConvertTo-Json -Depth 5)
-    return [pscustomobject]@{ Stream = $s; Game = $r.Game; Tel = $r.Tel; Beelden = $r.Beelden }
+    return [pscustomobject]@{ Stream = $s; Game = $r.Game; Tel = $r.Tel; Beelden = $r.Beelden; Anders = $anders }
 }

@@ -36,7 +36,8 @@
 #   maak-staand.ps1 -Proef           (alleen laten zien wat er zou gebeuren)
 #   maak-staand.ps1 -ZetSleutel      (Claude-sleutel invoeren of vervangen; leeg = sleutel wissen)
 
-param([string]$Ffmpeg, [string]$Ffprobe, [int]$Max = 2, [switch]$Proef, [switch]$ZetSleutel, [string]$Python, [switch]$AlleenFuncties)
+param([string]$Ffmpeg, [string]$Ffprobe, [int]$Max = 2, [switch]$Proef, [switch]$ZetSleutel, [string]$Python, [switch]$AlleenFuncties,
+    [scriptblock]$Tussendoor, [int]$TussenSec = 15)      # wat de clip-hulp intussen doet (kijken of je live bent), en om de hoeveel seconden
 
 $ErrorActionPreference = 'Continue'
 $inv = [System.Globalization.CultureInfo]::InvariantCulture
@@ -201,8 +202,18 @@ function Q([string]$a) {
     if ($a -notmatch '[\s"]') { return $a }
     return '"' + (($a -replace '(\\*)"', '$1$1\"') -replace '(\\+)$', '$1$1') + '"'
 }
-# $map = map waarin het programma start (leeg = de huidige). $maxSec = na zoveel seconden stoppen (0 = nooit).
-function Start-Tool([string]$exe, [string[]]$argumenten, [string]$map = '', [int]$maxSec = 0) {
+# Een clip maken duurt een paar minuten. Intussen kijkt de clip-hulp gewoon door of je live bent. Gaat dat mis, dan gaat
+# het maken van de clip door.
+$script:tussenVolgende = (Get-Date).AddSeconds($TussenSec)
+function Kijk-Tussendoor {
+    if (-not $Tussendoor -or (Get-Date) -lt $script:tussenVolgende) { return }
+    try { $null = & $Tussendoor } catch { }
+    $script:tussenVolgende = (Get-Date).AddSeconds($TussenSec)
+}
+# $map = map waarin het programma start (leeg = de huidige). $maxSec = na zoveel seconden stoppen: blijft ffmpeg hangen, dan
+# stond Kliplab anders voorgoed stil.
+function Start-Tool([string]$exe, [string[]]$argumenten, [string]$map = '', [int]$maxSec = 3600) {
+    Kijk-Tussendoor
     $psi = New-Object System.Diagnostics.ProcessStartInfo
     $psi.FileName = $exe
     $psi.Arguments = (($argumenten | ForEach-Object { Q $_ }) -join ' ')
@@ -216,11 +227,13 @@ function Start-Tool([string]$exe, [string[]]$argumenten, [string]$map = '', [int
     try { $pr.PriorityClass = [System.Diagnostics.ProcessPriorityClass]::BelowNormal } catch { }
     $fout = $pr.StandardError.ReadToEndAsync()
     $uit = $pr.StandardOutput.ReadToEndAsync()
-    if ($maxSec -gt 0) {
-        if (-not $pr.WaitForExit($maxSec * 1000)) {
-            try { $pr.Kill() } catch { }
+    $eind = (Get-Date).AddSeconds($maxSec)
+    while (-not $pr.WaitForExit([int][Math]::Max(1, [Math]::Min($TussenSec * 1000, ($eind - (Get-Date)).TotalMilliseconds)))) {
+        if ((Get-Date) -ge $eind) {
+            try { $pr.Kill(); [void]$pr.WaitForExit(10000) } catch { }      # eerst echt weg, anders is zijn bestand nog bezet
             return [pscustomobject]@{ Code = -1; Uit = ''; Fout = ('gestopt: duurde langer dan ' + $maxSec + ' seconden') }
         }
+        Kijk-Tussendoor
     }
     $pr.WaitForExit()
     return [pscustomobject]@{ Code = $pr.ExitCode; Uit = $uit.Result; Fout = $fout.Result }
@@ -1285,6 +1298,32 @@ function Stem-Kleur([int]$wie) {
     if ($nrs.Count -lt 2 -or $i -lt 0) { return 'FFFFFF' }
     return $StemKleuren[$i % $StemKleuren.Count]
 }
+# Op hoeveel regels een tekst komt (ruim geschat: liever een regel te veel dan over elkaar heen). $breed = de ruimte
+# in pixels, $ruimte = extra wit tussen de letters. Gemeten met Arial Black: ongeveer 0,45 x de lettergrootte per teken.
+function Tel-Regels([string]$tekst, [double]$grootte, [double]$breed, [double]$ruimte = 0) {
+    $max = [Math]::Max(1, [int][Math]::Floor($breed / (0.48 * $grootte + $ruimte)))
+    $regels = 1; $nu = 0
+    foreach ($w in @($tekst -split ' ' | Where-Object { $_ })) {
+        if ($nu -eq 0) { $nu = $w.Length }
+        elseif ($nu + 1 + $w.Length -le $max) { $nu += 1 + $w.Length }
+        else { $regels++; $nu = $w.Length }
+    }
+    return $regels
+}
+# Waar "x seconden eerder..." komt (het midden van de regel): boven in het spelbeeld, maar nooit over de hooktekst of het
+# chatbericht. Die staan vaak precies op de naad en zijn soms twee regels hoog. $half = de halve hoogte van dat vak.
+function Eerder-Y($lay, [double]$half) {
+    $y = [int]$lay.GameY + 70
+    if ($half -gt 0 -and [Math]::Abs($y - [int]$lay.HookY) -lt $half + 51) { $y = [int][Math]::Ceiling([int]$lay.HookY + $half + 51) }
+    return $y
+}
+# Waar @kanaal komt (de bovenkant van de letters, 64 hoog): onderin, maar niet op de onderrand van het spelbeeld. Daar lopen
+# de voortgangsbalk en vaak een balk van de stream zelf. Dan net eronder, of erboven als het onder te laag zou worden.
+function Kanaal-Y($lay) {
+    $y = 1690; $rand = [int]$lay.GameY + [int]$lay.GameH
+    if ($rand -gt 1666 -and $rand -lt 1803) { $y = $(if ($rand -le 1736) { $rand + 24 } else { $rand - 115 }) }
+    return $y
+}
 # Het hele ASS-bestand: de hooktekst (eerste seconden, op de naad) en de ondertitels, waarbij het woord
 # dat gezegd wordt oplicht. Hoe het eruitziet hangt af van de clipstijl ($stijl, leeg = klassiek).
 # $eerder: tekst die na de teaser even in beeld komt (bijv. "10 seconden eerder..."), met Van (seconden).
@@ -1319,7 +1358,9 @@ function Maak-Ass($woorden, [string]$hook, [double]$hookTot, $lay, [string]$font
     if ($eerder) { [void]$sb.Append('Style: Eerder,' + $font + ',50,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,-1,0,0,0,100,100,2,0,3,14,0,5,80,80,0,1' + $nl) }
     [void]$sb.Append($nl + '[Events]' + $nl + 'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text' + $nl)
     $h = Ass-Tekst $hook
+    $vakHalf = 0.0          # halve hoogte van het vak met de hooktekst of het chatbericht
     if ($chatRegels.Count) {
+        $vakHalf = ($chatRegels.Count * 46 * $hm) / 2 + 18
         # Het chatbericht: de naam in de kleur van de kijker, daarna de tekst. Blijft de hele clip staan.
         $naamDeel = Ass-Tekst ([string]$chat.Naam)
         $eerste = [string]$chatRegels[0]
@@ -1330,6 +1371,8 @@ function Maak-Ass($woorden, [string]$hook, [double]$hookTot, $lay, [string]$font
         [void]$sb.Append('Dialogue: 1,' + (Ass-Tijd 0) + ',' + (Ass-Tijd $chatTot) + ',Chat,,0,0,0,,{\q2\pos(540,' + $lay.HookY + ')\fad(120,0)' + $popC + '}' + $ct + $nl)
     }
     elseif ($h -and $hookTot -gt 0) {
+        $hv = $(switch ($stijl.Hook) { 'geel' { @(84, 920, 0, 14) } 'dun' { @(56, 880, 6, 5) } default { @(70, 880, 0, 20) } })   # grootte, breedte, wit, rand
+        $vakHalf = ((Tel-Regels $h ($hv[0] * $hm) $hv[1] $hv[2]) * $hv[0] * $hm) / 2 + $hv[3]
         $popH = ''; if ($stijl.Pop) { $popH = '\fscx130\fscy130\t(0,160,\fscx100\fscy100)' }
         [void]$sb.Append('Dialogue: 1,' + (Ass-Tijd 0) + ',' + (Ass-Tijd $hookTot) + ',Hook,,0,0,0,,{\pos(540,' + $lay.HookY + ')\fad(120,250)' + $popH + '}' + $h + $nl)
         # Pro: daarna blijft de hooktekst klein staan (zoals de titelbalk bij grote clipaccounts).
@@ -1345,7 +1388,7 @@ function Maak-Ass($woorden, [string]$hook, [double]$hookTot, $lay, [string]$font
         [void]$sb.Append('Dialogue: 3,' + (Ass-Tijd 0) + ',' + (Ass-Tijd $duur) + ',Balk,,0,0,0,,{\an7\pos(0,' + $by + ')\1c&H' + $kleur + '&\fscx0\t(0,' + $ms + ',\fscx100)\p1}m 0 0 l 1080 0 1080 12 0 12{\p0}' + $nl)
     }
     if ($eerder -and (Ass-Tekst ([string]$eerder.Tekst))) {
-        [void]$sb.Append('Dialogue: 2,' + (Ass-Tijd ([double]$eerder.Van)) + ',' + (Ass-Tijd ([double]$eerder.Van + 1.6)) + ',Eerder,,0,0,0,,{\pos(540,' + ([int]$lay.GameY + 70) + ')\fad(100,200)}' + (Ass-Tekst ([string]$eerder.Tekst)) + $nl)
+        [void]$sb.Append('Dialogue: 2,' + (Ass-Tijd ([double]$eerder.Van)) + ',' + (Ass-Tijd ([double]$eerder.Van + 1.6)) + ',Eerder,,0,0,0,,{\pos(540,' + (Eerder-Y $lay $vakHalf) + ')\fad(100,200)}' + (Ass-Tekst ([string]$eerder.Tekst)) + $nl)
     }
     $laag = $(if ($stijl.Gloed) { 1 } else { 0 })
     $paginas = Maak-Paginas $woorden $stijl.Woorden $stijl.Tekens
@@ -1595,7 +1638,7 @@ function Maak-Video([string]$pad, $plan, $cam, [string]$doel, [string]$assNaam =
     if ($env:WINDIR -and (Test-Path -LiteralPath (Join-Path (Join-Path $env:WINDIR 'Fonts') 'arialbd.ttf'))) { $fontDeel = "fontfile='C\:/Windows/Fonts/arialbd.ttf':" }
     # @kanaal onderin (alleen als dat in de instellingen aan staat). Anders een filter dat niets doet.
     $tekst = 'null'
-    if ($watermerk -and $kanaal -match '^[A-Za-z0-9_.]+$') { $tekst = "drawtext=$($fontDeel)text=@$($kanaal):fontcolor=white:fontsize=64:borderw=4:bordercolor=0xE8551C:x=(w-tw)/2:y=h-230" }
+    if ($watermerk -and $kanaal -match '^[A-Za-z0-9_.]+$') { $tekst = "drawtext=$($fontDeel)text=@$($kanaal):fontcolor=white:fontsize=64:borderw=4:bordercolor=0xE8551C:x=(w-tw)/2:y=$(Kanaal-Y (Plan-Layout $plan $cam))" }
     $bg = '[a]crop=1380:1080:110:0,scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,boxblur=30:2,eq=brightness=-0.2[bg]'
     $af = 'pan=stereo|c0=0.75*c0+0.25*c1|c1=0.25*c0+0.75*c1,highpass=f=90,equalizer=f=2800:t=q:w=1.0:g=4,equalizer=f=200:t=q:w=1.0:g=-2,acompressor=threshold=-32dB:ratio=5:attack=8:release=300:makeup=6,loudnorm=I=-14:LRA=7:TP=-1.5,aresample=48000'
     $start = [double]$plan.Start; $eind = [double]$plan.Eind
@@ -2160,7 +2203,8 @@ if ($nieuw.Count -eq 0) {
         # anders zou Kliplab hiervoor ongevraagd het spraakmodel (1,6 GB) ophalen.
         if ($script:py -and $ondertitelsAan) {
             foreach ($x in @(Uitspraak-ControleerKlaar -CfgMap $cfgMap -Socials $socials -KlaarPad (Join-Path $hulp 'uitspraken-nagekeken.txt') -Gepost (GameHerkenning-Gepost '') -Luister { param($p) Luister-Clip $p } -Beoordeel { param($p) Beoordeel-Uitspraak $p })) {
-                if ($x.Gevonden) { Zeg ('  Beluisterd: ' + $x.Naam + ' gaat niet vanzelf online, want er wordt misschien iets gezegd dat niet online mag. Luister zelf bij Clips > Te keuren; goedkeuren kan altijd.') }
+                if ($x.Gevonden -and $x.Online) { Zeg ('  Beluisterd: ' + $x.Naam + ' staat al online, en er wordt misschien iets gezegd dat niet online mag. Luister hem zelf na (zie Controle van de wachtrij).') }
+                elseif ($x.Gevonden) { Zeg ('  Beluisterd: ' + $x.Naam + ' gaat niet vanzelf online, want er wordt misschien iets gezegd dat niet online mag. Luister zelf bij Clips > Te keuren; goedkeuren kan altijd.') }
                 elseif (-not $x.Gelukt) { Zeg ('  Beluisteren lukte niet: ' + $x.Naam) }
             }
         }
@@ -2459,11 +2503,13 @@ foreach ($clip in @($nieuw | Sort-Object TikTok, @{ Expression = { Poging-Aantal
     if ($opmaak -eq 'webcam') { $plan.WebcamU = Webcam-Uitsnede $cam ([double]$beeld.clip.x) ([double]$beeld.clip.breedte) }
 
     # Clipstijl (nu de game en de webcam bekend zijn), en wat daarbij hoort: loop-einde, zoom, slow motion, bas.
-    $game = ''
-    if ($oordeel -and [string]$oordeel.game) { $game = [string]$oordeel.game } elseif ($titelInfo) { $game = $titelInfo.Game }
+    # Koos jij voor deze clip zelf een game, dan blijft die staan.
+    $game = ''; $gameBron = ''
+    if ($oudInfo -and [string]$oudInfo.gamebron -eq 'gekozen' -and [string]$oudInfo.game) { $game = [string]$oudInfo.game; $gameBron = 'gekozen' }
+    elseif ($oordeel -and [string]$oordeel.game) { $game = [string]$oordeel.game } elseif ($titelInfo) { $game = $titelInfo.Game }
     # Anders de game van de stream (die je bij een eerdere clip van deze stream koos, of die Kliplab afleidde).
     # Zo krijgt de clip ook de stijl die bij die game past, en staat de game in de tekst en in info.json.
-    if (-not $game) { try { $game = Kliplab-StreamGame $hulp $n } catch { } }
+    if (-not $game) { try { $game = Kliplab-StreamGame $hulp $n; if ($game) { $gameBron = 'stream' } } catch { } }
     $stijlNaam = Kies-ClipStijl $n $game ([bool]$cam)
     $oudeStijl = $(if ($oudInfo) { [string]$oudInfo.stijl } else { '' })
     if ($telKeuze -eq 'opnieuw' -or ($telKeuze -and $script:clipWensen.ContainsKey('stijlanders'))) { $stijlNaam = Andere-Stijl $oudeStijl $telRonde }
@@ -2726,7 +2772,7 @@ foreach ($clip in @($nieuw | Sort-Object TikTok, @{ Expression = { Poging-Aantal
         gesprek = $(if ($gesprek -ge 0) { [string][Math]::Round($gesprek) } else { '' }); conclusie = $conclusie
         nakijken = @($(if ($vi -and $vi.nakijken) { $vi.nakijken })); nakijkCheck = $(if ($vi -and $vi.PSObject.Properties.Name -contains 'nakijken') { $script:NakijkVersie } else { 0 })
         keuze = $(if ($vi) { [string]$vi.keuze } else { '' }); gemaakt = (Get-Date).ToString('yyyy-MM-dd HH:mm', $inv); kliplab = (Get-KliplabVersie)
-        twitch = $twitch
+        twitch = $twitch; gamebron = $gameBron
         chat = $(if ($chat -and $assNaam) { [ordered]@{ naam = [string]$chat.Naam; kleur = [string]$chat.Kleur; tekst = [string]$chat.Tekst } } else { $null }); chatWeg = (Chat-Weggehaald $chatInfo $nieuweHook)
         # Welk stuk zit erin, en wat deed Kliplab met je opmerking (telefoon.ps1 laat dat bij de clip zien)?
         stuk = $(if ($clip.Soort -ne 'AI-clip' -or ($mi -and [double]$mi.Start -ge 0)) { $nul = $(if ($clip.Soort -eq 'AI-clip') { [double]$mi.Start } else { 0.0 }); [ordered]@{ van = [Math]::Round($nul + $plan.Start, 2); tot = [Math]::Round($nul + $plan.Eind, 2); opname = ($clip.Soort -eq 'AI-clip'); vast = [bool]$rek; piek = $(if ($null -ne $piekOrig) { [Math]::Round($nul + $piekOrig, 2) } else { $null }); kracht = $(if ($vi -and $null -ne $vi.piekkracht) { [double]$vi.piekkracht } else { $null }) } })

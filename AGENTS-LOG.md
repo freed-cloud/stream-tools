@@ -795,3 +795,165 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 - Agents: opdrachten bekeken, niets aangepast.
 - Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel). Niet nodig voor deze run. Niet getest met een echt WhatsApp-bericht of een echte Perplexity-sleutel.
 - Volgende beurt: Kliplab, daarna een agent, daarna ict-portfolio of freed-cloud.github.io (kijk welke het langst geleden is).
+
+## 2026-12-31 (run 21:09)
+
+- Project: Kliplab, nieuwe branch `claude/verbeter-20261231-21`.
+- Pc: de 7 nieuwe clips van vandaag (stream 15:21) bekeken, alleen gelezen. Gemaakt met 1.35.2. In alle 7 is League of Legends te zien, maar ze hebben geen game en geen hashtag van de game.
+- Gevonden: een game die niet in de instellingen staat kon je bij Game kiezen niet kiezen of toevoegen, terwijl Kliplab er wel om vroeg. En een verkeerd ingevulde game was daar niet te verbeteren.
+- Veranderd: Kliplab noemt de game die op Twitch stond, en bij Game kiezen voeg je hem toe of typ je een andere. Een verkeerde game wordt vervangen. De melding zegt alleen nog "niet gepost" als dat zo is.
+- Openstaand van andere gesprekken: #112 (1.40.0) en #113 (1.41.0) botsen met elkaar. Na het samenvoegen van de ene moet de andere worden bijgewerkt.
+- Agents: een agent was al een paar keer aan de beurt. Opdrachten gezien, niets aangepast.
+- Kon niet: git of Kliplab draaien op de pc (geen opdrachtregel), en dus niet nakijken wat Twitch die middag aangaf of welke games zijn ingesteld.
+- Volgende beurt: een agent, daarna Kliplab, daarna ict-portfolio of freed-cloud.github.io (kijk welke het langst geleden is).
+
+## 2026-12-31 (run 23:09)
+
+- Project: Kliplab, nieuwe branch `claude/verbeter-20261231-23`. Daar zit alles in wat openstond: #112 (1.40.0), #113 (1.41.0) en #114. Die eerste twee botsten met elkaar.
+- Gevonden bij het samenvoegen: clips van het spraakcommando namen de losse microfoonsporen uit #112 niet mee.
+- Gevonden in het spraakcommando (#113):
+  - Viel OBS weg bij het bewaren, dan was je clip weg en hoorde je geen toon.
+  - Mislukte het knippen, dan ging de replay naar de F9-clips en zei Kliplab later ten onrechte dat OBS niets bewaarde.
+  - Werkte het luisteren niet, dan stond dat alleen op Instellingen.
+  - Na het sluiten van OBS bleef er een foutmelding staan. De replaybuffer die Kliplab aanzette liep na de stream door.
+- Veranderd: alles hierboven opgelost, met 10 nieuwe tests. Is de replaybuffer in OBS te kort, dan staat dat nu bij het vinkje.
+- Agents: een agent was aan de beurt. Opdrachten bekeken, niets aangepast (de runs zelf niet nagelopen). De eerdere voorstellen wachten nog op Freddy.
+- Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel). Niet getest met echte OBS of een echte microfoon.
+- Volgende beurt: ict-portfolio of freed-cloud.github.io (kijk welke het langst geleden is), daarna Kliplab, daarna een agent.
+
+## 2027-01-01 (run 10:21)
+
+- Project: freed-cloud.github.io, nieuwe branch `claude/verbeter-20270101-10` (pull request 23 in die repo).
+- Gevonden: het privacybeleid zei niets over het meeluisteren met de microfoon (1.41) en microfoons apart opnemen (1.40), terwijl die al op main staan.
+- Veranderd: staat er nu in, Nederlands en Engels (versie 13), met "vanaf Kliplab 1.40" en "vanaf Kliplab 1.41" erbij. De bewaker en de laatste uploads van de site zijn groen.
+- Kliplab: #113 is los samengevoegd, waardoor #115 botste met main. Opgelost in de releasetekst en de tests, verder geen code veranderd. Alle controles op GitHub zijn groen.
+- Agents: niets aangepast.
+- Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel).
+- Volgende beurt: Kliplab, daarna een agent, daarna ict-portfolio (30 december).
+
+## 2027-01-01 (run 11:09)
+
+- Project: Kliplab, zelfde branch en pull request (#115), zodat er een ding te keuren is.
+- Gevonden bij het nalopen van 1.40.0 (luisteren naar uitroepen bij het zoeken naar momenten):
+  - Viel de zoeker om bij het luisteren, of bleef hij hangen, dan kwamen er van die stream geen clips. Elke nieuwe poging ging weer mis.
+  - Het zoeken duurt tot een kwartier langer. Ging je intussen live, dan begon het meelezen van de chat en het spraakcommando pas daarna.
+  - Het zoeken draaide met gewone prioriteit.
+- Veranderd: lukt het luisteren niet, dan zoekt Kliplab meteen opnieuw op het geluid alleen. Na een uur stopt hij een zoeker die hangt. Intussen kijkt hij elke 15 seconden of je live bent, en het zoeken heeft lage prioriteit. Met 5 nieuwe tests.
+- Pc: de 10 clips van 31 december 21:41 bekeken (alleen gelezen). Gemaakt met 1.35.2. Game en hashtag (Arma Reforger) kloppen in alle 10. Moment 07 heeft het label Zwak en blijft daardoor buiten de wachtrij.
+- Agents: niets aangepast.
+- Kon niet: git of Kliplab draaien op de pc (geen opdrachtregel). Het luisteren zelf is niet met het echte spraakmodel getest; de zoeker is in de tests nagebootst.
+- Volgende beurt: een agent, daarna Kliplab, daarna ict-portfolio (30 december).
+
+## 2027-01-01 (run 13:09)
+
+- Project: Kliplab, zelfde branch en pull request (#115), zodat er een ding te keuren is.
+- Gevonden: ging je live terwijl Kliplab nog het geluid uit je vorige opname haalde, het beeld bekeek of clips knipte, dan begonnen het meelezen van de chat en het spraakcommando pas na die stap. Bleef ffmpeg daarbij hangen, dan stond de clip-hulp stil zonder melding.
+- Veranderd: ook bij die stappen kijkt Kliplab elke 15 seconden of je live bent, en ze draaien met lage prioriteit. Een ffmpeg die hangt wordt gestopt, later opnieuw geprobeerd en gemeld. Bij staande clips kijkt Kliplab na elke clip in plaats van na elke twee. Mislukt knippen, dan staat de reden in het logboek. Met 8 nieuwe tests.
+- Pc: de clipsmap was na een vraag om toegang te lezen (alleen lezen). Geen nieuwe clips sinds 31 december 21:41. Op de pc kost een staande clip ongeveer 1 tot 2,5 minuut; zolang kan het meelezen nu nog later beginnen.
+- Agents: een agent was aan de beurt. Opdrachten bekeken, niets aangepast: een geplande run mag dat niet zonder bericht van Freddy. IT-scout Venlo heeft niet gedraaid sinds het voorstel van 27 december (volgende run: 2 januari).
+- Kon niet: git of Kliplab draaien op de pc (geen opdrachtregel). Niet getest met een echte lange opname of een echte stream.
+- Volgende beurt: ict-portfolio (30 december), daarna Kliplab, daarna een agent (na 2 januari heeft IT-scout nieuwe uitkomsten).
+
+## 2027-01-01 (run 15:09)
+
+- Project: ict-portfolio, zelfde branch en pull request (1 in die repo).
+- Gevonden: het aantal tests van de Factcheckbot en het versienummer van Kliplab stonden vast in de tekst en waren elke paar dagen verouderd. De voorlopers van Kliplab stonden nog op "in gebruik", terwijl het overzicht zegt dat ze in Kliplab zijn opgegaan.
+- Veranderd: een link naar de nieuwste versie, "ruim 200 tests" en de juiste status. De beschrijving van de pull request is korter.
+- Kliplab: geen code veranderd. #115 was groen en gaat samen met main; alleen dit logboek is erbij gekomen. De nieuwste uitgebrachte versie is nog 1.35.2.
+- Agents: opdrachten gezien, niets aangepast.
+- Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel). Niet nodig voor deze run. De live pagina's zijn niet geopend.
+- Volgende beurt: Kliplab, daarna een agent (na 2 januari heeft IT-scout nieuwe uitkomsten), daarna privacytool (30 december).
+
+## 2027-01-01 (run 17:09)
+
+- Project: Kliplab, zelfde branch en pull request (#115), zodat er een ding te keuren is.
+- Pc: de clipsmap was na een vraag om toegang te lezen (alleen lezen). De 7 nieuwe clips van vandaag (stream 12:10, gemaakt met 1.35.2) bekeken.
+- Gevonden: in alle 7 is League of Legends te zien, maar ze hebben #ArmaReforger. In moment 04 en 07 staat "Arma Reforger" ook in de hooktekst in de video. Waarschijnlijk stond Twitch nog op de game van de avond ervoor; de meting op de pc zelf is niet te lezen. Ook gevonden: een game kiezen voor de hele stream (#114) sloeg clips van 1.35.2 over.
+- Veranderd: Kliplab leest van elke nieuwe stream de tekst in beeld voordat de clips gemaakt worden. Is dat duidelijk een andere game dan op Twitch, dan gaat het beeld voor, met een melding. Clips met de verkeerde game in de hooktekst worden opnieuw gemaakt. Wat je zelf koos of typte blijft staan. Kiezen voor de hele stream werkt nu ook bij oude clips. Met 19 nieuwe tests.
+- Gemeten op echte clips: 1 januari herkend als League of Legends, 31 december 21:41 als Arma Reforger. 31 december 15:21 had te weinig leesbare tekst; dan gokt Kliplab niet.
+- Agents: opdrachten gezien, niets aangepast.
+- Kon niet: git of Kliplab draaien op de pc (geen opdrachtregel). Het lezen is getest met een andere tekstlezer dan die van Windows, en op klare clips in plaats van een hele opname.
+- Volgende beurt: een agent (na 2 januari heeft IT-scout nieuwe uitkomsten), daarna Kliplab, daarna privacytool (30 december).
+
+## 2027-01-01 (run 19:09)
+
+- Project: privacytool, zelfde branch en pull request (1 in die repo).
+- Gevonden, door de sites in Chrome te openen: opencompanies.nl geeft een foutpagina en bedrijvenbase.nl is nu een blog, dus die zoekopdrachten leverden alleen dode pagina's op. De link naar de Autoriteit Persoonsgegevens werkte, maar ging naar uitleg voor organisaties. Stap 5 zei "verlopen" terwijl de termijn kan stilstaan als een bedrijf om bewijs vraagt.
+- Veranderd: beide gidsen eruit, de link gaat naar de pagina voor slachtoffers, en er is een status "Bedrijf wacht op mij" die de termijn stilzet. Met 3 nieuwe tests, 44 in totaal, allemaal geslaagd.
+- Kliplab: geen code veranderd, alleen dit logboek. #115 was groen en gaat samen met main.
+- Agents: een agent was aan de beurt. Opdrachten gelezen, niets aangepast: de eerdere voorstellen wachten nog op Freddy en IT-scout draait pas weer op 2 januari.
+- Kon niet: gevonden.cc laadde niet, en een deel van de bedrijvenlijst is nog niet geopend. Op de pc waren geen mappen gekoppeld en er is geen opdrachtregel; niet nodig voor deze run.
+- Volgende beurt: Kliplab, daarna een agent (na 2 januari heeft IT-scout nieuwe uitkomsten), daarna ict-portfolio of freed-cloud.github.io (kijk welke het langst geleden is).
+
+## 2027-01-01 (run 21:09)
+
+- Project: Kliplab, zelfde branch en pull request (#115), zodat er een ding te keuren is.
+- Gevonden: ging je live terwijl Kliplab een staande clip maakte, dan begonnen het meelezen van de chat en het spraakcommando pas als die clip af was (een paar minuten). Bleef ffmpeg bij een staande clip hangen, dan stond de clip-hulp voorgoed stil, zonder melding.
+- Veranderd: ook tijdens een staande clip kijkt Kliplab elke 15 seconden of je live bent. Een ffmpeg die hangt wordt na een uur gestopt; lukt het maken daardoor niet, dan telt dat als mislukte clip en komt er een melding zoals bij andere mislukte clips. Met 4 nieuwe tests. Hiermee is de hele reeks lange stappen gedaan (zie de runs van 11:09 en 13:09).
+- Pc: de clipsmap was na een vraag om toegang te bekijken (alleen de bestandslijst). Geen nieuwe clips sinds stream 12:10 van vandaag.
+- Agents: opdrachten gezien, niets aangepast. IT-scout Venlo draait pas weer op 2 januari om 18:45.
+- Kon niet: git of Kliplab draaien op de pc (geen opdrachtregel). Niet getest met een echte stream.
+- Volgende beurt: een agent (na 2 januari 18:45 heeft IT-scout nieuwe uitkomsten), daarna Kliplab, daarna welkom-terug (31 december) of factcheckbot (31 december).
+
+## 2027-01-01 (run 23:09)
+
+- Project: welkom-terug, zelfde branch en pull request (1 in die repo).
+- Gevonden: een bestelling van langer dan 24 uur geleden was na een verkeerde tik op Afgehandeld meteen voorgoed weg. Wie in Beheer op Menu of Instellingen stond, zag geen nieuwe bestellingen. Welkom terug en Mijn gegevens liepen niet mee met het andere tabblad. Met een dubbele spatie of ander aanhalingsteken in de naam lukte inloggen niet.
+- Veranderd: alle vier opgelost, plus twee teksten. Met 10 nieuwe tests, 65 in totaal, allemaal geslaagd.
+- Kliplab: geen code veranderd. #115 was groen en gaat samen met main; alleen dit logboek is erbij gekomen.
+- Agents: een agent was aan de beurt. Opdrachten gelezen, niets aangepast: een geplande run mag dat niet zonder bericht van Freddy, en IT-scout Venlo draait pas weer op 2 januari om 18:45.
+- Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel). Niet nodig voor deze run. Niet getest op een echte tablet.
+- Volgende beurt: Kliplab, daarna een agent (na 2 januari 18:45 heeft IT-scout nieuwe uitkomsten), daarna factcheckbot (31 december).
+
+## 2027-01-02 (run 10:56)
+
+- Project: Kliplab, zelfde branch en pull request (#115), zodat er een ding te keuren is.
+- Pc: de clipsmap was na een vraag om toegang te lezen (alleen lezen). De 10 nieuwe clips van 1 januari 20:11 bekeken (per clip 6 beelden). Gemaakt met 1.35.2. Game en hashtag (Arma Reforger) kloppen in alle 10. Moment 07 is Zwak en blijft daardoor buiten de wachtrij.
+- Gevonden: bij een hooktekst van twee regels viel "17 seconden eerder..." over de tweede regel (moment 08). @playingparentsnl stond bij de gesplitste opmaak door de voortgangsbalk en de balk van de stream heen (moment 02 en 10).
+- Veranderd: beide teksten krijgen een plek die vrij is, in alle opmaken. Nagekeken op beelden uit een echte clip, opnieuw gemaakt met de nieuwe code. Met nieuwe tests.
+- Agents: opdrachten gezien, niets aangepast. IT-scout Venlo draait vandaag om 18:45.
+- Kon niet: git of Kliplab draaien op de pc (geen opdrachtregel). Klaarstaande clips veranderen niet vanzelf.
+- Volgende beurt: een agent (na 18:45 heeft IT-scout nieuwe uitkomsten), daarna Kliplab, daarna factcheckbot (31 december).
+
+## 2027-01-02 (run 11:09)
+
+- Project: factcheckbot, zelfde branch en pull request (#3 in die repo).
+- Gevonden: deelde iemand een filmpje via `youtu.be/...`, dan kon datzelfde filmpje als bron terugkomen onder `youtube.com/watch?v=...`. Hetzelfde bij X, Instagram en de mobiele Wikipedia. En bij "(zie [1])" bleef er "(zie)" in de uitleg staan.
+- Veranderd: beide opgelost. Met 19 nieuwe tests, 237 in totaal, allemaal geslaagd.
+- Dubbel werk: de run van 10:56 was nog bezig toen deze begon. Allebei losten ze de teksten over elkaar in Kliplab op. De versie van 10:56 is gebleven, die van deze run is weggegooid.
+- Agents: opdrachten gezien, niets aangepast. IT-scout Venlo draait vandaag om 18:45.
+- Kon niet: testen met een echt WhatsApp-bericht en een echte Perplexity-sleutel.
+- Voor de volgende run: kijk eerst met `git fetch` en `list_triggers` of er nog een run bezig is, en kies dan een ander project.
+- Volgende beurt: Kliplab, daarna een agent (na 18:45 heeft IT-scout nieuwe uitkomsten), daarna ict-portfolio of freed-cloud.github.io (kijk welke het langst geleden is).
+
+## 2027-01-02 (run 13:09)
+
+- Project: freed-cloud.github.io, zelfde branch en pull request (23 in die repo). Kliplab was aan de beurt, maar 1.41.0 is vanochtend uitgebracht en het privacybeleid op de site noemt het meeluisteren met de microfoon nog niet.
+- Veranderd op de site: Kliplab-pagina, handleiding en 14 schermafbeeldingen bij 1.41.0. Het privacybeleid (versie 13) stond al klaar.
+- Kliplab (#115), geen code veranderd: de reparaties hier zitten niet in 1.41.0. In `RELEASE.md` stonden ze onder 1.41.0; nu onder "sinds 1.41.0". Er is een nieuw versienummer nodig, dat kiest Freddy.
+- Pc: de clipsmap was na een vraag om toegang te lezen (alleen lezen). Gevonden: de pc draait nu 1.41.0. Geen nieuwe clips sinds 1 januari 20:11.
+- Agents: opdrachten gezien, niets aangepast. IT-scout Venlo draait vandaag om 18:45.
+- Kon niet: git of Kliplab draaien op de pc (geen opdrachtregel), en de live site openen.
+- Volgende beurt: Kliplab (eerste clips van 1.41.0 nakijken), daarna een agent (na 18:45 heeft IT-scout nieuwe uitkomsten), daarna ict-portfolio (1 januari).
+
+## 2027-01-02 (run 15:09)
+
+- Project: Kliplab, zelfde branch en pull request (#115), zodat er een ding te keuren is.
+- Pc: de clipsmap was na een vraag om toegang te lezen (alleen lezen). Geen nieuwe clips sinds 1 januari 20:11, dus nog geen clip die met 1.41.0 gemaakt is. 1.41.0 kijkt sinds 11:32 de klaarstaande clips na, ongeveer een per minuut.
+- Nagekeken: zes clips die 1.41.0 vandaag op Zwak zette (16, 17, 26 en 27 december). Alle zes terecht: alleen de landkaart of "Be right back" in beeld, soms met een lege stoel, en toch score 59 tot 100.
+- Kliplab hoorde mogelijk discriminerende taal in 30 november 00-32 moment 03 (GTA 6) en 27 december moment 05. Die gaan niet vanzelf online.
+- Gevonden: clips die al op YouTube stonden werden nooit op zulke uitspraken nagekeken, en konden daarna nog naar TikTok (kaart Beste clip voor TikTok) of Instagram (tweede poging).
+- Veranderd: die clips worden nu ook beluisterd. Vindt Kliplab iets, dan staat dat bij Controle van de wachtrij en stelt hij de clip niet meer voor. Kliplab haalt zelf niets weg. Met nieuwe tests.
+- Agents: opdrachten gezien, niets aangepast. IT-scout Venlo draait vandaag om 18:45.
+- Kon niet: git of Kliplab draaien op de pc (geen opdrachtregel). Zien welke clips al gepost zijn: dat staat in de instellingen van Kliplab, daar kijk ik niet in.
+- Volgende beurt: een agent (na 18:45 heeft IT-scout nieuwe uitkomsten), daarna Kliplab (eerste clips van 1.41.0), daarna ict-portfolio (1 januari).
+
+## 2027-01-02 (run 17:09)
+
+- Project: ict-portfolio, zelfde branch en pull request (1 in die repo). Een agent was aan de beurt, maar IT-scout Venlo draait pas om 18:45.
+- Veranderd in het portfolio: Kliplab gelijkgetrokken met 1.41.0 (spraakcommando, kleur per spreker, chatbericht in beeld, privacy) en de tijdlijn aangevuld.
+- Ook freed-cloud.github.io, nieuwe pull request. Gevonden: de bewaker meldde vannacht om 01:24 weer dat de site onbereikbaar was. De server antwoordde wel, maar brak HTTP/2 af (curl-fout 92). Alle andere controles vielen daardoor weg, ook of de site onveranderd is. Nu probeert de bewaker HTTP/1.1 en gaan die controles door. De melding blijft komen en zegt wat er aan de hand is.
+- Kliplab (#115): `SECURITY.md` noemde het meeluisteren met de microfoon en het apart opnemen van microfoons nog niet, terwijl 1.41.0 is uitgebracht. Nu wel. Geen code veranderd.
+- Agents: opdrachten gelezen, niets aangepast. De eerdere voorstellen wachten nog op Freddy.
+- Kon niet: de clipsmap bekijken (er waren geen mappen gekoppeld) en git draaien op de pc. De HTTP/2-fout is nagebootst met een eigen server, niet met die van TransIP.
+- Volgende beurt: een agent (na 18:45 heeft IT-scout nieuwe uitkomsten), daarna Kliplab (eerste clips van 1.41.0), daarna privacytool (1 januari).

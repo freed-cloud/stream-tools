@@ -21,15 +21,34 @@ Nagekeken op de pc (21 december, alleen gelezen): 237 staande clips in `Clips vo
 - [x] Kliplab zei dan "Geen clips meer, zet nieuwe clips klaar". Nu staat er dat er niets gepost wordt en waarom, op Overzicht (met knoppen Clips keuren en Posten zonder keuren), in de melding op de telefoon en bij Controle van de wachtrij. Kliplab zet het vinkje niet zelf uit: dat kiest Freddy.
 - [x] Draait alleen de clip-hulp, dan zag niemand een nieuwe versie. De clip-hulp kijkt nu ook, en stuurt een melding op de telefoon (een keer, na 3 dagen weer).
 - [x] Twee clips van hetzelfde moment (minstens 30 procent overlap): alleen de sterkste gaat vanzelf online, de andere staat bij Overgeslagen met de reden. Zelf goedgekeurd gaat altijd door. Uit te zetten met `OverlapOverslaan` in config.json.
+- [x] Nagekeken op 2 januari: de pc draait 1.41.0. De klaarstaande clips van 1 januari hebben sinds 11:32 `menuCheck` 3 in hun `info.json`, en dat schrijft van de uitgebrachte versies alleen 1.41.0.
+- [ ] Freddy: de reparaties van #115 zitten niet in 1.41.0. Na het samenvoegen is een nieuw versienummer nodig (1.41.1): publiceer je opnieuw als 1.41.0, dan ziet de pc geen nieuwe versie en blijft de oude tekst bij de release staan.
 - [ ] Keuze van Freddy: overlappende clips samenvoegen tot een langere clip? Kan uit de originelen (F9-clips), maar is meer werk.
-- [ ] Freddy: werk Kliplab bij. De clips van 28 december 11:00 zijn nog gemaakt met 1.25.0 (staat in hun `info.json`), terwijl 1.26.0 en 1.28.0 klaarstaan.
+- [x] (Gedaan: op 2 januari draait 1.41.0 op de pc.) Freddy: werk Kliplab bij. De clips van 28 december 11:00 zijn nog gemaakt met 1.25.0 (staat in hun `info.json`), terwijl 1.26.0 en 1.28.0 klaarstaan.
 - [x] Bijgewerkt: de clips van 24 december zijn gemaakt met Kliplab 1.25.0 (staat in hun `info.json`).
 - [ ] Freddy: op Instellingen > Koppelingen > Clips keuren op je telefoon het vinkje kiezen.
 - [ ] Telefoon toont geen filmpjes: volgens de pc staan er 80 clips op de server (vol, status "keuren"). Aan de kant van de pc is het dus in orde. Nakijken: is de server op Cloudflare bijgewerkt na pull request #63 (`wrangler deploy`), en wat ziet Freddy precies in de app?
 - [ ] 5 clips wachten op een game (Clips > Overgeslagen).
+- [x] Nieuwe game: de 7 clips van 31 december zijn League of Legends, maar hebben geen game en geen hashtag. Staat een game niet in de instellingen, dan vroeg Kliplab "welke game?" terwijl hij er niet bij stond in Game kiezen. Nu noemt de melding de game van Twitch en voeg je hem daar toe. Zelf typen kan ook.
+- [x] Een verkeerde game (Twitch stond nog op de vorige) was niet te verbeteren: Game kiezen sloeg clips met een game over. Nu wordt hij vervangen.
+- [x] De 7 clips van 1 januari (stream 12:10) zijn League of Legends, maar kregen #ArmaReforger, en in moment 04 en 07 staat "Arma Reforger" in de hooktekst. Kliplab nam de categorie van Twitch over zonder in beeld te kijken. Nu leest Kliplab elke nieuwe stream voor de clips gemaakt worden, en gaat een duidelijk andere game in beeld voor. Kiezen voor de hele stream werkt nu ook bij clips van 1.35.2 (die hadden geen `gamebron` en werden overgeslagen).
+- [ ] Freddy: keur moment 04 en 07 van 1 januari 12:10 af. De andere 5 hebben alleen een verkeerde hashtag.
+- [ ] Nakijken op de pc: hoe vaak leest de tekstlezer van Windows genoeg in een hele opname van League of Legends? Getest met een andere tekstlezer op de klare clips: 1 januari herkend, 31 december 15:21 te weinig tekst in beeld (dan blijft de game van Twitch staan of vraagt Kliplab het).
+- [x] De melding zei altijd dat clips zonder game niet gepost worden. Dat klopt alleen met het vinkje "Clips zonder herkende game overslaan".
+- [ ] Freddy: kies na het bijwerken League of Legends bij een clip van 31 december, voor de hele stream. Voor die stream komt er geen nieuwe melding als de oude versie het al vroeg.
+- [ ] Nakijken op de pc: het menu Game kiezen met de nieuwe regels is niet op Windows bekeken.
 
 ## 2. Betrouwbaarheid
 
+- [x] #112 (1.40.0) en #113 (1.41.0) botsten: samengevoegd, samen met #114. Clips van het spraakcommando nemen nu ook de losse microfoonsporen mee.
+- [x] Spraakcommando: viel OBS weg bij het bewaren, dan was je clip weg zonder dat je iets hoorde. Nu 25 seconden opnieuw proberen, anders de lage toon.
+- [x] Spraakcommando: mislukte het knippen, dan ging de replay naar de F9-clips (met het commando erin) en zei Kliplab later dat OBS niets bewaarde. Nu blijft hij staan tot het lukt.
+- [x] Spraakcommando: werkt het luisteren niet, dan stond dat alleen op Instellingen. Nu ook op Overzicht en in een melding.
+- [x] Spraakcommando: na het sluiten van OBS bleef er een foutmelding staan, en de replaybuffer die Kliplab aanzette liep na de stream door.
+- [x] Clips van 1 januari 20:11 bekeken: bij een hooktekst van twee regels stond "17 seconden eerder..." over de tweede regel (moment 08), en bij een regel raakten ze elkaar (moment 02). Nu komt die tekst altijd onder de hooktekst of het chatbericht.
+- [x] @kanaal stond bij de gesplitste opmaak precies op de onderrand van het spel, door de voortgangsbalk en de balk van de stream zelf heen (moment 02 en 10). Nu ernaast.
+- [ ] Staat je Twitch-chat linksonder in de stream, dan kan @kanaal daar nog overheen vallen (moment 06). Kliplab weet niet waar de chat staat. Freddy: storend, of zo laten?
+- [ ] Nakijken op de pc met echte OBS en echte microfoon: het spraakcommando, de lengte van de replaybuffer en Microfoons apart opnemen. Hier alleen nagebootst.
 - [x] 1.30.0 (#88) nagelopen: geen toestemming voor de Instagram-weergaven stond alleen in het logboek, terwijl "Eerst testen op Instagram" en de TikTok-kaart daarop draaien. Staat nu op Overzicht, bij Controle van de wachtrij, op de TikTok-kaart en een keer op de telefoon, tot het meten lukt.
 - [x] Een clip die in de TikTok-inbox bleef liggen verdween voorgoed uit de lijst. Na een week staat hij er weer, met uitleg. TikTok-inbox "vol" wordt voor het versturen opnieuw nagekeken.
 - [ ] Nakijken met een echte koppeling: geeft TikTok na het afmaken echt `PUBLISH_COMPLETE` terug? Hier alleen nagebootst. En vraagt de Instagram-koppeling via de Kliplab-server om `instagram_manage_insights`? Dat staat in de configuratie bij Meta, niet in de code.
@@ -51,7 +70,7 @@ Nagekeken op de pc (21 december, alleen gelezen): 237 staande clips in `Clips vo
 - [ ] Nakijken met echte OBS: alleen getest met nagemaakte OBS-bestanden.
 
 - [x] Clips met alleen een wachtrijscherm of landkaart kregen label Top (24 december, 41 echte clips bekeken). 5 tonen alleen "You are waiting in the server queue" (score 93 tot 100), 3 vooral de landkaart van Arma Reforger. Nu: nieuwe wachtrijclips worden niet meer gemaakt, kaartclips worden Zwak (niet bij zelf geknipte F9-clips), en clips die al klaarstaan worden een keer nagekeken. Video en tekst blijven zoals ze zijn; zelf goedkeuren kan altijd.
-- [ ] Nakijken op de pc: wat leest de tekstlezer van Windows op de echte clips? Op de 41 clips getest met een andere tekstlezer (tesseract); de Windows-lezer alleen met nagemaakte beelden op GitHub.
+- [x] (Nagekeken op 2 januari, zie hieronder.) Nakijken op de pc: wat leest de tekstlezer van Windows op de echte clips? Op de 41 clips getest met een andere tekstlezer (tesseract); de Windows-lezer alleen met nagemaakte beelden op GitHub.
 - [x] Heel ver ingezoomde kaart zonder coordinaten en met weinig plaatsnamen werd niet herkend (21 december 18-40-04 moment 07, Top met score 94). Nu wel, aan het raster.
 - [x] Engelse scheldwoorden stonden voluit in de ondertitels als het woord er niet mee begon ("motherfucking", in de Top-clip van 24 december 00-08-56 moment 01). Nu ook afgeplakt.
 - [ ] Clips die al klaarstaan houden hun ondertitels tot ze opnieuw gemaakt worden. Kliplab weet niet welke een scheldwoord bevatten.
@@ -85,6 +104,9 @@ Nagekeken op de pc (21 december, alleen gelezen): 237 staande clips in `Clips vo
 - [x] Uitspraken die je eerst zelf moet horen (discriminatie, bedreiging, misbruik, privegegevens): zo'n clip gaat niet vanzelf online, ook niet met een hoge score. Kliplab verwijdert niets. Gevraagd door Freddy op 24 december.
 - [x] Clips die al klaarstonden hadden die controle niet en gingen dus gewoon online. Gevonden op 28 december in een klaarstaande clip met label Goed. Nu beluistert de clip-hulp ze alsnog, een per ronde, eerst wat vanzelf online kan. Alleen als ondertitels aan staan.
 - [x] Discriminerende scheldwoorden stonden voluit in de ondertitels, ook van nieuwe clips. Nu afgeplakt. "Homo" en "gay" als scheldwoord tellen mee bij de controle.
+- [x] Nagekeken op 2 januari: 1.41.0 kijkt op de pc de klaarstaande clips na op uitspraken, kaart, menu en pauzescherm. Zes clips die daardoor Zwak werden zijn bekeken (16 december moment 09, 17 december moment 08, 09 en 10, 26 december 18-30 moment 03, 27 december moment 04): alle zes terecht, alleen kaart of pauzescherm.
+- [x] Clips die al op YouTube stonden werden nooit op uitspraken nagekeken, terwijl ze nog bij *Beste clip voor TikTok* en bij een tweede poging op Instagram konden komen. Ook een clip die je eerst zelf moet horen kon na de test op Instagram bij TikTok komen. Nu niet meer, en Controle van de wachtrij noemt wat er al online staat.
+- [ ] Een clip zonder `info.json` (31 clips van november) wordt niet beluisterd. Nakijken of die allemaal al gepost zijn; `gepost-v4.json` is vanuit de cloud niet te lezen.
 - [ ] Tot een klaarstaande clip beluisterd is, kan hij nog online gaan (met opzet, anders staat de wachtrij na het bijwerken uren stil). Freddy: liever wachten tot alles beluisterd is?
 - [x] Lukte het beluisteren 3 keer niet, dan ging de clip zonder controle online en zei Kliplab niets. Nu noemt Controle van de wachtrij die clips. Ze worden niet tegengehouden: dat hoort bij de keuze hierboven.
 - [x] Clips van alleen het pauze- of startscherm van de stream ("Be right back", "Stream starting soon"). Op 26 december 3 stuks, waarvan een met score 100. Ze worden niet meer gemaakt, en klaarstaande worden Zwak.
@@ -99,9 +121,9 @@ Nagekeken op de pc (21 december, alleen gelezen): 237 staande clips in `Clips vo
 - [x] De landkaart werd te weinig herkend (30 december moment 07: hele clip kaart, gemeten 50%). De tekstlezer mist kleine of weinig plaatsnamen. Nu zoekt `beeld.py --kaart` ook naar het raster en de kleur van de kaart. Nagekeken op 63 echte clips: moment 07 is nu 94%, en geen enkel gewoon spelbeeld telt als kaart. Drie Top-clips bleken bijna alleen kaart: 15 december moment 02, 16 december moment 10 en 21 december 18-40 moment 07.
 - [ ] Nakijken met een echte opname (niet de klare clip): herkent Kliplab de kaart daar net zo goed? Hier getest met klare clips en een nagemaakte opname.
 - [ ] De kaart van GTA wordt niet herkend (1 december 01-19 moment 02, 7 december moment 08). Alleen doen als Freddy dat spel weer speelt.
-- [ ] Freddy: keur 27 december moment 05 af of luister hem na. In de ondertitels staan discriminerende scheldwoorden voluit. De versie op de pc houdt hem niet tegen; de volgende versie wel.
+- [ ] Freddy: keur 27 december moment 05 af of luister hem na. In de ondertitels staan discriminerende scheldwoorden voluit. Sinds 1.41.0 op de pc draait (2 januari) gaat hij niet meer vanzelf online. Hetzelfde geldt voor 30 november 00-32 moment 03 (GTA 6): daar kan het ook een stem uit de game zijn.
 - [x] Freddy: Kliplab is bijgewerkt. De clips van 30 december zijn gemaakt met 1.35.2, en in alle 9 is de webcam goed gevonden.
-- [ ] Nakijken op de pc of de tekstlezer van Windows het pauzescherm ook leest (hier getest met tesseract).
+- [x] Nagekeken op 2 januari: de tekstlezer van Windows leest het pauzescherm. 26 december 18-30 moment 03 ("Be right back", score 100) staat nu op Zwak.
 - [ ] Het is een woordenlijst: hij mist wat de spraakherkenning verkeerd verstaat en begrijpt geen context.
 
 - [x] Internet weg tijdens het uploaden naar YouTube: Kliplab begon bij de volgende posttijd opnieuw, ook als de video al helemaal binnen was. De clip kon dan dubbel online komen. Nu vraagt Kliplab eerst na wat er binnen is en stuurt alleen de rest.
@@ -132,9 +154,9 @@ Nagekeken op de pc (21 december, alleen gelezen): 237 staande clips in `Clips vo
 - [x] Een clip die wel op YouTube kwam en niet op Instagram, en die Kliplab niet meer probeert (3 keer mislukt, of na 3 dagen nog niet gelukt), stond nergens in Kliplab. Nu staat hij met de reden bij Controle van de wachtrij.
 - [ ] Nakijken met het echte account: geeft Instagram die status ERROR echt bij zware clips? Alleen nagebootst. Gemeten is tot nu toe alleen de weigering tijdens het uploaden.
 - [ ] Nakijken op de pc: vanzelf bijwerken is alleen nagespeeld, niet met een echte installatie op de pc van Freddy.
-- [ ] Freddy: de pc draaide op 28 december om 11:08 nog 1.25.0 (staat in `info.json` van de clips van 27 december). Vanzelf bijwerken zit er pas vanaf 1.31.0 in, dus de eerste keer moet met de hand. 1.31.0 en 1.35.0 stonden op 28 december om 23:30 nog niet bij de releases, 1.30.0 was de nieuwste.
+- [x] (Gedaan op 2 januari.) Freddy: de pc draaide op 28 december om 11:08 nog 1.25.0 (staat in `info.json` van de clips van 27 december). Vanzelf bijwerken zit er pas vanaf 1.31.0 in, dus de eerste keer moet met de hand. 1.31.0 en 1.35.0 stonden op 28 december om 23:30 nog niet bij de releases, 1.30.0 was de nieuwste.
 - [x] In een clip van 27 december (moment 02) staat de webcam half in beeld en niet in een eigen vak: het kader is roze, en 1.25.0 zoekt alleen oranje. Nagekeken op 29 december: `webcam.py` van 1.35.2 vindt het roze kader in 4 van 4 geteste spelclips van die dag, en ook de grote webcam van het praatscherm.
-- [ ] Freddy: de clips van 29 december 22:40 zijn nog gemaakt met 1.30.0 (staat in `info.json`), terwijl 1.35.2 klaarstaat. In 4 van de 10 staat de webcam daardoor half in beeld. Werk Kliplab een keer met de hand bij; pas vanaf 1.31.0 gaat het vanzelf.
+- [x] (Gedaan op 2 januari.) Freddy: de clips van 29 december 22:40 zijn nog gemaakt met 1.30.0 (staat in `info.json`), terwijl 1.35.2 klaarstaat. In 4 van de 10 staat de webcam daardoor half in beeld. Werk Kliplab een keer met de hand bij; pas vanaf 1.31.0 gaat het vanzelf.
 
 Nagelopen: 1.38.0 (#105, alles wat openstond samen), 30 december:
 
@@ -144,7 +166,11 @@ Nagelopen: 1.38.0 (#105, alles wat openstond samen), 30 december:
 - [x] Versie 12 van het privacybeleid (pull request 21 van freed-cloud.github.io) is samengevoegd op 30 december.
 - [ ] Freddy: namen van kijkers komen vanzelf in beeld en online. Zo laten (staat standaard aan), of pas nadat je de clip hebt gekeurd?
 - [x] Was de clip-hulp langer dan 12 minuten bezig (geluid uit een grote opname halen, clips maken), dan stopte het meelezen van de chat terwijl je gewoon live was. Nu kijkt het meelezen zelf of je nog live bent en opneemt, en de clip-hulp kijkt ook tussen de stappen door.
-- [ ] Duurt een enkele stap lang en ga je juist dan live, dan begint het meelezen pas na die stap.
+- [x] Zocht Kliplab nog momenten in je vorige stream (sinds 1.40.0 tot een kwartier langer) en ging je dan live, dan begon het meelezen van de chat en het spraakcommando pas daarna. Nu kijkt Kliplab tijdens het zoeken elke 15 seconden.
+- [x] Viel de momenten-zoeker om of bleef hij hangen bij het luisteren naar uitroepen (1.40.0), dan kwamen er van die stream geen clips, bij elke poging opnieuw. Nu zoekt Kliplab meteen nog een keer zonder luisteren, en stopt hij na een uur als het hangt. Het zoeken draait ook met lage prioriteit.
+- [x] Hetzelfde gold voor geluid uit een grote opname halen, het beeld bekijken en knippen. Ook daar kijkt Kliplab nu elke 15 seconden of je live bent, met lage prioriteit. Blijft ffmpeg hangen, dan stopt Kliplab hem en probeert het later opnieuw.
+- [x] Staande clips maken: Kliplab keek alleen na elke clip of je live bent, niet tijdens (een paar minuten). Nu ook tijdens de clip, elke 15 seconden. Blijft ffmpeg bij een staande clip hangen, dan stopt Kliplab hem na een uur; eerst stond de clip-hulp dan voorgoed stil.
+- [ ] Nakijken op de pc: begint het meelezen van de chat binnen een minuut als je live gaat terwijl Kliplab nog clips maakt? Alleen getest met een korte testclip.
 - [x] Zette je de chat-hook uit en paste je daarna een clip aan die al een chatbericht had, dan bleef dat bericht als gewone hooktekst staan. Nu krijgt de clip een gewone hooktekst.
 - [x] Haalde je een chatbericht uit een clip (andere hook), dan kwam het bij de volgende aanpassing ("iets korter") terug, met de naam van de kijker. Nu blijft het weg, ook bij opnieuw maken vanaf de pc.
 - [x] "Chatbericht weg" of "de naam van die kijker moet weg" begreep Kliplab niet bij het keuren. Nu wel, alleen voor die clip.

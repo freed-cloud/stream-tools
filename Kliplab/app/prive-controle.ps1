@@ -228,7 +228,9 @@ function Prive-LuisterKlaar {
 # Een nieuwe clip wordt bij het maken gecontroleerd op uitspraken die je eerst zelf moet horen (nakijken in viraal.py).
 # Clips die er al stonden niet, en die gingen dus gewoon online. Hier krijgen ze die controle alsnog: eerst wat vanzelf
 # online kan, de nieuwste eerst. Is al bekend wat er gezegd wordt, dan kost dat bijna niets; anders beluistert Kliplab er
-# hooguit $MaxLuister per ronde. Een clip die je zelf goedkeurde of afkeurde, of die al online staat, blijft zoals hij is.
+# hooguit $MaxLuister per ronde. Een clip die je zelf goedkeurde of afkeurde blijft zoals hij is.
+# Daarna de clips die al online staan: die kunnen nog naar Instagram of TikTok, en jij wilt weten of er iets in zit. Vindt
+# Kliplab iets, dan komt de datum in nakijkOnline. Alleen dan: wat al eerder gevonden was, heb je zelf laten posten.
 $script:NakijkVersie = 1             # gelijk aan NAKIJK_VERSIE in viraal.py
 
 # Clips die je al gekeurd hebt (naam = $true). Niet te lezen: leeg, dan kijkt Kliplab er gewoon een paar te veel na.
@@ -242,7 +244,7 @@ function Uitspraak-Gekeurd([string]$cfgMap) {
 }
 # $Luister: pad van de video -> gesproken tekst, '' (niets gezegd) of $null (lukte niet).
 # $Beoordeel: pad van een tekstbestand -> @{ Soorten = ... } of $null (lukte niet).
-# Geeft per bekeken clip: Naam, Gelukt en Gevonden. $KlaarPad: hier staat dat alles nagekeken is, zodat niet elke minuut
+# Geeft per bekeken clip: Naam, Gelukt, Gevonden en Online. $KlaarPad: hier staat dat alles nagekeken is, zodat niet elke minuut
 # alle clips opengaan.
 function Uitspraak-ControleerKlaar {
     param([string]$CfgMap, [string]$Socials, [string]$KlaarPad, [scriptblock]$Luister, [scriptblock]$Beoordeel, $Gepost = @{}, [int]$MaxLuister = 1, [int]$MaxTekst = 10)
@@ -250,7 +252,7 @@ function Uitspraak-ControleerKlaar {
     $infos = @(Get-ChildItem -LiteralPath $Socials -Filter '* - info.json' -File -ErrorAction SilentlyContinue)
     if (-not $infos.Count) { return }
     $nieuwste = [string](@($infos | ForEach-Object { $_.LastWriteTimeUtc.Ticks }) | Measure-Object -Maximum).Maximum
-    $merk = ('{0};{1};{2}' -f $script:NakijkVersie, $infos.Count, $nieuwste)
+    $merk = ('{0}b;{1};{2}' -f $script:NakijkVersie, $infos.Count, $nieuwste)
     try { if ((Test-Path -LiteralPath $KlaarPad) -and [IO.File]::ReadAllText($KlaarPad).Trim() -eq $merk) { return } } catch { }
     $gekeurd = Uitspraak-Gekeurd $CfgMap
     $werk = @(foreach ($f in $infos) {
@@ -259,13 +261,13 @@ function Uitspraak-ControleerKlaar {
         if ($gekeurd.ContainsKey($naam) -or -not (Test-Path -LiteralPath $mp4)) { continue }
         $sleutel = Prive-Sleutel $mp4
         if ($sleutel -match '^(.+) moment (\d+)$') { $sleutel = ('{0} m{1:D2}' -f $Matches[1], [int]$Matches[2]) }
-        if ($Gepost -and $Gepost.ContainsKey($sleutel)) { continue }
+        $online = [bool]($Gepost -and $Gepost.ContainsKey($sleutel))
         $info = $null; try { $info = [IO.File]::ReadAllText($f.FullName) | ConvertFrom-Json } catch { }
         if (-not $info -or (($info.PSObject.Properties.Name -contains 'nakijkCheck') -and [int]$info.nakijkCheck -ge $script:NakijkVersie)) { continue }
-        [pscustomobject]@{ Naam = $naam; Mp4 = $mp4; Info = $f.FullName; Zwak = [int]([string]$info.label -eq 'Zwak') }
+        [pscustomobject]@{ Naam = $naam; Mp4 = $mp4; Info = $f.FullName; Online = $online; Rang = $(if ($online) { 1 } elseif ([string]$info.label -eq 'Zwak') { 2 } else { 0 }) }
     })
     $gl = 0; $gt = 0; $rest = $false
-    foreach ($w in @($werk | Sort-Object Zwak, @{ Expression = 'Naam'; Descending = $true })) {
+    foreach ($w in @($werk | Sort-Object Rang, @{ Expression = 'Naam'; Descending = $true })) {
         $p = Prive-GesprokenPad $CfgMap $w.Mp4
         if (-not (Test-Path -LiteralPath $p)) {
             if ((Prive-Pogingen $p) -ge $script:PriveMaxPogingen) { continue }
@@ -276,7 +278,7 @@ function Uitspraak-ControleerKlaar {
                 New-Item -ItemType Directory -Force -Path (Split-Path -Parent $p) | Out-Null
                 [IO.File]::WriteAllText(($p + '.fout'), [string]((Prive-Pogingen $p) + 1))
                 $rest = $true
-                [pscustomobject]@{ Naam = $w.Naam; Gelukt = $false; Gevonden = $false }
+                [pscustomobject]@{ Naam = $w.Naam; Gelukt = $false; Gevonden = $false; Online = $w.Online }
                 continue
             }
             Prive-BewaarGesproken $CfgMap $w.Mp4 ([string]$t)
@@ -287,14 +289,17 @@ function Uitspraak-ControleerKlaar {
         # Beluisteren duurt soms minuten: de gegevens vlak voor het schrijven opnieuw lezen, zodat er niets verloren gaat.
         try {
             $info = [IO.File]::ReadAllText($w.Info) | ConvertFrom-Json
+            $al = @(@($info.nakijken) | Where-Object { [string]$_ }).Count
             $s = @(@(@($info.nakijken) + @($o.Soorten)) | ForEach-Object { [string]$_ } | Where-Object { $_ } | Select-Object -Unique)
             $info | Add-Member -NotePropertyName nakijken -NotePropertyValue $s -Force
             $info | Add-Member -NotePropertyName nakijkCheck -NotePropertyValue $script:NakijkVersie -Force
+            $nieuwOnline = [bool]($w.Online -and $s.Count -and -not $al)
+            if ($nieuwOnline) { $info | Add-Member -NotePropertyName nakijkOnline -NotePropertyValue (Get-Date).ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture) -Force }
             $tmp = $w.Info + '.bezig'
             [IO.File]::WriteAllText($tmp, ($info | ConvertTo-Json -Depth 4), (New-Object System.Text.UTF8Encoding($false)))
             Move-Item -LiteralPath $tmp -Destination $w.Info -Force
         } catch { $rest = $true; continue }
-        [pscustomobject]@{ Naam = $w.Naam; Gelukt = $true; Gevonden = [bool]$s.Count }
+        [pscustomobject]@{ Naam = $w.Naam; Gelukt = $true; Gevonden = $(if ($w.Online) { $nieuwOnline } else { [bool]$s.Count }); Online = $w.Online }
     }
     if (-not $rest -and -not $gt) { try { [IO.File]::WriteAllText($KlaarPad, $merk) } catch { } }
 }
