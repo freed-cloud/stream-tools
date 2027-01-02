@@ -21,8 +21,10 @@ Nagekeken op de pc (21 december, alleen gelezen): 237 staande clips in `Clips vo
 - [x] Kliplab zei dan "Geen clips meer, zet nieuwe clips klaar". Nu staat er dat er niets gepost wordt en waarom, op Overzicht (met knoppen Clips keuren en Posten zonder keuren), in de melding op de telefoon en bij Controle van de wachtrij. Kliplab zet het vinkje niet zelf uit: dat kiest Freddy.
 - [x] Draait alleen de clip-hulp, dan zag niemand een nieuwe versie. De clip-hulp kijkt nu ook, en stuurt een melding op de telefoon (een keer, na 3 dagen weer).
 - [x] Twee clips van hetzelfde moment (minstens 30 procent overlap): alleen de sterkste gaat vanzelf online, de andere staat bij Overgeslagen met de reden. Zelf goedgekeurd gaat altijd door. Uit te zetten met `OverlapOverslaan` in config.json.
+- [x] Nagekeken op 2 januari: de pc draait 1.41.0. De klaarstaande clips van 1 januari hebben sinds 11:32 `menuCheck` 3 in hun `info.json`, en dat schrijft van de uitgebrachte versies alleen 1.41.0.
+- [ ] Freddy: de reparaties van #115 zitten niet in 1.41.0. Na het samenvoegen is een nieuw versienummer nodig (1.41.1): publiceer je opnieuw als 1.41.0, dan ziet de pc geen nieuwe versie en blijft de oude tekst bij de release staan.
 - [ ] Keuze van Freddy: overlappende clips samenvoegen tot een langere clip? Kan uit de originelen (F9-clips), maar is meer werk.
-- [ ] Freddy: werk Kliplab bij. De clips van 28 december 11:00 zijn nog gemaakt met 1.25.0 (staat in hun `info.json`), terwijl 1.26.0 en 1.28.0 klaarstaan.
+- [x] (Gedaan: op 2 januari draait 1.41.0 op de pc.) Freddy: werk Kliplab bij. De clips van 28 december 11:00 zijn nog gemaakt met 1.25.0 (staat in hun `info.json`), terwijl 1.26.0 en 1.28.0 klaarstaan.
 - [x] Bijgewerkt: de clips van 24 december zijn gemaakt met Kliplab 1.25.0 (staat in hun `info.json`).
 - [ ] Freddy: op Instellingen > Koppelingen > Clips keuren op je telefoon het vinkje kiezen.
 - [ ] Telefoon toont geen filmpjes: volgens de pc staan er 80 clips op de server (vol, status "keuren"). Aan de kant van de pc is het dus in orde. Nakijken: is de server op Cloudflare bijgewerkt na pull request #63 (`wrangler deploy`), en wat ziet Freddy precies in de app?
@@ -149,9 +151,9 @@ Nagekeken op de pc (21 december, alleen gelezen): 237 staande clips in `Clips vo
 - [x] Een clip die wel op YouTube kwam en niet op Instagram, en die Kliplab niet meer probeert (3 keer mislukt, of na 3 dagen nog niet gelukt), stond nergens in Kliplab. Nu staat hij met de reden bij Controle van de wachtrij.
 - [ ] Nakijken met het echte account: geeft Instagram die status ERROR echt bij zware clips? Alleen nagebootst. Gemeten is tot nu toe alleen de weigering tijdens het uploaden.
 - [ ] Nakijken op de pc: vanzelf bijwerken is alleen nagespeeld, niet met een echte installatie op de pc van Freddy.
-- [ ] Freddy: de pc draaide op 28 december om 11:08 nog 1.25.0 (staat in `info.json` van de clips van 27 december). Vanzelf bijwerken zit er pas vanaf 1.31.0 in, dus de eerste keer moet met de hand. 1.31.0 en 1.35.0 stonden op 28 december om 23:30 nog niet bij de releases, 1.30.0 was de nieuwste.
+- [x] (Gedaan op 2 januari.) Freddy: de pc draaide op 28 december om 11:08 nog 1.25.0 (staat in `info.json` van de clips van 27 december). Vanzelf bijwerken zit er pas vanaf 1.31.0 in, dus de eerste keer moet met de hand. 1.31.0 en 1.35.0 stonden op 28 december om 23:30 nog niet bij de releases, 1.30.0 was de nieuwste.
 - [x] In een clip van 27 december (moment 02) staat de webcam half in beeld en niet in een eigen vak: het kader is roze, en 1.25.0 zoekt alleen oranje. Nagekeken op 29 december: `webcam.py` van 1.35.2 vindt het roze kader in 4 van 4 geteste spelclips van die dag, en ook de grote webcam van het praatscherm.
-- [ ] Freddy: de clips van 29 december 22:40 zijn nog gemaakt met 1.30.0 (staat in `info.json`), terwijl 1.35.2 klaarstaat. In 4 van de 10 staat de webcam daardoor half in beeld. Werk Kliplab een keer met de hand bij; pas vanaf 1.31.0 gaat het vanzelf.
+- [x] (Gedaan op 2 januari.) Freddy: de clips van 29 december 22:40 zijn nog gemaakt met 1.30.0 (staat in `info.json`), terwijl 1.35.2 klaarstaat. In 4 van de 10 staat de webcam daardoor half in beeld. Werk Kliplab een keer met de hand bij; pas vanaf 1.31.0 gaat het vanzelf.
 
 Nagelopen: 1.38.0 (#105, alles wat openstond samen), 30 december:
 

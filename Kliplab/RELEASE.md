@@ -2,13 +2,28 @@
 
 **Installeren:** download `Kliplab-Setup.exe` hieronder en dubbelklik. Geen beheerdersrechten nodig. Een eerdere versie van Kliplab wordt netjes bijgewerkt; je instellingen en koppelingen blijven staan.
 
-**Nieuw in 1.41.0: zeg "Kliplab, clip dat" en je hebt een clip**
+**Nieuw sinds 1.41.0: een nieuwe game streamen**
+- *Kliplab noemt de game:* speel je iets dat nog niet in je lijst staat, dan zegt de melding welke game er op Twitch stond. Bij *Clips > Aanpassen > Game kiezen* zet je hem er met een klik bij, of je typt zelf een naam bij *Andere game*.
+- *Verkeerde game?* Kies je bij een clip een andere game, dan vervangt Kliplab de oude hashtag. Geldt je keuze voor de hele stream, dan gaat die voor wat er op Twitch stond.
+- *Twitch vergeten om te zetten?* Kliplab leest na je stream ook wat de game zelf in beeld zet. Is dat duidelijk een andere game dan op Twitch stond, dan verbetert Kliplab de hashtag en krijg je daar een melding van. Clips waar de verkeerde game ook in de hooktekst staat, worden opnieuw gemaakt. Werkt nu voor League of Legends, Arma Reforger en GTA 6. Bij andere games, of als er weinig tekst in beeld kwam, kies je de game zelf.
+
+**Ook verbeterd sinds 1.41.0: het spraakcommando valt niet meer stil**
+- *Te korte replaybuffer:* staat die in OBS op 20 seconden, dan kan de clip geen 30 seconden worden. Kliplab zegt dat bij het vinkje. Zet hem in OBS op 40 seconden.
+- *Werkt het luisteren niet?* Dan staat dat op Overzicht en krijg je een melding, bijvoorbeeld als de microfoon niet opengaat. Valt OBS net weg als je het zegt, dan probeert Kliplab het nog 25 seconden en hoor je anders de lage toon.
+- *Wie praat er:* ook clips die je met je stem maakt gebruiken nu de losse microfoons.
+
+**Ook verbeterd sinds 1.41.0: een storing bij het luisteren kost je geen clips meer**
+- *Luisteren naar uitroepen mislukt?* Dan kwamen er van die stream geen clips. Nu kiest Kliplab dan op het geluid alleen.
+- *Meteen klaar als je live gaat:* was Kliplab nog bezig met je vorige stream, dan begonnen het meelezen van de chat en het spraakcommando pas als dat klaar was. Nu kijkt Kliplab tussendoor elke 15 seconden of je live bent.
+
+**Ook verbeterd sinds 1.41.0: teksten staan niet meer over elkaar**
+- "17 seconden eerder..." komt nu onder de hooktekst, ook als die twee regels lang is. Je @kanaalnaam staat niet meer door de voortgangsbalk heen. Geldt voor clips die je daarna maakt.
+
+**Ook in 1.41.0: zeg "Kliplab, clip dat" en je hebt een clip**
 - *Tijdens je stream:* zeg "Kliplab, clip dat" en de laatste 30 seconden worden een clip. Het commando zelf valt eraf. Daarna gaat hij dezelfde weg als je andere clips: staande versie, titel, keuren en posten.
 - *Aanzetten:* vinkje *Spraakcommando* bij *Instellingen > Deze pc*. Het staat uit tot je het zelf aanzet. De eerste keer haalt Kliplab ongeveer 55 MB op.
 - *Je hoort of het lukte:* twee oplopende piepjes is gelukt, een lage toon is niet gelukt. Hoor je niets, dan verstond Kliplab je niet: zeg het nog een keer.
 - *Replaybuffer:* Kliplab zet die in OBS zelf aan als hij in OBS is ingesteld (*Instellingen > Uitvoer > Replaybuffer*). Dan is de clip er meteen. Zonder replaybuffer komt de clip na de stream uit je opname.
-- *Te korte replaybuffer:* staat die in OBS op 20 seconden, dan kan de clip geen 30 seconden worden. Kliplab zegt dat bij het vinkje. Zet hem in OBS op 40 seconden.
-- *Werkt het luisteren niet?* Dan staat dat op Overzicht en krijg je een melding, bijvoorbeeld als de microfoon niet opengaat. Valt OBS net weg als je het zegt, dan probeert Kliplab het nog 25 seconden en hoor je anders de lage toon.
 - *Privacy:* Kliplab luistert alleen als je streamt of opneemt, met de microfoons die in OBS staan. Alles gebeurt op je eigen pc: er wordt geen geluid bewaard of verstuurd. Werkt zonder Claude.
 - *Goed om te weten:* met harde gamegeluiden door je microfoon verstaat Kliplab het minder vaak. Praat dan wat dichter bij de microfoon.
 
@@ -16,7 +31,7 @@
 - *Elke microfoon apart:* hebben jullie elk een eigen microfoon in OBS? Kies dan *Onderhoud > Microfoons apart opnemen (wie praat er)* en vul de namen in. OBS neemt elke stem voortaan ook los op, zonder spelgeluid erdoorheen. Kliplab verstaat jullie dan apart. Je stream zelf verandert niet. Geldt voor opnames die je daarna maakt.
 - *Eigen kleur per persoon:* zijn er twee of meer microfoons ingesteld, dan krijgt iedereen in de ondertitels een eigen kleur, en praten twee mensen nooit in een en dezelfde regel. Andere stemmen, zoals Discord, blijven wit.
 - *Twee keer luisteren bij twijfel:* is Kliplab niet zeker van een zin, dan luistert een tweede spraakmodel mee. Komt dat op iets heel anders uit, dan laat Kliplab de zin weg. Het maken van een clip duurt daardoor soms langer.
-- *Momenten kiezen op wat je roept:* bij het zoeken naar momenten luistert Kliplab nu ook naar uitroepen zoals "nee!", "wat?!" en "oh mijn god". Het zoeken duurt daardoor hoogstens een kwartier langer. Lukt het luisteren niet, dan kiest Kliplab op het geluid alleen, en krijg je gewoon je clips.
+- *Momenten kiezen op wat je roept:* bij het zoeken naar momenten luistert Kliplab nu ook naar uitroepen zoals "nee!", "wat?!" en "oh mijn god". Het zoeken duurt daardoor hoogstens een kwartier langer.
 - *Je eigen woorden als hooktekst:* een korte, sterke zin die heel zeker goed verstaan is, kan nu ook de hooktekst zijn. Kliplab meet of die soort meer weergaven haalt en kiest hem alleen vaker als dat zo is.
 - *Verbeter een woord en Kliplab onthoudt het:* typ bij het keuren "het is Tadek, niet Tarek". Een naam geldt voortaan voor alle clips, een gewoon woord alleen voor die clip. Vergist? Typ het andersom.
 - Neemt OBS op in dezelfde kwaliteit als je stream, dan past er maar een geluidsspoor in. Kliplab zegt dan wat je in OBS moet omzetten.
@@ -38,14 +53,6 @@
 - *Denkt zelf na:* typ je alleen "saai filmpje" of "kan beter" en kies je *Opnieuw maken*, dan zoekt Kliplab zelf wat er beter kan: een traag begin of een saaie staart eraf, het gesprek afmaken, of een sterker stuk vlakbij. Je krijgt een andere versie met een andere stijl en hooktekst, en ziet wat hij veranderde. Zat er niets beters in, dan zegt hij dat.
 - *Je ziet wat er gebeurd is:* bij de nieuwe versie staat jouw opmerking met eronder bijvoorbeeld "Gedaan: van 30 naar 48 seconden". Begrijpt Kliplab iets niet of kan het niet, dan staat dat er eerlijk bij, met een voorbeeld van hoe het wel kan. Op je telefoon zie je dit zodra ook de Kliplab-server is bijgewerkt.
 - Kliplab begrijpt niet elke zin en raadt het begin en eind van een onderwerp niet altijd goed. Werkt zonder Claude, alles op je eigen pc.
-
-**Ook nieuw in 1.41.0: een nieuwe game streamen**
-- *Kliplab noemt de game:* speel je iets dat nog niet in je lijst staat, dan zegt de melding welke game er op Twitch stond. Bij *Clips > Aanpassen > Game kiezen* zet je hem er met een klik bij, of je typt zelf een naam bij *Andere game*.
-- *Verkeerde game?* Kies je bij een clip een andere game, dan vervangt Kliplab de oude hashtag. Geldt je keuze voor de hele stream, dan gaat die voor wat er op Twitch stond.
-- *Twitch vergeten om te zetten?* Kliplab leest na je stream ook wat de game zelf in beeld zet. Is dat duidelijk een andere game dan op Twitch stond, dan verbetert Kliplab de hashtag en krijg je daar een melding van. Clips waar de verkeerde game ook in de hooktekst staat, worden opnieuw gemaakt. Werkt nu voor League of Legends, Arma Reforger en GTA 6. Bij andere games, of als er weinig tekst in beeld kwam, kies je de game zelf.
-
-**Ook verbeterd in 1.41.0: teksten staan niet meer over elkaar**
-- "17 seconden eerder..." komt nu onder de hooktekst, ook als die twee regels lang is. Je @kanaalnaam staat niet meer door de voortgangsbalk heen. Geldt voor clips die je daarna maakt.
 
 **Ook nieuw in 1.38.0: het chatbericht waar je op reageert komt in beeld**
 - *Reageer je op je Twitch-chat?* Dan staat dat bericht in de clip, op de plek van de hooktekst: de naam in de kleur van de kijker, de tekst wit, de hele clip lang. De kijker ziet meteen waar het over gaat.

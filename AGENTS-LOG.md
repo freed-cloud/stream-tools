@@ -925,3 +925,13 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 - Kon niet: testen met een echt WhatsApp-bericht en een echte Perplexity-sleutel.
 - Voor de volgende run: kijk eerst met `git fetch` en `list_triggers` of er nog een run bezig is, en kies dan een ander project.
 - Volgende beurt: Kliplab, daarna een agent (na 18:45 heeft IT-scout nieuwe uitkomsten), daarna ict-portfolio of freed-cloud.github.io (kijk welke het langst geleden is).
+
+## 2027-01-02 (run 13:09)
+
+- Project: freed-cloud.github.io, zelfde branch en pull request (23 in die repo). Kliplab was aan de beurt, maar 1.41.0 is vanochtend uitgebracht en het privacybeleid op de site noemt het meeluisteren met de microfoon nog niet.
+- Veranderd op de site: Kliplab-pagina, handleiding en 14 schermafbeeldingen bij 1.41.0. Het privacybeleid (versie 13) stond al klaar.
+- Kliplab (#115), geen code veranderd: de reparaties hier zitten niet in 1.41.0. In `RELEASE.md` stonden ze onder 1.41.0; nu onder "sinds 1.41.0". Er is een nieuw versienummer nodig, dat kiest Freddy.
+- Pc: de clipsmap was na een vraag om toegang te lezen (alleen lezen). Gevonden: de pc draait nu 1.41.0. Geen nieuwe clips sinds 1 januari 20:11.
+- Agents: opdrachten gezien, niets aangepast. IT-scout Venlo draait vandaag om 18:45.
+- Kon niet: git of Kliplab draaien op de pc (geen opdrachtregel), en de live site openen.
+- Volgende beurt: Kliplab (eerste clips van 1.41.0 nakijken), daarna een agent (na 18:45 heeft IT-scout nieuwe uitkomsten), daarna ict-portfolio (1 januari).
