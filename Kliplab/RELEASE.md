@@ -23,6 +23,10 @@
 - Kliplab beluistert nu ook clips die al op YouTube staan op mogelijk discriminerende uitspraken, bedreiging, misbruik en privégegevens. Een per keer, als er verder niets te doen is en alleen als ondertitels aan staan. Vindt het iets, dan staat dat bij *Controle van de wachtrij*. Kliplab haalt zelf niets weg.
 - Zo'n clip, en een clip die je eerst zelf moet horen, stelt Kliplab niet meer voor bij *Beste clip voor TikTok*.
 
+**Ook verbeterd sinds 1.41.0: staat posten op pauze, dan zie je dat meteen**
+- Zet Kliplab het posten op pauze (bijvoorbeeld omdat YouTube een video op privé zette), dan staat dat nu direct op Overzicht en bij *Controle van de wachtrij*. Eerst pas na een dag.
+- *Verder posten* staat nu in het menu van de knop *Automatisch: op pauze*. Eerst moest je posten uitzetten en weer aanzetten.
+
 **Ook in 1.41.0: zeg "Kliplab, clip dat" en je hebt een clip**
 - *Tijdens je stream:* zeg "Kliplab, clip dat" en de laatste 30 seconden worden een clip. Het commando zelf valt eraf. Daarna gaat hij dezelfde weg als je andere clips: staande versie, titel, keuren en posten.
 - *Aanzetten:* vinkje *Spraakcommando* bij *Instellingen > Deze pc*. Het staat uit tot je het zelf aanzet. De eerste keer haalt Kliplab ongeveer 55 MB op.

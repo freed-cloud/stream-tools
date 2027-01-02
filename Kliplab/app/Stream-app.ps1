@@ -1749,7 +1749,7 @@ function Stel-MicrofoonsIn {
     $ws = $null
     try {
         $o = Lees-ObsWebsocket
-        if (-not $o.Aan) { Meld 'Kliplab kan OBS nog niet bereiken. Sluit OBS, klik op OBS opnieuw koppelen, open OBS weer en probeer dit nog een keer.'; return }
+        if (-not $o.Aan) { Meld 'Kliplab kan OBS nog niet bereiken. Sluit OBS, kies Instellingen > Onderhoud > OBS opnieuw koppelen, open OBS weer en probeer dit nog een keer.'; return }
         $ws = ObsS-Verbind $o.Poort $o.Wachtwoord
         $b = @(ObsS-Bronnen $ws | Where-Object { $_.Mic })
         if (-not $b.Count) { Meld 'Er staat geen microfoon als aparte bron in OBS. Voeg elke microfoon toe bij Bronnen > + > Audio-invoer opnemen.'; return }
@@ -2241,10 +2241,15 @@ function Ververs-Wachtrij([switch]$Nu) {
     # start): ook dat staat hier, met de reden. Hooguit elke 5 minuten nakijken, want de Windows-taak opvragen kost tijd.
     if ($script:posterGeladen -and ($Nu -or ((Get-Date) - $w.StilLaatst).TotalMinutes -ge 5)) {
         $w.StilLaatst = Get-Date
-        try { Reload-State; $w.Stil24 = Get-Stilstand $script:All $q } catch { $w.Stil24 = $null; Schrijf-WachtFout ('Kijken of het posten stilstaat lukte niet: ' + $_.Exception.Message) }
+        try {
+            Reload-State; $w.Stil24 = Get-Stilstand $script:All $q
+            # Op pauze: dat hoor je meteen, niet pas na een dag.
+            $pz = Get-PauzeTekst; if ($pz -and -not ($w.Stil24 -and $w.Stil24.Soort -eq 'pauze')) { $w.Stil24 = [pscustomobject]@{ Soort = 'pauze'; Tekst = $pz } }
+        } catch { $w.Stil24 = $null; Schrijf-WachtFout ('Kijken of het posten stilstaat lukte niet: ' + $_.Exception.Message) }
     }
-    $stil = $(if ($kw) { $null } else { $w.Stil24 })
-    if ($stil) { $lblHeld.Text = 'Er wordt niets gepost.'; $lKeurWacht.Text = $stil.Tekst }
+    # Wacht alles op je goedkeuring, dan is dat al gezegd. Alleen een pauze komt erbij: na het keuren gaat er dan nog niets online.
+    $stil = $(if ($kw -and -not ($w.Stil24 -and $w.Stil24.Soort -eq 'pauze')) { $null } else { $w.Stil24 })
+    if ($stil) { $lblHeld.Text = 'Er wordt niets gepost.'; $lKeurWacht.Text = $(if ($kw) { $lKeurWacht.Text + ' ' + $stil.Tekst } else { $stil.Tekst }) }
     $lKeurWacht.Visible = [bool]($kw -or $nk -or $stil); $rijKeurWacht.Visible = [bool]$kw
     # Minder dan zes in de wachtrij: aanvullen met je nieuwste andere clips (met een label waarom ze niet in de wachtrij staan),
     # zodat je hier altijd je clips ziet zolang er clips zijn.
@@ -3282,6 +3287,9 @@ function Toon-Platforms {
 $script:menuAuto = New-Object System.Windows.Forms.ContextMenuStrip
 $menuAuto.BackColor = $cKaart2; $menuAuto.ForeColor = $cTekst; $menuAuto.Font = $fBasis; $menuAuto.ShowImageMargin = $false
 try { $menuAuto.Renderer = New-Object System.Windows.Forms.ToolStripProfessionalRenderer((New-Object Kliplab.MenuKleuren($cKaart2, $cRand, (Kleur '#2C3340')))) } catch { }
+# Alleen te zien als posten op pauze staat (Toon-AutoMenu).
+$script:miAutoVerder = $menuAuto.Items.Add('Verder posten')
+$miAutoVerder.Add_Click({ Poster-Doe { $t = Resume-AutoPost; Refresh-List; Set-Status $t; $script:Wacht.Laatst = [datetime]::MinValue; $script:Wacht.StilLaatst = [datetime]::MinValue } })
 $script:miAutoAan = $menuAuto.Items.Add('Aanzetten')
 $miAutoAan.Add_Click({ Poster-Doe { Invoke-AutoKnop } })
 $script:miAutoIg = New-Object System.Windows.Forms.ToolStripMenuItem('Ook op Instagram')
@@ -3301,7 +3309,8 @@ function Toon-AutoMenu {
     $ErrorActionPreference = 'Stop'
     try {
         $taak = Get-AutoTask
-        $miAutoAan.Text = $(if ($taak) { 'Uitzetten  (nu aan: ' + (@($script:Cfg.Tijden) -join ', ') + ')' } else { 'Aanzetten  (' + (@($script:Cfg.Tijden) -join ', ') + ')' })
+        $pauze = [bool](Get-PauzeTekst); $miAutoVerder.Visible = $pauze
+        $miAutoAan.Text = $(if ($pauze) { 'Uitzetten  (nu op pauze)' } elseif ($taak) { 'Uitzetten  (nu aan: ' + (@($script:Cfg.Tijden) -join ', ') + ')' } else { 'Aanzetten  (' + (@($script:Cfg.Tijden) -join ', ') + ')' })
         $miAutoIg.Enabled = (Test-InstaGekoppeld)
         $miAutoIg.Checked = (Test-InstaAuto)
         $miAutoIg.Text = $(if (Test-InstaGekoppeld) { 'Ook op Instagram' } else { 'Ook op Instagram (eerst koppelen)' })

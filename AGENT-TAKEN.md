@@ -41,6 +41,9 @@ Nagekeken op de pc (21 december, alleen gelezen): 237 staande clips in `Clips vo
 ## 2. Betrouwbaarheid
 
 - [x] #112 (1.40.0) en #113 (1.41.0) botsten: samengevoegd, samen met #114. Clips van het spraakcommando nemen nu ook de losse microfoonsporen mee.
+- [x] Posten op pauze (video op privé gezet door YouTube, of upload naar het verkeerde kanaal): stond de eerste 24 uur alleen bij Clips en in een melding op de telefoon. Nu meteen op Overzicht en bij Controle van de wachtrij. De uitleg noemde een knop die dan anders heet; verder kon alleen via Uitzetten en Aanzetten. Nu staat Verder posten in dat menu.
+- [x] Microfoons apart opnemen: bij een fout met OBS stond er "klik op OBS koppelen", maar die knop is dan meestal verborgen. Nu de weg via Instellingen > Onderhoud.
+- [ ] Website: de handleiding (kopje over YouTube en prive) nalopen op Verder posten, pas als de nieuwe versie uit is. Uitzetten en weer aanzetten blijft ook werken.
 - [x] Spraakcommando: viel OBS weg bij het bewaren, dan was je clip weg zonder dat je iets hoorde. Nu 25 seconden opnieuw proberen, anders de lage toon.
 - [x] Spraakcommando: mislukte het knippen, dan ging de replay naar de F9-clips (met het commando erin) en zei Kliplab later dat OBS niets bewaarde. Nu blijft hij staan tot het lukt.
 - [x] Spraakcommando: werkt het luisteren niet, dan stond dat alleen op Instellingen. Nu ook op Overzicht en in een melding.
@@ -193,6 +196,7 @@ Nagelopen: 1.38.0 (#105, alles wat openstond samen), 30 december:
 - [x] Plaatje "Zo ziet een Kliplab-clip eruit": Chaos beloofde "zoom met een schok en 1 seconde slow motion", maar zooms glijden (geen schok) en slow motion komt alleen zonder webcam. "Game eronder: korte zooms op het hoogtepunt" klopte niet voor clips met webcam: dan zoomt de webcam, niet het spel. Opnieuw gemaakt, bron in `docs/img/bron/clip-opbouw.html`. Indeling, hooktekst, voortgangsbalk (alleen Pro) en de andere stijlen kloppen met `maak-staand.ps1`.
 - [x] Teksten met menupaden nagelopen na 1.25.0 (minder knoppen). Meldingen noemden knoppen die niet meer bestaan ("YouTube instellen", "Muziek eronder", Posten > ...). Een test in `tests/Run-Tests.ps1` controleert nu elke verwijzing als `Instellingen > Koppelingen` tegen het echte venster.
 - [x] Bij het vinkje Ondertitels en in de README stond een download van 0,5 GB. Sinds 1.22.0 is dat het grote spraakmodel van ongeveer 1,6 GB.
+- [x] Met de hand nagelopen op 2 januari: alle zinnen met "klik op" in de app vergeleken met de knoppen. Vier klopten niet (pauze, en drie over OBS) en zijn verbeterd.
 - [ ] Losse knopnamen zonder `>` (zoals "klik op OBS koppelen") controleert die test niet.
 - [x] Na #77 (kijken naar de webcam, drie opmaken) klopten README, het plaatje "Zo ziet een Kliplab-clip eruit" en de releasetekst van 1.26.0 niet meer. In SECURITY.md staat nu dat het zoeken naar gezichten op de pc gebeurt.
 - [ ] Bij Filmisch met opmaak "heel streambeeld" komen er geen zwarte balken (die zouden de webcam afdekken). Freddy: op de eerste echte clips kijken of dat er goed uitziet.

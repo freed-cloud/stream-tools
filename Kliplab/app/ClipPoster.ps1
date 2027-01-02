@@ -1194,6 +1194,23 @@ function Get-Stilstand($all, $q, [datetime]$nu = (Get-Date)) {
     return [pscustomobject]@{ Laatst = $laatst; Uren = [int][math]::Floor(($nu - $laatst).TotalHours); Soort = $soort; Reden = $reden
         Tekst = ('Er is sinds {0} om {1} niets gepost. {2}' -f (Format-NlDatum $laatst), $laatst.ToString('HH:mm', [Globalization.CultureInfo]::InvariantCulture), $reden) }
 }
+# Staat posten op pauze? Get-Stilstand zegt dat pas na een dag; dit meteen, want tot je iets doet gaat er niets online.
+# Leest config.json zelf: de pauze wordt meestal gezet door de Windows-taak, terwijl het venster al open stond.
+function Get-PauzeTekst {
+    $c = Load-Json $ConfigFile $null
+    if (-not $c -or -not $c.AutoGepauzeerd -or -not (Get-AutoTask)) { return '' }
+    return ('Posten staat op pauze: ' + [string]$c.AutoReden).Trim()
+}
+# Verder posten (menu onder Automatisch: op pauze). Geeft de zin voor het venster terug.
+function Resume-AutoPost {
+    Reload-Cfg
+    if (-not $script:Cfg.AutoGepauzeerd) { return 'Posten staat al niet meer op pauze.' }
+    # Na een upload naar het verkeerde kanaal is de inlog weggegooid: eerst koppelen, dat haalt de pauze er zelf af.
+    if (-not (Test-Path -LiteralPath $TokenFile)) { return 'LET OP: koppel eerst YouTube (Instellingen > Koppelingen > YouTube koppelen). Daarna gaat het posten vanzelf verder.' }
+    $script:Cfg.AutoGepauzeerd = $false; $script:Cfg.AutoReden = ''; Save-Cfg
+    Write-Log 'Posten gaat verder: de pauze is met de hand opgeheven.'
+    return ('Posten gaat weer verder, op je vaste tijden ({0}).' -f (@($script:Cfg.Tijden) -join ', '))
+}
 # Een keer per dag een melding op de telefoon. De datum staat in een eigen bestandje, niet in config.json: deze controle
 # draait los naast het venster en mag nooit een net gewijzigde instelling terugzetten.
 function Get-StilGemeld { try { return ([IO.File]::ReadAllText((Join-Path $script:AppDir 'stilstand-gemeld.txt'))).Trim() } catch { return '' } }
@@ -1503,6 +1520,7 @@ function Get-Checks($all) {
     $ig = Get-InstaGemistTekst $all; if ($ig) { $msgs.Add($ig) }
     $stil = Get-Stilstand $all @(Get-Queue $all)
     if ($stil -and $stil.Soort -notin 'keuren', 'nakijken') { $msgs.Add($stil.Tekst) }
+    $pz = Get-PauzeTekst; if ($pz -and -not ($stil -and $stil.Soort -eq 'pauze')) { $msgs.Add($pz) }
     $kw = Get-KeurWacht $all
     if ($kw) { $msgs.Add((Get-KeurWachtTekst $kw)) }
     $nt = (Get-NakijkTekst $all).Trim(); if ($nt) { $msgs.Add($nt) }
@@ -2858,7 +2876,7 @@ function Complete-Upload([string]$key, [string]$game, [string]$out, [string]$wan
     $msg = 'Op YouTube gezet ({0}) op kanaal "{1}": https://youtube.com/shorts/{2}' -f $parts[2], $parts[4], $parts[1]
     if ($wantPrivacy -ne 'private' -and $parts[2] -eq 'private') {
         $script:Cfg.AutoGepauzeerd = $true
-        $script:Cfg.AutoReden = 'YouTube heeft de video op privé gezet. Kijk in YouTube Studio of er een reden bij staat en zet de video zelf op Openbaar. Weer verder posten: klik op Automatisch posten, kies Uitzetten en daarna Aanzetten. Uitleg: https://freddydenhaan.com/clip-poster/handleiding.html#youtube-prive'
+        $script:Cfg.AutoReden = 'YouTube heeft de video op privé gezet. Kijk in YouTube Studio of er een reden bij staat en zet de video zelf op Openbaar. Weer verder posten: klik bij Clips op Automatisch: op pauze en kies Verder posten. Uitleg: https://freddydenhaan.com/clip-poster/handleiding.html#youtube-prive'
         Save-Cfg
         $msg += "`nLET OP: " + $script:Cfg.AutoReden + ' Posten staat op pauze.'
         Send-Phone ($Merk + ': video op prive, op pauze') $msg 'high'

@@ -733,6 +733,22 @@ try {
     }
     Ververs-Wachtrij -Nu; [System.Windows.Forms.Application]::DoEvents()
     if ($lKeurWacht.Text -match 'op pauze: test' -and $lKeurWacht.Visible) { $script:klikFouten.Add('Overzicht: de stilstandmelding blijft staan nadat het posten weer loopt') }
+    # Net op pauze gezet (nog geen dag stil): Overzicht zegt het meteen, en het menu heeft Verder posten.
+    $echtePauze = ${function:Get-PauzeTekst}; $echtStil = ${function:Get-Stilstand}
+    try {
+        function script:Get-Stilstand($all, $q, $nu) { return $null }
+        function script:Get-PauzeTekst { return 'Posten staat op pauze: proef' }
+        Ververs-Wachtrij -Nu; [System.Windows.Forms.Application]::DoEvents(); Bewaar-Scherm 'kliplab-op-pauze'
+        if (-not $lKeurWacht.Visible -or $lblHeld.Text -ne 'Er wordt niets gepost.' -or $lKeurWacht.Text -notmatch 'op pauze: proef') { $script:klikFouten.Add('Overzicht zegt niet meteen dat posten op pauze staat: ' + $lblHeld.Text + ' / ' + $lKeurWacht.Text) }
+        Toon-Pagina 'Posten'; Toon-AutoMenu; [System.Windows.Forms.Application]::DoEvents(); $vp1 = $miAutoVerder.Available; $menuAuto.Close()
+        function script:Get-PauzeTekst { return '' }
+        Toon-AutoMenu; [System.Windows.Forms.Application]::DoEvents(); $vp2 = $miAutoVerder.Available; $menuAuto.Close()
+        if (-not $vp1 -or $vp2) { $script:klikFouten.Add(('Verder posten hoort alleen in het menu te staan bij een pauze (pauze: {0}, anders: {1})' -f $vp1, $vp2)) }
+        else { $script:klikRegels.Add('PAUZE      Overzicht meldt het meteen, menu heeft Verder posten') }
+        # Een verborgen menu-item reageert niet op PerformClick: even zichtbaar maken.
+        $miAutoVerder.Visible = $true; $miAutoVerder.PerformClick(); $miAutoVerder.Visible = $false; [System.Windows.Forms.Application]::DoEvents()
+        if ($lPStatus.Text -notmatch 'niet meer op pauze|gaat weer verder|koppel eerst') { $script:klikFouten.Add('Verder posten geeft geen melding: ' + $lPStatus.Text) }
+    } finally { Set-Item function:script:Get-PauzeTekst $echtePauze; Set-Item function:script:Get-Stilstand $echtStil; Toon-Pagina 'Overzicht'; Ververs-Wachtrij -Nu }
     Toon-Pagina 'Posten'
     $cmbBeeld.SelectedIndex = 4; [System.Windows.Forms.Application]::DoEvents()
     $nKeur = $lvPost.Items.Count

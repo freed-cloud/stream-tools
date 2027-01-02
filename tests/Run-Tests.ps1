@@ -230,6 +230,7 @@ Exit-UploadLock
 $q6 = @(Get-Queue (Get-AllClips))
 $pm = Complete-Upload $q6[0].Key $q6[0].Game 'OK|p1|private|UC0EU7Am-oiUnpg_yv9FHJkQ|playingparentsnl' 'public'
 Check ($pm -match 'privé' -and $script:Cfg.AutoGepauzeerd) 'privé gemeld en pauze'
+Check ($pm -match 'Automatisch: op pauze en kies Verder posten') 'de melding noemt de knop zoals hij dan heet'
 $script:Cfg.AutoGepauzeerd = $false; $script:Cfg.AutoReden=''; Save-Cfg
 
 "== Fall Guys na elke 6 posts, ook als de rij steeds opnieuw wordt gebouwd"
@@ -2845,6 +2846,8 @@ Check (@((Get-Checks @()) -match 'staat klaar\. Werkt').Count -eq 0) 'Controle z
         }
     }
     Check ($aantal -gt 30 -and $fout.Count -eq 0) ('elke verwijzing naar een menu of knop bestaat ({0} nagekeken){1}' -f $aantal, $(if ($fout.Count) { ': ' + ($fout -join ' | ') } else { '' }))
+    Check ($venster -match "knopAuto\.Text = 'Automatisch: op pauze'" -and $venster -match "menuAuto\.Items\.Add\('Verder posten'\)") 'de knop en het menu uit de pauzemelding bestaan'
+    Check ([IO.File]::ReadAllText((Join-Path $appMap 'obs-sporen.ps1'), [Text.Encoding]::UTF8) -notmatch 'klik op OBS koppelen') 'microfoons apart: verwijst naar Onderhoud, want de knop OBS koppelen is dan meestal weg'
     Check ($venster -match "Menu-Item \`$menuOnderhoud 'OBS opnieuw koppelen'" -and $venster -match '\$Inst\.ObsGekoppeld = \[bool\]\$k\.Websocket\.Aan') 'OBS opnieuw koppelen kan altijd, en de stap is pas klaar als de WebSocket aan staat'
 }
 
@@ -4994,6 +4997,21 @@ Check ($null -eq (Get-Stilstand $rtAll $rtQ $rtNu)) 'automatisch posten staat ui
 $script:rtTaak = $true; $script:Cfg.AutoGepauzeerd = $true; $script:Cfg.AutoReden = 'verkeerd kanaal'
 $rtSt = Get-Stilstand $rtAll $rtQ $rtNu
 Check ($rtSt.Soort -eq 'pauze' -and $rtSt.Tekst -match 'op pauze: verkeerd kanaal') 'posten op pauze: de reden staat erbij'
+# Een pauze staat meteen bij Controle van de wachtrij, niet pas na een dag zonder post. En Verder posten heft hem op.
+Save-Cfg; $script:Cfg.AutoGepauzeerd = $false                       # de Windows-taak schrijft de pauze, het venster weet het nog niet
+Check ((Get-PauzeTekst) -eq 'Posten staat op pauze: verkeerd kanaal') 'pauze uit het bestand gelezen, ook als het venster hem nog niet kent'
+$rtVol = (Get-State $rtKA).datum; (Get-State $rtKA).datum = (Get-Date).AddHours(-1).ToString('yyyy-MM-dd HH:mm'); Save-Status
+Check ($null -eq (Get-Stilstand $rtAll $rtQ) -and @(@(Get-Checks $rtAll) -match '^Posten staat op pauze').Count -eq 1) 'een uur na de laatste post: Controle van de wachtrij noemt de pauze al'
+(Get-State $rtKA).datum = $rtVol; Save-Status
+$rtTok = Test-Path -LiteralPath $TokenFile
+if ($rtTok) { Move-Item -LiteralPath $TokenFile ($TokenFile + '.weg') -Force }
+Check ((Resume-AutoPost) -match 'koppel eerst YouTube' -and (Get-PauzeTekst)) 'Verder posten zonder inlog: eerst koppelen, pauze blijft'
+if ($rtTok) { Move-Item -LiteralPath ($TokenFile + '.weg') $TokenFile -Force } else { [IO.File]::WriteAllText($TokenFile, 'nep') }
+Check ((Resume-AutoPost) -match 'gaat weer verder' -and -not (Get-PauzeTekst) -and -not (Load-Json $ConfigFile $null).AutoGepauzeerd) 'Verder posten: de pauze is weg, ook in het bestand'
+if (-not $rtTok) { Remove-Item -LiteralPath $TokenFile -Force }
+$script:rtTaak = $false; $script:Cfg.AutoGepauzeerd = $true; Save-Cfg
+Check ((Get-PauzeTekst) -eq '') 'automatisch posten uit: geen melding over een pauze'
+$script:rtTaak = $true
 $script:Cfg.AutoGepauzeerd = $false; $script:Cfg.AutoReden = ''; Set-Prop $script:Cfg 'LeegGemeld' ''; Save-Cfg
 Check (@((Get-Checks $rtAll) -match '^Er is sinds .+ niets gepost').Count -eq 1) 'Controle van de wachtrij zegt het ook'
 

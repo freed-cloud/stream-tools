@@ -17,7 +17,7 @@ function ObsS-Lees($ws, [int]$ms = 5000) {
     do {
         $t = $ws.ReceiveAsync($seg, [Threading.CancellationToken]::None)
         if (-not $t.Wait($ms)) { throw 'OBS antwoordt niet.' }
-        if ($t.Result.MessageType -eq [Net.WebSockets.WebSocketMessageType]::Close) { throw 'OBS weigert de verbinding. Klik op OBS koppelen en probeer het opnieuw.' }
+        if ($t.Result.MessageType -eq [Net.WebSockets.WebSocketMessageType]::Close) { throw 'OBS weigert de verbinding. Kies Instellingen > Onderhoud > OBS opnieuw koppelen en probeer het nog een keer.' }
         $mem.Write($buf, 0, $t.Result.Count)
     } while (-not $t.Result.EndOfMessage)
     return ([Text.Encoding]::UTF8.GetString($mem.ToArray()) | ConvertFrom-Json)
@@ -29,7 +29,7 @@ function ObsS-Hash([string]$t) {
 function ObsS-Verbind([int]$poort, [string]$wachtwoord) {
     $ws = New-Object Net.WebSockets.ClientWebSocket
     try { $ok = $ws.ConnectAsync([Uri]('ws://127.0.0.1:' + $poort), [Threading.CancellationToken]::None).Wait(4000) } catch { $ok = $false }
-    if (-not $ok) { $ws.Dispose(); throw 'Geen verbinding met OBS. Open OBS. Lukt het dan nog niet, sluit OBS en klik op OBS koppelen.' }
+    if (-not $ok) { $ws.Dispose(); throw 'Geen verbinding met OBS. Open OBS. Lukt het dan nog niet, sluit OBS en kies Instellingen > Onderhoud > OBS opnieuw koppelen.' }
     try {
         $h = ObsS-Lees $ws; $d = @{ rpcVersion = 1; eventSubscriptions = 0 }
         if ($h.d.authentication) { $d.authentication = ObsS-Hash ((ObsS-Hash ($wachtwoord + $h.d.authentication.salt)) + $h.d.authentication.challenge) }
