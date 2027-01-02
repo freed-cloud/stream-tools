@@ -10,6 +10,7 @@
 **Ook verbeterd sinds 1.41.0: het spraakcommando valt niet meer stil**
 - *Te korte replaybuffer:* staat die in OBS op 20 seconden, dan kan de clip geen 30 seconden worden. Kliplab zegt dat bij het vinkje. Zet hem in OBS op 40 seconden.
 - *Werkt het luisteren niet?* Dan staat dat op Overzicht en krijg je een melding, bijvoorbeeld als de microfoon niet opengaat. Valt OBS net weg als je het zegt, dan probeert Kliplab het nog 25 seconden en hoor je anders de lage toon.
+- *Stopt het luisteren zelf, of blijft het hangen?* Dan begint Kliplab opnieuw en zegt het wat er is. Zijn de onderdelen kapot, dan haalt Kliplab ze een keer opnieuw op (ongeveer 55 MB).
 - *Wie praat er:* ook clips die je met je stem maakt gebruiken nu de losse microfoons.
 
 **Ook verbeterd sinds 1.41.0: een storing bij het luisteren kost je geen clips meer**

@@ -437,8 +437,35 @@ def nog_aan(pad):
         return True
 
 
+class OnderdelenFout(Exception):
+    """De opgehaalde onderdelen werken niet (kapot, weggehaald door een virusscanner, of Python is bijgewerkt)."""
+
+
+def bewaakt(a):
+    """luister(), maar stopt het door een fout, dan staat de reden in status.json en in het logboek. Anders startte de
+    clip-hulp het steeds opnieuw zonder dat iemand zag dat het spraakcommando niet werkte."""
+    try:
+        return luister(a)
+    except OnderdelenFout as e:
+        code, tekst, echt = 5, "De onderdelen voor het spraakcommando werken niet.", e.__cause__ or e
+    except Exception as e:
+        code, tekst, echt = 4, "Het luisteren stopte door een fout.", e
+    reden = ("%s: %s" % (type(echt).__name__, echt)).replace("\n", " ")[:300]
+    try:
+        os.makedirs(a.map, exist_ok=True)
+        with open(os.path.join(a.map, "logboek.txt"), "a", encoding="utf-8") as f:
+            f.write(time.strftime("%Y-%m-%d %H:%M:%S  ") + tekst + " " + reden + "\n")
+        schrijf_json(os.path.join(a.map, "status.json"), {"clips": 0, "laatste": "", "tijd": round(time.time()), "toestand": "fout", "tekst": tekst})
+    except OSError:
+        pass
+    return code
+
+
 def luister(a):
-    import sounddevice as sd
+    try:
+        import sounddevice as sd
+    except Exception as e:           # ook OSError: het geluidsonderdeel (PortAudio) ontbreekt
+        raise OnderdelenFout() from e
     os.makedirs(a.map, exist_ok=True)
     slot = open(os.path.join(a.map, "bezig.slot"), "a+")
     try:                             # hoogstens een tegelijk
@@ -539,7 +566,10 @@ def luister(a):
                         wil = obs_microfoons(obs) or [""]
                         if not mics or sorted(m.naam for m in mics) != sorted(wil):
                             if herkenner is None:
-                                herkenner = maak_herkenner(a.model)
+                                try:
+                                    herkenner = maak_herkenner(a.model)
+                                except Exception as e:      # anders leek het op een fout van OBS, en bleef het zo
+                                    raise OnderdelenFout() from e
                             for m in [m for m in mics if m.naam not in wil]:
                                 m.dicht(); mics.remove(m)
                             if not mics:     # PortAudio ziet een net ingestoken microfoon pas na opnieuw beginnen
@@ -656,7 +686,7 @@ def main():
         return pak_uit(a.uitpakken, a.model)
     if a.lib:
         sys.path.insert(0, a.lib)
-    return test_bestand(a) if a.test else luister(a)
+    return test_bestand(a) if a.test else bewaakt(a)
 
 
 if __name__ == "__main__":

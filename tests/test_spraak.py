@@ -203,7 +203,7 @@ class Lus:
         self.cfg, self.map = os.path.join(m, "i.json"), os.path.join(m, "Spraak"); obs = os.path.join(m, "obs.json")
         zet(self.cfg, {"SpraakClip": True}); zet(obs, {"server_enabled": True, "server_port": self.n.poort, "auth_required": True, "server_password": "geheim"})
         a = types.SimpleNamespace(map=self.map, instellingen=self.cfg, obs=obs, model="")
-        self.d = threading.Thread(target=lambda: self.uit.append(S.luister(a)), daemon=True); self.d.start()
+        self.d = threading.Thread(target=lambda: self.uit.append(S.bewaakt(a)), daemon=True); self.d.start()
         return self
 
     def __exit__(self, *x):
@@ -288,6 +288,42 @@ class Alles(unittest.TestCase):
             self.assertTrue(l.wacht(lambda: l.st()["toestand"] == "luistert"), l.st())
             l.n.dicht()                                                 # je sluit OBS na de stream
             l.d.join(20); self.assertEqual(l.uit, [0]); self.assertEqual(l.st()["toestand"], "uit"); self.assertFalse(any(s.active for s in l.open))
+
+    def test_onderdelen_kapot_tijdens_luisteren(self):
+        """Een kapot spraakmodel leek een fout van OBS: Kliplab bleef stil opnieuw verbinden."""
+        def kapot(m): raise ValueError("model")
+        with Lus(nep_antwoorden({"rec": False, "rb": True}), []) as l:
+            S.maak_herkenner = kapot
+            self.assertTrue(l.wacht(lambda: l.st()["toestand"] == "wacht")); l.n.a["GetRecordStatus"] = {"outputActive": True, "outputDuration": 0}
+            l.d.join(15); self.assertFalse(l.d.is_alive()); self.assertEqual(l.uit, [5])
+            self.assertEqual(l.st()["toestand"], "fout"); self.assertIn("onderdelen", l.st()["tekst"])
+            self.assertFalse(any(s.active for s in l.open))
+
+
+class Stuk(unittest.TestCase):
+    """Stopt het luisteren door een fout, dan staat de reden klaar voor de clip-hulp."""
+    def draai(self, luister):
+        echt = S.luister
+        with tempfile.TemporaryDirectory() as m:
+            S.luister = luister or echt
+            try: code = S.bewaakt(types.SimpleNamespace(map=os.path.join(m, "Spraak"), instellingen="", obs="", model=""))
+            finally: S.luister = echt
+            with open(os.path.join(m, "Spraak", "logboek.txt"), encoding="utf-8") as f: log = f.read()
+            return code, lees(os.path.join(m, "Spraak", "status.json")), log
+
+    def test_onverwachte_fout(self):
+        def f(a): raise RuntimeError("iets\nraars")
+        code, st, log = self.draai(f)
+        self.assertEqual((code, st["toestand"]), (4, "fout")); self.assertIn("RuntimeError: iets raars", log); self.assertNotIn("raars", st["tekst"])
+        self.assertLess(abs(st["tijd"] - time.time()), 5)
+
+    def test_onderdeel_weg(self):
+        oud = sys.modules.get("sounddevice"); sys.modules["sounddevice"] = None        # import geeft dan ImportError
+        try: code, st, log = self.draai(None)
+        finally:
+            if oud: sys.modules["sounddevice"] = oud
+            else: del sys.modules["sounddevice"]
+        self.assertEqual(code, 5); self.assertIn("onderdelen", st["tekst"]); self.assertIn("sounddevice", log)
 
 
 if __name__ == "__main__":

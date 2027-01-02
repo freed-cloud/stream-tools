@@ -29,7 +29,15 @@ function Spraak-Status([string]$hulp, [datetime]$nu = (Get-Date)) {
     try { $j = [IO.File]::ReadAllText((Join-Path (Spraak-Map $hulp) 'status.json'), [Text.Encoding]::UTF8) | ConvertFrom-Json } catch { return $null }
     $oud = ($nu.ToUniversalTime() - (Spraak-Tijd $j.tijd).ToUniversalTime()).TotalSeconds
     $j | Add-Member -NotePropertyName Leeft -NotePropertyValue ($oud -lt 90 -and @('luistert', 'wacht') -contains [string]$j.toestand -or ($oud -lt 45 -and [string]$j.toestand -eq 'fout')) -Force
+    # Een fout van net: ook als het luisteren daarna gestopt is (dan komt er geen nieuw teken meer).
+    $j | Add-Member -NotePropertyName NetFout -NotePropertyValue ([string]$j.toestand -eq 'fout' -and $oud -lt 180) -Force
     return $j
+}
+# Stopte het luisteren zonder zelf te zeggen waarom, dan zet de clip-hulp het erbij.
+function Spraak-ZetFout([string]$hulp, [string]$tekst, [datetime]$nu = (Get-Date)) {
+    $t = [Math]::Round(($nu.ToUniversalTime() - [datetime]::new(1970, 1, 1, 0, 0, 0, [DateTimeKind]::Utc)).TotalSeconds)
+    New-Item -ItemType Directory -Force -Path (Spraak-Map $hulp) | Out-Null
+    [IO.File]::WriteAllText((Join-Path (Spraak-Map $hulp) 'status.json'), (@{ clips = 0; laatste = ''; tijd = $t; toestand = 'fout'; tekst = $tekst } | ConvertTo-Json), (New-Object Text.UTF8Encoding($false)))
 }
 function Spraak-Tijd($sec) { return ([datetime]::new(1970, 1, 1, 0, 0, 0, [DateTimeKind]::Utc)).AddSeconds([double]$sec).ToLocalTime() }
 # Een regel voor bij het vinkje, in gewone taal.
@@ -44,7 +52,8 @@ function Spraak-Tekst([string]$hulp, [bool]$aan, [string]$lib = $KliplabSpraakLi
 }
 
 # ---------- onderdelen ----------
-function Spraak-Klaar([string]$lib = $KliplabSpraakLib) { return (Test-Path -LiteralPath (Join-Path $lib ('klaar-' + $KliplabSpraakOnderdelen.ModelSha.Substring(0, 8) + '-2.0.4.txt'))) }
+function Spraak-KlaarPad([string]$lib = $KliplabSpraakLib) { return (Join-Path $lib ('klaar-' + $KliplabSpraakOnderdelen.ModelSha.Substring(0, 8) + '-2.0.4.txt')) }
+function Spraak-Klaar([string]$lib = $KliplabSpraakLib) { return (Test-Path -LiteralPath (Spraak-KlaarPad $lib)) }
 function Spraak-Voer([string]$exe, [string]$argumenten, [int]$sec) {
     $p = Start-Process -FilePath $exe -ArgumentList $argumenten -WindowStyle Hidden -PassThru
     $null = $p.Handle
@@ -61,7 +70,7 @@ function Installeer-Spraak([string]$python, [string]$lib = $KliplabSpraakLib) {
         if ((Spraak-Voer $python ('-E -P -m pip install --disable-pip-version-check --only-binary=:all: --target "' + $pip + '" ' + $KliplabSpraakOnderdelen.Pip) 900) -ne 0) { return 'de spraakherkenner installeren lukte niet' }
         Download-Gecontroleerd $KliplabSpraakOnderdelen.ModelUrl $KliplabSpraakOnderdelen.ModelSha $zip
         if ((Spraak-Voer $python ('-E -P "' + (Join-Path $PSScriptRoot 'spraak.py') + '" --uitpakken "' + $zip + '" --model "' + $model + '"') 120) -ne 0) { return 'het spraakmodel uitpakken lukte niet' }
-        [IO.File]::WriteAllText((Join-Path $lib ('klaar-' + $KliplabSpraakOnderdelen.ModelSha.Substring(0, 8) + '-2.0.4.txt')), 'ok')
+        [IO.File]::WriteAllText((Spraak-KlaarPad $lib), 'ok')
         return ''
     } catch { return $_.Exception.Message }
     finally { Remove-Item -LiteralPath $zip -Force -ErrorAction SilentlyContinue }

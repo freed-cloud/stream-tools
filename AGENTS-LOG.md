@@ -971,3 +971,14 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 - Pc: de clipsmap was na een vraag om toegang te bekijken (alleen de bestandslijst). Geen nieuwe clips sinds 1 januari 20:11, dus nog geen clip van 1.41.0.
 - Kon niet: PowerShell ophalen in de cloud (geweigerd), dus alleen getest via de GitHub-tests. Git of Kliplab draaien op de pc (geen opdrachtregel).
 - Volgende beurt: Kliplab (eerste clips van 1.41.0), daarna privacytool (1 januari), daarna een agent (Wekelijks streamplan draait maandag).
+
+## 2027-01-02 (run 21:09)
+
+- Project: Kliplab, nieuwe branch `claude/verbeter-20270102-21` (#116 is vandaag samengevoegd).
+- Pc: de clipsmap was na een vraag om toegang te bekijken (alleen de bestandslijst). Geen nieuwe clips sinds 1 januari 20:11, dus nog geen clip van 1.41.0.
+- Gevonden in de code van het spraakcommando: stopt het luisteren door een fout, of blijft het hangen, dan zag Freddy daar niets van. De clip-hulp startte het steeds opnieuw. Ook kwam er geen melding als de fout ouder was dan 45 seconden, en verdween een commando vlak na het begin van de opname zonder uitleg.
+- Veranderd: de reden staat nu op Overzicht en in een melding. Kapotte onderdelen haalt Kliplab een keer opnieuw op. Een luisteraar die vastloopt wordt gestopt en opnieuw gestart. Met nieuwe tests.
+- Agents: opdrachten gezien, niets aangepast. Het voorstel voor IT-scout Venlo (run 19:09) wacht nog op Freddy.
+- Kon niet: git of Kliplab draaien op de pc (geen opdrachtregel). Niet getest met een echte microfoon en OBS.
+- Tip: PowerShell ophalen in de cloud lukt weer. De cloud draait nu op arm64, dus neem `linux-arm64` en geef `pwsh` uitvoerrechten.
+- Volgende beurt: privacytool (1 januari), daarna Kliplab (eerste clips van 1.41.0), daarna een agent (Wekelijks streamplan draait maandag).

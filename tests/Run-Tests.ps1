@@ -2614,6 +2614,44 @@ if ($ffmpegCmd -and $ffprobeCmd) {
         $script:spraakFoutSinds = (Get-Date).AddMinutes(-3); Volg-Spraak; $spS2 = Sp-Storing
         Sp-Stand 'luistert' 'Luistert.'; Volg-Spraak; $spS3 = Sp-Storing
         Check ("$spS1$spS2$spS3" -eq '010') "spraakcommando: werkt het luisteren niet, dan zegt Kliplab dat na 2 minuten, en als het weer werkt niet meer ($spS1$spS2$spS3)"
+        # Het luisteren stopt zelf (kapotte onderdelen, nieuwe Python) of blijft hangen: dat bleef onzichtbaar, want Kliplab
+        # startte het elke minuut opnieuw.
+        $script:spGestart = 0
+        function Start-Process { $script:spGestart++; return (Sp-Proces $true 0) }
+        function Sp-Proces([bool]$klaar, [int]$code) {
+            $p = [pscustomobject]@{ HasExited = $klaar; ExitCode = $code; Handle = 1; PriorityClass = ''; Gestopt = $false }
+            $p | Add-Member ScriptMethod Kill { $this.Gestopt = $true }; $p | Add-Member ScriptMethod WaitForExit { param($ms) $true }; return $p
+        }
+        function Sp-Stil { Remove-Item -LiteralPath (Join-Path $spMap 'status.json') -Force -ErrorAction SilentlyContinue }
+        function Sp-Telt([string]$p) { return @(Storing-Nu $hulpData | Where-Object { $_.Sleutel -eq 'spraak' -and $_.Tekst -match $p }).Count }
+        $KliplabSpraakLib = Join-Path $soRoot 'spraaklib'; $spKlaar = Spraak-KlaarPad $KliplabSpraakLib; [IO.File]::WriteAllText($spKlaar, 'ok')
+        $script:spraakFoutSinds = $null; $script:spraakStuk = 0; $script:spraakHersteld = $false; $script:spraakStil = $null; Storing-Weg $hulpData 'spraak'
+        Sp-Stil; $script:spraakProces = Sp-Proces $true 1; Volg-Spraak
+        $spX1 = [string](Spraak-Status $hulpData).tekst; $spX2 = Test-Path -LiteralPath $spKlaar
+        Sp-Stil; $script:spraakProces = Sp-Proces $true 1; Volg-Spraak; $spX3 = Test-Path -LiteralPath $spKlaar
+        Check ($spX1 -match 'stopte onverwacht' -and $spX2 -and -not $spX3) "spraakcommando: stopt het zonder reden, dan staat dat er, en na de tweede keer haalt Kliplab de onderdelen opnieuw op ($spX1, $spX2, $spX3)"
+        # Ook daarna nog stuk: niet blijven ophalen, wel melden.
+        [IO.File]::WriteAllText($spKlaar, 'ok'); $script:spraakFoutSinds = (Get-Date).AddMinutes(-3)
+        Sp-Stand 'fout' 'De onderdelen voor het spraakcommando werken niet.'; $script:spraakProces = Sp-Proces $true 5; Volg-Spraak
+        Check ((Test-Path -LiteralPath $spKlaar) -and (Sp-Telt 'onderdelen') -eq 1) 'spraakcommando: helpt opnieuw ophalen niet, dan zegt Kliplab het en haalt het niet steeds 55 MB op'
+        # De fout van een programma dat al gestopt is (een minuut oud) telt ook: eerst kwam er dan nooit een melding.
+        Storing-Weg $hulpData 'spraak'; $script:spraakFoutSinds = (Get-Date).AddMinutes(-3); $script:spraakProces = $null; $script:spGestart = 0
+        Spraak-ZetFout $hulpData 'De WebSocket-server van OBS staat uit.' (Get-Date).AddSeconds(-70); Volg-Spraak
+        Check ((Sp-Telt 'WebSocket') -eq 1 -and $script:spGestart -eq 1) 'spraakcommando: een fout van een minuut geleden wordt gemeld, en Kliplab probeert het opnieuw'
+        # Hangt het: geen tweede ernaast, na 3 minuten stoppen.
+        Storing-Weg $hulpData 'spraak'; $script:spraakFoutSinds = (Get-Date).AddMinutes(-3); Sp-Stil; $script:spGestart = 0
+        $spH = Sp-Proces $false 0; $script:spraakProces = $spH; Volg-Spraak; $spH1 = $spH.Gestopt
+        $script:spraakStil = (Get-Date).AddMinutes(-4); Volg-Spraak
+        Check (-not $spH1 -and $spH.Gestopt -and $script:spGestart -eq 0 -and (Sp-Telt 'loopt vast') -eq 1) "spraakcommando: loopt het luisteren vast, dan stopt Kliplab het en zegt het dat ($spH1, $($spH.Gestopt), $script:spGestart)"
+        # Gewoon aan het luisteren, of OBS dicht: niets doen.
+        $script:spraakStil = (Get-Date).AddMinutes(-4); $spG2 = Sp-Proces $false 0; $script:spraakProces = $spG2; Sp-Stand 'luistert' 'Luistert.'; Volg-Spraak
+        function Obs-Draait { return $false }
+        $script:spraakFoutSinds = Get-Date; $script:spraakProces = Sp-Proces $true 1; Sp-Stil; Volg-Spraak
+        Check (-not $spG2.Gestopt -and (Sp-Telt '.') -eq 0 -and $null -eq $script:spraakFoutSinds -and $script:spGestart -eq 0) 'spraakcommando: luistert het gewoon, of is OBS dicht, dan doet Kliplab niets'
+        Remove-Item Function:\Start-Process
+        # Het commando kwam binnen een paar tellen nadat de opname begon: geen clip, maar dat zegt Kliplab nu wel.
+        Sp-Opdracht '8' ([datetime]'2026-12-27 21:00:03') '' 3.0; Knip-Spraak
+        Check (@(Storing-Nu $hulpData | Where-Object { $_.Tekst -match 'spraakcommando om 21:00.*opname liep nog maar net' }).Count -eq 1 -and @(Get-ChildItem -LiteralPath $spMap -Filter 'opdracht*').Count -eq 0) 'spraakcommando vlak na het begin van de opname: geen clip, met de reden'
     }
 } else { '  (ffmpeg niet gevonden: test met een kapotte clip overgeslagen)' }
 $chBron = [IO.File]::ReadAllText((Join-Path $repo 'Kliplab/app/clip-hulp.ps1'))
