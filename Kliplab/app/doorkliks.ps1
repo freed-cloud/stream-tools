@@ -114,13 +114,14 @@ function Door-Regels($door, $wie, [string[]]$groepen) {
     }
     return , $uit.ToArray()
 }
+# (Windows PowerShell 5.1 leest $m[$i, $k] in een aanroep als twee argumenten; daarom staan er extra haakjes omheen.)
 # Inverse van een kleine matrix (Gauss-Jordan). $null = niet op te lossen.
 function Door-Inverse($a, [int]$n) {
     $m = New-Object 'double[,]' $n, (2 * $n)
     for ($i = 0; $i -lt $n; $i++) { for ($j = 0; $j -lt $n; $j++) { $m[$i, $j] = $a[$i, $j] }; $m[$i, ($n + $i)] = 1.0 }
     for ($k = 0; $k -lt $n; $k++) {
-        $b = $k; for ($i = $k + 1; $i -lt $n; $i++) { if ([math]::Abs($m[$i, $k]) -gt [math]::Abs($m[$b, $k])) { $b = $i } }
-        if ([math]::Abs($m[$b, $k]) -lt 1e-12) { return $null }
+        $b = $k; for ($i = $k + 1; $i -lt $n; $i++) { if ([math]::Abs(($m[$i, $k])) -gt [math]::Abs(($m[$b, $k]))) { $b = $i } }
+        if ([math]::Abs(($m[$b, $k])) -lt 1e-12) { return $null }
         if ($b -ne $k) { for ($j = 0; $j -lt 2 * $n; $j++) { $t = $m[$k, $j]; $m[$k, $j] = $m[$b, $j]; $m[$b, $j] = $t } }
         $d = $m[$k, $k]; for ($j = 0; $j -lt 2 * $n; $j++) { $m[$k, $j] /= $d }
         for ($i = 0; $i -lt $n; $i++) { if ($i -eq $k) { continue }; $f = $m[$i, $k]; if ($f -ne 0) { for ($j = 0; $j -lt 2 * $n; $j++) { $m[$i, $j] -= $f * $m[$k, $j] } } }
@@ -203,7 +204,7 @@ function Door-Groepen($door, $wie, [string[]]$groepen) {
     $alles = 0.0; for ($i = 0; $i -lt $nG; $i++) { for ($j = 0; $j -lt $nG; $j++) { $alles += $cov[$i, $j] / ($nG * $nG) } }
     for ($g = 0; $g -lt $nG; $g++) {
         $rij = 0.0; for ($j = 0; $j -lt $nG; $j++) { $rij += $cov[$g, $j] / $nG }
-        $uit[$groepen[$g]] = @{ Gem = ([math]::Log($m.Goed[$g]) - $gem); Fout = [math]::Sqrt([math]::Max(1e-6, $cov[$g, $g] - 2 * $rij + $alles)) }
+        $uit[$groepen[$g]] = @{ Gem = ([math]::Log($m.Goed[$g]) - $gem); Fout = [math]::Sqrt([math]::Max(1e-6, ($cov[$g, $g] - 2 * $rij + $alles))) }
     }
     return $uit
 }
