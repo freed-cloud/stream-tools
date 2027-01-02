@@ -686,6 +686,20 @@ $nkObj | Add-Member -NotePropertyName nakijken -NotePropertyValue @('bedreiging'
 $nkAll = @(Get-AllClips); $nkClip = $nkAll | ? Key -eq '2026-11-17 21-23-08 m09'
 Check ($nkClip.Score -eq 92 -and $nkClip.Zwak -and $nkClip.ZwakReden -like 'eerst zelf luisteren*' -and -not (@(Get-Queue $nkAll).Key -contains '2026-11-17 21-23-08 m09')) 'Top-clip met een uitspraak om na te kijken: niet in de wachtrij, met de reden'
 [IO.File]::WriteAllText($nkPad, $nkOud, (New-Object System.Text.UTF8Encoding($false)))
+# Gevonden toen de clip al online stond: niet vanzelf naar Instagram of TikTok, en Controle van de wachtrij zegt het.
+$nkS = Get-State '2026-11-17 21-23-08 m09'; $nkS.youtube = 'nkOnline'; $nkS.datum = (Get-Date).ToString('yyyy-MM-dd HH:mm'); Set-Prop $nkS 'instaPogingen' 1; Save-Status
+$nkTt = @(Get-TikTokBeste @(Get-AllClips)).Clip.Key -contains '2026-11-17 21-23-08 m09'; $nkIg = (Get-InstaHerkansing @(Get-AllClips)).Key
+$nkObj | Add-Member -NotePropertyName nakijkOnline -NotePropertyValue (Get-Date).ToString('yyyy-MM-dd')
+[IO.File]::WriteAllText($nkPad, ($nkObj | ConvertTo-Json), (New-Object System.Text.UTF8Encoding($false)))
+$nkAll = @(Get-AllClips); $nkClip = $nkAll | ? Key -eq '2026-11-17 21-23-08 m09'
+Check ($nkTt -and $nkIg -eq '2026-11-17 21-23-08 m09' -and $nkClip.Gepost -and -not $nkClip.Nakijken -and $nkClip.Uitspraak -match 'bedreiging') 'al online en iets gevonden: de clip onthoudt de reden'
+Check (-not (@(Get-TikTokBeste $nkAll).Clip.Key -contains $nkClip.Key) -and $null -eq (Get-InstaHerkansing $nkAll)) 'al online en iets gevonden: niet voorgesteld voor TikTok, niet opnieuw naar Instagram'
+Check ((Invoke-TikTokTelKeuze $nkClip).Uitleg -match 'Luister de clip eerst') 'al online en iets gevonden: kiezen op de telefoon stuurt niets'
+Check (@((Get-Checks $nkAll) -match '1 clip staat al online terwijl.*moment 09: mogelijk bedreiging').Count -eq 1 -and (Get-UitspraakOnlineTekst $nkAll (Get-Date).AddDays(31)) -eq '') 'al online en iets gevonden: Controle van de wachtrij noemt hem, 30 dagen lang'
+$nkObj.PSObject.Properties.Remove('nakijkOnline'); [IO.File]::WriteAllText($nkPad, ($nkObj | ConvertTo-Json), (New-Object System.Text.UTF8Encoding($false)))
+Check (-not (Get-AllClips | ? Key -eq '2026-11-17 21-23-08 m09').Uitspraak) 'reden van voor het posten: die heb je zelf laten gaan, geen melding'
+$nkS = Get-State '2026-11-17 21-23-08 m09'; $nkS.youtube = ''; $nkS.datum = ''; Set-Prop $nkS 'instaPogingen' 0; Save-Status
+[IO.File]::WriteAllText($nkPad, $nkOud, (New-Object System.Text.UTF8Encoding($false)))
 # Kliplab zegt ook waarom een clip zwak is (uit info.json, ook bij clips die er al stonden).
 Check ((Get-ZwakReden ([pscustomobject]@{ keuze = 'rustig'; menu = 0 })) -eq 'geen lach, gil of harde roep gehoord') 'reden zwak: geen hoogtepunt'
 Check ((Get-ZwakReden ([pscustomobject]@{ keuze = 'rustig'; menu = 0.4 })) -like 'veel menu*') 'reden zwak: menu in beeld'
@@ -805,8 +819,17 @@ $usI = Us-Info 'Kliplab 2026-12-27 20-00-00 moment 05'
 Check ((Get-NakijkReden $usI) -match 'discriminatie' -and $usI.score -eq 64 -and @($usI.edits)[0] -eq 'balken') 'uitspraken: de clip gaat niet vanzelf online, de rest van de gegevens blijft'
 Check ((Us-Info 'Kliplab 2026-12-26 18-30-48 moment 01').nakijkCheck -eq $script:NakijkVersie -and (Get-NakijkReden (Us-Info 'Kliplab 2026-12-26 18-30-48 moment 01')) -eq '' -and (Get-NakijkReden (Us-Info 'Kliplab 2026-12-26 18-30-48 moment 04')) -match 'bedreiging') 'uitspraken: al beluisterd is meteen klaar, een eerdere reden blijft staan'
 1..6 | ForEach-Object { $null = @(Uitspraak-ControleerKlaar @usArg) }
-Check (@($script:usGehoord -like '*12-25*').Count -eq 3 -and $script:usGehoord[-1] -like '*moment 09' -and $script:usGehoord.Count -eq 5) "uitspraken: mislukt hooguit 3 keer, zwak als laatste ($($script:usGehoord -join ', '))"
-Check (-not ((Us-Info 'Kliplab 2026-12-26 18-30-48 moment 02').PSObject.Properties.Name -contains 'nakijkCheck') -and -not ((Us-Info 'Kliplab 2026-12-26 18-30-48 moment 03').PSObject.Properties.Name -contains 'nakijkCheck')) 'uitspraken: gepost en zelf goedgekeurd blijven zoals ze zijn'
+Check (@($script:usGehoord -like '*12-25*').Count -eq 3 -and $script:usGehoord[-1] -like '*moment 09' -and $script:usGehoord[-2] -like '*moment 02' -and $script:usGehoord.Count -eq 6) "uitspraken: mislukt hooguit 3 keer, dan wat al online staat, zwak als laatste ($($script:usGehoord -join ', '))"
+Check (-not ((Us-Info 'Kliplab 2026-12-26 18-30-48 moment 03').PSObject.Properties.Name -contains 'nakijkCheck')) 'uitspraken: zelf goedgekeurd blijft zoals hij is'
+$usO = Us-Info 'Kliplab 2026-12-26 18-30-48 moment 02'
+Check ($usO.nakijkCheck -eq $script:NakijkVersie -and -not ($usO.PSObject.Properties.Name -contains 'nakijkOnline') -and $usO.score -eq 64) 'uitspraken: wat al online staat wordt ook beluisterd; niets gevonden, dan geen melding'
+# Gevonden in een clip die al online staat: met de dag erbij. Stond de reden er al voor het posten, dan heb je hem zelf laten gaan.
+Us-Clip 'Kliplab 2026-12-26 18-30-48 moment 05' 'Top'; Us-Clip 'Kliplab 2026-12-26 18-30-48 moment 06' 'Top' ',"nakijken":["bedreiging"]'
+Prive-BewaarGesproken $usMap (Join-Path $usS 'Kliplab 2026-12-26 18-30-48 moment 06 - staand.mp4') 'gewoon een potje'
+$usArg.Gepost['2026-12-26 18-30-48 m05'] = $true; $usArg.Gepost['2026-12-26 18-30-48 m06'] = $true
+$us5 = @(Uitspraak-ControleerKlaar @usArg)
+Check ((Us-Info 'Kliplab 2026-12-26 18-30-48 moment 05').nakijkOnline -match '^\d{4}-\d\d-\d\d$' -and @($us5 | Where-Object { $_.Online -and $_.Gevonden }).Count -eq 1 -and -not ((Us-Info 'Kliplab 2026-12-26 18-30-48 moment 06').PSObject.Properties.Name -contains 'nakijkOnline')) 'uitspraken: gevonden in een clip die al online staat krijgt de datum, een eerdere reden niet'
+$null = @(Uitspraak-ControleerKlaar @usArg)
 Check (Test-Path -LiteralPath $usK) 'uitspraken: daarna klaar'
 Us-Clip 'Kliplab 2026-12-28 13-00-00' 'Top'; $null = @(Uitspraak-ControleerKlaar @usArg)
 Check ($script:usGehoord[-1] -like '*12-28 13-00-00') 'uitspraken: komt er een clip bij zonder controle, dan kijkt Kliplab die ook na'

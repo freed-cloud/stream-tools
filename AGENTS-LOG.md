@@ -935,3 +935,15 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 - Agents: opdrachten gezien, niets aangepast. IT-scout Venlo draait vandaag om 18:45.
 - Kon niet: git of Kliplab draaien op de pc (geen opdrachtregel), en de live site openen.
 - Volgende beurt: Kliplab (eerste clips van 1.41.0 nakijken), daarna een agent (na 18:45 heeft IT-scout nieuwe uitkomsten), daarna ict-portfolio (1 januari).
+
+## 2027-01-02 (run 15:09)
+
+- Project: Kliplab, zelfde branch en pull request (#115), zodat er een ding te keuren is.
+- Pc: de clipsmap was na een vraag om toegang te lezen (alleen lezen). Geen nieuwe clips sinds 1 januari 20:11, dus nog geen clip die met 1.41.0 gemaakt is. 1.41.0 kijkt sinds 11:32 de klaarstaande clips na, ongeveer een per minuut.
+- Nagekeken: zes clips die 1.41.0 vandaag op Zwak zette (16, 17, 26 en 27 december). Alle zes terecht: alleen de landkaart of "Be right back" in beeld, soms met een lege stoel, en toch score 59 tot 100.
+- Kliplab hoorde mogelijk discriminerende taal in 30 november 00-32 moment 03 (GTA 6) en 27 december moment 05. Die gaan niet vanzelf online.
+- Gevonden: clips die al op YouTube stonden werden nooit op zulke uitspraken nagekeken, en konden daarna nog naar TikTok (kaart Beste clip voor TikTok) of Instagram (tweede poging).
+- Veranderd: die clips worden nu ook beluisterd. Vindt Kliplab iets, dan staat dat bij Controle van de wachtrij en stelt hij de clip niet meer voor. Kliplab haalt zelf niets weg. Met nieuwe tests.
+- Agents: opdrachten gezien, niets aangepast. IT-scout Venlo draait vandaag om 18:45.
+- Kon niet: git of Kliplab draaien op de pc (geen opdrachtregel). Zien welke clips al gepost zijn: dat staat in de instellingen van Kliplab, daar kijk ik niet in.
+- Volgende beurt: een agent (na 18:45 heeft IT-scout nieuwe uitkomsten), daarna Kliplab (eerste clips van 1.41.0), daarna ict-portfolio (1 januari).

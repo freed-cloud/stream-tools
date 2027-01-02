@@ -2203,7 +2203,8 @@ if ($nieuw.Count -eq 0) {
         # anders zou Kliplab hiervoor ongevraagd het spraakmodel (1,6 GB) ophalen.
         if ($script:py -and $ondertitelsAan) {
             foreach ($x in @(Uitspraak-ControleerKlaar -CfgMap $cfgMap -Socials $socials -KlaarPad (Join-Path $hulp 'uitspraken-nagekeken.txt') -Gepost (GameHerkenning-Gepost '') -Luister { param($p) Luister-Clip $p } -Beoordeel { param($p) Beoordeel-Uitspraak $p })) {
-                if ($x.Gevonden) { Zeg ('  Beluisterd: ' + $x.Naam + ' gaat niet vanzelf online, want er wordt misschien iets gezegd dat niet online mag. Luister zelf bij Clips > Te keuren; goedkeuren kan altijd.') }
+                if ($x.Gevonden -and $x.Online) { Zeg ('  Beluisterd: ' + $x.Naam + ' staat al online, en er wordt misschien iets gezegd dat niet online mag. Luister hem zelf na (zie Controle van de wachtrij).') }
+                elseif ($x.Gevonden) { Zeg ('  Beluisterd: ' + $x.Naam + ' gaat niet vanzelf online, want er wordt misschien iets gezegd dat niet online mag. Luister zelf bij Clips > Te keuren; goedkeuren kan altijd.') }
                 elseif (-not $x.Gelukt) { Zeg ('  Beluisteren lukte niet: ' + $x.Naam) }
             }
         }

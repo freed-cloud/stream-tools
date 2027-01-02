@@ -70,7 +70,7 @@ Nagekeken op de pc (21 december, alleen gelezen): 237 staande clips in `Clips vo
 - [ ] Nakijken met echte OBS: alleen getest met nagemaakte OBS-bestanden.
 
 - [x] Clips met alleen een wachtrijscherm of landkaart kregen label Top (24 december, 41 echte clips bekeken). 5 tonen alleen "You are waiting in the server queue" (score 93 tot 100), 3 vooral de landkaart van Arma Reforger. Nu: nieuwe wachtrijclips worden niet meer gemaakt, kaartclips worden Zwak (niet bij zelf geknipte F9-clips), en clips die al klaarstaan worden een keer nagekeken. Video en tekst blijven zoals ze zijn; zelf goedkeuren kan altijd.
-- [ ] Nakijken op de pc: wat leest de tekstlezer van Windows op de echte clips? Op de 41 clips getest met een andere tekstlezer (tesseract); de Windows-lezer alleen met nagemaakte beelden op GitHub.
+- [x] (Nagekeken op 2 januari, zie hieronder.) Nakijken op de pc: wat leest de tekstlezer van Windows op de echte clips? Op de 41 clips getest met een andere tekstlezer (tesseract); de Windows-lezer alleen met nagemaakte beelden op GitHub.
 - [x] Heel ver ingezoomde kaart zonder coordinaten en met weinig plaatsnamen werd niet herkend (21 december 18-40-04 moment 07, Top met score 94). Nu wel, aan het raster.
 - [x] Engelse scheldwoorden stonden voluit in de ondertitels als het woord er niet mee begon ("motherfucking", in de Top-clip van 24 december 00-08-56 moment 01). Nu ook afgeplakt.
 - [ ] Clips die al klaarstaan houden hun ondertitels tot ze opnieuw gemaakt worden. Kliplab weet niet welke een scheldwoord bevatten.
@@ -104,6 +104,9 @@ Nagekeken op de pc (21 december, alleen gelezen): 237 staande clips in `Clips vo
 - [x] Uitspraken die je eerst zelf moet horen (discriminatie, bedreiging, misbruik, privegegevens): zo'n clip gaat niet vanzelf online, ook niet met een hoge score. Kliplab verwijdert niets. Gevraagd door Freddy op 24 december.
 - [x] Clips die al klaarstonden hadden die controle niet en gingen dus gewoon online. Gevonden op 28 december in een klaarstaande clip met label Goed. Nu beluistert de clip-hulp ze alsnog, een per ronde, eerst wat vanzelf online kan. Alleen als ondertitels aan staan.
 - [x] Discriminerende scheldwoorden stonden voluit in de ondertitels, ook van nieuwe clips. Nu afgeplakt. "Homo" en "gay" als scheldwoord tellen mee bij de controle.
+- [x] Nagekeken op 2 januari: 1.41.0 kijkt op de pc de klaarstaande clips na op uitspraken, kaart, menu en pauzescherm. Zes clips die daardoor Zwak werden zijn bekeken (16 december moment 09, 17 december moment 08, 09 en 10, 26 december 18-30 moment 03, 27 december moment 04): alle zes terecht, alleen kaart of pauzescherm.
+- [x] Clips die al op YouTube stonden werden nooit op uitspraken nagekeken, terwijl ze nog bij *Beste clip voor TikTok* en bij een tweede poging op Instagram konden komen. Ook een clip die je eerst zelf moet horen kon na de test op Instagram bij TikTok komen. Nu niet meer, en Controle van de wachtrij noemt wat er al online staat.
+- [ ] Een clip zonder `info.json` (31 clips van november) wordt niet beluisterd. Nakijken of die allemaal al gepost zijn; `gepost-v4.json` is vanuit de cloud niet te lezen.
 - [ ] Tot een klaarstaande clip beluisterd is, kan hij nog online gaan (met opzet, anders staat de wachtrij na het bijwerken uren stil). Freddy: liever wachten tot alles beluisterd is?
 - [x] Lukte het beluisteren 3 keer niet, dan ging de clip zonder controle online en zei Kliplab niets. Nu noemt Controle van de wachtrij die clips. Ze worden niet tegengehouden: dat hoort bij de keuze hierboven.
 - [x] Clips van alleen het pauze- of startscherm van de stream ("Be right back", "Stream starting soon"). Op 26 december 3 stuks, waarvan een met score 100. Ze worden niet meer gemaakt, en klaarstaande worden Zwak.
@@ -118,9 +121,9 @@ Nagekeken op de pc (21 december, alleen gelezen): 237 staande clips in `Clips vo
 - [x] De landkaart werd te weinig herkend (30 december moment 07: hele clip kaart, gemeten 50%). De tekstlezer mist kleine of weinig plaatsnamen. Nu zoekt `beeld.py --kaart` ook naar het raster en de kleur van de kaart. Nagekeken op 63 echte clips: moment 07 is nu 94%, en geen enkel gewoon spelbeeld telt als kaart. Drie Top-clips bleken bijna alleen kaart: 15 december moment 02, 16 december moment 10 en 21 december 18-40 moment 07.
 - [ ] Nakijken met een echte opname (niet de klare clip): herkent Kliplab de kaart daar net zo goed? Hier getest met klare clips en een nagemaakte opname.
 - [ ] De kaart van GTA wordt niet herkend (1 december 01-19 moment 02, 7 december moment 08). Alleen doen als Freddy dat spel weer speelt.
-- [ ] Freddy: keur 27 december moment 05 af of luister hem na. In de ondertitels staan discriminerende scheldwoorden voluit. De versie op de pc houdt hem niet tegen; de volgende versie wel.
+- [ ] Freddy: keur 27 december moment 05 af of luister hem na. In de ondertitels staan discriminerende scheldwoorden voluit. Sinds 1.41.0 op de pc draait (2 januari) gaat hij niet meer vanzelf online. Hetzelfde geldt voor 30 november 00-32 moment 03 (GTA 6): daar kan het ook een stem uit de game zijn.
 - [x] Freddy: Kliplab is bijgewerkt. De clips van 30 december zijn gemaakt met 1.35.2, en in alle 9 is de webcam goed gevonden.
-- [ ] Nakijken op de pc of de tekstlezer van Windows het pauzescherm ook leest (hier getest met tesseract).
+- [x] Nagekeken op 2 januari: de tekstlezer van Windows leest het pauzescherm. 26 december 18-30 moment 03 ("Be right back", score 100) staat nu op Zwak.
 - [ ] Het is een woordenlijst: hij mist wat de spraakherkenning verkeerd verstaat en begrijpt geen context.
 
 - [x] Internet weg tijdens het uploaden naar YouTube: Kliplab begon bij de volgende posttijd opnieuw, ook als de video al helemaal binnen was. De clip kon dan dubbel online komen. Nu vraagt Kliplab eerst na wat er binnen is en stuurt alleen de rest.

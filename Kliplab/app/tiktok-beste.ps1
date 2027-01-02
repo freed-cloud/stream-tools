@@ -52,7 +52,8 @@ function Get-TikTokBeste($all) {
     $midIg = [math]::Max(1, [double](Get-Middelste @($alle | Where-Object { [int]$_.ig -gt 0 } | ForEach-Object { [int]$_.ig })))
     $uit = New-Object System.Collections.Generic.List[object]
     foreach ($c in @($all)) {
-        if (-not (Test-NaarTikTok $c) -or $c.Afgekeurd -or $c.Prive -or -not $c.Mp4) { continue }
+        # Ook niet wat je eerst zelf moet horen (Nakijken, of Uitspraak als hij al online stond): TikTok is daar streng op.
+        if (-not (Test-NaarTikTok $c) -or $c.Afgekeurd -or $c.Prive -or $c.Nakijken -or $c.Uitspraak -or -not $c.Mp4) { continue }
         if ((Get-State $c.Key).ttNee) { continue }
         $v = $cij.PSObject.Properties[[string]$c.Key]
         $yt = 0; $ig = 0; if ($v) { $yt = [int]$v.Value.yt; $ig = [int]$v.Value.ig }
@@ -250,6 +251,7 @@ function Invoke-TikTokTelKeuze($c, [string]$versie = '') {
     $inbox = 'Staat in je TikTok-inbox. Kopieer de tekst, tik in TikTok op de melding en post.'
     if ($c.TikTokInbox) { return @{ Status = 'gepost'; Uitleg = $inbox } }
     if ($c.Afgekeurd -or $c.Prive) { return @{ Status = 'keuren'; Uitleg = 'Niet verstuurd: deze clip is afgekeurd of er zit iets van je privélijst in. Kijk in Kliplab op je pc.' } }
+    if ($c.Nakijken -or $c.Uitspraak) { return @{ Status = 'keuren'; Uitleg = 'Niet verstuurd: er wordt misschien iets gezegd dat niet online mag. Luister de clip eerst zelf in Kliplab op je pc.' } }
     if (-not (Test-TikTokKlaar)) { return @{ Status = 'keuren'; Uitleg = 'TikTok is nog niet gekoppeld. Klik in Kliplab op je pc op TikTok koppelen (Overzicht) en kies deze clip dan nog een keer.' } }
     Reload-State
     if ((Get-TikTokInboxTel) -ge $TikTokInboxMax) { return @{ Status = 'goed'; Uitleg = 'Er staan al 5 video''s in je TikTok-inbox en meer mag niet van TikTok. Maak er een af, dan stuurt Kliplab deze binnen een uur.' } }

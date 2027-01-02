@@ -19,6 +19,10 @@
 **Ook verbeterd sinds 1.41.0: teksten staan niet meer over elkaar**
 - "17 seconden eerder..." komt nu onder de hooktekst, ook als die twee regels lang is. Je @kanaalnaam staat niet meer door de voortgangsbalk heen. Geldt voor clips die je daarna maakt.
 
+**Ook verbeterd sinds 1.41.0: clips die al online staan worden ook nagekeken**
+- Kliplab beluistert nu ook clips die al op YouTube staan op mogelijk discriminerende uitspraken, bedreiging, misbruik en privégegevens. Een per keer, als er verder niets te doen is en alleen als ondertitels aan staan. Vindt het iets, dan staat dat bij *Controle van de wachtrij*. Kliplab haalt zelf niets weg.
+- Zo'n clip, en een clip die je eerst zelf moet horen, stelt Kliplab niet meer voor bij *Beste clip voor TikTok*.
+
 **Ook in 1.41.0: zeg "Kliplab, clip dat" en je hebt een clip**
 - *Tijdens je stream:* zeg "Kliplab, clip dat" en de laatste 30 seconden worden een clip. Het commando zelf valt eraf. Daarna gaat hij dezelfde weg als je andere clips: staande versie, titel, keuren en posten.
 - *Aanzetten:* vinkje *Spraakcommando* bij *Instellingen > Deze pc*. Het staat uit tot je het zelf aanzet. De eerste keer haalt Kliplab ongeveer 55 MB op.
