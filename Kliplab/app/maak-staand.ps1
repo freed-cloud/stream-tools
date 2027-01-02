@@ -1298,6 +1298,32 @@ function Stem-Kleur([int]$wie) {
     if ($nrs.Count -lt 2 -or $i -lt 0) { return 'FFFFFF' }
     return $StemKleuren[$i % $StemKleuren.Count]
 }
+# Op hoeveel regels een tekst komt (ruim geschat: liever een regel te veel dan over elkaar heen). $breed = de ruimte
+# in pixels, $ruimte = extra wit tussen de letters. Gemeten met Arial Black: ongeveer 0,45 x de lettergrootte per teken.
+function Tel-Regels([string]$tekst, [double]$grootte, [double]$breed, [double]$ruimte = 0) {
+    $max = [Math]::Max(1, [int][Math]::Floor($breed / (0.48 * $grootte + $ruimte)))
+    $regels = 1; $nu = 0
+    foreach ($w in @($tekst -split ' ' | Where-Object { $_ })) {
+        if ($nu -eq 0) { $nu = $w.Length }
+        elseif ($nu + 1 + $w.Length -le $max) { $nu += 1 + $w.Length }
+        else { $regels++; $nu = $w.Length }
+    }
+    return $regels
+}
+# Waar "x seconden eerder..." komt (het midden van de regel): boven in het spelbeeld, maar nooit over de hooktekst of het
+# chatbericht. Die staan vaak precies op de naad en zijn soms twee regels hoog. $half = de halve hoogte van dat vak.
+function Eerder-Y($lay, [double]$half) {
+    $y = [int]$lay.GameY + 70
+    if ($half -gt 0 -and [Math]::Abs($y - [int]$lay.HookY) -lt $half + 51) { $y = [int][Math]::Ceiling([int]$lay.HookY + $half + 51) }
+    return $y
+}
+# Waar @kanaal komt (de bovenkant van de letters, 64 hoog): onderin, maar niet op de onderrand van het spelbeeld. Daar lopen
+# de voortgangsbalk en vaak een balk van de stream zelf. Dan net eronder, of erboven als het onder te laag zou worden.
+function Kanaal-Y($lay) {
+    $y = 1690; $rand = [int]$lay.GameY + [int]$lay.GameH
+    if ($rand -gt 1666 -and $rand -lt 1803) { $y = $(if ($rand -le 1736) { $rand + 24 } else { $rand - 115 }) }
+    return $y
+}
 # Het hele ASS-bestand: de hooktekst (eerste seconden, op de naad) en de ondertitels, waarbij het woord
 # dat gezegd wordt oplicht. Hoe het eruitziet hangt af van de clipstijl ($stijl, leeg = klassiek).
 # $eerder: tekst die na de teaser even in beeld komt (bijv. "10 seconden eerder..."), met Van (seconden).
@@ -1332,7 +1358,9 @@ function Maak-Ass($woorden, [string]$hook, [double]$hookTot, $lay, [string]$font
     if ($eerder) { [void]$sb.Append('Style: Eerder,' + $font + ',50,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,-1,0,0,0,100,100,2,0,3,14,0,5,80,80,0,1' + $nl) }
     [void]$sb.Append($nl + '[Events]' + $nl + 'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text' + $nl)
     $h = Ass-Tekst $hook
+    $vakHalf = 0.0          # halve hoogte van het vak met de hooktekst of het chatbericht
     if ($chatRegels.Count) {
+        $vakHalf = ($chatRegels.Count * 46 * $hm) / 2 + 18
         # Het chatbericht: de naam in de kleur van de kijker, daarna de tekst. Blijft de hele clip staan.
         $naamDeel = Ass-Tekst ([string]$chat.Naam)
         $eerste = [string]$chatRegels[0]
@@ -1343,6 +1371,8 @@ function Maak-Ass($woorden, [string]$hook, [double]$hookTot, $lay, [string]$font
         [void]$sb.Append('Dialogue: 1,' + (Ass-Tijd 0) + ',' + (Ass-Tijd $chatTot) + ',Chat,,0,0,0,,{\q2\pos(540,' + $lay.HookY + ')\fad(120,0)' + $popC + '}' + $ct + $nl)
     }
     elseif ($h -and $hookTot -gt 0) {
+        $hv = $(switch ($stijl.Hook) { 'geel' { @(84, 920, 0, 14) } 'dun' { @(56, 880, 6, 5) } default { @(70, 880, 0, 20) } })   # grootte, breedte, wit, rand
+        $vakHalf = ((Tel-Regels $h ($hv[0] * $hm) $hv[1] $hv[2]) * $hv[0] * $hm) / 2 + $hv[3]
         $popH = ''; if ($stijl.Pop) { $popH = '\fscx130\fscy130\t(0,160,\fscx100\fscy100)' }
         [void]$sb.Append('Dialogue: 1,' + (Ass-Tijd 0) + ',' + (Ass-Tijd $hookTot) + ',Hook,,0,0,0,,{\pos(540,' + $lay.HookY + ')\fad(120,250)' + $popH + '}' + $h + $nl)
         # Pro: daarna blijft de hooktekst klein staan (zoals de titelbalk bij grote clipaccounts).
@@ -1358,7 +1388,7 @@ function Maak-Ass($woorden, [string]$hook, [double]$hookTot, $lay, [string]$font
         [void]$sb.Append('Dialogue: 3,' + (Ass-Tijd 0) + ',' + (Ass-Tijd $duur) + ',Balk,,0,0,0,,{\an7\pos(0,' + $by + ')\1c&H' + $kleur + '&\fscx0\t(0,' + $ms + ',\fscx100)\p1}m 0 0 l 1080 0 1080 12 0 12{\p0}' + $nl)
     }
     if ($eerder -and (Ass-Tekst ([string]$eerder.Tekst))) {
-        [void]$sb.Append('Dialogue: 2,' + (Ass-Tijd ([double]$eerder.Van)) + ',' + (Ass-Tijd ([double]$eerder.Van + 1.6)) + ',Eerder,,0,0,0,,{\pos(540,' + ([int]$lay.GameY + 70) + ')\fad(100,200)}' + (Ass-Tekst ([string]$eerder.Tekst)) + $nl)
+        [void]$sb.Append('Dialogue: 2,' + (Ass-Tijd ([double]$eerder.Van)) + ',' + (Ass-Tijd ([double]$eerder.Van + 1.6)) + ',Eerder,,0,0,0,,{\pos(540,' + (Eerder-Y $lay $vakHalf) + ')\fad(100,200)}' + (Ass-Tekst ([string]$eerder.Tekst)) + $nl)
     }
     $laag = $(if ($stijl.Gloed) { 1 } else { 0 })
     $paginas = Maak-Paginas $woorden $stijl.Woorden $stijl.Tekens
@@ -1608,7 +1638,7 @@ function Maak-Video([string]$pad, $plan, $cam, [string]$doel, [string]$assNaam =
     if ($env:WINDIR -and (Test-Path -LiteralPath (Join-Path (Join-Path $env:WINDIR 'Fonts') 'arialbd.ttf'))) { $fontDeel = "fontfile='C\:/Windows/Fonts/arialbd.ttf':" }
     # @kanaal onderin (alleen als dat in de instellingen aan staat). Anders een filter dat niets doet.
     $tekst = 'null'
-    if ($watermerk -and $kanaal -match '^[A-Za-z0-9_.]+$') { $tekst = "drawtext=$($fontDeel)text=@$($kanaal):fontcolor=white:fontsize=64:borderw=4:bordercolor=0xE8551C:x=(w-tw)/2:y=h-230" }
+    if ($watermerk -and $kanaal -match '^[A-Za-z0-9_.]+$') { $tekst = "drawtext=$($fontDeel)text=@$($kanaal):fontcolor=white:fontsize=64:borderw=4:bordercolor=0xE8551C:x=(w-tw)/2:y=$(Kanaal-Y (Plan-Layout $plan $cam))" }
     $bg = '[a]crop=1380:1080:110:0,scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,boxblur=30:2,eq=brightness=-0.2[bg]'
     $af = 'pan=stereo|c0=0.75*c0+0.25*c1|c1=0.25*c0+0.75*c1,highpass=f=90,equalizer=f=2800:t=q:w=1.0:g=4,equalizer=f=200:t=q:w=1.0:g=-2,acompressor=threshold=-32dB:ratio=5:attack=8:release=300:makeup=6,loudnorm=I=-14:LRA=7:TP=-1.5,aresample=48000'
     $start = [double]$plan.Start; $eind = [double]$plan.Eind

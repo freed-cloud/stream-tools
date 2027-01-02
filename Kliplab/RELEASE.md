@@ -44,6 +44,9 @@
 - *Verkeerde game?* Kies je bij een clip een andere game, dan vervangt Kliplab de oude hashtag. Geldt je keuze voor de hele stream, dan gaat die voor wat er op Twitch stond.
 - *Twitch vergeten om te zetten?* Kliplab leest na je stream ook wat de game zelf in beeld zet. Is dat duidelijk een andere game dan op Twitch stond, dan verbetert Kliplab de hashtag en krijg je daar een melding van. Clips waar de verkeerde game ook in de hooktekst staat, worden opnieuw gemaakt. Werkt nu voor League of Legends, Arma Reforger en GTA 6. Bij andere games, of als er weinig tekst in beeld kwam, kies je de game zelf.
 
+**Ook verbeterd in 1.41.0: teksten staan niet meer over elkaar**
+- "17 seconden eerder..." komt nu onder de hooktekst, ook als die twee regels lang is. Je @kanaalnaam staat niet meer door de voortgangsbalk heen. Geldt voor clips die je daarna maakt.
+
 **Ook nieuw in 1.38.0: het chatbericht waar je op reageert komt in beeld**
 - *Reageer je op je Twitch-chat?* Dan staat dat bericht in de clip, op de plek van de hooktekst: de naam in de kleur van de kijker, de tekst wit, de hele clip lang. De kijker ziet meteen waar het over gaat.
 - *Alleen als het klopt:* Kliplab kiest een bericht dat vlak voor of tijdens de clip kwam en waar je het ook echt over hebt. Is er geen bericht dat past, dan krijgt de clip de gewone hooktekst.

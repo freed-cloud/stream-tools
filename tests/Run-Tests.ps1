@@ -1580,7 +1580,26 @@ $env:KLIPLAB_TESTROOT = $kroot
     }
     Check (Gloed-Gelijk $aC) 'chaos: de gloed loopt gelijk met de tekst (ook als een woord even groter plopt)'
     Check (-not (Gloed-Gelijk ($aC -replace '(,Gloed,[^\r\n]*?)\\fscx118\\fscy118', '$1\fscx100\fscy100'))) 'chaos: de test ziet het als de gloed een andere grootte heeft dan de tekst'
-    Check ($aC -match ('Dialogue: 2,0:00:02\.00,0:00:03\.60,Eerder,,0,0,0,,\{\\pos\(540,' + ($lay.GameY + 70) + '\)')) 'chaos: "8 seconden eerder..." na de teaser'
+    Check ($aC -match ('Dialogue: 2,0:00:02\.00,0:00:03\.60,Eerder,,0,0,0,,\{\\pos\(540,' + (Eerder-Y $lay 55) + '\)')) 'chaos: "8 seconden eerder..." na de teaser'
+    # Echte clip van 1 januari (20-11-38 moment 08): de hooktekst kwam op twee regels en "17 seconden eerder..." stond eroverheen.
+    Check ((Tel-Regels 'Praten met onbekenden in Arma Reforger' 70 880) -eq 2 -and (Tel-Regels 'Dit klinkt als pure chaos' 70 880) -eq 1 -and (Tel-Regels '' 70 880) -eq 1) 'hooktekst: aantal regels klopt met de echte clips'
+    function Ass-Y([string]$ass, [string]$soort) { $m = [regex]::Match($ass, 'Dialogue: \d,[^\r\n]*?,' + $soort + ',,0,0,0,,\{(?:\\q2)?\\pos\(540,(\d+)\)'); if ($m.Success) { return [int]$m.Groups[1].Value } else { return -1 } }
+    $eTest = [pscustomobject]@{ Van = 2.0; Tekst = '17 seconden eerder...' }
+    $camT = [pscustomobject]@{ X = 1258; Y = 608; W = 658; H = 354 }
+    $uTest = [pscustomobject]@{ X = 0; Y = 0; W = 500; H = 360; Hoog = 778 }
+    foreach ($lt in @(@('gesplitst', $lay), @('webcam', (Bepaal-Layout $camT 'webcam' $uTest)), @('heel', (Bepaal-Layout $camT 'heel')))) {
+        foreach ($ht in @(@('Welke fout?', 1), @('Praten met onbekenden in Arma Reforger', 2))) {
+            $aE = Maak-Ass $w $ht[0] 3.2 $lt[1] 'Arial Black' $ClipStijlen['chaos'] $eTest
+            $yE = Ass-Y $aE 'Eerder'; $yH = Ass-Y $aE 'Hook'; $onder = $yH + $ht[1] * 35 + 20
+            Check ($yH -gt 0 -and $yE - 39 -gt $onder -and $yE + 39 -lt $lt[1].OnderY - 50) "seconden eerder: vrij van hooktekst en ondertitels ($($lt[0]), $($ht[1]) regel(s): $onder < $yE < $($lt[1].OnderY))"
+        }
+    }
+    $layVer = [pscustomobject]@{ GameY = 656; HookY = 190 }
+    Check ((Eerder-Y $layVer 90) -eq 726 -and (Eerder-Y $layVer 0) -eq 726) 'seconden eerder: zonder tekst in de buurt op de oude plek'
+    "== @kanaal onderin"
+    $kFout = @(600..1920 | Where-Object { $ky = Kanaal-Y ([pscustomobject]@{ GameY = 0; GameH = $_ }); -not (($ky -ge $_ + 20) -or ($ky + 64 -le $_ - 45)) -or $ky -lt 1620 -or $ky -gt 1760 })
+    Check ($kFout.Count -eq 0) "@kanaal: nooit op de rand van het spelbeeld, en altijd onderin$(if ($kFout.Count) { ': fout bij ' + $kFout[0] })"
+    Check ((Kanaal-Y ([pscustomobject]@{ GameY = 656; GameH = 608 })) -eq 1690) '@kanaal: raakt het de rand niet, dan blijft het op de oude plek'
     $aF = Maak-Ass $w 'Hook' 3.2 $lay 'Arial Black' $ClipStijlen['filmisch']
     Check ($aF -match 'Style: Onder,Arial Black,58,' -and ([regex]::Matches($aF, ',Onder,')).Count -eq 3 -and $aF -notmatch '\\c&H' -and $aF -match '\\fad\(80,80\)\}Kijk uit, daar komt een') 'filmisch: kleine ondertitels, hele zin in een keer, geen kleur'
     $sfC = Spel-Filter 70 1180 $z 1.3 3

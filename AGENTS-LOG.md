@@ -904,3 +904,13 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 - Agents: een agent was aan de beurt. Opdrachten gelezen, niets aangepast: een geplande run mag dat niet zonder bericht van Freddy, en IT-scout Venlo draait pas weer op 2 januari om 18:45.
 - Kon niet: de mappen op de pc openen (de pc was bereikbaar, maar er waren geen mappen gekoppeld en er is geen opdrachtregel). Niet nodig voor deze run. Niet getest op een echte tablet.
 - Volgende beurt: Kliplab, daarna een agent (na 2 januari 18:45 heeft IT-scout nieuwe uitkomsten), daarna factcheckbot (31 december).
+
+## 2027-01-02 (run 10:56)
+
+- Project: Kliplab, zelfde branch en pull request (#115), zodat er een ding te keuren is.
+- Pc: de clipsmap was na een vraag om toegang te lezen (alleen lezen). De 10 nieuwe clips van 1 januari 20:11 bekeken (per clip 6 beelden). Gemaakt met 1.35.2. Game en hashtag (Arma Reforger) kloppen in alle 10. Moment 07 is Zwak en blijft daardoor buiten de wachtrij.
+- Gevonden: bij een hooktekst van twee regels viel "17 seconden eerder..." over de tweede regel (moment 08). @playingparentsnl stond bij de gesplitste opmaak door de voortgangsbalk en de balk van de stream heen (moment 02 en 10).
+- Veranderd: beide teksten krijgen een plek die vrij is, in alle opmaken. Nagekeken op beelden uit een echte clip, opnieuw gemaakt met de nieuwe code. Met nieuwe tests.
+- Agents: opdrachten gezien, niets aangepast. IT-scout Venlo draait vandaag om 18:45.
+- Kon niet: git of Kliplab draaien op de pc (geen opdrachtregel). Klaarstaande clips veranderen niet vanzelf.
+- Volgende beurt: een agent (na 18:45 heeft IT-scout nieuwe uitkomsten), daarna Kliplab, daarna factcheckbot (31 december).

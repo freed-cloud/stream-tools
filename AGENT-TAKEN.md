@@ -43,6 +43,9 @@ Nagekeken op de pc (21 december, alleen gelezen): 237 staande clips in `Clips vo
 - [x] Spraakcommando: mislukte het knippen, dan ging de replay naar de F9-clips (met het commando erin) en zei Kliplab later dat OBS niets bewaarde. Nu blijft hij staan tot het lukt.
 - [x] Spraakcommando: werkt het luisteren niet, dan stond dat alleen op Instellingen. Nu ook op Overzicht en in een melding.
 - [x] Spraakcommando: na het sluiten van OBS bleef er een foutmelding staan, en de replaybuffer die Kliplab aanzette liep na de stream door.
+- [x] Clips van 1 januari 20:11 bekeken: bij een hooktekst van twee regels stond "17 seconden eerder..." over de tweede regel (moment 08), en bij een regel raakten ze elkaar (moment 02). Nu komt die tekst altijd onder de hooktekst of het chatbericht.
+- [x] @kanaal stond bij de gesplitste opmaak precies op de onderrand van het spel, door de voortgangsbalk en de balk van de stream zelf heen (moment 02 en 10). Nu ernaast.
+- [ ] Staat je Twitch-chat linksonder in de stream, dan kan @kanaal daar nog overheen vallen (moment 06). Kliplab weet niet waar de chat staat. Freddy: storend, of zo laten?
 - [ ] Nakijken op de pc met echte OBS en echte microfoon: het spraakcommando, de lengte van de replaybuffer en Microfoons apart opnemen. Hier alleen nagebootst.
 - [x] 1.30.0 (#88) nagelopen: geen toestemming voor de Instagram-weergaven stond alleen in het logboek, terwijl "Eerst testen op Instagram" en de TikTok-kaart daarop draaien. Staat nu op Overzicht, bij Controle van de wachtrij, op de TikTok-kaart en een keer op de telefoon, tot het meten lukt.
 - [x] Een clip die in de TikTok-inbox bleef liggen verdween voorgoed uit de lijst. Na een week staat hij er weer, met uitleg. TikTok-inbox "vol" wordt voor het versturen opnieuw nagekeken.
