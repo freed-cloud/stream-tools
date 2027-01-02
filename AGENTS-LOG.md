@@ -957,3 +957,17 @@ Per run: datum, waar aan gewerkt, wat veranderd en waarom. Wijzigingen aan ander
 - Agents: opdrachten gelezen, niets aangepast. De eerdere voorstellen wachten nog op Freddy.
 - Kon niet: de clipsmap bekijken (er waren geen mappen gekoppeld) en git draaien op de pc. De HTTP/2-fout is nagebootst met een eigen server, niet met die van TransIP.
 - Volgende beurt: een agent (na 18:45 heeft IT-scout nieuwe uitkomsten), daarna Kliplab (eerste clips van 1.41.0), daarna privacytool (1 januari).
+
+## 2027-01-02 (run 19:09)
+
+- Agent: IT-scout Venlo. **Voorstel, niet doorgevoerd.** Een geplande run mag een andere taak niet wijzigen zonder bericht van Freddy. Dat is eerder steeds geweigerd, dus niet opnieuw geprobeerd. De nieuwe tekst staat in het bericht van deze run en vervangt het voorstel van 27 december.
+  - Gecontroleerd: de run van vandaag 18:45 voegde 5 bedrijven toe. De lijst heeft er nu 64, zonder dubbele websites, en alle 64 staan op Nieuw.
+  - Gevonden: bij alle 64 staat dat het Google Bedrijfsprofiel niet is gecontroleerd. Een bedrijf kreeg score 4 terwijl het belangrijkste punt (het formulier) niet echt was bekeken. Een jaartal 2025 in de footer telde op 2 januari als verouderd. Van een ander bedrijf is niet bekend of het nog bestaat.
+  - Gevonden: 40 van de 64 bedrijven zitten in Venlo of Tegelen. Lomm en Boekend komen als plaats niet voor.
+  - Veiligheidsregels blijven ongewijzigd.
+- Project: Kliplab, nieuwe branch `claude/verbeter-20270102-18` (#115 is vandaag samengevoegd).
+  - Gevonden: zet Kliplab het posten op pauze, dan zeiden Overzicht en Controle van de wachtrij dat pas na een dag. De uitleg noemde een knop die op dat moment anders heet. Bij Microfoons apart opnemen verwezen drie foutmeldingen naar een knop die meestal verborgen is, of zonder te zeggen waar die staat.
+  - Veranderd: de pauze staat er meteen, met Verder posten in het menu van de knop. De verwijzingen kloppen. Met nieuwe tests.
+- Pc: de clipsmap was na een vraag om toegang te bekijken (alleen de bestandslijst). Geen nieuwe clips sinds 1 januari 20:11, dus nog geen clip van 1.41.0.
+- Kon niet: PowerShell ophalen in de cloud (geweigerd), dus alleen getest via de GitHub-tests. Git of Kliplab draaien op de pc (geen opdrachtregel).
+- Volgende beurt: Kliplab (eerste clips van 1.41.0), daarna privacytool (1 januari), daarna een agent (Wekelijks streamplan draait maandag).
